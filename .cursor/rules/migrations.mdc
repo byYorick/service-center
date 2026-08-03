@@ -1,0 +1,35 @@
+---
+description: Правила работы с миграциями Django
+globs: backend/apps/**/migrations/*.py
+alwaysApply: false
+---
+
+# Миграции
+
+- Схемные миграции создаются командой `makemigrations`, руками не пишутся.
+  Руками пишутся только data-миграции.
+- **Применённая миграция не редактируется.** Изменение оформляется новой миграцией:
+  правка уже применённого файла расходится с состоянием базы на рабочем сервере (AR-22).
+- Data-миграции идемпотентны: `get_or_create`, а не `create`. Повторный запуск не должен
+  ломаться и не должен создавать дубли.
+- Data-миграция никогда не удаляет пользовательские данные и не перезаписывает то,
+  что мог изменить владелец сервиса (например, реквизиты в `CompanySettings`).
+- У каждой data-миграции есть обратная функция или явный `noop` с комментарием, почему
+  откат не требуется.
+- Ограничения целостности добавляются вместе с полем, а не откладываются (CS-18).
+
+## Идемпотентная data-миграция
+
+```python
+def create_service_warehouses(apps, schema_editor):
+    Warehouse = apps.get_model("clients", "Warehouse")
+    for kind, name in [("service_main", "Основной склад"), ("loaner_fund", "Подменный фонд")]:
+        Warehouse.objects.get_or_create(kind=kind, client=None, defaults={"name": name})
+
+
+class Migration(migrations.Migration):
+    operations = [migrations.RunPython(create_service_warehouses, migrations.RunPython.noop)]
+```
+
+- Права ролей раздаются data-миграциями в том слое, где появляется соответствующая модель:
+  прав на несуществующую модель не бывает.

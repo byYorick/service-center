@@ -1,0 +1,37 @@
+---
+description: Правила написания тестов
+globs: backend/tests/**/*.py
+alwaysApply: false
+---
+
+# Тесты
+
+Стратегия целиком — в `docs/08-testing.md`. Ключевое:
+
+- Приоритет у сервисного слоя: там живут инварианты. Тест на вьюху нужен для проверки прав
+  и формата ошибки.
+- У каждого бизнес-правила из `docs/04-business-rules.md` есть положительный и отрицательный
+  тест. Имя теста содержит номер правила (CS-32).
+- Данные создаются фабриками из `tests/factories/`, тест читается сверху вниз (CS-33).
+- Проверка ошибки включает проверку кода, а не только факта исключения (CS-34).
+- Деньги — `Decimal("100.50")`, сравнение с `float` не допускается (CS-35).
+- Сквозные сценарии помечаются `@pytest.mark.scenario`.
+- Реальный принтер не используется: устройство подменяется временным файлом,
+  проверяется содержимое отправленных байт.
+
+## Форма теста
+
+```python
+def test_br02_cannot_issue_more_than_balance(lot_factory, warehouse):
+    lot = lot_factory(quantity=Decimal("2"), warehouse=warehouse)
+
+    with pytest.raises(InsufficientStock) as exc:
+        stock.issue(lot=lot, warehouse=warehouse, quantity=Decimal("3"),
+                    kind=MovementKind.ORDER_OUT, document_ref="order:1", user=user)
+
+    assert exc.value.code == "insufficient_stock"
+    assert stock_selectors.lot_balance(lot) == Decimal("2")
+```
+
+Последняя проверка обязательна по смыслу: недостаточно убедиться, что исключение вылетело,
+нужно убедиться, что состояние не изменилось.

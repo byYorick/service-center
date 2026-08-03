@@ -1,0 +1,54 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-service_center}
+      POSTGRES_USER: ${POSTGRES_USER:-service_center}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-service_center}
+    volumes:
+      - pgdata_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-service_center} -d ${POSTGRES_DB:-service_center}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - "5433:5432"
+
+  api:
+    build: ./backend
+    env_file:
+      - .env
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.dev
+      DEBUG: "True"
+      DATABASE_URL: postgres://${POSTGRES_USER:-service_center}:${POSTGRES_PASSWORD:-service_center}@db:5432/${POSTGRES_DB:-service_center}
+    volumes:
+      - ./backend:/app
+      - media_data_dev:/app/media
+    working_dir: /app
+    command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: node:20-alpine
+    working_dir: /app
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    environment:
+      VITE_PROXY_TARGET: http://api:8000
+    command: ["sh", "-c", "npm install && npm run dev -- --host 0.0.0.0 --port 5173"]
+    ports:
+      - "5173:5173"
+    depends_on:
+      - api
+
+volumes:
+  pgdata_dev:
+  media_data_dev:
+  frontend_node_modules:

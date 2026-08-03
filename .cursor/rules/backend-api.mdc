@@ -1,0 +1,35 @@
+---
+description: Правила вьюх, сериализаторов и пермишенов DRF
+globs: backend/apps/**/views.py,backend/apps/**/serializers.py,backend/apps/**/permissions.py
+alwaysApply: false
+---
+
+# API
+
+- Вьюха разбирает запрос, вызывает сервис, отдаёт ответ. Логики в `perform_create`,
+  `perform_update` и переопределённых методах `ModelViewSet` быть не должно (AR-01, AR-14).
+- Действие, меняющее состояние, оформляется отдельным `@action` с именем-глаголом:
+  `post`, `void`, `transition`, `retry`.
+- Сериализатор не создаёт движений, оплат и не меняет статусы.
+- Списковые запросы обязаны использовать `select_related` и `prefetch_related` (AR-12).
+- Права — в пермишенах и в фильтрации queryset. Данные, недоступные роли (себестоимость,
+  маржа), не включаются в ответ, а не скрываются на клиенте (AR-16, BR-39).
+- Деньги сериализуются строкой (CS-13).
+- Формат ошибок и параметры списков — `docs/05-api-conventions.md`.
+
+## Тонкая вьюха
+
+```python
+class PurchaseViewSet(viewsets.ModelViewSet):
+    def get_queryset(self):
+        return Purchase.objects.select_related("supplier").prefetch_related("items__part")
+
+    @action(detail=True, methods=["post"])
+    def post_document(self, request, pk=None):
+        purchase = purchases.post(purchase=self.get_object(), user=request.user)
+        return Response(PurchaseSerializer(purchase).data)
+```
+
+- Ошибки бизнес-логики не перехватываются во вьюхе: обработчик DRF приводит
+  `BusinessRuleViolation` к общему формату с `code` и `rule` (AR-15).
+- Мастер видит только свои заказы — ограничение в queryset, не только в интерфейсе (BR-40).

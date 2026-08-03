@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-service_center}
+      POSTGRES_USER: ${POSTGRES_USER:-service_center}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-service_center}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-service_center} -d ${POSTGRES_DB:-service_center}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    env_file:
+      - .env
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      DATABASE_URL: postgres://${POSTGRES_USER:-service_center}:${POSTGRES_PASSWORD:-service_center}@db:5432/${POSTGRES_DB:-service_center}
+    volumes:
+      - media_data:/app/media
+    devices:
+      - "${LABEL_PRINTER_DEVICE}:/dev/usb/lp0"
+    group_add:
+      - lp
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - "8000"
+
+  web:
+    build: ./frontend
+    volumes:
+      - frontend_static:/out
+    # Populate shared volume with built static files, then idle.
+    command: ["sh", "-c", "cp -a /dist/. /out/ && exec tail -f /dev/null"]
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - frontend_static:/usr/share/nginx/html:ro
+      - media_data:/app/media:ro
+    depends_on:
+      - api
+      - web
+
+volumes:
+  pgdata:
+  frontend_static:
+  media_data:

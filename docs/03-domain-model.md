@@ -1,0 +1,268 @@
+# Модель данных
+
+Поля перечислены по существу: имя, тип, смысл. Технические поля `id`, `created_at`, `updated_at`,
+`created_by` есть у всех документов и отдельно не упоминаются.
+
+## Связи
+
+```mermaid
+erDiagram
+    Client ||--o{ Device : "владеет"
+    Client ||--o{ Warehouse : "свои склады"
+    Client ||--o{ RepairOrder : "обращения"
+    Device ||--o{ RepairOrder : "ремонты"
+    Warehouse ||--o{ StockMovement : "движения по складу"
+    Client ||--o{ StockMovement : "владелец давальческих"
+    Part ||--o{ StockLot : "партии"
+    StockLot ||--o{ StockMovement : "движения партии"
+    StockLot ||--o{ OrderPart : "установлено в ремонт"
+    StockLot ||--o{ SaleItem : "продано"
+    Purchase ||--o{ PurchaseItem : "позиции"
+    PurchaseItem ||--|| StockLot : "создаёт партию"
+    Teardown ||--o{ TeardownItem : "снятые детали"
+    TeardownItem ||--|| StockLot : "создаёт партию"
+    Supplier ||--o{ Purchase : "поставки"
+    Sale ||--o{ SaleItem : "позиции"
+    RepairOrder ||--o{ StatusChange : "история статусов"
+    RepairOrder ||--o{ OrderWork : "работы"
+    RepairOrder ||--o{ OrderPart : "запчасти"
+    RepairOrder ||--o{ Payment : "оплаты"
+    Sale ||--o{ Payment : "оплаты"
+    RepairOrder ||--o{ LoanerIssue : "выданные подмены"
+    WorkType ||--o{ OrderWork : "прайс работ"
+    LoanerItem ||--o{ LoanerIssue : "история выдач"
+    Payment ||--|| CashTransaction : "проводка"
+    LoanerIssue ||--o{ CashTransaction : "залог"
+    User ||--o{ RepairOrder : "мастер и приёмщик"
+```
+
+## accounts
+
+### User
+
+Расширяет `AbstractUser`. Поля: `full_name`, `phone`, `is_active`.
+Роль определяется членством в группе: `admin`, `receptionist`, `technician`, `storekeeper`.
+Группы создаются data-миграцией вместе с правами.
+
+## clients
+
+### Client
+
+- `kind` — частное лицо или организация
+- `name` — ФИО или наименование
+- `phone`, `email`
+- `inn`, `legal_address` — заполняются для организации
+- `note` — свободный комментарий
+- `is_active`
+
+### Warehouse
+
+Единая модель для складов сервиса и клиентов.
+
+- `kind` — `service_main`, `loaner_fund`, `exchange_fund`, `consignment_zone`, `client`
+- `client` — заполнен только для `kind = client`, иначе пусто
+- `name`, `code`, `address`
+- `is_active`
+
+Склады сервиса с видами `service_main`, `loaner_fund`, `exchange_fund`, `consignment_zone`
+создаются data-миграцией как единственные экземпляры своего вида.
+
+### Device
+
+- `client` — владелец
+- `site` — склад или объект клиента, где оборудование эксплуатируется, необязательно
+- `kind`, `brand`, `model`, `serial_number`
+- `note`
+
+## warehouse
+
+### PartCategory
+
+- `name`, `parent` — дерево категорий
+
+### Part
+
+Каталожная позиция без количества.
+
+- `category`
+- `article` — артикул, уникальный
+- `name`, `unit`
+- `sale_price` — базовая цена продажи новой детали
+- `min_stock` — порог для подсветки в отчёте
+- `is_active`
+
+### StockLot
+
+Единица учёта склада. Количество и деньги считаются по партиям.
+
+- `part`
+- `condition` — `new`, `used`, `refurbished`
+- `unit_cost` — себестоимость единицы, для давальческих и обменных равна нулю
+- `sale_price` — индивидуальная цена продажи, необязательно; если пусто, берётся `part.sale_price`
+- `source` — `purchase`, `teardown`, `exchange`, `loaner`, `client`
+- `source_ref` — ссылка на документ-основание: имя модели и идентификатор
+- `barcode` — цифровой код с префиксом `2`
+- `received_at`
+- `note` — описание состояния для Б/У
+
+Партия не хранит текущее количество и текущий склад: и то и другое вычисляется из движений.
+
+### StockMovement
+
+Единственный источник правды об остатках.
+
+- `lot`
+- `warehouse` — куда или откуда
+- `owner` — клиент-владелец или пусто для собственности сервиса
+- `quantity` — со знаком: приход положительный, расход отрицательный
+- `kind` — `purchase_in`, `transfer_out`, `transfer_in`, `order_out`, `order_return`,
+  `sale_out`, `sale_return`, `teardown_in`, `teardown_out`, `write_off`, `inventory_adjust`,
+  `client_in`, `client_out`
+- `document_ref` — имя модели и идентификатор документа-основания
+- `comment`
+
+Перемещение между складами оформляется парой движений с одинаковым `document_ref`.
+
+Остаток вычисляется как сумма `quantity` по срезу. Основные срезы: по партии,
+по партии и складу, по номенклатуре и владельцу.
+
+### Inventory, InventoryItem
+
+Документ инвентаризации по складу: фактическое количество по партиям, расхождение,
+и движения типа `inventory_adjust` при проведении.
+
+## trade
+
+### Supplier
+
+- `name`, `phone`, `contact_person`, `note`, `is_active`
+
+### Purchase, PurchaseItem
+
+- `Purchase`: `supplier`, `date`, `document_number` — номер документа поставщика,
+  `total` — вычисляется, `cash_transaction` — проводка расхода, `note`
+- `PurchaseItem`: `part`, `condition`, `quantity`, `unit_cost`, `sale_price`,
+  `reserved_for_order` — заказ-наряд, ожидающий эту запчасть, необязательно, `lot` — созданная партия
+
+### Sale, SaleItem
+
+- `Sale`: `client` — необязательно для розницы без клиента, `date`, `number`,
+  `discount`, `total`, `cost_total`, `margin` — вычисляемые, `status` — черновик или проведена
+- `SaleItem`: `lot`, `quantity`, `price`, `unit_cost` — фиксируется на момент продажи
+
+Возврат от покупателя оформляется документом `SaleReturn` со ссылкой на продажу
+и движениями `sale_return` по исходным партиям.
+
+### Teardown, TeardownItem
+
+- `Teardown`: `source_lot` или `source_loaner_item` — что разбирается, `date`,
+  `source_cost` — себестоимость донора, `note`
+- `TeardownItem`: `part`, `quantity`, `estimated_value` — оценка, `allocated_cost` — рассчитанная
+  доля себестоимости донора, `lot` — созданная партия
+
+Себестоимость донора распределяется пропорционально `estimated_value`. Неликвид оформляется
+позицией с нулевой оценкой и списывается движением `write_off`.
+
+## orders
+
+### RepairOrder
+
+- `number` — `ГОД-ННННН`, сквозной в пределах года
+- `client`, `device`
+- `status`, `closure_type`
+- `receptionist`, `technician`
+- `accepted_at`, `promised_at`, `closed_at`
+- `defect_declared` — неисправность со слов клиента
+- `completeness`, `appearance` — комплектность и внешнее состояние при приёме
+- `diagnosis` — заключение мастера
+- `urgency`
+- `estimate` — предварительная стоимость, озвученная клиенту
+- `discount`
+- `warranty_days`
+- `barcode` — цифровой код с префиксом `1`
+
+Вычисляемые свойства: `works_total`, `parts_total`, `loaner_total`, `total`, `paid`,
+`deposit_applied`, `debt`, `cost_total`, `margin`.
+
+### StatusChange
+
+- `order`, `from_status`, `to_status`, `user`, `created_at`, `comment`
+
+### OrderWork
+
+- `order`, `work_type`, `quantity`, `price`, `performer`, `discount`
+
+### OrderPart
+
+- `order`, `lot`, `quantity`, `price`, `unit_cost`, `is_consignment`
+
+Для давальческой детали `price` равен нулю, `unit_cost` равен нулю, `is_consignment` истинно.
+
+### WorkType
+
+- `name`, `price`, `default_duration`, `category`, `is_active`
+
+## loaners
+
+### LoanerItem
+
+- `part` — номенклатура, к которой относится единица
+- `inventory_no` — инвентарный номер, уникальный
+- `serial_number`
+- `condition`
+- `state` — `in_fund`, `at_client`, `sold`, `repairing`, `written_off`
+- `exchange_price` — цена при обмене
+- `acquired_cost`, `invested_cost` — стоимость поступления и накопленные вложения в восстановление
+- `origin` — `purchase`, `exchange`, `own_stock`
+- `origin_order` — заказ, по которому единица попала в фонд, необязательно
+- `barcode` — цифровой код с префиксом `3`
+
+### LoanerIssue
+
+- `order`, `item`
+- `issued_at`, `issued_by`, `due_date`
+- `deposit_amount`
+- `resolution` — `pending`, `returned`, `exchanged`, `lost`
+- `resolved_at`, `resolved_by`
+- `condition_on_return`, `comment`
+
+## finance
+
+### Payment
+
+- `order` или `sale` — заполнено ровно одно
+- `amount`
+- `method` — `cash`, `card`, `transfer`
+- `kind` — `advance`, `final`, `deposit_applied`, `refund`
+- `cash_transaction`
+- `user`
+
+### CashTransaction
+
+- `direction` — приход или расход
+- `kind` — `repair_revenue`, `sale_revenue`, `deposit_in`, `deposit_out`, `deposit_applied`,
+  `purchase_expense`, `other_in`, `other_out`
+- `amount`, `method`
+- `document_ref`
+- `user`, `created_at`, `comment`
+
+Залоговые операции учитываются отдельно от выручки: баланс кассы и выручка за смену
+считаются разными выборками по `kind`.
+
+## printing
+
+### PrintJob
+
+- `template` — вид этикетки
+- `object_ref` — что печатали
+- `payload_size`, `copies`
+- `status` — `queued`, `printed`, `failed`
+- `error`
+- `user`, `created_at`
+
+## Настройки организации
+
+### CompanySettings
+
+Одна запись: наименование, телефон, адрес, условия хранения оборудования, срок гарантии
+по умолчанию, текст обязательств при выдаче подмены. Используется в печатных формах.
