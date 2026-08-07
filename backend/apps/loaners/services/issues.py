@@ -245,8 +245,18 @@ def resolve_return(
         comment=comment,
     )
     item.condition = condition_on_return
-    item.state = LoanerItemState.REPAIRING if needs_repair else LoanerItemState.IN_FUND
+    item.state = LoanerItemState.IN_FUND
     item.save(update_fields=["condition", "state", "updated_at"])
+
+    if needs_repair:
+        # BR-46: восстановление только через документ LoanerRepair.
+        from apps.loaners.services import repairs as repairs_service
+
+        repairs_service.create_draft(
+            item=item,
+            user=user,
+            note=comment.strip() or "Возврат с повреждением",
+        )
 
     if deposit_action == DepositAction.REFUND:
         _deposit_out(issue=locked, user=user)

@@ -18,14 +18,18 @@ from apps.loaners.models import (
     LoanerIssue,
     LoanerItemState,
     LoanerOrigin,
+    LoanerRepair,
+    LoanerRepairStatus,
     LoanerResolution,
 )
 from apps.loaners.services import fund as fund_service
 from apps.loaners.services import issues as issues_service
+from apps.loaners.services import repairs as repairs_service
 from apps.orders import selectors as order_selectors
 from apps.orders.models import ClosureType, OrderStatus
 from apps.orders.services import orders as orders_service
 from apps.orders.services import works as works_service
+from apps.warehouse import selectors as stock_selectors
 from apps.warehouse.models import LotCondition, LotSource, MovementKind, StockLot, StockMovement
 from apps.warehouse.services import stock as stock_service
 from tests.factories.catalogs import PartFactory, WorkTypeFactory
@@ -207,6 +211,10 @@ def test_br24_damaged_return_sends_to_repairing() -> None:
     )
     item.refresh_from_db()
     assert item.state == LoanerItemState.REPAIRING
+    assert LoanerRepair.objects.filter(
+        item=item,
+        status=LoanerRepairStatus.DRAFT,
+    ).exists()
 
 
 @pytest.mark.django_db
@@ -276,20 +284,152 @@ def test_br26_lost_retains_deposit_and_writes_off() -> None:
 @pytest.mark.django_db
 def test_br27_repair_accumulates_invested_cost() -> None:
     user = UserFactory()
+    warehouse = service_main_warehouse()
     item = LoanerItemFactory(invested_cost=Decimal("0.00"))
-    fund_service.send_to_repair(item=item, user=user)
+    lot = StockLotFactory(unit_cost=Decimal("100.00"))
+    stock_service.receive(
+        lot=lot,
+        warehouse=warehouse,
+        quantity="5",
+        kind=MovementKind.PURCHASE_IN,
+        document_ref="seed",
+        user=user,
+    )
+    work_type = WorkTypeFactory(price=Decimal("50.00"))
+
+    repair = repairs_service.create_draft(item=item, user=user)
     item.refresh_from_db()
     assert item.state == LoanerItemState.REPAIRING
 
-    fund_service.return_from_repair(item=item, invested_cost="350.00", user=user)
+    repairs_service.add_part(repair=repair, lot=lot, quantity="2")
+    repairs_service.add_work(repair=repair, work_type=work_type, quantity="1")
+    repairs_service.post(repair=repair, user=user)
+
+    item.refresh_from_db()
+    repair.refresh_from_db()
+    assert repair.status == LoanerRepairStatus.POSTED
+    assert item.state == LoanerItemState.IN_FUND
+    # 2×100 + 1×50 = 250
+    assert item.invested_cost == Decimal("250.00")
+    assert (
+        StockMovement.objects.filter(
+            document_ref=f"loanerrepair:{repair.pk}",
+            kind=MovementKind.WRITE_OFF,
+        ).count()
+        == 1
+    )
+    assert stock_selectors.lot_balance(lot, warehouse=warehouse, owner=None) == Decimal("3")
+
+    repair2 = repairs_service.create_draft(item=item, user=user)
+    repairs_service.add_work(
+        repair=repair2,
+        work_type=work_type,
+        quantity="1",
+        price="50.00",
+    )
+    repairs_service.post(repair=repair2, user=user)
+    item.refresh_from_db()
+    assert item.invested_cost == Decimal("300.00")
+
+
+@pytest.mark.django_db
+def test_br46_delete_draft_returns_to_fund() -> None:
+    user = UserFactory()
+    item = LoanerItemFactory()
+    repair = repairs_service.create_draft(item=item, user=user, note="тест")
+    item.refresh_from_db()
+    assert item.state == LoanerItemState.REPAIRING
+
+    repairs_service.delete_draft(repair=repair)
     item.refresh_from_db()
     assert item.state == LoanerItemState.IN_FUND
-    assert item.invested_cost == Decimal("350.00")
+    assert not LoanerRepair.objects.filter(pk=repair.pk).exists()
 
-    fund_service.send_to_repair(item=item, user=user)
-    fund_service.return_from_repair(item=item, invested_cost="50.00", user=user)
+
+@pytest.mark.django_db
+def test_br46_void_reverses_stock_and_invested_cost() -> None:
+    user = UserFactory()
+    warehouse = service_main_warehouse()
+    item = LoanerItemFactory(invested_cost=Decimal("10.00"))
+    lot = StockLotFactory(unit_cost=Decimal("40.00"))
+    stock_service.receive(
+        lot=lot,
+        warehouse=warehouse,
+        quantity="3",
+        kind=MovementKind.PURCHASE_IN,
+        document_ref="seed",
+        user=user,
+    )
+    repair = repairs_service.create_draft(item=item, user=user)
+    repairs_service.add_part(repair=repair, lot=lot, quantity="1")
+    repairs_service.post(repair=repair, user=user)
     item.refresh_from_db()
-    assert item.invested_cost == Decimal("400.00")
+    assert item.invested_cost == Decimal("50.00")
+    assert stock_selectors.lot_balance(lot, warehouse=warehouse, owner=None) == Decimal("2")
+
+    repairs_service.void(repair=repair, user=user)
+    item.refresh_from_db()
+    repair.refresh_from_db()
+    assert repair.status == LoanerRepairStatus.VOIDED
+    assert item.state == LoanerItemState.IN_FUND
+    assert item.invested_cost == Decimal("10.00")
+    assert stock_selectors.lot_balance(lot, warehouse=warehouse, owner=None) == Decimal("3")
+
+
+@pytest.mark.django_db
+def test_br46_repairing_cannot_be_issued() -> None:
+    user = UserFactory()
+    order = RepairOrderFactory(status=OrderStatus.IN_REPAIR, closed_at=None)
+    item = LoanerItemFactory()
+    repairs_service.create_draft(item=item, user=user)
+    item.refresh_from_db()
+    assert item.state == LoanerItemState.REPAIRING
+
+    with pytest.raises(BusinessRuleViolation) as exc:
+        issues_service.issue(
+            order=order,
+            item=item,
+            deposit_amount="100.00",
+            due_date=_due(),
+            user=user,
+        )
+    assert exc.value.code == "loaner_not_in_fund"
+    assert exc.value.rule == "BR-21"
+
+
+@pytest.mark.django_db
+def test_br46_second_draft_rejected() -> None:
+    user = UserFactory()
+    item = LoanerItemFactory()
+    repairs_service.create_draft(item=item, user=user)
+    # Симулируем конфликт: draft открыт, но state снова in_fund.
+    item.state = LoanerItemState.IN_FUND
+    item.save(update_fields=["state", "updated_at"])
+
+    with pytest.raises(BusinessRuleViolation) as exc:
+        repairs_service.create_draft(item=item, user=user)
+    assert exc.value.code == "repair_already_open"
+
+
+@pytest.mark.django_db
+def test_br46_post_empty_rejected() -> None:
+    user = UserFactory()
+    item = LoanerItemFactory()
+    repair = repairs_service.create_draft(item=item, user=user)
+    with pytest.raises(BusinessRuleViolation) as exc:
+        repairs_service.post(repair=repair, user=user)
+    assert exc.value.code == "repair_empty"
+
+
+@pytest.mark.django_db
+def test_br46_consignment_part_rejected() -> None:
+    user = UserFactory()
+    item = LoanerItemFactory()
+    lot = StockLotFactory(source=LotSource.CLIENT, unit_cost=Decimal("0.00"))
+    repair = repairs_service.create_draft(item=item, user=user)
+    with pytest.raises(BusinessRuleViolation) as exc:
+        repairs_service.add_part(repair=repair, lot=lot, quantity="1")
+    assert exc.value.code == "consignment_not_allowed"
 
 
 @pytest.mark.django_db

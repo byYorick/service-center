@@ -9,7 +9,12 @@ import type {
   LoanerItemCreate,
   LoanerItemList,
   LoanerLostWrite,
-  LoanerReturnFromRepairWrite,
+  LoanerRepair,
+  LoanerRepairCreate,
+  LoanerRepairPart,
+  LoanerRepairPartWrite,
+  LoanerRepairWork,
+  LoanerRepairWorkWrite,
   LoanerReturnWrite,
   LoanerWriteOffWrite,
   LoanersOnHandPagedReport,
@@ -17,10 +22,12 @@ import type {
   OrderLoanerIssueWrite,
   OrderLoanerListResponse,
   PaginatedLoanerItemList,
+  PaginatedLoanerRepairList,
 } from "../types";
 
 async function invalidateLoanerFund(queryClient: ReturnType<typeof useQueryClient>) {
   await queryClient.invalidateQueries({ queryKey: keys.loanerItems.all });
+  await queryClient.invalidateQueries({ queryKey: keys.loanerRepairs.all });
   await queryClient.invalidateQueries({ queryKey: keys.reports.all });
   await queryClient.invalidateQueries({ queryKey: keys.stock.all });
   await queryClient.invalidateQueries({ queryKey: keys.lots.all });
@@ -36,6 +43,7 @@ async function invalidateOrderLoaners(
   await queryClient.invalidateQueries({ queryKey: keys.orders.paymentsAll(orderId) });
   await queryClient.invalidateQueries({ queryKey: keys.loanerItems.all });
   await queryClient.invalidateQueries({ queryKey: keys.loanerIssues.all });
+  await queryClient.invalidateQueries({ queryKey: keys.loanerRepairs.all });
   await queryClient.invalidateQueries({ queryKey: keys.cash.all });
   await queryClient.invalidateQueries({ queryKey: keys.reports.all });
   await queryClient.invalidateQueries({ queryKey: keys.stock.all });
@@ -78,37 +86,6 @@ export function useCreateLoanerItem() {
   });
 }
 
-export function useSendLoanerToRepair() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: number) => {
-      const { data } = await apiClient.post<LoanerItem>(`/loaner-items/${id}/send-to-repair/`, {});
-      return data;
-    },
-    onSuccess: async (data) => {
-      await invalidateLoanerFund(queryClient);
-      await queryClient.invalidateQueries({ queryKey: keys.loanerItems.detail(data.id) });
-    },
-  });
-}
-
-export function useReturnLoanerFromRepair() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, ...payload }: LoanerReturnFromRepairWrite & { id: number }) => {
-      const { data } = await apiClient.post<LoanerItem>(
-        `/loaner-items/${id}/return-from-repair/`,
-        payload,
-      );
-      return data;
-    },
-    onSuccess: async (data) => {
-      await invalidateLoanerFund(queryClient);
-      await queryClient.invalidateQueries({ queryKey: keys.loanerItems.detail(data.id) });
-    },
-  });
-}
-
 export function useWriteOffLoanerItem() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -119,6 +96,133 @@ export function useWriteOffLoanerItem() {
     onSuccess: async (data) => {
       await invalidateLoanerFund(queryClient);
       await queryClient.invalidateQueries({ queryKey: keys.loanerItems.detail(data.id) });
+    },
+  });
+}
+
+export function useLoanerRepairs(params?: ListQueryParams, enabled = true) {
+  return useQuery({
+    queryKey: keys.loanerRepairs.list(params),
+    enabled,
+    queryFn: async (): Promise<PaginatedLoanerRepairList> => {
+      const { data } = await apiClient.get<PaginatedLoanerRepairList>("/loaner-repairs/", {
+        params: toSearchParams(params),
+      });
+      return data;
+    },
+  });
+}
+
+export function useLoanerRepair(id: number | undefined) {
+  return useQuery({
+    queryKey: keys.loanerRepairs.detail(id ?? 0),
+    enabled: Boolean(id),
+    queryFn: async (): Promise<LoanerRepair> => {
+      const { data } = await apiClient.get<LoanerRepair>(`/loaner-repairs/${id}/`);
+      return data;
+    },
+  });
+}
+
+export function useCreateLoanerRepair() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: LoanerRepairCreate) => {
+      const { data } = await apiClient.post<LoanerRepair>("/loaner-repairs/", payload);
+      return data;
+    },
+    onSuccess: async (data) => {
+      await invalidateLoanerFund(queryClient);
+      await queryClient.invalidateQueries({ queryKey: keys.loanerRepairs.detail(data.id) });
+      await queryClient.invalidateQueries({ queryKey: keys.loanerItems.detail(data.item) });
+    },
+  });
+}
+
+export function useAddLoanerRepairPart(repairId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: LoanerRepairPartWrite) => {
+      const { data } = await apiClient.post<LoanerRepairPart>(
+        `/loaner-repairs/${repairId}/parts/`,
+        payload,
+      );
+      return data;
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.loanerRepairs.detail(repairId) });
+      await queryClient.invalidateQueries({ queryKey: keys.loanerRepairs.all });
+      await queryClient.invalidateQueries({ queryKey: keys.lots.all });
+    },
+  });
+}
+
+export function useDeleteLoanerRepairPart(repairId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (partId: number) => {
+      await apiClient.delete(`/loaner-repairs/${repairId}/parts/${partId}/`);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.loanerRepairs.detail(repairId) });
+      await queryClient.invalidateQueries({ queryKey: keys.loanerRepairs.all });
+    },
+  });
+}
+
+export function useAddLoanerRepairWork(repairId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: LoanerRepairWorkWrite) => {
+      const { data } = await apiClient.post<LoanerRepairWork>(
+        `/loaner-repairs/${repairId}/works/`,
+        payload,
+      );
+      return data;
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.loanerRepairs.detail(repairId) });
+      await queryClient.invalidateQueries({ queryKey: keys.loanerRepairs.all });
+    },
+  });
+}
+
+export function useDeleteLoanerRepairWork(repairId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (workId: number) => {
+      await apiClient.delete(`/loaner-repairs/${repairId}/works/${workId}/`);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.loanerRepairs.detail(repairId) });
+      await queryClient.invalidateQueries({ queryKey: keys.loanerRepairs.all });
+    },
+  });
+}
+
+export function usePostLoanerRepair() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      const { data } = await apiClient.post<LoanerRepair>(`/loaner-repairs/${id}/post/`, {});
+      return data;
+    },
+    onSuccess: async (data) => {
+      await invalidateLoanerFund(queryClient);
+      await queryClient.invalidateQueries({ queryKey: keys.loanerRepairs.detail(data.id) });
+      await queryClient.invalidateQueries({ queryKey: keys.loanerItems.detail(data.item) });
+    },
+  });
+}
+
+export function useDeleteLoanerRepair() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      await apiClient.delete(`/loaner-repairs/${id}/`);
+    },
+    onSuccess: async () => {
+      await invalidateLoanerFund(queryClient);
     },
   });
 }

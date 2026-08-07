@@ -11,8 +11,12 @@ from apps.loaners.models import (
     LoanerItem,
     LoanerItemState,
     LoanerOrigin,
+    LoanerRepair,
+    LoanerRepairPart,
+    LoanerRepairWork,
     LoanerResolution,
 )
+from apps.loaners.services import repairs as repairs_service
 from apps.orders import selectors as order_selectors
 from apps.orders.models import RepairOrder
 from apps.warehouse.models import LotCondition
@@ -200,14 +204,6 @@ class LoanerItemCreateSerializer(serializers.Serializer):
         return attrs
 
 
-class InvestedCostSerializer(serializers.Serializer):
-    invested_cost = serializers.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        coerce_to_string=True,
-    )
-
-
 class WriteOffSerializer(serializers.Serializer):
     reason = serializers.CharField()
 
@@ -279,6 +275,175 @@ class LoanerOnHandRowSerializer(serializers.Serializer):
     overdue = serializers.BooleanField()
 
 
+class LoanerRepairPartSerializer(serializers.ModelSerializer):
+    lot = serializers.IntegerField(source="lot_id", read_only=True)
+    part_article = serializers.CharField(source="lot.part.article", read_only=True)
+    part_name = serializers.CharField(source="lot.part.name", read_only=True)
+    quantity = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        coerce_to_string=True,
+        read_only=True,
+    )
+    unit_cost = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LoanerRepairPart
+        fields = (
+            "id",
+            "lot",
+            "part_article",
+            "part_name",
+            "quantity",
+            "unit_cost",
+        )
+        read_only_fields = fields
+
+    def _request_user(self):
+        request = self.context.get("request")
+        return getattr(request, "user", None) if request is not None else None
+
+    def get_unit_cost(self, obj: LoanerRepairPart) -> str | None:
+        if not user_can_view_cost(self._request_user()):
+            return None
+        if obj.unit_cost is not None:
+            return _money(obj.unit_cost)
+        # До проведения — preview из партии.
+        return _money(obj.lot.unit_cost)
+
+
+class LoanerRepairWorkSerializer(serializers.ModelSerializer):
+    work_type = serializers.IntegerField(source="work_type_id", read_only=True)
+    work_type_name = serializers.CharField(source="work_type.name", read_only=True)
+    quantity = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        coerce_to_string=True,
+        read_only=True,
+    )
+    price = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        coerce_to_string=True,
+        read_only=True,
+    )
+
+    class Meta:
+        model = LoanerRepairWork
+        fields = (
+            "id",
+            "work_type",
+            "work_type_name",
+            "quantity",
+            "price",
+        )
+        read_only_fields = fields
+
+
+class LoanerRepairListSerializer(serializers.ModelSerializer):
+    item = serializers.IntegerField(source="item_id", read_only=True)
+    item_inventory_no = serializers.CharField(source="item.inventory_no", read_only=True)
+    cost_total = serializers.SerializerMethodField()
+
+    class Meta:
+        model = LoanerRepair
+        fields = (
+            "id",
+            "status",
+            "item",
+            "item_inventory_no",
+            "cost_total",
+            "created_at",
+            "posted_at",
+            "voided_at",
+        )
+        read_only_fields = fields
+
+    def _request_user(self):
+        request = self.context.get("request")
+        return getattr(request, "user", None) if request is not None else None
+
+    def get_cost_total(self, obj: LoanerRepair) -> str | None:
+        if not user_can_view_cost(self._request_user()):
+            return None
+        return _money(repairs_service.cost_total(repair=obj))
+
+
+class LoanerRepairDetailSerializer(LoanerRepairListSerializer):
+    item_state = serializers.CharField(source="item.state", read_only=True)
+    note = serializers.CharField(read_only=True)
+    parts = LoanerRepairPartSerializer(many=True, read_only=True)
+    works = LoanerRepairWorkSerializer(many=True, read_only=True)
+    parts_cost = serializers.SerializerMethodField()
+    works_cost = serializers.SerializerMethodField()
+    created_by = serializers.IntegerField(source="created_by_id", read_only=True)
+
+    class Meta(LoanerRepairListSerializer.Meta):
+        fields = (
+            "id",
+            "status",
+            "item",
+            "item_inventory_no",
+            "item_state",
+            "note",
+            "parts",
+            "works",
+            "parts_cost",
+            "works_cost",
+            "cost_total",
+            "created_at",
+            "posted_at",
+            "voided_at",
+            "created_by",
+        )
+        read_only_fields = fields
+
+    def get_parts_cost(self, obj: LoanerRepair) -> str | None:
+        if not user_can_view_cost(self._request_user()):
+            return None
+        return _money(repairs_service.parts_cost(repair=obj))
+
+    def get_works_cost(self, obj: LoanerRepair) -> str | None:
+        if not user_can_view_cost(self._request_user()):
+            return None
+        return _money(repairs_service.works_cost(repair=obj))
+
+
+class LoanerRepairCreateSerializer(serializers.Serializer):
+    item = serializers.IntegerField()
+    note = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class LoanerRepairNoteSerializer(serializers.Serializer):
+    note = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class LoanerRepairPartWriteSerializer(serializers.Serializer):
+    lot = serializers.IntegerField()
+    quantity = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        coerce_to_string=True,
+    )
+
+
+class LoanerRepairWorkWriteSerializer(serializers.Serializer):
+    work_type = serializers.IntegerField()
+    quantity = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        coerce_to_string=True,
+        required=False,
+        default=Decimal("1"),
+    )
+    price = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        coerce_to_string=True,
+        required=False,
+    )
+
+
 def order_money_block(*, order: RepairOrder) -> dict[str, str]:
     money = order_selectors.order_money(order=order)
     totals = order_selectors.order_totals(order=order)
@@ -308,3 +473,12 @@ def serialize_loaner_item(
 def serialize_loaner_issue(issue: LoanerIssue) -> dict:
     obj = LoanerIssue.objects.select_related("item", "order").get(pk=issue.pk)
     return LoanerIssueSerializer(obj).data
+
+
+def serialize_loaner_repair(repair: LoanerRepair, *, request) -> dict:
+    obj = (
+        LoanerRepair.objects.select_related("item", "item__part", "created_by")
+        .prefetch_related("parts__lot__part", "works__work_type")
+        .get(pk=repair.pk)
+    )
+    return LoanerRepairDetailSerializer(obj, context={"request": request}).data

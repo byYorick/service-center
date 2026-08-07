@@ -74,6 +74,37 @@ def _grant_loaner_api_perms() -> None:
             [
                 ("loaners", "loaneritem", ["add_loaneritem", "change_loaneritem"]),
                 ("loaners", "loanerissue", ["add_loanerissue", "change_loanerissue"]),
+                (
+                    "loaners",
+                    "loanerrepair",
+                    [
+                        "view_loanerrepair",
+                        "add_loanerrepair",
+                        "change_loanerrepair",
+                        "delete_loanerrepair",
+                    ],
+                ),
+                (
+                    "loaners",
+                    "loanerrepairpart",
+                    [
+                        "view_loanerrepairpart",
+                        "add_loanerrepairpart",
+                        "change_loanerrepairpart",
+                        "delete_loanerrepairpart",
+                    ],
+                ),
+                (
+                    "loaners",
+                    "loanerrepairwork",
+                    [
+                        "view_loanerrepairwork",
+                        "add_loanerrepairwork",
+                        "change_loanerrepairwork",
+                        "delete_loanerrepairwork",
+                    ],
+                ),
+                ("orders", "worktype", ["view_worktype"]),
                 ("warehouse", "stocklot", ["view_stocklot", "view_cost"]),
                 ("warehouse", "stockmovement", ["add_stockmovement", "change_stockmovement"]),
             ],
@@ -148,7 +179,68 @@ def test_technician_cannot_view_loaner_fund(api: APIClient) -> None:
 
 
 @pytest.mark.django_db
-def test_send_to_repair_and_return_from_repair(api: APIClient) -> None:
+def test_loaner_repair_api_create_post_flow(api: APIClient) -> None:
+    _grant_loaner_api_perms()
+    storekeeper = make_storekeeper()
+    warehouse = service_main_warehouse()
+    item = LoanerItemFactory(invested_cost=Decimal("0.00"))
+    lot = StockLotFactory(unit_cost=Decimal("75.00"))
+    stock_service.receive(
+        lot=lot,
+        warehouse=warehouse,
+        quantity="4",
+        kind=MovementKind.PURCHASE_IN,
+        document_ref="seed",
+        user=storekeeper,
+    )
+    work_type = WorkTypeFactory(price=Decimal("25.00"))
+
+    create = api.post(
+        "/api/v1/loaner-repairs/",
+        {"item": item.pk, "note": "восстановление"},
+        format="json",
+        **_auth(storekeeper),
+    )
+    assert create.status_code == 201, create.data
+    assert create.data["status"] == "draft"
+    repair_id = create.data["id"]
+
+    item_resp = api.get(f"/api/v1/loaner-items/{item.pk}/", **_auth(storekeeper))
+    assert item_resp.data["state"] == LoanerItemState.REPAIRING
+
+    part = api.post(
+        f"/api/v1/loaner-repairs/{repair_id}/parts/",
+        {"lot": lot.pk, "quantity": "1"},
+        format="json",
+        **_auth(storekeeper),
+    )
+    assert part.status_code == 201, part.data
+
+    work = api.post(
+        f"/api/v1/loaner-repairs/{repair_id}/works/",
+        {"work_type": work_type.pk},
+        format="json",
+        **_auth(storekeeper),
+    )
+    assert work.status_code == 201, work.data
+
+    posted = api.post(
+        f"/api/v1/loaner-repairs/{repair_id}/post/",
+        {},
+        format="json",
+        **_auth(storekeeper),
+    )
+    assert posted.status_code == 200, posted.data
+    assert posted.data["status"] == "posted"
+    assert posted.data["cost_total"] == "100.00"
+
+    item.refresh_from_db()
+    assert item.state == LoanerItemState.IN_FUND
+    assert item.invested_cost == Decimal("100.00")
+
+
+@pytest.mark.django_db
+def test_legacy_send_return_repair_endpoints_removed(api: APIClient) -> None:
     _grant_loaner_api_perms()
     storekeeper = make_storekeeper()
     item = LoanerItemFactory()
@@ -159,8 +251,7 @@ def test_send_to_repair_and_return_from_repair(api: APIClient) -> None:
         format="json",
         **_auth(storekeeper),
     )
-    assert send.status_code == 200, send.data
-    assert send.data["state"] == LoanerItemState.REPAIRING
+    assert send.status_code == 404
 
     back = api.post(
         f"/api/v1/loaner-items/{item.pk}/return-from-repair/",
@@ -168,9 +259,7 @@ def test_send_to_repair_and_return_from_repair(api: APIClient) -> None:
         format="json",
         **_auth(storekeeper),
     )
-    assert back.status_code == 200, back.data
-    assert back.data["state"] == LoanerItemState.IN_FUND
-    assert back.data["invested_cost"] == "350.00"
+    assert back.status_code == 404
 
 
 @pytest.mark.django_db

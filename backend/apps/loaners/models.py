@@ -192,3 +192,146 @@ class LoanerIssue(TimeStampedModel):
 
     def __str__(self) -> str:
         return f"Выдача {self.pk}: {self.item_id} → заказ {self.order_id}"
+
+
+class LoanerRepairStatus(models.TextChoices):
+    DRAFT = "draft", "Черновик"
+    POSTED = "posted", "Проведён"
+    VOIDED = "voided", "Отменён"
+
+
+class LoanerRepair(TimeStampedModel):
+    """Учётный документ восстановления подменной единицы (BR-27, BR-46)."""
+
+    item = models.ForeignKey(
+        LoanerItem,
+        on_delete=models.PROTECT,
+        related_name="repairs",
+        verbose_name="Единица фонда",
+    )
+    status = models.CharField(
+        "Статус",
+        max_length=16,
+        choices=LoanerRepairStatus.choices,
+        default=LoanerRepairStatus.DRAFT,
+        db_index=True,
+    )
+    note = models.TextField("Примечание", blank=True, default="")
+    posted_at = models.DateTimeField("Проведён", null=True, blank=True)
+    voided_at = models.DateTimeField("Отменён", null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="loaner_repairs_created",
+        verbose_name="Автор",
+    )
+
+    class Meta:
+        verbose_name = "Ремонт подмены"
+        verbose_name_plural = "Ремонты подмен"
+        ordering = ("-created_at", "-id")
+        constraints = [
+            # Не больше одного черновика на единицу одновременно (BR-46).
+            models.UniqueConstraint(
+                fields=("item",),
+                condition=Q(status="draft"),
+                name="loaners_repair_one_draft_per_item",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["status", "created_at"], name="loaners_repair_st_cr_idx"),
+            models.Index(fields=["item", "status"], name="loaners_repair_item_st_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Ремонт подмены #{self.pk} ({self.get_status_display()})"
+
+
+class LoanerRepairPart(TimeStampedModel):
+    repair = models.ForeignKey(
+        LoanerRepair,
+        on_delete=models.CASCADE,
+        related_name="parts",
+        verbose_name="Ремонт",
+    )
+    lot = models.ForeignKey(
+        "warehouse.StockLot",
+        on_delete=models.PROTECT,
+        related_name="loaner_repair_parts",
+        verbose_name="Партия",
+    )
+    quantity = models.DecimalField(
+        "Количество",
+        max_digits=12,
+        decimal_places=3,
+    )
+    # Снимок себестоимости при проведении (BR-27); до post — null.
+    unit_cost = models.DecimalField(
+        "Себестоимость единицы",
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        verbose_name = "Позиция ремонта подмены"
+        verbose_name_plural = "Позиции ремонта подмены"
+        ordering = ("id",)
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity__gt=0),
+                name="loaners_repairpart_quantity_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(unit_cost__isnull=True) | Q(unit_cost__gte=0),
+                name="loaners_repairpart_unit_cost_non_negative",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Ремонт {self.repair_id}: партия {self.lot_id} × {self.quantity}"
+
+
+class LoanerRepairWork(TimeStampedModel):
+    repair = models.ForeignKey(
+        LoanerRepair,
+        on_delete=models.CASCADE,
+        related_name="works",
+        verbose_name="Ремонт",
+    )
+    work_type = models.ForeignKey(
+        "orders.WorkType",
+        on_delete=models.PROTECT,
+        related_name="loaner_repair_works",
+        verbose_name="Вид работ",
+    )
+    quantity = models.DecimalField(
+        "Количество",
+        max_digits=12,
+        decimal_places=3,
+        default=Decimal("1"),
+    )
+    price = models.DecimalField(
+        "Стоимость вложения",
+        max_digits=12,
+        decimal_places=2,
+    )
+
+    class Meta:
+        verbose_name = "Работа ремонта подмены"
+        verbose_name_plural = "Работы ремонта подмены"
+        ordering = ("id",)
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity__gt=0),
+                name="loaners_repairwork_quantity_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(price__gte=0),
+                name="loaners_repairwork_price_non_negative",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Ремонт {self.repair_id}: {self.work_type_id} × {self.quantity}"
