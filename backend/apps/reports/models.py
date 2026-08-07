@@ -1,1 +1,1 @@
-# TODO(слой 14): domain models for reports
+# Отчёты — только чтение через selectors/; моделей документов нет.

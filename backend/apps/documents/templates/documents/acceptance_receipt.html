@@ -1,0 +1,40 @@
+{% extends "documents/base.html" %}
+{% load document_tags %}
+
+{% block content %}
+<table class="meta">
+  <tr><td class="label">Номер</td><td><strong>{{ order.number }}</strong></td></tr>
+  <tr><td class="label">Дата приёма</td><td>{{ accepted_at|doc_datetime }}</td></tr>
+  {% if promised_at %}<tr><td class="label">Срок</td><td>{{ promised_at|doc_datetime }}</td></tr>{% endif %}
+  <tr><td class="label">Клиент</td><td>{{ client.name }}{% if client.phone %}, {{ client.phone }}{% endif %}</td></tr>
+  <tr><td class="label">Оборудование</td><td>{{ device_label }}</td></tr>
+  {% if device.serial_number %}<tr><td class="label">Серийный №</td><td>{{ device.serial_number }}</td></tr>{% endif %}
+  <tr><td class="label">Неисправность</td><td>{{ order.defect_declared }}</td></tr>
+  {% if order.completeness %}<tr><td class="label">Комплектность</td><td>{{ order.completeness }}</td></tr>{% endif %}
+  {% if order.appearance %}<tr><td class="label">Внешнее состояние</td><td>{{ order.appearance }}</td></tr>{% endif %}
+  {% if estimate != None %}<tr><td class="label">Предв. стоимость</td><td>{{ estimate|money }} руб.</td></tr>{% endif %}
+</table>
+
+{% if company.storage_terms %}
+<div class="note">
+  <div class="section-title">Условия хранения</div>
+  {{ company.storage_terms|linebreaksbr }}
+</div>
+{% endif %}
+
+<table class="signatures">
+  <tr>
+    <td>Принял _________________</td>
+    <td>Клиент _________________</td>
+  </tr>
+</table>
+
+{% if barcode_image %}
+<div class="barcode">
+  <img src="{{ barcode_image }}" alt="{{ barcode }}">
+  <div>{{ barcode }}</div>
+</div>
+{% elif barcode %}
+<div class="barcode">{{ barcode }}</div>
+{% endif %}
+{% endblock %}

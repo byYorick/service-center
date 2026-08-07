@@ -1,0 +1,48 @@
+{% extends "documents/base.html" %}
+{% load document_tags %}
+
+{% block content %}
+<table class="meta">
+  <tr><td class="label">Накладная</td><td><strong>{{ document_number }}</strong></td></tr>
+  <tr><td class="label">Дата</td><td>{{ date|doc_date }}</td></tr>
+  <tr><td class="label">Продажа</td><td>{{ sale.number }}</td></tr>
+  {% if client %}<tr><td class="label">Клиент</td><td>{{ client.name }}</td></tr>{% endif %}
+</table>
+
+<table class="lines">
+  <thead>
+    <tr>
+      <th>Артикул</th>
+      <th>Наименование</th>
+      <th class="num">Кол-во</th>
+      <th class="num">Цена</th>
+      <th class="num">Сумма</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in items %}
+    <tr>
+      <td>{{ row.article }}</td>
+      <td>{{ row.name }}</td>
+      <td class="num">{% unit_label row.quantity row.unit %}</td>
+      <td class="num">{{ row.price|money }}</td>
+      <td class="num">{{ row.line_total|money }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5" class="muted">Нет позиций</td></td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<table class="totals">
+  <tr><td class="label">Итого к возврату</td><td class="value">{{ total|money }}</td></tr>
+</table>
+<div class="words">Итого прописью: {{ total|money_words }}</div>
+
+<table class="signatures">
+  <tr>
+    <td>Выдал _________________</td>
+    <td>Получил _________________</td>
+  </tr>
+</table>
+{% endblock %}

@@ -1,0 +1,118 @@
+{% extends "documents/base.html" %}
+{% load document_tags %}
+
+{% block content %}
+<table class="meta">
+  <tr><td class="label">Заказ</td><td><strong>{{ order.number }}</strong></td></tr>
+  <tr><td class="label">Дата</td><td>{% if closed_at %}{{ closed_at|doc_date }}{% else %}{{ printed_at|doc_date }}{% endif %}</td></tr>
+  <tr><td class="label">Клиент</td><td>{{ client.name }}{% if client.phone %}, {{ client.phone }}{% endif %}</td></tr>
+  <tr><td class="label">Оборудование</td><td>{{ device_label }}</td></tr>
+</table>
+
+{% if works %}
+<div class="section">
+  <div class="section-title">Работы</div>
+  <table class="lines">
+    <thead>
+      <tr>
+        <th>Наименование</th>
+        <th class="num">Кол-во</th>
+        <th class="num">Цена</th>
+        <th class="num">Скидка</th>
+        <th class="num">Сумма</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in works %}
+      <tr>
+        <td>{{ row.name }}</td>
+        <td class="num">{{ row.quantity|qty }}</td>
+        <td class="num">{{ row.price|money }}</td>
+        <td class="num">{{ row.discount|money }}</td>
+        <td class="num">{{ row.line_total|money }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if own_parts %}
+<div class="section">
+  <div class="section-title">Запчасти</div>
+  <table class="lines">
+    <thead>
+      <tr>
+        <th>Артикул</th>
+        <th>Наименование</th>
+        <th class="num">Кол-во</th>
+        <th class="num">Цена</th>
+        <th class="num">Сумма</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in own_parts %}
+      <tr>
+        <td>{{ row.article }}</td>
+        <td>{{ row.name }}</td>
+        <td class="num">{% unit_label row.quantity row.unit %}</td>
+        <td class="num">{{ row.price|money }}</td>
+        <td class="num">{{ row.line_total|money }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if consignment_parts %}
+<div class="section">
+  <div class="section-title">Давальческие материалы (справочно, без оплаты)</div>
+  <table class="lines">
+    <thead>
+      <tr>
+        <th>Артикул</th>
+        <th>Наименование</th>
+        <th>Склад</th>
+        <th class="num">Кол-во</th>
+        <th class="num">Цена</th>
+        <th class="num">Сумма</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in consignment_parts %}
+      <tr>
+        <td>{{ row.article }}</td>
+        <td>{{ row.name }}</td>
+        <td>{{ row.warehouse_name }}</td>
+        <td class="num">{% unit_label row.quantity row.unit %}</td>
+        <td class="num">{{ row.price|money }}</td>
+        <td class="num">{{ row.line_total|money }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<table class="totals">
+  <tr><td class="label">Работы</td><td class="value">{{ works_total|money }}</td></tr>
+  <tr><td class="label">Запчасти</td><td class="value">{{ parts_total|money }}</td></tr>
+  {% if loaner_total %}<tr><td class="label">Обмен подмены</td><td class="value">{{ loaner_total|money }}</td></tr>{% endif %}
+  {% if discount %}<tr><td class="label">Скидка</td><td class="value">−{{ discount|money }}</td></tr>{% endif %}
+  <tr><td class="label">Итого</td><td class="value">{{ total|money }}</td></tr>
+  <tr><td class="label">Оплачено</td><td class="value">{{ paid|money }}</td></tr>
+  {% if deposit_applied %}<tr><td class="label">Зачёт залога</td><td class="value">{{ deposit_applied|money }}</td></tr>{% endif %}
+  <tr><td class="label">Долг</td><td class="value">{{ debt|money }}</td></tr>
+</table>
+<div class="words">Итого прописью: {{ total|money_words }}</div>
+
+<div class="note">Гарантия: {{ warranty_days }} дн.</div>
+
+<table class="signatures">
+  <tr>
+    <td>Исполнитель _________________<div class="sign-line"></div></td>
+    <td>Клиент _________________<div class="sign-line"></div></td>
+  </tr>
+</table>
+{% endblock %}

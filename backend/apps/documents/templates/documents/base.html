@@ -1,0 +1,124 @@
+{% load document_tags %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>{{ title }}</title>
+  <style>
+    @font-face {
+      font-family: "DejaVu Sans";
+      src: url("file:///usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
+      font-weight: normal;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "DejaVu Sans";
+      src: url("file:///usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf");
+      font-weight: bold;
+      font-style: normal;
+    }
+
+    {% if page_size == "A5" %}
+    @page {
+      size: A5;
+      margin: 10mm 8mm 12mm 8mm;
+      @bottom-center {
+        content: "{{ document_number }} · {{ printed_at|doc_datetime }}";
+        font-family: "DejaVu Sans", sans-serif;
+        font-size: 8pt;
+        color: #444;
+      }
+    }
+    {% else %}
+    @page {
+      size: A4;
+      margin: 14mm 12mm 16mm 12mm;
+      @bottom-center {
+        content: "{{ document_number }} · {{ printed_at|doc_datetime }}";
+        font-family: "DejaVu Sans", sans-serif;
+        font-size: 8pt;
+        color: #444;
+      }
+    }
+    {% endif %}
+
+    * { box-sizing: border-box; }
+    body {
+      font-family: "DejaVu Sans", sans-serif;
+      font-size: {% if page_size == "A5" %}9pt{% else %}10pt{% endif %};
+      color: #111;
+      line-height: 1.35;
+    }
+    h1 {
+      font-size: {% if page_size == "A5" %}12pt{% else %}14pt{% endif %};
+      margin: 0 0 8pt 0;
+      text-align: center;
+    }
+    .company {
+      border-bottom: 1px solid #333;
+      padding-bottom: 6pt;
+      margin-bottom: 10pt;
+      font-size: 9pt;
+    }
+    .company .name { font-weight: bold; font-size: 11pt; }
+    .meta { margin-bottom: 8pt; }
+    .meta td { padding: 1pt 6pt 1pt 0; vertical-align: top; }
+    .meta .label { color: #555; white-space: nowrap; }
+    table.lines {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8pt 0;
+    }
+    table.lines th, table.lines td {
+      border: 1px solid #888;
+      padding: 3pt 4pt;
+      text-align: left;
+      vertical-align: top;
+    }
+    table.lines th {
+      background: #eee;
+      font-weight: bold;
+    }
+    table.lines td.num, table.lines th.num { text-align: right; white-space: nowrap; }
+    table.lines td.center, table.lines th.center { text-align: center; }
+    .totals { margin-top: 6pt; width: 100%; }
+    .totals td { padding: 2pt 0; }
+    .totals .label { padding-right: 12pt; }
+    .totals .value { text-align: right; white-space: nowrap; font-weight: bold; }
+    .words { margin-top: 4pt; font-size: 9pt; }
+    .section { margin-top: 10pt; }
+    .section-title { font-weight: bold; margin-bottom: 4pt; }
+    .signatures {
+      margin-top: 24pt;
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .signatures td {
+      width: 50%;
+      padding-top: 18pt;
+      vertical-align: top;
+    }
+    .sign-line {
+      border-bottom: 1px solid #333;
+      height: 18pt;
+      margin-top: 18pt;
+    }
+    .note { margin-top: 8pt; font-size: 8pt; color: #333; }
+    .barcode { text-align: center; margin-top: 10pt; }
+    .barcode img { height: 36pt; }
+    .muted { color: #666; }
+    .nowrap { white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <header class="company">
+    <div class="name">{{ company.name }}</div>
+    {% if company.address %}<div>{{ company.address }}</div>{% endif %}
+    {% if company.phone %}<div>тел. {{ company.phone }}</div>{% endif %}
+  </header>
+
+  <h1>{{ title }}</h1>
+
+  {% block content %}{% endblock %}
+</body>
+</html>

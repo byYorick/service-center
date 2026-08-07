@@ -65,3 +65,6 @@
 | 2026-08-07 | Слой 11 API принят (ожидает merge) | Worktree `layer/11-teardown-api`: lint OK, 282 passed; views через teardown_service. Слияние с 11-fe после 12-api. | организатор |
 | 2026-08-07 | Слой 12 API принят | Worktree: lint OK, 279 passed; print-labels → print_batch; scan/labels/print-jobs. | организатор |
 | 2026-08-07 | Волна 9 закрыта | 11+12 API∥FE влиты в main; api-types; CS-23; 294 passed. Слои 11–12 выполнены. Дальше волна 10 = 13 документы ∥ 14 отчёты. | организатор |
+| 2026-08-07 | Старт волны 10 | Параллельно данные/логика: 13 documents (WeasyPrint) и 14 reports (селекторы). API∥фронт после контрактов. | организатор |
+| 2026-08-07 | Слой 13 данные приняты | Worktree `layer/13-documents`: 10 PDF, render.py, контракт; lint OK. Ждём данные 14, затем API∥фронт. | организатор |
+| 2026-08-07 | Слой 14 данные приняты | Worktree `layer/14-reports`: 16 отчётов+dashboard, BR-29/39; lint OK. Данные 13+14 → main, затем API∥фронт. | организатор |

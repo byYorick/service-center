@@ -1,0 +1,95 @@
+{% extends "documents/base.html" %}
+{% load document_tags %}
+
+{% block content %}
+<table class="meta">
+  <tr><td class="label">Клиент</td><td>{{ client.name }}</td></tr>
+  {% if period_label %}<tr><td class="label">Период</td><td>{{ period_label }}</td></tr>{% endif %}
+  <tr>
+    <td class="label">Склады</td>
+    <td>{% for wh in warehouses %}{{ wh.name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+  </tr>
+</table>
+
+<table class="totals">
+  <tr><td class="label">Остаток на начало</td><td class="value">{{ opening_balance|qty }}</td></tr>
+  <tr><td class="label">Приходы</td><td class="value">{{ receipts|qty }}</td></tr>
+  <tr><td class="label">Забор в ремонт</td><td class="value">{{ taken_for_repair|qty }}</td></tr>
+  <tr><td class="label">Списано в заказы</td><td class="value">{{ issued_to_orders|qty }}</td></tr>
+  <tr><td class="label">Возвраты</td><td class="value">{{ returned|qty }}</td></tr>
+  <tr><td class="label">Остаток на конец</td><td class="value">{{ closing_balance|qty }}</td></tr>
+</table>
+
+<div class="section">
+  <div class="section-title">Движение по партиям</div>
+  <table class="lines">
+    <thead>
+      <tr>
+        <th>Артикул</th>
+        <th>Наименование</th>
+        <th class="num">Нач.</th>
+        <th class="num">Приход</th>
+        <th class="num">Забор</th>
+        <th class="num">В заказы</th>
+        <th class="num">Возврат</th>
+        <th class="num">Кон.</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in lines %}
+      <tr>
+        <td>{{ row.part_article }}</td>
+        <td>{{ row.part_name }}</td>
+        <td class="num">{{ row.opening|qty }}</td>
+        <td class="num">{{ row.receipts|qty }}</td>
+        <td class="num">{{ row.taken_for_repair|qty }}</td>
+        <td class="num">{{ row.issued_to_orders|qty }}</td>
+        <td class="num">{{ row.returned|qty }}</td>
+        <td class="num">{{ row.closing|qty }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="8" class="muted">Нет движений за период</td></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if issued_lines %}
+<div class="section">
+  <div class="section-title">Списания в заказы (с привязкой)</div>
+  <table class="lines">
+    <thead>
+      <tr>
+        <th>Дата</th>
+        <th>Артикул</th>
+        <th>Наименование</th>
+        <th class="num">Кол-во</th>
+        <th>Заказ</th>
+        <th>Оборудование</th>
+        <th>Склад</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in issued_lines %}
+      <tr>
+        <td class="nowrap">{{ row.created_at|doc_date }}</td>
+        <td>{{ row.part_article }}</td>
+        <td>{{ row.part_name }}</td>
+        <td class="num">{% unit_label row.quantity row.unit %}</td>
+        <td>{{ row.order_number }}</td>
+        <td>{{ row.device_label }}</td>
+        <td>{{ row.warehouse_name }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<table class="signatures">
+  <tr>
+    <td>Склад _________________</td>
+    <td>Клиент _________________</td>
+  </tr>
+</table>
+{% endblock %}

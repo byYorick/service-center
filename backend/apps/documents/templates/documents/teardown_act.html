@@ -1,0 +1,74 @@
+{% extends "documents/base.html" %}
+{% load document_tags %}
+
+{% block content %}
+<table class="meta">
+  <tr><td class="label">Акт №</td><td><strong>{{ document_number }}</strong></td></tr>
+  <tr><td class="label">Дата</td><td>{{ date|doc_date }}</td></tr>
+  <tr><td class="label">Донор</td><td>{{ donor_label }}</td></tr>
+  <tr><td class="label">Себестоимость донора</td><td>{{ source_cost|money }} руб.</td></tr>
+</table>
+
+{% if parts %}
+<div class="section">
+  <div class="section-title">Снятые детали</div>
+  <table class="lines">
+    <thead>
+      <tr>
+        <th>Артикул</th>
+        <th>Наименование</th>
+        <th class="num">Кол-во</th>
+        <th class="num">Оценка</th>
+        <th class="num">Распред. с/с</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in parts %}
+      <tr>
+        <td>{{ row.article }}</td>
+        <td>{{ row.name }}</td>
+        <td class="num">{% unit_label row.quantity row.unit %}</td>
+        <td class="num">{{ row.estimated_value|money }}</td>
+        <td class="num">{{ row.allocated_cost|money }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if scrap %}
+<div class="section">
+  <div class="section-title">Списанный неликвид</div>
+  <table class="lines">
+    <thead>
+      <tr>
+        <th>Артикул</th>
+        <th>Наименование</th>
+        <th class="num">Кол-во</th>
+        <th class="num">Оценка</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in scrap %}
+      <tr>
+        <td>{{ row.article }}</td>
+        <td>{{ row.name }}</td>
+        <td class="num">{% unit_label row.quantity row.unit %}</td>
+        <td class="num">{{ row.estimated_value|money }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<div class="words">Себестоимость донора прописью: {{ source_cost|money_words }}</div>
+
+<table class="signatures">
+  <tr>
+    <td>Выполнил _________________</td>
+    <td>Проверил _________________</td>
+  </tr>
+</table>
+{% endblock %}

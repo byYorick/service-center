@@ -1,0 +1,43 @@
+{% extends "documents/base.html" %}
+{% load document_tags %}
+
+{% block content %}
+<table class="meta">
+  <tr><td class="label">Акт №</td><td><strong>{{ document_number }}</strong></td></tr>
+  <tr><td class="label">Дата</td><td>{{ date|doc_date }}</td></tr>
+  <tr><td class="label">Склад</td><td>{{ warehouse.name }}</td></tr>
+  {% if client %}<tr><td class="label">Клиент</td><td>{{ client.name }}</td></tr>{% endif %}
+</table>
+
+<table class="lines">
+  <thead>
+    <tr>
+      <th>Артикул</th>
+      <th>Наименование</th>
+      <th class="num">Учёт</th>
+      <th class="num">Факт</th>
+      <th class="num">Расхождение</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td>{{ row.part_article }}</td>
+      <td>{{ row.part_name }}</td>
+      <td class="num">{% unit_label row.expected row.unit %}</td>
+      <td class="num">{% unit_label row.actual row.unit %}</td>
+      <td class="num">{{ row.difference|qty }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="5" class="muted">Нет позиций</td></td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<table class="signatures">
+  <tr>
+    <td>Склад _________________</td>
+    <td>Клиент _________________</td>
+  </tr>
+</table>
+{% endblock %}

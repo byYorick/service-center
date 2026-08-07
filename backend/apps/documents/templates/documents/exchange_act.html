@@ -1,0 +1,44 @@
+{% extends "documents/base.html" %}
+{% load document_tags %}
+
+{% block content %}
+<table class="meta">
+  <tr><td class="label">Дата</td><td>{% if resolved_at %}{{ resolved_at|doc_datetime }}{% else %}{{ printed_at|doc_datetime }}{% endif %}</td></tr>
+  <tr><td class="label">Заказ</td><td>{{ order.number }}</td></tr>
+  <tr><td class="label">Клиент</td><td>{{ client.name }}</td></tr>
+  <tr><td class="label">Оборудование клиента</td><td>{{ device_label }}</td></tr>
+</table>
+
+<div class="section">
+  <div class="section-title">Передаётся клиенту (подменная единица)</div>
+  <table class="meta">
+    <tr><td class="label">Инв. №</td><td>{{ item.inventory_no }}</td></tr>
+    {% if item.serial_number %}<tr><td class="label">Серийный №</td><td>{{ item.serial_number }}</td></tr>{% endif %}
+    <tr><td class="label">Номенклатура</td><td>{{ item.part.article }} — {{ item.part.name }}</td></tr>
+    <tr><td class="label">Цена обмена</td><td>{{ exchange_price|money }} руб.</td></tr>
+  </table>
+</div>
+
+<div class="section">
+  <div class="section-title">Принимается сервисом</div>
+  <p>Неисправная деталь / оборудование клиента по заказу {{ order.number }}.</p>
+</div>
+
+<table class="totals">
+  <tr><td class="label">Цена обмена</td><td class="value">{{ exchange_price|money }}</td></tr>
+  <tr><td class="label">Залог</td><td class="value">{{ deposit_amount|money }}</td></tr>
+  <tr><td class="label">Зачёт залога</td><td class="value">{{ deposit_applied|money }}</td></tr>
+  <tr><td class="label">Итого по обмену (к доплате)</td><td class="value">{{ settlement|money }}</td></tr>
+  <tr><td class="label">Итого по заказу</td><td class="value">{{ order_total|money }}</td></tr>
+  <tr><td class="label">Оплачено</td><td class="value">{{ paid|money }}</td></tr>
+  <tr><td class="label">Долг</td><td class="value">{{ debt|money }}</td></tr>
+</table>
+<div class="words">Сумма обмена прописью: {{ exchange_price|money_words }}</div>
+
+<table class="signatures">
+  <tr>
+    <td>Сервис _________________</td>
+    <td>Клиент _________________</td>
+  </tr>
+</table>
+{% endblock %}

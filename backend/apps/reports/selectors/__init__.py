@@ -1,0 +1,116 @@
+"""Публичные селекторы отчётов (только чтение, AR-13)."""
+
+from apps.reports.selectors.clients import (
+    client_consignment_statement,
+    client_movements,
+    client_repair_history,
+    client_stock,
+)
+from apps.reports.selectors.common import (
+    REPORTS_REQUIRING_VIEW_COST,
+    ReportPeriod,
+    report_requires_view_cost,
+)
+from apps.reports.selectors.dashboard import DashboardReport, DashboardTile, dashboard
+from apps.reports.selectors.financial import (
+    CashReport,
+    GrossMarginReport,
+    MarginDirectionRow,
+    PurchaseExpensesReport,
+    PurchaseExpenseSupplierRow,
+    RevenueBreakdown,
+    cash_report,
+    gross_margin,
+    purchase_expenses,
+    revenue,
+)
+from apps.reports.selectors.operational import (
+    AvgRepairTimeRow,
+    LoanerOnHandRow,
+    LoanersOnHandReport,
+    OrdersByStatusRow,
+    OverdueOrderRow,
+    TechnicianOutputRow,
+    avg_repair_time,
+    loaners_on_hand,
+    orders_by_status,
+    overdue_orders,
+    technician_output,
+)
+from apps.reports.selectors.warehouse_reports import (
+    BelowMinStockRow,
+    PartsConsumptionRow,
+    StaleLotRow,
+    StockBalanceRow,
+    StockBalancesReport,
+    below_min_stock,
+    parts_consumption,
+    stale_lots,
+    stock_balances,
+)
+
+# Имена отчётов = сегмент URL /api/v1/reports/<name>
+REPORT_NAMES: frozenset[str] = frozenset(
+    {
+        "orders-by-status",
+        "overdue-orders",
+        "avg-repair-time",
+        "technician-output",
+        "loaners-on-hand",
+        "revenue",
+        "gross-margin",
+        "cash",
+        "purchase-expenses",
+        "stock-balances",
+        "below-min-stock",
+        "stale-lots",
+        "parts-consumption",
+        "client-stock",
+        "client-repair-history",
+        "client-consignment",
+    }
+)
+
+__all__ = [
+    "REPORT_NAMES",
+    "REPORTS_REQUIRING_VIEW_COST",
+    "AvgRepairTimeRow",
+    "BelowMinStockRow",
+    "CashReport",
+    "DashboardReport",
+    "DashboardTile",
+    "GrossMarginReport",
+    "LoanerOnHandRow",
+    "LoanersOnHandReport",
+    "MarginDirectionRow",
+    "OrdersByStatusRow",
+    "OverdueOrderRow",
+    "PartsConsumptionRow",
+    "PurchaseExpenseSupplierRow",
+    "PurchaseExpensesReport",
+    "ReportPeriod",
+    "RevenueBreakdown",
+    "StaleLotRow",
+    "StockBalanceRow",
+    "StockBalancesReport",
+    "TechnicianOutputRow",
+    "avg_repair_time",
+    "below_min_stock",
+    "cash_report",
+    "client_consignment_statement",
+    "client_movements",
+    "client_repair_history",
+    "client_stock",
+    "dashboard",
+    "gross_margin",
+    "loaners_on_hand",
+    "orders_by_status",
+    "overdue_orders",
+    "parts_consumption",
+    "purchase_expenses",
+    "report_requires_view_cost",
+    "revenue",
+    "stale_lots",
+    "stock_balances",
+    "technician_output",
+]
