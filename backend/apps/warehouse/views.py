@@ -349,7 +349,10 @@ class PartViewSet(viewsets.ModelViewSet):
     retrieve=extend_schema(responses={200: LotSerializer}, tags=["lots"]),
 )
 class LotViewSet(viewsets.ReadOnlyModelViewSet):
-    queryset = StockLot.objects.select_related("part").all()
+    queryset = StockLot.objects.select_related(
+        "part",
+        "teardown_item__teardown",
+    ).all()
     serializer_class = LotListSerializer
     http_method_names = ["get", "head", "options"]
     search_fields = ("barcode", "part__article", "part__name")
