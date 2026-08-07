@@ -69,3 +69,7 @@
 | 2026-08-07 | Слой 13 данные приняты | Worktree `layer/13-documents`: 10 PDF, render.py, контракт; lint OK. Ждём данные 14, затем API∥фронт. | организатор |
 | 2026-08-07 | Слой 14 данные приняты | Worktree `layer/14-reports`: 16 отчётов+dashboard, BR-29/39; lint OK. Данные 13+14 → main, затем API∥фронт. | организатор |
 | 2026-08-07 | Волна 10 данные на main | 13+14 данные влиты (`174849a`), 30 focused tests OK. Запуск API∥фронт: 13-api, 13-fe, 14-api, 14-fe. | организатор |
+| 2026-08-07 | Слой 13 фронт принят (ожидает API) | Worktree `layer/13-documents-frontend`: PrintDocumentButton, кнопки PDF, offer по closure_type. Lint OK. | организатор |
+| 2026-08-07 | Слой 14 фронт принят (ожидает API) | Worktree `layer/14-reports-frontend`: dashboard, каталог/просмотр отчётов, Excel, BR-39 UI. Lint OK. | организатор |
+| 2026-08-07 | Слой 13 API принят (ожидает merge) | Worktree `layer/13-documents-api`: PDF + suggested; render только через services; lint OK, 335 passed. Слияние с 13-fe после 14-api. | организатор |
+| 2026-08-07 | Слой 14 API принят (ожидает merge) | Worktree `layer/14-reports-api`: dashboard + reports JSON/xlsx, BR-39→403; lint OK, агент 337 passed. Слияние волны 10 API∥FE. | организатор |
