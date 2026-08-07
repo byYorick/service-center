@@ -1,6 +1,8 @@
 export const keys = {
   reports: {
     all: ["reports"] as const,
+    dashboard: ["reports", "dashboard"] as const,
+    detail: (name: string, params?: Record<string, unknown>) => ["reports", name, params] as const,
     clientConsignment: (params?: Record<string, unknown>) =>
       ["reports", "client-consignment", params] as const,
     cashShift: (params?: Record<string, unknown>) => ["reports", "cash-shift", params] as const,

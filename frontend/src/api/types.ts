@@ -311,3 +311,228 @@ export type TeardownVoidWrite = components["schemas"]["TeardownVoid"];
 export type TeardownAllocationPreview = components["schemas"]["TeardownAllocationPreview"];
 export type TeardownAllocationPreviewLine = components["schemas"]["TeardownAllocationLine"];
 export type PaginatedTeardownList = components["schemas"]["PaginatedTeardownListList"];
+
+/* ——— Отчёты (слой 14). TODO(слой 14 API): заменить алиасами после make api-types (CS-23). ——— */
+
+export type ReportName =
+  | "orders-by-status"
+  | "overdue-orders"
+  | "avg-repair-time"
+  | "technician-output"
+  | "loaners-on-hand"
+  | "revenue"
+  | "gross-margin"
+  | "cash"
+  | "purchase-expenses"
+  | "stock-balances"
+  | "below-min-stock"
+  | "stale-lots"
+  | "parts-consumption"
+  | "client-stock"
+  | "client-repair-history"
+  | "client-consignment";
+
+export type MarginDirection = "works" | "parts_new" | "parts_used" | "exchange" | "sales";
+
+export type DashboardTile = {
+  key: string;
+  title: string;
+  value: string;
+  href: string;
+};
+
+export type DashboardReport = {
+  tiles: DashboardTile[];
+  orders_in_progress: number;
+  orders_ready: number;
+  orders_overdue: number;
+  revenue_today: string;
+  loaners_on_hand: number;
+  below_min_stock: number;
+};
+
+export type OrdersByStatusRow = {
+  status: string;
+  orders_count: number;
+  works_total: string;
+  parts_total: string;
+  amount_total: string;
+};
+
+export type OrdersByStatusReport = { results: OrdersByStatusRow[] };
+
+export type OverdueOrderRow = {
+  order_id: number;
+  number: string;
+  status: string;
+  client_id: number;
+  client_name: string;
+  technician_id: number | null;
+  promised_at: string;
+  days_overdue: number;
+};
+
+export type OverdueOrdersReport = { results: OverdueOrderRow[] };
+
+export type AvgRepairTimeRow = {
+  device_kind: string;
+  orders_count: number;
+  avg_days: string;
+};
+
+export type AvgRepairTimeReport = { results: AvgRepairTimeRow[] };
+
+export type TechnicianOutputRow = {
+  technician_id: number;
+  technician_name: string;
+  orders_count: number;
+  works_total: string;
+  revenue_share: string;
+};
+
+export type TechnicianOutputReport = { results: TechnicianOutputRow[] };
+
+export type LoanersOnHandReportV14 = {
+  deposits_total: string;
+  results: Array<{
+    issue_id: number;
+    item_id: number;
+    inventory_no: string;
+    client_id: number;
+    client_name: string;
+    order_id: number;
+    order_number: string;
+    issued_at: string;
+    due_date: string;
+    deposit_amount: string;
+    overdue: boolean;
+  }>;
+};
+
+export type RevenueReport = {
+  works: string;
+  parts: string;
+  exchange: string;
+  sales: string;
+  document_total: string;
+  cash_revenue: string;
+  cash_repair: string;
+  cash_sale: string;
+};
+
+export type MarginDirectionRow = {
+  direction: MarginDirection | string;
+  revenue: string;
+  cost: string;
+  margin: string;
+};
+
+export type GrossMarginReport = {
+  directions: MarginDirectionRow[];
+  total_revenue: string;
+  total_cost: string;
+  total_margin: string;
+};
+
+export type CashPeriodReport = {
+  revenue: string;
+  revenue_by_kind: Record<string, string>;
+  revenue_by_method: Record<string, string>;
+  deposits_in: string;
+  deposits_out: string;
+  deposits_applied: string;
+  deposits_on_hand: string;
+  purchase_expenses: string;
+  other_in: string;
+  other_out: string;
+  balance: string;
+};
+
+export type PurchaseExpenseRow = {
+  supplier_id: number;
+  supplier_name: string;
+  amount: string;
+};
+
+export type PurchaseExpensesReport = {
+  total: string;
+  results: PurchaseExpenseRow[];
+};
+
+export type StockBalanceRow = {
+  warehouse_id: number;
+  warehouse_name: string;
+  warehouse_kind: string;
+  quantity: string;
+  service_value: string;
+  consignment_quantity: string;
+};
+
+export type StockBalancesReport = {
+  service_value_total: string;
+  consignment_quantity_total: string;
+  results: StockBalanceRow[];
+};
+
+export type BelowMinStockRow = {
+  part_id: number;
+  article: string;
+  name: string;
+  quantity: string;
+  min_stock: string;
+  deficit: string;
+};
+
+export type BelowMinStockReport = { results: BelowMinStockRow[] };
+
+export type StaleLotRow = {
+  lot_id: number;
+  part_id: number;
+  part_article: string;
+  part_name: string;
+  quantity: string;
+  unit_cost: string;
+  value: string;
+  last_movement_at: string;
+  days_idle: number;
+};
+
+export type StaleLotsReport = { results: StaleLotRow[] };
+
+export type PartsConsumptionRow = {
+  part_id: number;
+  article: string;
+  name: string;
+  repair_qty: string;
+  sale_qty: string;
+  total_qty: string;
+};
+
+export type PartsConsumptionReport = { results: PartsConsumptionRow[] };
+
+export type ClientStockReportRow = {
+  lot: number;
+  warehouse_id: number;
+  warehouse_name: string;
+  warehouse_kind: string;
+  part_id: number;
+  part_article: string;
+  part_name: string;
+  quantity: string;
+};
+
+export type ClientStockReport = { results: ClientStockReportRow[] };
+
+export type ClientRepairHistoryRow = {
+  order_id: number;
+  number: string;
+  status: string;
+  device_id: number;
+  device_label: string;
+  accepted_at: string;
+  closed_at: string | null;
+  site_id: number | null;
+  site_name: string | null;
+};
+
+export type ClientRepairHistoryReport = { results: ClientRepairHistoryRow[] };
