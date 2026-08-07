@@ -10,6 +10,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from apps.common.exceptions import BusinessRuleViolation
+from apps.printing.services import barcode as barcode_service
 from apps.warehouse.models import (
     LotCondition,
     LotSource,
@@ -24,9 +25,6 @@ if TYPE_CHECKING:
     from apps.warehouse.models import Part
 
 logger = logging.getLogger(__name__)
-
-# Префикс штрихкода партии (BR-43). Полная генерация — TODO(слой 12).
-_LOT_BARCODE_PREFIX = "2"
 
 
 class InsufficientStock(BusinessRuleViolation):
@@ -114,11 +112,7 @@ def _create_movement(
 
 
 def _assign_barcode(lot: StockLot) -> None:
-    # BR-43: тип объекта «партия» — префикс 2. TODO(слой 12): единый сервис штрихкодов.
-    if lot.barcode:
-        return
-    lot.barcode = f"{_LOT_BARCODE_PREFIX}{lot.pk:011d}"
-    lot.save(update_fields=["barcode", "updated_at"])
+    barcode_service.assign_if_empty(lot)
 
 
 @transaction.atomic

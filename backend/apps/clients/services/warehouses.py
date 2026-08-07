@@ -4,6 +4,7 @@ from django.db import transaction
 
 from apps.clients.models import Client, Warehouse, WarehouseKind
 from apps.common.exceptions import BusinessRuleViolation
+from apps.printing.services import barcode as barcode_service
 
 
 def _validate_client_link(*, kind: str, client: Client | None) -> None:
@@ -35,7 +36,7 @@ def create_warehouse(
     is_active: bool = True,
 ) -> Warehouse:
     _validate_client_link(kind=kind, client=client)
-    return Warehouse.objects.create(
+    warehouse = Warehouse.objects.create(
         kind=kind,
         client=client,
         name=name.strip(),
@@ -43,6 +44,8 @@ def create_warehouse(
         address=address.strip(),
         is_active=is_active,
     )
+    barcode_service.assign_if_empty(warehouse)
+    return warehouse
 
 
 @transaction.atomic

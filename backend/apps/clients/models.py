@@ -64,12 +64,16 @@ class Warehouse(TimeStampedModel):
     name = models.CharField("Наименование", max_length=255)
     code = models.CharField("Код", max_length=64, blank=True, default="")
     address = models.CharField("Адрес", max_length=512, blank=True, default="")
+    barcode = models.CharField("Штрихкод", max_length=32, unique=True, blank=True, default="")
     is_active = models.BooleanField("Активен", default=True)
 
     class Meta:
         verbose_name = "Склад"
         verbose_name_plural = "Склады"
         ordering = ("kind", "name")
+        indexes = [
+            models.Index(fields=["barcode"], name="clients_wh_barcode_idx"),
+        ]
         constraints = [
             # client заполнен тогда и только тогда, когда kind = client.
             models.CheckConstraint(

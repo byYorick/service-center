@@ -19,6 +19,7 @@ from apps.orders.models import (
     StatusChange,
 )
 from apps.orders.workflow import PRECONDITIONS_BY_TARGET, TRANSITIONS
+from apps.printing.services import barcode as barcode_service
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -27,8 +28,6 @@ if TYPE_CHECKING:
     from apps.clients.models import Client, Device
 
 logger = logging.getLogger(__name__)
-
-_ORDER_BARCODE_PREFIX = "1"
 
 _CLOSURE_BY_FROM_STATUS: dict[str, str] = {
     OrderStatus.READY: ClosureType.REPAIR,
@@ -82,11 +81,7 @@ def _allocate_number(*, year: int) -> str:
 
 
 def _assign_barcode(order: RepairOrder) -> None:
-    # BR-43: тип объекта «заказ» — префикс 1. TODO(слой 12): единый сервис штрихкодов.
-    if order.barcode:
-        return
-    order.barcode = f"{_ORDER_BARCODE_PREFIX}{order.pk:011d}"
-    order.save(update_fields=["barcode", "updated_at"])
+    barcode_service.assign_if_empty(order)
 
 
 def ensure_order_editable(order: RepairOrder) -> None:

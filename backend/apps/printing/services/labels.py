@@ -1,0 +1,330 @@
+"""Отрисовка монохромных этикеток 30×20 мм (240×160 точек) в Pillow."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from django.utils import timezone
+from PIL import Image, ImageDraw, ImageFont
+
+from apps.clients.models import Warehouse
+from apps.common.exceptions import BusinessRuleViolation
+from apps.loaners.models import LoanerItem
+from apps.orders.models import RepairOrder
+from apps.printing.models import LabelTemplate
+from apps.printing.services import barcode as barcode_service
+from apps.warehouse.models import LotCondition, StockLot
+
+# Все геометрические числа — только здесь (план слоя 12).
+LABEL_LAYOUTS: dict[str, Any] = {
+    "dpi": 203,
+    "width_mm": 30,
+    "height_mm": 20,
+    "width_px": 240,
+    "height_px": 160,
+    "margin_px": 8,  # ~2 мм при 203 dpi
+    "content_width_px": 224,
+    "content_height_px": 144,
+    "barcode_module_width": 2,
+    "barcode_height_px": 56,
+    "barcode_y": 52,
+    "fonts": {
+        "title": 22,
+        "body": 16,
+        "small": 13,
+    },
+    "gap_after_title": 4,
+    "text_line_gap": 2,
+    "font_path": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "font_bold_path": "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+}
+
+_CONDITION_MARK: dict[str, str] = {
+    LotCondition.NEW: "нов",
+    LotCondition.USED: "б/у",
+    LotCondition.REFURBISHED: "восст",
+}
+
+
+@dataclass(frozen=True)
+class _Fonts:
+    title: ImageFont.FreeTypeFont | ImageFont.ImageFont
+    body: ImageFont.FreeTypeFont | ImageFont.ImageFont
+    small: ImageFont.FreeTypeFont | ImageFont.ImageFont
+
+
+def _load_fonts() -> _Fonts:
+    layout = LABEL_LAYOUTS
+    title_size = layout["fonts"]["title"]
+    body_size = layout["fonts"]["body"]
+    small_size = layout["fonts"]["small"]
+    bold = Path(layout["font_bold_path"])
+    regular = Path(layout["font_path"])
+    if bold.is_file() and regular.is_file():
+        return _Fonts(
+            title=ImageFont.truetype(str(bold), title_size),
+            body=ImageFont.truetype(str(regular), body_size),
+            small=ImageFont.truetype(str(regular), small_size),
+        )
+    # Fallback без системного DejaVu (локальные тесты вне Docker).
+    return _Fonts(
+        title=ImageFont.load_default(),
+        body=ImageFont.load_default(),
+        small=ImageFont.load_default(),
+    )
+
+
+def _fit_text(
+    draw: ImageDraw.ImageDraw,
+    text: str,
+    font: ImageFont.ImageFont,
+    max_width: int,
+) -> str:
+    if not text:
+        return ""
+    if draw.textlength(text, font=font) <= max_width:
+        return text
+    ellipsis = "…"
+    if draw.textlength(ellipsis, font=font) > max_width:
+        return ""
+    low, high = 0, len(text)
+    best = ellipsis
+    while low <= high:
+        mid = (low + high) // 2
+        candidate = text[:mid].rstrip() + ellipsis
+        if draw.textlength(candidate, font=font) <= max_width:
+            best = candidate
+            low = mid + 1
+        else:
+            high = mid - 1
+    return best
+
+
+def _money_text(value: Decimal | None) -> str:
+    if value is None:
+        return ""
+    quantized = value if isinstance(value, Decimal) else Decimal(str(value))
+    return f"{quantized:.2f}".replace(".", ",")
+
+
+def _draw_barcode(
+    draw: ImageDraw.ImageDraw,
+    *,
+    modules: str,
+    x: int,
+    y: int,
+    module_width: int,
+    height: int,
+) -> int:
+    cursor = x
+    for bit in modules:
+        if bit == "1":
+            draw.rectangle(
+                (cursor, y, cursor + module_width - 1, y + height - 1),
+                fill=0,
+            )
+        cursor += module_width
+    return cursor - x
+
+
+def _base_canvas() -> tuple[Image.Image, ImageDraw.ImageDraw, _Fonts, dict[str, Any]]:
+    layout = LABEL_LAYOUTS
+    image = Image.new("1", (layout["width_px"], layout["height_px"]), color=1)
+    draw = ImageDraw.Draw(image)
+    return image, draw, _load_fonts(), layout
+
+
+def _render_order(obj: RepairOrder) -> Image.Image:
+    image, draw, fonts, layout = _base_canvas()
+    margin = layout["margin_px"]
+    max_w = layout["content_width_px"]
+    code = obj.barcode or barcode_service.encode(obj)
+    number = _fit_text(draw, obj.number, fonts.title, max_w)
+    draw.text((margin, margin), number, font=fonts.title, fill=0)
+
+    modules = barcode_service.code128c_modules(code)
+    barcode_width = len(modules) * layout["barcode_module_width"]
+    if barcode_width > max_w:
+        raise BusinessRuleViolation(
+            "Штрихкод не умещается в ширину этикетки",
+            code="barcode_too_wide",
+            rule="",
+            fields={},
+        )
+    barcode_x = margin + (max_w - barcode_width) // 2
+    _draw_barcode(
+        draw,
+        modules=modules,
+        x=barcode_x,
+        y=layout["barcode_y"],
+        module_width=layout["barcode_module_width"],
+        height=layout["barcode_height_px"],
+    )
+
+    accepted = timezone.localtime(obj.accepted_at).strftime("%d.%m.%Y")
+    client_name = (obj.client.name if obj.client_id else "").strip()
+    surname = client_name.split()[0] if client_name else ""
+    bottom_y = layout["barcode_y"] + layout["barcode_height_px"] + layout["text_line_gap"]
+    draw.text(
+        (margin, bottom_y),
+        _fit_text(draw, accepted, fonts.small, max_w // 2),
+        font=fonts.small,
+        fill=0,
+    )
+    draw.text(
+        (margin + max_w // 2, bottom_y),
+        _fit_text(draw, surname, fonts.small, max_w // 2),
+        font=fonts.small,
+        fill=0,
+    )
+    return image
+
+
+def _render_lot(obj: StockLot) -> Image.Image:
+    image, draw, fonts, layout = _base_canvas()
+    margin = layout["margin_px"]
+    max_w = layout["content_width_px"]
+    code = obj.barcode or barcode_service.encode(obj)
+    article = _fit_text(draw, obj.part.article, fonts.title, max_w)
+    draw.text((margin, margin), article, font=fonts.title, fill=0)
+
+    modules = barcode_service.code128c_modules(code)
+    barcode_width = len(modules) * layout["barcode_module_width"]
+    if barcode_width > max_w:
+        raise BusinessRuleViolation(
+            "Штрихкод не умещается в ширину этикетки",
+            code="barcode_too_wide",
+            rule="",
+            fields={},
+        )
+    barcode_x = margin + (max_w - barcode_width) // 2
+    _draw_barcode(
+        draw,
+        modules=modules,
+        x=barcode_x,
+        y=layout["barcode_y"],
+        module_width=layout["barcode_module_width"],
+        height=layout["barcode_height_px"],
+    )
+
+    name = _fit_text(draw, obj.part.name, fonts.body, max_w)
+    bottom_y = layout["barcode_y"] + layout["barcode_height_px"] + layout["text_line_gap"]
+    draw.text((margin, bottom_y), name, font=fonts.body, fill=0)
+
+    mark = _CONDITION_MARK.get(obj.condition, obj.condition)
+    price = obj.sale_price if obj.sale_price is not None else obj.part.sale_price
+    meta = _fit_text(draw, f"{mark}  {_money_text(price)}", fonts.small, max_w)
+    draw.text(
+        (margin, bottom_y + layout["fonts"]["body"] + layout["text_line_gap"]),
+        meta,
+        font=fonts.small,
+        fill=0,
+    )
+    return image
+
+
+def _render_loaner_item(obj: LoanerItem) -> Image.Image:
+    image, draw, fonts, layout = _base_canvas()
+    margin = layout["margin_px"]
+    max_w = layout["content_width_px"]
+    code = obj.barcode or barcode_service.encode(obj)
+    inventory = _fit_text(draw, obj.inventory_no, fonts.title, max_w)
+    draw.text((margin, margin), inventory, font=fonts.title, fill=0)
+
+    modules = barcode_service.code128c_modules(code)
+    barcode_width = len(modules) * layout["barcode_module_width"]
+    if barcode_width > max_w:
+        raise BusinessRuleViolation(
+            "Штрихкод не умещается в ширину этикетки",
+            code="barcode_too_wide",
+            rule="",
+            fields={},
+        )
+    barcode_x = margin + (max_w - barcode_width) // 2
+    _draw_barcode(
+        draw,
+        modules=modules,
+        x=barcode_x,
+        y=layout["barcode_y"],
+        module_width=layout["barcode_module_width"],
+        height=layout["barcode_height_px"],
+    )
+
+    bottom_y = layout["barcode_y"] + layout["barcode_height_px"] + layout["text_line_gap"]
+    draw.text(
+        (margin, bottom_y),
+        _fit_text(draw, "подменный фонд", fonts.body, max_w),
+        font=fonts.body,
+        fill=0,
+    )
+    return image
+
+
+def _render_warehouse(obj: Warehouse) -> Image.Image:
+    image, draw, fonts, layout = _base_canvas()
+    margin = layout["margin_px"]
+    max_w = layout["content_width_px"]
+    code = obj.barcode or barcode_service.encode(obj)
+    title = _fit_text(draw, obj.code or obj.name, fonts.title, max_w)
+    draw.text((margin, margin), title, font=fonts.title, fill=0)
+
+    modules = barcode_service.code128c_modules(code)
+    barcode_width = len(modules) * layout["barcode_module_width"]
+    if barcode_width > max_w:
+        raise BusinessRuleViolation(
+            "Штрихкод не умещается в ширину этикетки",
+            code="barcode_too_wide",
+            rule="",
+            fields={},
+        )
+    barcode_x = margin + (max_w - barcode_width) // 2
+    _draw_barcode(
+        draw,
+        modules=modules,
+        x=barcode_x,
+        y=layout["barcode_y"],
+        module_width=layout["barcode_module_width"],
+        height=layout["barcode_height_px"],
+    )
+
+    bottom_y = layout["barcode_y"] + layout["barcode_height_px"] + layout["text_line_gap"]
+    draw.text(
+        (margin, bottom_y),
+        _fit_text(draw, obj.name, fonts.body, max_w),
+        font=fonts.body,
+        fill=0,
+    )
+    return image
+
+
+_RENDERERS = {
+    LabelTemplate.ORDER: _render_order,
+    LabelTemplate.LOT: _render_lot,
+    LabelTemplate.LOANER_ITEM: _render_loaner_item,
+    LabelTemplate.WAREHOUSE: _render_warehouse,
+}
+
+
+def render(*, template: str, obj: Any) -> Image.Image:
+    """Монохромная этикетка 240×160, 1 пиксель = 1 точка головки."""
+    renderer = _RENDERERS.get(template)
+    if renderer is None:
+        raise BusinessRuleViolation(
+            "Неизвестный шаблон этикетки",
+            code="invalid_label_template",
+            rule="",
+            fields={"template": ["Неизвестный шаблон"]},
+        )
+    image = renderer(obj)
+    expected = (LABEL_LAYOUTS["width_px"], LABEL_LAYOUTS["height_px"])
+    if image.size != expected:
+        raise BusinessRuleViolation(
+            "Некорректный размер этикетки",
+            code="invalid_label_size",
+            rule="",
+            fields={},
+        )
+    return image

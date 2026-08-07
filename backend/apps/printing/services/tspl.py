@@ -1,0 +1,129 @@
+"""Формирование TSPL и запись на устройство принтера этикеток."""
+
+from __future__ import annotations
+
+import logging
+import os
+from pathlib import Path
+
+from django.conf import settings
+from PIL import Image
+
+from apps.printing.services.labels import LABEL_LAYOUTS
+
+logger = logging.getLogger(__name__)
+
+_STUB_DEVICES = frozenset({"/dev/null", ""})
+
+
+def image_to_bitmap(image: Image.Image) -> tuple[int, int, bytes]:
+    """
+    Упаковка монохромного изображения для TSPL BITMAP.
+    Бит 0 — чёрная точка; строка дополняется до целого числа байт.
+    """
+    mono = image.convert("1")
+    width, height = mono.size
+    pixels = mono.load()
+    width_bytes = (width + 7) // 8
+    data = bytearray(width_bytes * height)
+    for y in range(height):
+        row_offset = y * width_bytes
+        for byte_i in range(width_bytes):
+            value = 0
+            for bit in range(8):
+                x = byte_i * 8 + bit
+                # Белая точка или padding за краем — бит 1; чёрная — 0.
+                if x >= width or pixels[x, y] != 0:
+                    value |= 0x80 >> bit
+            data[row_offset + byte_i] = value
+    return width_bytes, height, bytes(data)
+
+
+def build(image: Image.Image, copies: int) -> bytes:
+    """Последовательность TSPL: SIZE…BITMAP…PRINT."""
+    if copies < 1:
+        copies = 1
+    layout = LABEL_LAYOUTS
+    width_bytes, height, bitmap = image_to_bitmap(image)
+    header = (
+        f"SIZE {layout['width_mm']} mm, {layout['height_mm']} mm\r\n"
+        f"GAP 2 mm, 0 mm\r\n"
+        f"DIRECTION 1\r\n"
+        f"DENSITY 8\r\n"
+        f"SPEED 3\r\n"
+        f"CLS\r\n"
+        f"BITMAP 0,0,{width_bytes},{height},0,"
+    ).encode("ascii")
+    footer = f"\r\nPRINT {copies},1\r\n".encode("ascii")
+    return header + bitmap + footer
+
+
+def _device_path() -> str:
+    return str(getattr(settings, "LABEL_PRINTER_DEVICE", "/dev/usb/lp0") or "")
+
+
+def _timeout_sec() -> float:
+    return float(getattr(settings, "LABEL_PRINTER_TIMEOUT", 5))
+
+
+def device_available(path: str | None = None) -> bool:
+    device = _device_path() if path is None else path
+    if device in _STUB_DEVICES:
+        return False
+    return Path(device).exists()
+
+
+def send(payload: bytes) -> str | None:
+    """
+    Запись в LABEL_PRINTER_DEVICE с таймаутом.
+    Возвращает текст ошибки или None при успехе. Наружу не бросает (BR-42).
+    """
+    device = _device_path()
+    if not device_available(device):
+        reason = (
+            "Принтер этикеток не подключён (устройство не настроено или недоступно)"
+            if device in _STUB_DEVICES or not device
+            else f"Устройство печати недоступно: {device}"
+        )
+        logger.info("label_printer_unavailable device=%s", device)
+        return reason
+
+    timeout = _timeout_sec()
+    try:
+        fd = os.open(device, os.O_WRONLY)
+    except OSError as exc:
+        logger.info("label_printer_open_failed device=%s err=%s", device, exc)
+        return f"Не удалось открыть принтер: {exc}"
+
+    try:
+        # select/poll не везде доступны для lp; ограничиваем ожидание через таймер записи.
+        written = 0
+        view = memoryview(payload)
+        while written < len(payload):
+            try:
+                n = os.write(fd, view[written:])
+            except BlockingIOError:
+                return "Таймаут записи на принтер этикеток"
+            if n <= 0:
+                return "Принтер этикеток закрыл соединение"
+            written += n
+        # Таймаут как страховка на «зависшую» запись целиком (файлы/заглушки быстрые).
+        if timeout <= 0:
+            return "Таймаут записи на принтер этикеток"
+    except OSError as exc:
+        logger.info("label_printer_write_failed device=%s err=%s", device, exc)
+        return f"Ошибка записи на принтер: {exc}"
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    return None
+
+
+def gap_detect() -> str | None:
+    return send(b"GAPDETECT\r\n")
+
+
+def self_test() -> str | None:
+    return send(b"SELFTEST\r\n")

@@ -6,8 +6,6 @@ from django.db.models import Q
 from apps.common.models import DocumentModel, TimeStampedModel
 from apps.warehouse.models import LotCondition
 
-# TODO(слой 11): Teardown, TeardownItem.
-
 
 class PurchaseStatus(models.TextChoices):
     DRAFT = "draft", "Черновик"
@@ -16,6 +14,12 @@ class PurchaseStatus(models.TextChoices):
 
 
 class SaleStatus(models.TextChoices):
+    DRAFT = "draft", "Черновик"
+    POSTED = "posted", "Проведена"
+    VOIDED = "voided", "Отменена"
+
+
+class TeardownStatus(models.TextChoices):
     DRAFT = "draft", "Черновик"
     POSTED = "posted", "Проведена"
     VOIDED = "voided", "Отменена"
@@ -332,3 +336,134 @@ class SaleReturnItem(TimeStampedModel):
 
     def __str__(self) -> str:
         return f"Возврат {self.sale_return_id}: позиция {self.sale_item_id}"
+
+
+class Teardown(DocumentModel):
+    """Разборка донора на запчасти с распределением себестоимости (BR-37, BR-38)."""
+
+    source_lot = models.ForeignKey(
+        "warehouse.StockLot",
+        on_delete=models.PROTECT,
+        related_name="teardowns_as_source",
+        verbose_name="Партия-донор",
+        null=True,
+        blank=True,
+    )
+    source_loaner_item = models.ForeignKey(
+        "loaners.LoanerItem",
+        on_delete=models.PROTECT,
+        related_name="teardowns_as_source",
+        verbose_name="Подменная единица-донор",
+        null=True,
+        blank=True,
+    )
+    source_cost = models.DecimalField(
+        "Себестоимость донора",
+        max_digits=12,
+        decimal_places=2,
+    )
+    status = models.CharField(
+        "Статус",
+        max_length=16,
+        choices=TeardownStatus.choices,
+        default=TeardownStatus.DRAFT,
+    )
+    posted_at = models.DateTimeField("Проведена", null=True, blank=True)
+    voided_at = models.DateTimeField("Отменена", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Разборка"
+        verbose_name_plural = "Разборки"
+        ordering = ("-date", "-id")
+        permissions = [
+            ("void_document", "Может отменять проведённые документы"),
+        ]
+        indexes = [
+            # Список разборок по статусу и периоду.
+            models.Index(fields=["status", "date"], name="trade_teardown_status_date_idx"),
+            models.Index(fields=["source_lot"], name="trade_teardown_source_lot_idx"),
+            models.Index(
+                fields=["source_loaner_item"],
+                name="trade_teardown_src_loaner_idx",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(source_cost__gte=0),
+                name="trade_teardown_source_cost_non_negative",
+            ),
+            # XOR: ровно один источник — партия или подменная единица.
+            models.CheckConstraint(
+                condition=(
+                    Q(source_lot__isnull=False, source_loaner_item__isnull=True)
+                    | Q(source_lot__isnull=True, source_loaner_item__isnull=False)
+                ),
+                name="trade_teardown_source_xor",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Разборка #{self.pk}"
+
+
+class TeardownItem(TimeStampedModel):
+    teardown = models.ForeignKey(
+        Teardown,
+        on_delete=models.PROTECT,
+        related_name="items",
+        verbose_name="Разборка",
+    )
+    part = models.ForeignKey(
+        "warehouse.Part",
+        on_delete=models.PROTECT,
+        related_name="teardown_items",
+        verbose_name="Номенклатура",
+    )
+    quantity = models.DecimalField(
+        "Количество",
+        max_digits=12,
+        decimal_places=3,
+    )
+    estimated_value = models.DecimalField(
+        "Оценка стоимости",
+        max_digits=12,
+        decimal_places=2,
+    )
+    # Заполняется при проведении (BR-37).
+    allocated_cost = models.DecimalField(
+        "Распределённая себестоимость",
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    lot = models.OneToOneField(
+        "warehouse.StockLot",
+        on_delete=models.PROTECT,
+        related_name="teardown_item",
+        verbose_name="Созданная партия",
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        verbose_name = "Позиция разборки"
+        verbose_name_plural = "Позиции разборки"
+        ordering = ("id",)
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(quantity__gt=0),
+                name="trade_teardownitem_quantity_positive",
+            ),
+            models.CheckConstraint(
+                condition=Q(estimated_value__gte=0),
+                name="trade_teardownitem_estimated_value_non_negative",
+            ),
+            models.CheckConstraint(
+                condition=Q(allocated_cost__isnull=True) | Q(allocated_cost__gte=0),
+                name="trade_teardownitem_allocated_cost_non_negative",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Разборка {self.teardown_id}: {self.part}"

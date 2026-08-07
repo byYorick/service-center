@@ -16,6 +16,7 @@ from tests.factories.orders import (
     StatusChangeFactory,
 )
 from tests.factories.purchases import PurchaseFactory, PurchaseItemFactory
+from tests.factories.teardowns import TeardownFactory, TeardownItemFactory
 from tests.factories.users import (
     UserFactory,
     make_admin,
@@ -50,6 +51,8 @@ __all__ = [
     "StatusChangeFactory",
     "StockLotFactory",
     "SupplierFactory",
+    "TeardownFactory",
+    "TeardownItemFactory",
     "UserFactory",
     "WarehouseFactory",
     "WorkTypeFactory",

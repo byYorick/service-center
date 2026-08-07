@@ -29,6 +29,7 @@ class OrganizationFactory(ClientFactory):
 class WarehouseFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = Warehouse
+        skip_postgeneration_save = True
 
     kind = WarehouseKind.CLIENT
     client = factory.SubFactory(ClientFactory)
@@ -36,6 +37,15 @@ class WarehouseFactory(factory.django.DjangoModelFactory):
     code = factory.Sequence(lambda n: f"CL{n}")
     address = ""
     is_active = True
+    barcode = ""
+
+    @factory.post_generation
+    def assign_barcode(self, create, extracted, **kwargs):
+        if not create:
+            return
+        if not self.barcode:
+            self.barcode = f"4{self.pk:011d}"
+            self.save(update_fields=["barcode", "updated_at"])
 
 
 class DeviceFactory(factory.django.DjangoModelFactory):

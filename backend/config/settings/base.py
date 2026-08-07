@@ -13,6 +13,7 @@ env = environ.Env(
     COMPANY_PHONE=(str, ""),
     COMPANY_ADDRESS=(str, ""),
     LABEL_PRINTER_DEVICE=(str, "/dev/usb/lp0"),
+    LABEL_PRINTER_TIMEOUT=(float, 5.0),
 )
 
 _env_file = BASE_DIR.parent / ".env"
@@ -111,6 +112,7 @@ COMPANY_NAME = env("COMPANY_NAME")
 COMPANY_PHONE = env("COMPANY_PHONE")
 COMPANY_ADDRESS = env("COMPANY_ADDRESS")
 LABEL_PRINTER_DEVICE = env("LABEL_PRINTER_DEVICE")
+LABEL_PRINTER_TIMEOUT = env("LABEL_PRINTER_TIMEOUT")
 
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",

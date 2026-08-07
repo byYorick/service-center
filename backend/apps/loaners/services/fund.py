@@ -12,6 +12,7 @@ from apps.clients.models import Warehouse, WarehouseKind
 from apps.common.exceptions import BusinessRuleViolation
 from apps.finance.models import ZERO_MONEY
 from apps.loaners.models import LoanerItem, LoanerItemState, LoanerOrigin
+from apps.printing.services import barcode as barcode_service
 from apps.warehouse.models import LotCondition
 from apps.warehouse.services import stock as stock_service
 
@@ -21,8 +22,6 @@ if TYPE_CHECKING:
     from apps.warehouse.models import Part, StockLot
 
 logger = logging.getLogger(__name__)
-
-_LOANER_BARCODE_PREFIX = "3"
 
 
 def _as_money(value: Decimal | str, *, field: str) -> Decimal:
@@ -38,11 +37,7 @@ def _as_money(value: Decimal | str, *, field: str) -> Decimal:
 
 
 def _assign_barcode(item: LoanerItem) -> None:
-    # BR-43: тип объекта «подменная единица» — префикс 3. TODO(слой 12): единый сервис.
-    if item.barcode:
-        return
-    item.barcode = f"{_LOANER_BARCODE_PREFIX}{item.pk:011d}"
-    item.save(update_fields=["barcode", "updated_at"])
+    barcode_service.assign_if_empty(item)
 
 
 def _service_main() -> Warehouse:

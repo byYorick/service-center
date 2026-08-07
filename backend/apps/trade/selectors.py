@@ -7,7 +7,15 @@ from typing import TYPE_CHECKING
 from django.db.models import DecimalField, ExpressionWrapper, F, Q, QuerySet, Sum, Value
 from django.db.models.functions import Coalesce
 
-from apps.trade.models import Purchase, PurchaseItem, PurchaseStatus, Sale, SaleItem, Supplier
+from apps.trade.models import (
+    Purchase,
+    PurchaseItem,
+    PurchaseStatus,
+    Sale,
+    SaleItem,
+    Supplier,
+    Teardown,
+)
 
 if TYPE_CHECKING:
     from apps.orders.models import RepairOrder
@@ -148,4 +156,31 @@ def search_sales(
         qs = qs.filter(date__gte=date_from)
     if date_to is not None:
         qs = qs.filter(date__lte=date_to)
+    return qs.order_by("-date", "-id")
+
+
+def search_teardowns(
+    *,
+    status: str | None = None,
+    date_from=None,
+    date_to=None,
+    source_lot_id: int | None = None,
+    source_loaner_item_id: int | None = None,
+) -> QuerySet[Teardown]:
+    """Список разборок с фильтрами по периоду и источнику (только чтение)."""
+    qs = Teardown.objects.select_related(
+        "source_lot__part",
+        "source_loaner_item__part",
+        "created_by",
+    ).prefetch_related("items__part", "items__lot")
+    if status is not None:
+        qs = qs.filter(status=status)
+    if date_from is not None:
+        qs = qs.filter(date__gte=date_from)
+    if date_to is not None:
+        qs = qs.filter(date__lte=date_to)
+    if source_lot_id is not None:
+        qs = qs.filter(source_lot_id=source_lot_id)
+    if source_loaner_item_id is not None:
+        qs = qs.filter(source_loaner_item_id=source_loaner_item_id)
     return qs.order_by("-date", "-id")
