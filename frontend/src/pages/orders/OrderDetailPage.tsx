@@ -697,7 +697,7 @@ export function OrderDetailPage() {
             const created = await openWarranty.mutateAsync({
               id: order.id,
               defect_declared: values.defect_declared,
-              comment: values.comment,
+              comment: values.comment ?? "",
             });
             setWarrantyOpen(false);
             notification.success({

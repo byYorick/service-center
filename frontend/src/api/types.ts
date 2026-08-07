@@ -106,16 +106,12 @@ export type PaginatedInventoryItemList = components["schemas"]["PaginatedInvento
 
 /* ——— Заказ-наряды (слой 06) ——— */
 
-export type OrderStatus = Exclude<components["schemas"]["Status871Enum"], "warranty_return">;
+export type OrderStatus = components["schemas"]["StatusDfcEnum"];
 export type ClosureType = components["schemas"]["ClosureTypeEnum"];
 export type OrderUrgency = components["schemas"]["UrgencyEnum"];
 
 export type OrderListItem = components["schemas"]["RepairOrderList"];
-export type RepairOrder = components["schemas"]["RepairOrderDetail"] & {
-  warranty_of: number | null;
-  warranty_of_number: string | null;
-  warranty_children_count: number;
-};
+export type RepairOrder = components["schemas"]["RepairOrderDetail"];
 export type OrderWork = components["schemas"]["OrderWork"];
 export type OrderPart = components["schemas"]["OrderPart"];
 export type OrderCreateWrite = components["schemas"]["RepairOrderCreate"];
@@ -126,19 +122,11 @@ export type OrderStatusChange = components["schemas"]["StatusChange"];
 export type OrderWorkWrite = components["schemas"]["OrderWorkWrite"];
 export type OrderPartWrite = components["schemas"]["OrderPartWrite"];
 export type AssignTechnician = components["schemas"]["AssignTechnician"];
-export type OpenWarrantyReturnWrite = {
-  defect_declared: string;
-  completeness?: string;
-  appearance?: string;
-  urgency?: OrderUrgency;
-  promised_at?: string | null;
-  estimate?: string | null;
-  discount?: string;
-  warranty_days?: number;
-  diagnosis?: string;
-  technician?: number | null;
-  comment?: string;
-};
+export type OpenWarrantyReturnWrite = Pick<
+  components["schemas"]["OpenWarrantyReturn"],
+  "defect_declared"
+> &
+  Partial<Omit<components["schemas"]["OpenWarrantyReturn"], "defect_declared">>;
 export type PaginatedRepairOrderList = components["schemas"]["PaginatedRepairOrderListList"];
 export type PaginatedOrderWorkList = components["schemas"]["PaginatedOrderWorkList"];
 export type PaginatedOrderPartList = components["schemas"]["PaginatedOrderPartList"];
@@ -268,61 +256,17 @@ export type PaginatedLoanerItemList = Omit<
 export type LoanerItemCreate = components["schemas"]["LoanerItemCreate"];
 export type LoanerWriteOffWrite = components["schemas"]["WriteOff"];
 
-/** Ремонт подмены (fix-loaner-repair); схема OpenAPI ещё не сгенерирована. */
-export type LoanerRepairStatus = "draft" | "posted" | "voided";
-export type LoanerRepairPart = {
-  id: number;
-  lot: number;
-  part_article: string;
-  part_name: string;
-  quantity: string;
-  unit_cost: string | null;
-};
-export type LoanerRepairWork = {
-  id: number;
-  work_type: number;
-  work_type_name: string;
-  quantity: string;
-  price: string;
-};
-export type LoanerRepairListItem = {
-  id: number;
-  status: LoanerRepairStatus;
-  item: number;
-  item_inventory_no: string;
-  cost_total: string | null;
-  created_at: string;
-  posted_at: string | null;
-  voided_at: string | null;
-};
-export type LoanerRepair = LoanerRepairListItem & {
-  item_state: LoanerItemState;
-  note: string;
-  parts: LoanerRepairPart[];
-  works: LoanerRepairWork[];
-  parts_cost: string | null;
-  works_cost: string | null;
-  created_by: number;
-};
-export type PaginatedLoanerRepairList = {
-  count: number;
-  next: string | null;
-  previous: string | null;
-  results: LoanerRepairListItem[];
-};
-export type LoanerRepairCreate = {
-  item: number;
+export type LoanerRepairStatus = components["schemas"]["Status22dEnum"];
+export type LoanerRepairPart = components["schemas"]["LoanerRepairPart"];
+export type LoanerRepairWork = components["schemas"]["LoanerRepairWork"];
+export type LoanerRepairListItem = components["schemas"]["LoanerRepairList"];
+export type LoanerRepair = components["schemas"]["LoanerRepairDetail"];
+export type PaginatedLoanerRepairList = components["schemas"]["PaginatedLoanerRepairListList"];
+export type LoanerRepairCreate = Omit<components["schemas"]["LoanerRepairCreate"], "note"> & {
   note?: string;
 };
-export type LoanerRepairPartWrite = {
-  lot: number;
-  quantity: string;
-};
-export type LoanerRepairWorkWrite = {
-  work_type: number;
-  quantity?: string;
-  price?: string;
-};
+export type LoanerRepairPartWrite = components["schemas"]["LoanerRepairPartWrite"];
+export type LoanerRepairWorkWrite = components["schemas"]["LoanerRepairWorkWrite"];
 
 export type OrderLoanerIssue = components["schemas"]["LoanerIssue"];
 export type OrderLoanerListResponse = components["schemas"]["PaginatedLoanerIssueList"];
