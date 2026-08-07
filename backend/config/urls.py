@@ -16,6 +16,7 @@ urlpatterns = [
     path("api/v1/", include("apps.finance.urls")),
     path("api/v1/", include("apps.loaners.urls")),
     path("api/v1/", include("apps.printing.urls")),
+    path("api/v1/", include("apps.reports.urls")),
 ]
 
 if settings.DEBUG:
