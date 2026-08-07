@@ -76,3 +76,5 @@
 | 2026-08-07 | Волна 10 API∥FE влиты в main | 13+14 API и фронт слиты; urls: documents+reports; focused docs+reports 24 OK. Доводка CS-23/spectacular + полный test + roadmap. | организатор |
 | 2026-08-07 | CS-23 отчёты | NamedReportView PolymorphicProxySerializer; Errors: 0; DTO слоя 14 из generated; TODO LoanersOnHandPagedReport (слой 10). | организатор |
 | 2026-08-07 | Волна 10 закрыта | Слои 13–14 выполнены; api-types/CS-23; roadmap обновлён. Дальше волна 11 = слой 15 hardening. | организатор |
+| 2026-08-07 | Старт волны 11 | Слой 15 hardening одним агентом: права, тесты, эксплуатация, user-guide. | организатор |
+| 2026-08-07 | Волна 11 закрыта | Слой 15 принят: матрица прав, BR-41, AR-тесты, сценарии, ops+user-guide; PartsPage в git (gitignore `/parts/`); 362 passed. Принтер после reboot — человек. | организатор |
