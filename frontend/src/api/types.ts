@@ -2,7 +2,7 @@
  * Тонкие алиасы поверх OpenAPI-схемы (CS-23).
  * Поля не дублируются вручную — только `components["schemas"][...]`.
  */
-import type { components } from "./generated/schema";
+import type { components, operations } from "./generated/schema";
 
 export type AccessToken = components["schemas"]["AccessToken"];
 export type LoginPayload = components["schemas"]["Login"];
@@ -276,8 +276,11 @@ export type LoanerIssueActionResult = components["schemas"]["LoanerIssue"] & {
 };
 
 export type LoanersOnHandLine = components["schemas"]["LoanerOnHandRow"];
-/** Пагинация + Σ залогов (поле вне стандартной Paginated* схемы spectacular). */
-export type LoanersOnHandReport = components["schemas"]["PaginatedLoanerOnHandRowList"] & {
+/**
+ * Пагинированный отчёт слоя 10 (`LoanersOnHandReportView`).
+ * TODO(CS-23): `deposits_total` вне стандартной Paginated* схемы spectacular.
+ */
+export type LoanersOnHandPagedReport = components["schemas"]["PaginatedLoanerOnHandRowList"] & {
   deposits_total: string;
 };
 
@@ -312,227 +315,54 @@ export type TeardownAllocationPreview = components["schemas"]["TeardownAllocatio
 export type TeardownAllocationPreviewLine = components["schemas"]["TeardownAllocationLine"];
 export type PaginatedTeardownList = components["schemas"]["PaginatedTeardownListList"];
 
-/* ——— Отчёты (слой 14). TODO(слой 14 API): заменить алиасами после make api-types (CS-23). ——— */
+/* ——— Отчёты (слой 14) ——— */
 
-export type ReportName =
-  | "orders-by-status"
-  | "overdue-orders"
-  | "avg-repair-time"
-  | "technician-output"
-  | "loaners-on-hand"
-  | "revenue"
-  | "gross-margin"
-  | "cash"
-  | "purchase-expenses"
-  | "stock-balances"
-  | "below-min-stock"
-  | "stale-lots"
-  | "parts-consumption"
-  | "client-stock"
-  | "client-repair-history"
-  | "client-consignment";
+export type ReportName = operations["v1_reports_retrieve"]["parameters"]["path"]["name"];
 
-export type MarginDirection = "works" | "parts_new" | "parts_used" | "exchange" | "sales";
+export type DashboardTile = components["schemas"]["DashboardTile"];
+export type DashboardReport = components["schemas"]["DashboardReport"];
 
-export type DashboardTile = {
-  key: string;
-  title: string;
-  value: string;
-  href: string;
-};
+export type OrdersByStatusRow = components["schemas"]["OrdersByStatusRow"];
+export type OrdersByStatusReport = components["schemas"]["OrdersByStatusReport"];
 
-export type DashboardReport = {
-  tiles: DashboardTile[];
-  orders_in_progress: number;
-  orders_ready: number;
-  orders_overdue: number;
-  revenue_today: string;
-  loaners_on_hand: number;
-  below_min_stock: number;
-};
+export type OverdueOrderRow = components["schemas"]["OverdueOrderRow"];
+export type OverdueOrdersReport = components["schemas"]["OverdueOrdersReport"];
 
-export type OrdersByStatusRow = {
-  status: string;
-  orders_count: number;
-  works_total: string;
-  parts_total: string;
-  amount_total: string;
-};
+export type AvgRepairTimeRow = components["schemas"]["AvgRepairTimeRow"];
+export type AvgRepairTimeReport = components["schemas"]["AvgRepairTimeReport"];
 
-export type OrdersByStatusReport = { results: OrdersByStatusRow[] };
+export type TechnicianOutputRow = components["schemas"]["TechnicianOutputRow"];
+export type TechnicianOutputReport = components["schemas"]["TechnicianOutputReport"];
 
-export type OverdueOrderRow = {
-  order_id: number;
-  number: string;
-  status: string;
-  client_id: number;
-  client_name: string;
-  technician_id: number | null;
-  promised_at: string;
-  days_overdue: number;
-};
+/** Отчёт слоя 14 через NamedReportView (без пагинации). */
+export type LoanersOnHandReport = components["schemas"]["LoanersOnHandReport"];
 
-export type OverdueOrdersReport = { results: OverdueOrderRow[] };
+export type RevenueReport = components["schemas"]["RevenueReport"];
 
-export type AvgRepairTimeRow = {
-  device_kind: string;
-  orders_count: number;
-  avg_days: string;
-};
+export type MarginDirectionRow = components["schemas"]["MarginDirectionRow"];
+export type GrossMarginReport = components["schemas"]["GrossMarginReport"];
 
-export type AvgRepairTimeReport = { results: AvgRepairTimeRow[] };
+export type CashPeriodReport = components["schemas"]["CashPeriodReport"];
 
-export type TechnicianOutputRow = {
-  technician_id: number;
-  technician_name: string;
-  orders_count: number;
-  works_total: string;
-  revenue_share: string;
-};
+export type PurchaseExpenseRow = components["schemas"]["PurchaseExpenseRow"];
+export type PurchaseExpensesReport = components["schemas"]["PurchaseExpensesReport"];
 
-export type TechnicianOutputReport = { results: TechnicianOutputRow[] };
+export type StockBalanceRow = components["schemas"]["StockBalanceRow"];
+export type StockBalancesReport = components["schemas"]["StockBalancesReport"];
 
-export type LoanersOnHandReportV14 = {
-  deposits_total: string;
-  results: Array<{
-    issue_id: number;
-    item_id: number;
-    inventory_no: string;
-    client_id: number;
-    client_name: string;
-    order_id: number;
-    order_number: string;
-    issued_at: string;
-    due_date: string;
-    deposit_amount: string;
-    overdue: boolean;
-  }>;
-};
+export type BelowMinStockRow = components["schemas"]["BelowMinStockRow"];
+export type BelowMinStockReport = components["schemas"]["BelowMinStockReport"];
 
-export type RevenueReport = {
-  works: string;
-  parts: string;
-  exchange: string;
-  sales: string;
-  document_total: string;
-  cash_revenue: string;
-  cash_repair: string;
-  cash_sale: string;
-};
+export type StaleLotRow = components["schemas"]["StaleLotRow"];
+export type StaleLotsReport = components["schemas"]["StaleLotsReport"];
 
-export type MarginDirectionRow = {
-  direction: MarginDirection | string;
-  revenue: string;
-  cost: string;
-  margin: string;
-};
+export type PartsConsumptionRow = components["schemas"]["PartsConsumptionRow"];
+export type PartsConsumptionReport = components["schemas"]["PartsConsumptionReport"];
 
-export type GrossMarginReport = {
-  directions: MarginDirectionRow[];
-  total_revenue: string;
-  total_cost: string;
-  total_margin: string;
-};
+export type ClientStockReportRow = components["schemas"]["ClientStockReportRow"];
+export type ClientStockReport = components["schemas"]["ClientStockReport"];
 
-export type CashPeriodReport = {
-  revenue: string;
-  revenue_by_kind: Record<string, string>;
-  revenue_by_method: Record<string, string>;
-  deposits_in: string;
-  deposits_out: string;
-  deposits_applied: string;
-  deposits_on_hand: string;
-  purchase_expenses: string;
-  other_in: string;
-  other_out: string;
-  balance: string;
-};
+export type ClientRepairHistoryRow = components["schemas"]["ClientRepairHistoryRow"];
+export type ClientRepairHistoryReport = components["schemas"]["ClientRepairHistoryReport"];
 
-export type PurchaseExpenseRow = {
-  supplier_id: number;
-  supplier_name: string;
-  amount: string;
-};
-
-export type PurchaseExpensesReport = {
-  total: string;
-  results: PurchaseExpenseRow[];
-};
-
-export type StockBalanceRow = {
-  warehouse_id: number;
-  warehouse_name: string;
-  warehouse_kind: string;
-  quantity: string;
-  service_value: string;
-  consignment_quantity: string;
-};
-
-export type StockBalancesReport = {
-  service_value_total: string;
-  consignment_quantity_total: string;
-  results: StockBalanceRow[];
-};
-
-export type BelowMinStockRow = {
-  part_id: number;
-  article: string;
-  name: string;
-  quantity: string;
-  min_stock: string;
-  deficit: string;
-};
-
-export type BelowMinStockReport = { results: BelowMinStockRow[] };
-
-export type StaleLotRow = {
-  lot_id: number;
-  part_id: number;
-  part_article: string;
-  part_name: string;
-  quantity: string;
-  unit_cost: string;
-  value: string;
-  last_movement_at: string;
-  days_idle: number;
-};
-
-export type StaleLotsReport = { results: StaleLotRow[] };
-
-export type PartsConsumptionRow = {
-  part_id: number;
-  article: string;
-  name: string;
-  repair_qty: string;
-  sale_qty: string;
-  total_qty: string;
-};
-
-export type PartsConsumptionReport = { results: PartsConsumptionRow[] };
-
-export type ClientStockReportRow = {
-  lot: number;
-  warehouse_id: number;
-  warehouse_name: string;
-  warehouse_kind: string;
-  part_id: number;
-  part_article: string;
-  part_name: string;
-  quantity: string;
-};
-
-export type ClientStockReport = { results: ClientStockReportRow[] };
-
-export type ClientRepairHistoryRow = {
-  order_id: number;
-  number: string;
-  status: string;
-  device_id: number;
-  device_label: string;
-  accepted_at: string;
-  closed_at: string | null;
-  site_id: number | null;
-  site_name: string | null;
-};
-
-export type ClientRepairHistoryReport = { results: ClientRepairHistoryRow[] };
+export type NamedReport = components["schemas"]["NamedReport"];

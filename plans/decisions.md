@@ -73,3 +73,6 @@
 | 2026-08-07 | Слой 14 фронт принят (ожидает API) | Worktree `layer/14-reports-frontend`: dashboard, каталог/просмотр отчётов, Excel, BR-39 UI. Lint OK. | организатор |
 | 2026-08-07 | Слой 13 API принят (ожидает merge) | Worktree `layer/13-documents-api`: PDF + suggested; render только через services; lint OK, 335 passed. Слияние с 13-fe после 14-api. | организатор |
 | 2026-08-07 | Слой 14 API принят (ожидает merge) | Worktree `layer/14-reports-api`: dashboard + reports JSON/xlsx, BR-39→403; lint OK, агент 337 passed. Слияние волны 10 API∥FE. | организатор |
+| 2026-08-07 | Волна 10 API∥FE влиты в main | 13+14 API и фронт слиты; urls: documents+reports; focused docs+reports 24 OK. Доводка CS-23/spectacular + полный test + roadmap. | организатор |
+| 2026-08-07 | CS-23 отчёты | NamedReportView PolymorphicProxySerializer; Errors: 0; DTO слоя 14 из generated; TODO LoanersOnHandPagedReport (слой 10). | организатор |
+| 2026-08-07 | Волна 10 закрыта | Слои 13–14 выполнены; api-types/CS-23; roadmap обновлён. Дальше волна 11 = слой 15 hardening. | организатор |

@@ -399,6 +399,39 @@ export interface paths {
         patch: operations["v1_devices_partial_update"];
         trace?: never;
     };
+    "/api/v1/documents/{document_type}/{object_id}.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_documents_.pdf_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/documents/suggested/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Тип документа, предлагаемый при закрытии заказа (closure_type → document_type). */
+        get: operations["v1_documents_suggested_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/": {
         parameters: {
             query?: never;
@@ -1176,6 +1209,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/{name}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Табличный / сводный отчёт по имени; format=xlsx → Excel. */
+        get: operations["v1_reports_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/cash-shift/": {
         parameters: {
             query?: never;
@@ -1200,6 +1250,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["v1_reports_client_consignment_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/dashboard/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Агрегат плиток главной — один запрос вместо десяти. */
+        get: operations["v1_reports_dashboard_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1674,6 +1741,25 @@ export interface components {
         AssignTechnician: {
             technician: number;
         };
+        AvgRepairTimeReport: {
+            results: components["schemas"]["AvgRepairTimeRow"][];
+        };
+        AvgRepairTimeRow: {
+            device_kind: string;
+            orders_count: number;
+            avg_days: string;
+        };
+        BelowMinStockReport: {
+            results: components["schemas"]["BelowMinStockRow"][];
+        };
+        BelowMinStockRow: {
+            part_id: number;
+            article: string;
+            name: string;
+            quantity: string;
+            min_stock: string;
+            deficit: string;
+        };
         BoardColumn: {
             status: string;
             label: string;
@@ -1701,6 +1787,23 @@ export interface components {
             comment: string;
             /** @default  */
             document_ref: string;
+        };
+        CashPeriodReport: {
+            revenue: string;
+            revenue_by_kind: {
+                [key: string]: string;
+            };
+            revenue_by_method: {
+                [key: string]: string;
+            };
+            deposits_in: string;
+            deposits_out: string;
+            deposits_applied: string;
+            deposits_on_hand: string;
+            purchase_expenses: string;
+            other_in: string;
+            other_out: string;
+            balance: string;
         };
         CashReverse: {
             /** @default  */
@@ -1930,6 +2033,22 @@ export interface components {
             readonly created_at: string;
             readonly items_count: number;
         };
+        ClientRepairHistoryReport: {
+            results: components["schemas"]["ClientRepairHistoryRow"][];
+        };
+        ClientRepairHistoryRow: {
+            order_id: number;
+            number: string;
+            status: string;
+            device_id: number;
+            device_label: string;
+            /** Format: date-time */
+            accepted_at: string;
+            /** Format: date-time */
+            closed_at: string | null;
+            site_id: number | null;
+            site_name: string | null;
+        };
         ClientStockMovement: {
             readonly id: number;
             readonly lot: number;
@@ -1961,6 +2080,19 @@ export interface components {
             readonly created_by: number | null;
             readonly part_article: string;
             readonly part_name: string;
+        };
+        ClientStockReport: {
+            results: components["schemas"]["ClientStockReportRow"][];
+        };
+        ClientStockReportRow: {
+            lot: number;
+            warehouse_id: number;
+            warehouse_name: string;
+            warehouse_kind: string;
+            part_id: number;
+            part_article: string;
+            part_name: string;
+            quantity: string;
         };
         ClientStockRow: {
             lot: number;
@@ -2051,6 +2183,21 @@ export interface components {
             document_ref: string;
             movements: components["schemas"]["StockMovement"][];
         };
+        DashboardReport: {
+            tiles: components["schemas"]["DashboardTile"][];
+            orders_in_progress: number;
+            orders_ready: number;
+            orders_overdue: number;
+            revenue_today: string;
+            loaners_on_hand: number;
+            below_min_stock: number;
+        };
+        DashboardTile: {
+            key: string;
+            title: string;
+            value: string;
+            href: string;
+        };
         /**
          * @description * `refund` - Вернуть клиенту
          *     * `apply` - Зачесть в оплату заказа
@@ -2105,6 +2252,12 @@ export interface components {
          * @enum {string}
          */
         DirectionEnum: "in" | "out";
+        GrossMarginReport: {
+            directions: components["schemas"]["MarginDirectionRow"][];
+            total_revenue: string;
+            total_cost: string;
+            total_margin: string;
+        };
         Inventory: {
             readonly id: number;
             /** Склад */
@@ -2409,6 +2562,25 @@ export interface components {
             /** @default  */
             comment: string;
         };
+        LoanersOnHandReport: {
+            deposits_total: string;
+            results: components["schemas"]["LoanersOnHandRow"][];
+        };
+        LoanersOnHandRow: {
+            issue_id: number;
+            item_id: number;
+            inventory_no: string;
+            client_id: number;
+            client_name: string;
+            order_id: number;
+            order_number: string;
+            /** Format: date-time */
+            issued_at: string;
+            /** Format: date */
+            due_date: string;
+            deposit_amount: string;
+            overdue: boolean;
+        };
         Login: {
             /** Логин */
             username: string;
@@ -2491,6 +2663,12 @@ export interface components {
             /** Format: decimal */
             quantity: string;
         };
+        MarginDirectionRow: {
+            direction: string;
+            revenue: string;
+            cost: string;
+            margin: string;
+        };
         Me: {
             readonly id: number;
             /**
@@ -2517,6 +2695,7 @@ export interface components {
          * @enum {string}
          */
         MethodEnum: "cash" | "card" | "transfer";
+        NamedReport: components["schemas"]["OrdersByStatusReport"] | components["schemas"]["OverdueOrdersReport"] | components["schemas"]["AvgRepairTimeReport"] | components["schemas"]["TechnicianOutputReport"] | components["schemas"]["LoanersOnHandReport"] | components["schemas"]["RevenueReport"] | components["schemas"]["GrossMarginReport"] | components["schemas"]["CashPeriodReport"] | components["schemas"]["PurchaseExpensesReport"] | components["schemas"]["StockBalancesReport"] | components["schemas"]["BelowMinStockReport"] | components["schemas"]["StaleLotsReport"] | components["schemas"]["PartsConsumptionReport"] | components["schemas"]["ClientStockReport"] | components["schemas"]["ClientRepairHistoryReport"] | components["schemas"]["ClientConsignmentReport"];
         /** @enum {unknown} */
         NullEnum: null;
         OrderPart: {
@@ -2573,6 +2752,16 @@ export interface components {
             discount: string;
             performer?: number | null;
         };
+        OrdersByStatusReport: {
+            results: components["schemas"]["OrdersByStatusRow"][];
+        };
+        OrdersByStatusRow: {
+            status: string;
+            orders_count: number;
+            works_total: string;
+            parts_total: string;
+            amount_total: string;
+        };
         /**
          * @description * `purchase` - Закупка
          *     * `exchange` - Обменный фонд
@@ -2580,6 +2769,20 @@ export interface components {
          * @enum {string}
          */
         OriginEnum: "purchase" | "exchange" | "own_stock";
+        OverdueOrderRow: {
+            order_id: number;
+            number: string;
+            status: string;
+            client_id: number;
+            client_name: string;
+            technician_id: number | null;
+            /** Format: date-time */
+            promised_at: string;
+            days_overdue: number;
+        };
+        OverdueOrdersReport: {
+            results: components["schemas"]["OverdueOrderRow"][];
+        };
         PaginatedCashTransactionList: {
             /** @example 123 */
             count: number;
@@ -3130,6 +3333,17 @@ export interface components {
             /** @default true */
             is_active: boolean;
         };
+        PartsConsumptionReport: {
+            results: components["schemas"]["PartsConsumptionRow"][];
+        };
+        PartsConsumptionRow: {
+            part_id: number;
+            article: string;
+            name: string;
+            repair_qty: string;
+            sale_qty: string;
+            total_qty: string;
+        };
         PatchedClientUpdate: {
             kind?: components["schemas"]["KindC13Enum"];
             name?: string;
@@ -3445,6 +3659,15 @@ export interface components {
             readonly updated_at: string;
             readonly items: components["schemas"]["PurchaseItem"][];
         };
+        PurchaseExpenseRow: {
+            supplier_id: number;
+            supplier_name: string;
+            amount: string;
+        };
+        PurchaseExpensesReport: {
+            total: string;
+            results: components["schemas"]["PurchaseExpenseRow"][];
+        };
         PurchaseItem: {
             readonly id: number;
             readonly part: number;
@@ -3675,6 +3898,16 @@ export interface components {
             warehouse: number;
             from_warehouse?: number;
         };
+        RevenueReport: {
+            works: string;
+            parts: string;
+            exchange: string;
+            sales: string;
+            document_total: string;
+            cash_revenue: string;
+            cash_repair: string;
+            cash_sale: string;
+        };
         /**
          * @description * `admin` - Администратор
          *     * `receptionist` - Приёмщик
@@ -3858,6 +4091,21 @@ export interface components {
          * @enum {string}
          */
         SourceEnum: "purchase" | "teardown" | "exchange" | "loaner" | "client";
+        StaleLotRow: {
+            lot_id: number;
+            part_id: number;
+            part_article: string;
+            part_name: string;
+            quantity: string;
+            unit_cost: string;
+            value: string;
+            /** Format: date-time */
+            last_movement_at: string;
+            days_idle: number;
+        };
+        StaleLotsReport: {
+            results: components["schemas"]["StaleLotRow"][];
+        };
         /**
          * @description * `in_fund` - В фонде
          *     * `at_client` - У клиента
@@ -3915,6 +4163,19 @@ export interface components {
             readonly created_at: string;
             /** Комментарий */
             readonly comment: string;
+        };
+        StockBalanceRow: {
+            warehouse_id: number;
+            warehouse_name: string;
+            warehouse_kind: string;
+            quantity: string;
+            service_value: string;
+            consignment_quantity: string;
+        };
+        StockBalancesReport: {
+            service_value_total: string;
+            consignment_quantity_total: string;
+            results: components["schemas"]["StockBalanceRow"][];
         };
         StockMovement: {
             readonly id: number;
@@ -3978,6 +4239,9 @@ export interface components {
             quantity: string;
             reason: string;
             owner?: number | null;
+        };
+        SuggestedDocument: {
+            document_type: string | null;
         };
         Supplier: {
             readonly id: number;
@@ -4127,6 +4391,16 @@ export interface components {
         TeardownVoid: {
             /** @default  */
             reason: string;
+        };
+        TechnicianOutputReport: {
+            results: components["schemas"]["TechnicianOutputRow"][];
+        };
+        TechnicianOutputRow: {
+            technician_id: number;
+            technician_name: string;
+            orders_count: number;
+            works_total: string;
+            revenue_share: string;
         };
         /**
          * @description * `order` - Заказ-наряд
@@ -5181,6 +5455,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Device"];
+                };
+            };
+        };
+    };
+    "v1_documents_.pdf_retrieve": {
+        parameters: {
+            query?: {
+                date_from?: string;
+                date_to?: string;
+                warehouse?: number;
+            };
+            header?: never;
+            path: {
+                document_type: string;
+                object_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PDF печатной формы */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_documents_suggested_retrieve: {
+        parameters: {
+            query?: {
+                closure_type?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestedDocument"];
                 };
             };
         };
@@ -7091,6 +7411,37 @@ export interface operations {
             };
         };
     };
+    v1_reports_retrieve: {
+        parameters: {
+            query?: {
+                client?: number;
+                date_from?: string;
+                date_to?: string;
+                days?: number;
+                device?: number;
+                format?: string;
+                overdue?: boolean;
+                site?: number;
+                warehouse?: number;
+            };
+            header?: never;
+            path: {
+                name: "avg-repair-time" | "below-min-stock" | "cash" | "client-consignment" | "client-repair-history" | "client-stock" | "gross-margin" | "loaners-on-hand" | "orders-by-status" | "overdue-orders" | "parts-consumption" | "purchase-expenses" | "revenue" | "stale-lots" | "stock-balances" | "technician-output";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamedReport"];
+                };
+            };
+        };
+    };
     v1_reports_cash_shift_retrieve: {
         parameters: {
             query?: {
@@ -7135,6 +7486,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientConsignmentReport"];
+                };
+            };
+        };
+    };
+    v1_reports_dashboard_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardReport"];
                 };
             };
         };

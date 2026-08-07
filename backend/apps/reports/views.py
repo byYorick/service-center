@@ -6,7 +6,7 @@ from typing import Any
 
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -37,8 +37,23 @@ from apps.reports.selectors import (
     technician_output,
 )
 from apps.reports.serializers import (
+    AvgRepairTimeReportSerializer,
+    BelowMinStockReportSerializer,
+    CashPeriodReportSerializer,
+    ClientRepairHistoryReportSerializer,
+    ClientStockReportSerializer,
     DashboardReportSerializer,
+    GrossMarginReportSerializer,
+    LoanersOnHandReportSerializer,
+    OrdersByStatusReportSerializer,
+    OverdueOrdersReportSerializer,
+    PartsConsumptionReportSerializer,
+    PurchaseExpensesReportSerializer,
     ReportQuerySerializer,
+    RevenueReportSerializer,
+    StaleLotsReportSerializer,
+    StockBalancesReportSerializer,
+    TechnicianOutputReportSerializer,
     serialize_avg_repair_time,
     serialize_below_min_stock,
     serialize_cash,
@@ -59,11 +74,21 @@ from apps.reports.serializers import (
 )
 from apps.reports.services.export import export_report_xlsx
 from apps.warehouse.permissions import user_can_view_cost
+from apps.warehouse.serializers import ClientConsignmentReportSerializer
 
 _CLIENT_REPORTS = frozenset({"client-stock", "client-repair-history", "client-consignment"})
 _XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
+_REPORT_NAME_CHOICES = sorted(REPORT_NAMES)
+
 _REPORT_QUERY_PARAMS = [
+    OpenApiParameter(
+        name="name",
+        type=str,
+        location=OpenApiParameter.PATH,
+        required=True,
+        enum=_REPORT_NAME_CHOICES,
+    ),
     OpenApiParameter(name="date_from", type=str, location=OpenApiParameter.QUERY, required=False),
     OpenApiParameter(name="date_to", type=str, location=OpenApiParameter.QUERY, required=False),
     OpenApiParameter(name="format", type=str, location=OpenApiParameter.QUERY, required=False),
@@ -74,6 +99,29 @@ _REPORT_QUERY_PARAMS = [
     OpenApiParameter(name="device", type=int, location=OpenApiParameter.QUERY, required=False),
     OpenApiParameter(name="site", type=int, location=OpenApiParameter.QUERY, required=False),
 ]
+
+_NAMED_REPORT_RESPONSE = PolymorphicProxySerializer(
+    component_name="NamedReport",
+    serializers=[
+        OrdersByStatusReportSerializer,
+        OverdueOrdersReportSerializer,
+        AvgRepairTimeReportSerializer,
+        TechnicianOutputReportSerializer,
+        LoanersOnHandReportSerializer,
+        RevenueReportSerializer,
+        GrossMarginReportSerializer,
+        CashPeriodReportSerializer,
+        PurchaseExpensesReportSerializer,
+        StockBalancesReportSerializer,
+        BelowMinStockReportSerializer,
+        StaleLotsReportSerializer,
+        PartsConsumptionReportSerializer,
+        ClientStockReportSerializer,
+        ClientRepairHistoryReportSerializer,
+        ClientConsignmentReportSerializer,
+    ],
+    resource_type_field_name=None,
+)
 
 
 def _period_from_query(validated: dict[str, Any]) -> ReportPeriod | None:
@@ -218,6 +266,7 @@ class DashboardReportView(APIView):
 
 @extend_schema(
     parameters=_REPORT_QUERY_PARAMS,
+    responses={200: _NAMED_REPORT_RESPONSE},
     tags=["reports"],
 )
 class NamedReportView(APIView):

@@ -12,7 +12,7 @@ import type {
   LoanerReturnFromRepairWrite,
   LoanerReturnWrite,
   LoanerWriteOffWrite,
-  LoanersOnHandReport,
+  LoanersOnHandPagedReport,
   OrderLoanerIssue,
   OrderLoanerIssueWrite,
   OrderLoanerListResponse,
@@ -217,8 +217,8 @@ export function usePendingLoanerWarning(orderId: number | undefined): {
 export function useLoanersOnHandReport(params?: ListQueryParams) {
   return useQuery({
     queryKey: keys.reports.loanersOnHand(params),
-    queryFn: async (): Promise<LoanersOnHandReport> => {
-      const { data } = await apiClient.get<LoanersOnHandReport>("/reports/loaners-on-hand/", {
+    queryFn: async (): Promise<LoanersOnHandPagedReport> => {
+      const { data } = await apiClient.get<LoanersOnHandPagedReport>("/reports/loaners-on-hand/", {
         params: toSearchParams(params),
       });
       return data;

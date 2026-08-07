@@ -70,6 +70,215 @@ class DashboardReportSerializer(serializers.Serializer):
     below_min_stock = serializers.IntegerField()
 
 
+# --- Response serializers для OpenAPI / NamedReportView (CS-23) ---
+
+
+class OrdersByStatusRowSerializer(serializers.Serializer):
+    status = serializers.CharField()
+    orders_count = serializers.IntegerField()
+    works_total = serializers.CharField()
+    parts_total = serializers.CharField()
+    amount_total = serializers.CharField()
+
+
+class OrdersByStatusReportSerializer(serializers.Serializer):
+    results = OrdersByStatusRowSerializer(many=True)
+
+
+class OverdueOrderRowSerializer(serializers.Serializer):
+    order_id = serializers.IntegerField()
+    number = serializers.CharField()
+    status = serializers.CharField()
+    client_id = serializers.IntegerField()
+    client_name = serializers.CharField()
+    technician_id = serializers.IntegerField(allow_null=True)
+    promised_at = serializers.DateTimeField()
+    days_overdue = serializers.IntegerField()
+
+
+class OverdueOrdersReportSerializer(serializers.Serializer):
+    results = OverdueOrderRowSerializer(many=True)
+
+
+class AvgRepairTimeRowSerializer(serializers.Serializer):
+    device_kind = serializers.CharField()
+    orders_count = serializers.IntegerField()
+    avg_days = serializers.CharField()
+
+
+class AvgRepairTimeReportSerializer(serializers.Serializer):
+    results = AvgRepairTimeRowSerializer(many=True)
+
+
+class TechnicianOutputRowSerializer(serializers.Serializer):
+    technician_id = serializers.IntegerField()
+    technician_name = serializers.CharField()
+    orders_count = serializers.IntegerField()
+    works_total = serializers.CharField()
+    revenue_share = serializers.CharField()
+
+
+class TechnicianOutputReportSerializer(serializers.Serializer):
+    results = TechnicianOutputRowSerializer(many=True)
+
+
+class LoanersOnHandRowSerializer(serializers.Serializer):
+    issue_id = serializers.IntegerField()
+    item_id = serializers.IntegerField()
+    inventory_no = serializers.CharField()
+    client_id = serializers.IntegerField()
+    client_name = serializers.CharField()
+    order_id = serializers.IntegerField()
+    order_number = serializers.CharField()
+    issued_at = serializers.DateTimeField()
+    due_date = serializers.DateField()
+    deposit_amount = serializers.CharField()
+    overdue = serializers.BooleanField()
+
+
+class LoanersOnHandReportSerializer(serializers.Serializer):
+    deposits_total = serializers.CharField()
+    results = LoanersOnHandRowSerializer(many=True)
+
+
+class RevenueReportSerializer(serializers.Serializer):
+    works = serializers.CharField()
+    parts = serializers.CharField()
+    exchange = serializers.CharField()
+    sales = serializers.CharField()
+    document_total = serializers.CharField()
+    cash_revenue = serializers.CharField()
+    cash_repair = serializers.CharField()
+    cash_sale = serializers.CharField()
+
+
+class MarginDirectionRowSerializer(serializers.Serializer):
+    direction = serializers.CharField()
+    revenue = serializers.CharField()
+    cost = serializers.CharField()
+    margin = serializers.CharField()
+
+
+class GrossMarginReportSerializer(serializers.Serializer):
+    directions = MarginDirectionRowSerializer(many=True)
+    total_revenue = serializers.CharField()
+    total_cost = serializers.CharField()
+    total_margin = serializers.CharField()
+
+
+class CashPeriodReportSerializer(serializers.Serializer):
+    revenue = serializers.CharField()
+    revenue_by_kind = serializers.DictField(child=serializers.CharField())
+    revenue_by_method = serializers.DictField(child=serializers.CharField())
+    deposits_in = serializers.CharField()
+    deposits_out = serializers.CharField()
+    deposits_applied = serializers.CharField()
+    deposits_on_hand = serializers.CharField()
+    purchase_expenses = serializers.CharField()
+    other_in = serializers.CharField()
+    other_out = serializers.CharField()
+    balance = serializers.CharField()
+
+
+class PurchaseExpenseRowSerializer(serializers.Serializer):
+    supplier_id = serializers.IntegerField()
+    supplier_name = serializers.CharField()
+    amount = serializers.CharField()
+
+
+class PurchaseExpensesReportSerializer(serializers.Serializer):
+    total = serializers.CharField()
+    results = PurchaseExpenseRowSerializer(many=True)
+
+
+class StockBalanceRowSerializer(serializers.Serializer):
+    warehouse_id = serializers.IntegerField()
+    warehouse_name = serializers.CharField()
+    warehouse_kind = serializers.CharField()
+    quantity = serializers.CharField()
+    service_value = serializers.CharField()
+    consignment_quantity = serializers.CharField()
+
+
+class StockBalancesReportSerializer(serializers.Serializer):
+    service_value_total = serializers.CharField()
+    consignment_quantity_total = serializers.CharField()
+    results = StockBalanceRowSerializer(many=True)
+
+
+class BelowMinStockRowSerializer(serializers.Serializer):
+    part_id = serializers.IntegerField()
+    article = serializers.CharField()
+    name = serializers.CharField()
+    quantity = serializers.CharField()
+    min_stock = serializers.CharField()
+    deficit = serializers.CharField()
+
+
+class BelowMinStockReportSerializer(serializers.Serializer):
+    results = BelowMinStockRowSerializer(many=True)
+
+
+class StaleLotRowSerializer(serializers.Serializer):
+    lot_id = serializers.IntegerField()
+    part_id = serializers.IntegerField()
+    part_article = serializers.CharField()
+    part_name = serializers.CharField()
+    quantity = serializers.CharField()
+    unit_cost = serializers.CharField()
+    value = serializers.CharField()
+    last_movement_at = serializers.DateTimeField()
+    days_idle = serializers.IntegerField()
+
+
+class StaleLotsReportSerializer(serializers.Serializer):
+    results = StaleLotRowSerializer(many=True)
+
+
+class PartsConsumptionRowSerializer(serializers.Serializer):
+    part_id = serializers.IntegerField()
+    article = serializers.CharField()
+    name = serializers.CharField()
+    repair_qty = serializers.CharField()
+    sale_qty = serializers.CharField()
+    total_qty = serializers.CharField()
+
+
+class PartsConsumptionReportSerializer(serializers.Serializer):
+    results = PartsConsumptionRowSerializer(many=True)
+
+
+class ClientStockReportRowSerializer(serializers.Serializer):
+    lot = serializers.IntegerField()
+    warehouse_id = serializers.IntegerField()
+    warehouse_name = serializers.CharField()
+    warehouse_kind = serializers.CharField()
+    part_id = serializers.IntegerField()
+    part_article = serializers.CharField()
+    part_name = serializers.CharField()
+    quantity = serializers.CharField()
+
+
+class ClientStockReportSerializer(serializers.Serializer):
+    results = ClientStockReportRowSerializer(many=True)
+
+
+class ClientRepairHistoryRowSerializer(serializers.Serializer):
+    order_id = serializers.IntegerField()
+    number = serializers.CharField()
+    status = serializers.CharField()
+    device_id = serializers.IntegerField()
+    device_label = serializers.CharField()
+    accepted_at = serializers.DateTimeField()
+    closed_at = serializers.DateTimeField(allow_null=True)
+    site_id = serializers.IntegerField(allow_null=True)
+    site_name = serializers.CharField(allow_null=True)
+
+
+class ClientRepairHistoryReportSerializer(serializers.Serializer):
+    results = ClientRepairHistoryRowSerializer(many=True)
+
+
 def serialize_dashboard(report: DashboardReport) -> dict[str, Any]:
     return {
         "tiles": [
