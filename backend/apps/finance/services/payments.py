@@ -1,4 +1,4 @@
-"""Оплаты по заказам и зачёт залога (BR-19, BR-28, BR-30, BR-31)."""
+"""Оплаты по заказам/продажам и зачёт залога (BR-19, BR-28, BR-30, BR-31, BR-49)."""
 
 from __future__ import annotations
 
@@ -35,13 +35,18 @@ class DepositIssue(Protocol):
     deposit_amount: Decimal
 
 
-def _as_positive_money(amount: Decimal | str, *, field: str = "amount") -> Decimal:
+def _as_positive_money(
+    amount: Decimal | str,
+    *,
+    field: str = "amount",
+    rule: str = "BR-31",
+) -> Decimal:
     value = amount if isinstance(amount, Decimal) else Decimal(str(amount))
     if value <= ZERO_MONEY:
         raise BusinessRuleViolation(
             "Сумма должна быть больше нуля",
             code="non_positive_amount",
-            rule="BR-31",
+            rule=rule,
             fields={field: ["Укажите сумму больше нуля"]},
         )
     return value
@@ -77,6 +82,32 @@ def _ensure_not_overpay(
             "Сумма оплат не может превышать сумму заказа",
             code="order_overpay",
             rule="BR-31",
+            fields={"amount": ["Уменьшите сумму или оформите возврат"]},
+        )
+
+
+def _ensure_sale_not_overpay(
+    *,
+    sale: Sale,
+    extra: Decimal,
+) -> None:
+    # BR-49: Σ(advance, final) − Σ(refund) + extra не превышает Sale.total.
+    from apps.trade import selectors as sale_selectors
+
+    totals = sale_selectors.sale_totals(sale=sale)
+    paid = _sale_paid(sale=sale)
+    if paid + extra > totals.total:
+        logger.info(
+            "sale_overpay blocked sale=%s paid=%s extra=%s total=%s",
+            sale.pk,
+            paid,
+            extra,
+            totals.total,
+        )
+        raise BusinessRuleViolation(
+            "Сумма оплат не может превышать сумму продажи",
+            code="sale_overpay",
+            rule="BR-49",
             fields={"amount": ["Уменьшите сумму или оформите возврат"]},
         )
 
@@ -208,7 +239,7 @@ def pay_sale(
     comment: str = "",
     kind: str = PaymentKind.FINAL,
 ) -> Payment:
-    """Оплата продажи: Payment + ровно одна проводка sale_revenue (BR-30, BR-34)."""
+    """Оплата продажи: Payment + ровно одна проводка sale_revenue (BR-30, BR-49)."""
     if kind not in (PaymentKind.ADVANCE, PaymentKind.FINAL):
         raise BusinessRuleViolation(
             "Для оплаты продажи допустимы только аванс и доплата",
@@ -216,9 +247,10 @@ def pay_sale(
             rule="",
             fields={"kind": ["Выберите advance или final"]},
         )
-    amount_dec = _as_positive_money(amount)
+    amount_dec = _as_positive_money(amount, rule="BR-49")
     _validate_method(method)
     sale = _lock_sale_payments(sale=sale)
+    _ensure_sale_not_overpay(sale=sale, extra=amount_dec)
 
     txn = cash_service.register(
         direction=CashDirection.IN,
@@ -249,8 +281,11 @@ def refund_sale(
     user: User,
     reason: str = "",
 ) -> Payment:
-    """Возврат денег по продаже: Payment kind=refund + расход sale_revenue (BR-36)."""
-    amount_dec = _as_positive_money(amount)
+    """Возврат денег по продаже: Payment kind=refund + расход sale_revenue (BR-49).
+
+    Положительная сумма уменьшает paid = Σ(advance, final) − Σ(refund).
+    """
+    amount_dec = _as_positive_money(amount, rule="BR-49")
     _validate_method(method)
     sale = _lock_sale_payments(sale=sale)
     paid = _sale_paid(sale=sale)
@@ -258,7 +293,7 @@ def refund_sale(
         raise BusinessRuleViolation(
             "Сумма возврата не может превышать принятые оплаты",
             code="refund_exceeds_paid",
-            rule="BR-36",
+            rule="BR-49",
             fields={"amount": [f"Доступно к возврату: {paid}"]},
         )
 

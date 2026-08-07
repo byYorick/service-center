@@ -1,4 +1,4 @@
-"""Тесты кассы и оплат: BR-17, BR-19, BR-28–BR-33."""
+"""Тесты кассы и оплат: BR-17, BR-19, BR-28–BR-33, BR-49."""
 
 from __future__ import annotations
 
@@ -24,7 +24,11 @@ from apps.orders import selectors as order_selectors
 from apps.orders.models import OrderStatus, RepairOrder
 from apps.orders.services import orders as orders_service
 from apps.orders.services import works as works_service
+from apps.trade import selectors as sale_selectors
+from apps.trade.services import sales as sales_service
 from apps.trade.services.purchases import PurchaseItemInput, create_draft, post, void
+from apps.warehouse.models import LotSource, MovementKind
+from apps.warehouse.services import stock as stock_service
 from tests.factories import (
     PartFactory,
     RepairOrderFactory,
@@ -33,6 +37,7 @@ from tests.factories import (
     WorkTypeFactory,
     make_admin,
     make_receptionist,
+    service_main_warehouse,
 )
 
 
@@ -51,6 +56,37 @@ def _order_ready_with_work(*, price: str = "1000.00") -> tuple:
         user=user,
     )
     return user, order
+
+
+def _sale_draft_with_item(*, price: str = "100.00", quantity: str = "1") -> tuple:
+    """Черновик продажи с одной позицией (остаток на складе уже есть)."""
+    user = UserFactory()
+    part = PartFactory(sale_price=price)
+    lot = stock_service.create_lot(
+        part=part,
+        condition="new",
+        unit_cost="10.00",
+        source=LotSource.PURCHASE,
+        source_ref="purchase:test",
+        sale_price=price,
+    )
+    stock_service.receive(
+        lot=lot,
+        warehouse=service_main_warehouse(),
+        quantity=Decimal(quantity) + Decimal("5"),
+        kind=MovementKind.PURCHASE_IN,
+        document_ref=f"purchase:test:{lot.pk}",
+        user=user,
+        owner=None,
+    )
+    sale = sales_service.create_draft(user=user)
+    sales_service.add_item(
+        sale=sale,
+        lot=lot,
+        quantity=Decimal(quantity),
+        price=price,
+    )
+    return user, sale
 
 
 @pytest.mark.django_db
@@ -144,6 +180,96 @@ def test_br31_refund_reduces_paid_not_negative_payment() -> None:
     assert order_selectors.order_paid(order=order) == Decimal("400.00")
     assert order_selectors.order_debt(order=order) == Decimal("100.00")
     assert Payment.objects.filter(order=order, amount__lt=0).count() == 0
+
+
+@pytest.mark.django_db
+def test_br49_sale_overpay_rejected() -> None:
+    user, sale = _sale_draft_with_item(price="100.00")
+    assert sale_selectors.sale_totals(sale=sale).total == Decimal("100.00")
+
+    payments_service.pay_sale(
+        sale=sale,
+        amount="100.00",
+        method=PaymentMethod.CARD,
+        user=user,
+    )
+
+    with pytest.raises(BusinessRuleViolation) as exc:
+        payments_service.pay_sale(
+            sale=sale,
+            amount="0.01",
+            method=PaymentMethod.CASH,
+            user=user,
+        )
+
+    assert exc.value.code == "sale_overpay"
+    assert exc.value.rule == "BR-49"
+    assert Payment.objects.filter(sale=sale, kind=PaymentKind.FINAL).count() == 1
+    assert payments_service._sale_paid(sale=sale) == Decimal("100.00")
+
+
+@pytest.mark.django_db
+def test_br49_pay_sale_and_refund_ok() -> None:
+    user, sale = _sale_draft_with_item(price="200.00")
+
+    payment = payments_service.pay_sale(
+        sale=sale,
+        amount="200.00",
+        method=PaymentMethod.CASH,
+        user=user,
+        kind=PaymentKind.FINAL,
+    )
+    assert payment.kind == PaymentKind.FINAL
+    assert payment.amount == Decimal("200.00")
+    assert payment.cash_transaction.kind == CashKind.SALE_REVENUE
+    assert payment.cash_transaction.direction == CashDirection.IN
+    assert payments_service._sale_paid(sale=sale) == Decimal("200.00")
+
+    refund = payments_service.refund_sale(
+        sale=sale,
+        amount="50.00",
+        method=PaymentMethod.CASH,
+        user=user,
+        reason="частичный возврат",
+    )
+    assert refund.kind == PaymentKind.REFUND
+    assert refund.amount == Decimal("50.00")
+    assert refund.cash_transaction.direction == CashDirection.OUT
+    assert payments_service._sale_paid(sale=sale) == Decimal("150.00")
+    assert Payment.objects.filter(sale=sale, amount__lt=0).count() == 0
+
+    # После refund можно снова принять оплату до Sale.total (BR-49).
+    top_up = payments_service.pay_sale(
+        sale=sale,
+        amount="50.00",
+        method=PaymentMethod.CASH,
+        user=user,
+    )
+    assert top_up.amount == Decimal("50.00")
+    assert payments_service._sale_paid(sale=sale) == Decimal("200.00")
+
+
+@pytest.mark.django_db
+def test_br49_refund_exceeds_paid_rejected() -> None:
+    user, sale = _sale_draft_with_item(price="80.00")
+    payments_service.pay_sale(
+        sale=sale,
+        amount="80.00",
+        method=PaymentMethod.CASH,
+        user=user,
+    )
+
+    with pytest.raises(BusinessRuleViolation) as exc:
+        payments_service.refund_sale(
+            sale=sale,
+            amount="80.01",
+            method=PaymentMethod.CASH,
+            user=user,
+        )
+
+    assert exc.value.code == "refund_exceeds_paid"
+    assert exc.value.rule == "BR-49"
+    assert Payment.objects.filter(sale=sale, kind=PaymentKind.REFUND).count() == 0
 
 
 @pytest.mark.django_db
