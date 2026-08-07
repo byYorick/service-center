@@ -6,7 +6,11 @@
   <tr><td class="label">Акт №</td><td><strong>{{ document_number }}</strong></td></tr>
   <tr><td class="label">Дата</td><td>{{ date|doc_date }}</td></tr>
   <tr><td class="label">Донор</td><td>{{ donor_label }}</td></tr>
+  {% if show_cost|default:True %}
   <tr><td class="label">Себестоимость донора</td><td>{{ source_cost|money }} руб.</td></tr>
+  {% else %}
+  <tr><td class="label">Себестоимость донора</td><td>—</td></tr>
+  {% endif %}
 </table>
 
 {% if parts %}
@@ -19,7 +23,7 @@
         <th>Наименование</th>
         <th class="num">Кол-во</th>
         <th class="num">Оценка</th>
-        <th class="num">Распред. с/с</th>
+        {% if show_cost|default:True %}<th class="num">Распред. с/с</th>{% endif %}
       </tr>
     </thead>
     <tbody>
@@ -29,7 +33,7 @@
         <td>{{ row.name }}</td>
         <td class="num">{% unit_label row.quantity row.unit %}</td>
         <td class="num">{{ row.estimated_value|money }}</td>
-        <td class="num">{{ row.allocated_cost|money }}</td>
+        {% if show_cost|default:True %}<td class="num">{{ row.allocated_cost|money }}</td>{% endif %}
       </tr>
       {% endfor %}
     </tbody>
@@ -63,7 +67,9 @@
 </div>
 {% endif %}
 
+{% if show_cost|default:True %}
 <div class="words">Себестоимость донора прописью: {{ source_cost|money_words }}</div>
+{% endif %}
 
 <table class="signatures">
   <tr>
