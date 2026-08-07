@@ -17,6 +17,7 @@ import dayjs from "dayjs";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
+import { documentTypeForLoanerResolution } from "@/api/hooks/useDocuments";
 import {
   useLoanerItem,
   useReturnLoanerFromRepair,
@@ -31,6 +32,7 @@ import type {
   LotCondition,
 } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
+import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { PrintLabelButton } from "@/components/PrintLabelButton";
 import { applyApiFieldErrors } from "@/shared/form";
 import {
@@ -126,6 +128,26 @@ export function LoanerDetailPage() {
       dataIndex: "comment",
       key: "comment",
       ellipsis: true,
+    },
+    {
+      title: "",
+      key: "pdf",
+      width: 80,
+      render: (_: unknown, row) => {
+        const docType = documentTypeForLoanerResolution(row.resolution);
+        if (!docType) {
+          return null;
+        }
+        return (
+          <PrintDocumentButton
+            documentType={docType}
+            objectId={row.id}
+            size="small"
+            type="link"
+            label="PDF"
+          />
+        );
+      },
     },
   ];
 

@@ -149,4 +149,10 @@ export const keys = {
       ["printing", "preview", template, objectId] as const,
     printer: ["printing", "printer"] as const,
   },
+  /** PDF печатные формы (слой 13). Blob не кешируем в Query — ключи для единообразия фабрики. */
+  documents: {
+    all: ["documents"] as const,
+    pdf: (type: string, id: number, params?: Record<string, unknown>) =>
+      ["documents", "pdf", type, id, params] as const,
+  },
 };
