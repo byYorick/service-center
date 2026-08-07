@@ -96,7 +96,6 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   issued: "Выдан",
   declined: "Отказ клиента",
   irreparable: "Неремонтопригоден",
-  warranty_return: "Гарантийный возврат",
 };
 
 export const ORDER_STATUS_OPTIONS = (

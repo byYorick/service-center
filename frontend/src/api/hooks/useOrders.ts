@@ -12,6 +12,7 @@ import type {
   OrderUpdateWrite,
   OrderWork,
   OrderWorkWrite,
+  OpenWarrantyReturnWrite,
   PaginatedRepairOrderList,
   PaginatedStatusChangeList,
   RepairOrder,
@@ -103,6 +104,24 @@ export function useTransitionOrder() {
     },
     onSuccess: async (_data, variables) => {
       await invalidateOrder(queryClient, variables.id);
+    },
+  });
+}
+
+export function useOpenWarrantyReturn() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...payload }: OpenWarrantyReturnWrite & { id: number }) => {
+      const { data } = await apiClient.post<RepairOrder>(
+        `/orders/${id}/open-warranty-return/`,
+        payload,
+      );
+      return data;
+    },
+    onSuccess: async (data, variables) => {
+      await invalidateOrder(queryClient, variables.id);
+      await queryClient.invalidateQueries({ queryKey: keys.orders.detail(data.id) });
+      await queryClient.invalidateQueries({ queryKey: keys.orders.all });
     },
   });
 }

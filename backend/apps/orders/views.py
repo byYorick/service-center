@@ -48,6 +48,7 @@ from apps.orders.permissions import (
 from apps.orders.serializers import (
     AssignTechnicianSerializer,
     BoardResponseSerializer,
+    OpenWarrantyReturnSerializer,
     OrderPartSerializer,
     OrderPartWriteSerializer,
     OrderWorkSerializer,
@@ -197,6 +198,8 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action == "create":
             return [CanCreateOrder()]
+        if self.action == "open_warranty_return":
+            return [CanCreateOrder()]
         if self.action in ("partial_update", "update", "transition"):
             return [CanUpdateOrder()]
         if self.action == "assign_technician":
@@ -290,6 +293,43 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             technician=technician,
         )
         return _detail_response(updated, request)
+
+    @extend_schema(
+        request=OpenWarrantyReturnSerializer,
+        responses={201: RepairOrderDetailSerializer},
+        tags=["orders"],
+    )
+    @action(detail=True, methods=["post"], url_path="open-warranty-return")
+    def open_warranty_return(self, request: Request, pk: str | None = None) -> Response:
+        order = self.get_object()
+        serializer = OpenWarrantyReturnSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        technician = None
+        if data.get("technician") is not None:
+            technician = get_object_or_404(User, pk=data["technician"])
+        new_order = orders_service.open_warranty_return(
+            order=order,
+            user=request.user,
+            defect_declared=data["defect_declared"],
+            completeness=data.get("completeness", ""),
+            appearance=data.get("appearance", ""),
+            urgency=data.get("urgency", "normal"),
+            promised_at=data.get("promised_at"),
+            estimate=data.get("estimate"),
+            discount=data.get("discount"),
+            warranty_days=data.get("warranty_days"),
+            diagnosis=data.get("diagnosis", ""),
+            technician=technician,
+            comment=data.get("comment", ""),
+        )
+        return Response(
+            RepairOrderDetailSerializer(
+                selectors.orders_detail_queryset(user=request.user).get(pk=new_order.pk),
+                context={"request": request},
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
 
     @extend_schema(
         request=TransitionSerializer,

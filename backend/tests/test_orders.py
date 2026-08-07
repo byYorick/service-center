@@ -173,9 +173,6 @@ def test_br14_allowed_transition_succeeds(from_status: str, to_status: str) -> N
             ClosureType.IRREPARABLE,
             "",
         }
-    if to_status == OrderStatus.WARRANTY_RETURN:
-        assert updated.closed_at is None
-        assert updated.closure_type == ""
 
 
 @pytest.mark.django_db
@@ -441,24 +438,94 @@ def test_br20_closed_order_rejects_works_and_parts() -> None:
 
 
 @pytest.mark.django_db
-def test_br20_warranty_return_reopens_for_edits() -> None:
+def test_br20_open_warranty_return_creates_new_order() -> None:
     user = make_receptionist()
-    order = RepairOrderFactory(
+    closed_at = timezone.now() - timedelta(days=5)
+    source = RepairOrderFactory(
         status=OrderStatus.ISSUED,
-        closed_at=timezone.now(),
+        closed_at=closed_at,
         closure_type=ClosureType.REPAIR,
+        warranty_days=30,
+        receptionist=user,
     )
-    orders_service.transition(
-        order=order,
-        to_status=OrderStatus.WARRANTY_RETURN,
+    source_status = source.status
+    source_closed = source.closed_at
+
+    child = orders_service.open_warranty_return(
+        order=source,
         user=user,
+        defect_declared="Снова не включается",
+        comment="По гарантии",
     )
-    order.refresh_from_db()
-    assert order.closed_at is None
+
+    source.refresh_from_db()
+    assert source.status == source_status == OrderStatus.ISSUED
+    assert source.closed_at == source_closed
+    assert child.pk != source.pk
+    assert child.warranty_of_id == source.pk
+    assert child.status == OrderStatus.ACCEPTED
+    assert child.closed_at is None
+    assert child.closure_type == ""
+    assert child.issued_with_debt is False
+    assert child.client_id == source.client_id
+    assert child.device_id == source.device_id
+    assert child.number != source.number
+    assert child.barcode
+    assert child.barcode != source.barcode
+    change = StatusChange.objects.get(order=child, to_status=OrderStatus.ACCEPTED)
+    assert change.from_status == ""
+    assert change.comment == "По гарантии"
 
     work_type = WorkTypeFactory(price="100.00")
-    line = works_service.add_work(order=order, work_type=work_type, user=user)
+    line = works_service.add_work(order=child, work_type=work_type, user=user)
     assert line.pk is not None
+    assert source.works.count() == 0
+
+
+@pytest.mark.django_db
+def test_br20_open_warranty_return_rejects_expired() -> None:
+    user = make_receptionist()
+    source = RepairOrderFactory(
+        status=OrderStatus.ISSUED,
+        closed_at=timezone.now() - timedelta(days=40),
+        closure_type=ClosureType.REPAIR,
+        warranty_days=30,
+    )
+    with pytest.raises(BusinessRuleViolation) as exc:
+        orders_service.open_warranty_return(
+            order=source,
+            user=user,
+            defect_declared="Снова сломалось",
+        )
+    assert exc.value.code == "warranty_expired"
+    assert exc.value.rule == "BR-20"
+    assert RepairOrder.objects.filter(warranty_of=source).count() == 0
+
+
+@pytest.mark.django_db
+def test_br20_open_warranty_return_rejects_not_issued() -> None:
+    user = make_receptionist()
+    source = RepairOrderFactory(status=OrderStatus.READY, closed_at=None)
+    with pytest.raises(BusinessRuleViolation) as exc:
+        orders_service.open_warranty_return(
+            order=source,
+            user=user,
+            defect_declared="Ещё на ремонте",
+        )
+    assert exc.value.code == "order_not_issued"
+    assert RepairOrder.objects.filter(warranty_of=source).count() == 0
+
+
+@pytest.mark.django_db
+def test_create_uses_company_default_warranty_days() -> None:
+    from apps.common.models import CompanySettings
+
+    settings_row = CompanySettings.get_solo()
+    settings_row.default_warranty_days = 45
+    settings_row.save(update_fields=["default_warranty_days", "updated_at"])
+
+    order = _create_order()
+    assert order.warranty_days == 45
 
 
 @pytest.mark.django_db

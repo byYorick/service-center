@@ -491,3 +491,57 @@ def test_work_types_still_available(api: APIClient, order_perms) -> None:
     response = api.get("/api/v1/work-types/", **_auth(user))
     assert response.status_code == 200
     assert any(row["id"] == wt.pk for row in response.data["results"])
+
+
+@pytest.mark.django_db
+def test_open_warranty_return_api(api: APIClient, order_perms) -> None:
+    from apps.orders.models import ClosureType
+
+    user = make_receptionist(username="rec-warranty")
+    source = RepairOrderFactory(
+        status=OrderStatus.ISSUED,
+        closed_at=timezone.now() - timedelta(days=3),
+        closure_type=ClosureType.REPAIR,
+        warranty_days=30,
+        receptionist=user,
+    )
+    response = api.post(
+        f"/api/v1/orders/{source.pk}/open-warranty-return/",
+        {"defect_declared": "Снова греется", "comment": "Гарантия"},
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 201
+    assert response.data["status"] == OrderStatus.ACCEPTED
+    assert response.data["warranty_of"] == source.pk
+    assert response.data["warranty_of_number"] == source.number
+    assert response.data["id"] != source.pk
+
+    source.refresh_from_db()
+    assert source.status == OrderStatus.ISSUED
+    assert source.closed_at is not None
+
+    detail = api.get(f"/api/v1/orders/{source.pk}/", **_auth(user))
+    assert detail.status_code == 200
+    assert detail.data["warranty_children_count"] == 1
+
+
+@pytest.mark.django_db
+def test_open_warranty_return_api_expired(api: APIClient, order_perms) -> None:
+    from apps.orders.models import ClosureType
+
+    user = make_receptionist(username="rec-warranty-exp")
+    source = RepairOrderFactory(
+        status=OrderStatus.ISSUED,
+        closed_at=timezone.now() - timedelta(days=60),
+        closure_type=ClosureType.REPAIR,
+        warranty_days=14,
+    )
+    response = api.post(
+        f"/api/v1/orders/{source.pk}/open-warranty-return/",
+        {"defect_declared": "Поздно"},
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 400
+    assert response.data["code"] == "warranty_expired"

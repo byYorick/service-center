@@ -42,14 +42,16 @@ class RepairOrderFactory(factory.django.DjangoModelFactory):
     estimate = None
     discount = Decimal("0.00")
     warranty_days = 30
-    barcode = ""
+    barcode = factory.LazyAttribute(lambda o: "")
     issued_with_debt = False
+    warranty_of = None
 
     @factory.post_generation
     def assign_barcode(self, create, extracted, **kwargs):
         if not create:
             return
         if not self.barcode:
+            # Уникальный код до unique=True на barcode (BR-48); не оставляем "".
             self.barcode = f"1{self.pk:011d}"
             self.save(update_fields=["barcode", "updated_at"])
 

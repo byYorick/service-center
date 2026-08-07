@@ -237,6 +237,9 @@ class RepairOrderDetailSerializer(serializers.ModelSerializer):
     debt = serializers.SerializerMethodField()
     is_overdue = serializers.SerializerMethodField()
     is_readonly = serializers.SerializerMethodField()
+    warranty_of = serializers.IntegerField(source="warranty_of_id", read_only=True, allow_null=True)
+    warranty_of_number = serializers.SerializerMethodField()
+    warranty_children_count = serializers.SerializerMethodField()
 
     class Meta:
         model = RepairOrder
@@ -265,6 +268,9 @@ class RepairOrderDetailSerializer(serializers.ModelSerializer):
             "estimate",
             "discount",
             "warranty_days",
+            "warranty_of",
+            "warranty_of_number",
+            "warranty_children_count",
             "barcode",
             "issued_with_debt",
             "works",
@@ -350,6 +356,14 @@ class RepairOrderDetailSerializer(serializers.ModelSerializer):
     def get_is_readonly(self, obj: RepairOrder) -> bool:
         return obj.closed_at is not None
 
+    def get_warranty_of_number(self, obj: RepairOrder) -> str | None:
+        if obj.warranty_of_id is None:
+            return None
+        return obj.warranty_of.number
+
+    def get_warranty_children_count(self, obj: RepairOrder) -> int:
+        return obj.warranty_children.count()
+
 
 class RepairOrderCreateSerializer(serializers.Serializer):
     client = serializers.IntegerField()
@@ -378,9 +392,41 @@ class RepairOrderCreateSerializer(serializers.Serializer):
         default="0.00",
         coerce_to_string=True,
     )
-    warranty_days = serializers.IntegerField(required=False, min_value=0, default=30)
+    # Без default: сервис подставляет CompanySettings.default_warranty_days (BR-20).
+    warranty_days = serializers.IntegerField(required=False, min_value=0)
     diagnosis = serializers.CharField(required=False, allow_blank=True, default="")
     technician = serializers.IntegerField(required=False, allow_null=True, default=None)
+
+
+class OpenWarrantyReturnSerializer(serializers.Serializer):
+    defect_declared = serializers.CharField()
+    completeness = serializers.CharField(required=False, allow_blank=True, default="")
+    appearance = serializers.CharField(required=False, allow_blank=True, default="")
+    urgency = serializers.ChoiceField(
+        choices=OrderUrgency.choices,
+        required=False,
+        default=OrderUrgency.NORMAL,
+    )
+    promised_at = serializers.DateTimeField(required=False, allow_null=True, default=None)
+    estimate = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        default=None,
+        coerce_to_string=True,
+    )
+    discount = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        default="0.00",
+        coerce_to_string=True,
+    )
+    warranty_days = serializers.IntegerField(required=False, min_value=0)
+    diagnosis = serializers.CharField(required=False, allow_blank=True, default="")
+    technician = serializers.IntegerField(required=False, allow_null=True, default=None)
+    comment = serializers.CharField(required=False, allow_blank=True, default="")
 
 
 class RepairOrderUpdateSerializer(serializers.Serializer):

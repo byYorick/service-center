@@ -22,7 +22,7 @@ import {
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import {
   offerDocumentPrint,
@@ -34,6 +34,7 @@ import {
   useAddOrderPart,
   useAddOrderWork,
   useAssignTechnician,
+  useOpenWarrantyReturn,
   useOrder,
   useOrderHistory,
   useRemoveOrderPart,
@@ -92,6 +93,11 @@ type MetaFormValues = {
   warranty_days: number;
 };
 
+type WarrantyFormValues = {
+  defect_declared: string;
+  comment?: string;
+};
+
 function TotalsPanel({ order, canViewCost }: { order: RepairOrder; canViewCost: boolean }) {
   // Итоги только с сервера (BR-18 / AR-24) — не пересчитываем в браузере.
   return (
@@ -128,12 +134,14 @@ function TotalsPanel({ order, canViewCost }: { order: RepairOrder; canViewCost: 
 
 export function OrderDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const orderId = id ? Number.parseInt(id, 10) : undefined;
   const validId = Number.isFinite(orderId) ? orderId : undefined;
 
   const { hasPermission, role } = useAuth();
   const canViewCost = hasPermission(PERM_VIEW_COST);
   const canAssignTechnician = role === "admin" || role === "receptionist";
+  const canOpenWarranty = role === "admin" || role === "receptionist";
   const canIssueWithDebt = hasPermission(PERM_CLOSE_ORDER_WITH_DEBT);
 
   const orderQuery = useOrder(validId);
@@ -142,6 +150,7 @@ export function OrderDetailPage() {
   const { hasPending: hasPendingLoaner, pendingCount: pendingLoanerCount } =
     usePendingLoanerWarning(validId);
   const transition = useTransitionOrder();
+  const openWarranty = useOpenWarrantyReturn();
   const openDocument = useOpenDocument();
   const updateOrder = useUpdateOrder();
   const assignTechnician = useAssignTechnician();
@@ -160,12 +169,14 @@ export function OrderDetailPage() {
   const [transitionTarget, setTransitionTarget] = useState<OrderStatus | null>(null);
   const [transitionComment, setTransitionComment] = useState("");
   const [issuedWithDebt, setIssuedWithDebt] = useState(false);
+  const [warrantyOpen, setWarrantyOpen] = useState(false);
   const [workOpen, setWorkOpen] = useState(false);
   const [partOpen, setPartOpen] = useState(false);
   const [allocations, setAllocations] = useState<LotAllocation[]>([]);
   const [workForm] = Form.useForm<WorkFormValues>();
   const [partForm] = Form.useForm<PartFormValues>();
   const [metaForm] = Form.useForm<MetaFormValues>();
+  const [warrantyForm] = Form.useForm<WarrantyFormValues>();
 
   const partId = Form.useWatch("part_id", partForm) as number | undefined;
   const warehouseId = Form.useWatch("warehouse", partForm) as number | undefined;
@@ -370,6 +381,14 @@ export function OrderDetailPage() {
             {order.is_overdue ? <Tag color="error">Просрочен</Tag> : null}
             {order.urgency === "urgent" ? <Tag color="magenta">Срочный</Tag> : null}
             {order.issued_with_debt ? <Tag color="warning">Выдан с долгом</Tag> : null}
+            {order.warranty_of ? (
+              <Tag>
+                Гарантия по{" "}
+                <Link to={`/orders/${order.warranty_of}`}>
+                  {order.warranty_of_number ?? `#${order.warranty_of}`}
+                </Link>
+              </Tag>
+            ) : null}
             {readonly ? <Tag>Только чтение</Tag> : null}
           </Space>
           <Typography.Text type="secondary">Штрихкод: {order.barcode}</Typography.Text>
@@ -385,6 +404,16 @@ export function OrderDetailPage() {
           order.status === "ready" ||
           order.status === "issued" ? (
             <PrintDocumentButton documentType="work_act" objectId={order.id} label="Акт работ" />
+          ) : null}
+          {canOpenWarranty && order.status === "issued" ? (
+            <Button
+              onClick={() => {
+                warrantyForm.setFieldsValue({ defect_declared: "", comment: "" });
+                setWarrantyOpen(true);
+              }}
+            >
+              Гарантийный возврат
+            </Button>
           ) : null}
           {transitions.map((toStatus) => (
             <Button
@@ -654,6 +683,53 @@ export function OrderDetailPage() {
           </Space>
         </Col>
       </Row>
+
+      <Modal
+        title="Гарантийный возврат"
+        open={warrantyOpen}
+        onCancel={() => setWarrantyOpen(false)}
+        confirmLoading={openWarranty.isPending}
+        okText="Открыть гарантию"
+        cancelText="Отмена"
+        onOk={async () => {
+          try {
+            const values = await warrantyForm.validateFields();
+            const created = await openWarranty.mutateAsync({
+              id: order.id,
+              defect_declared: values.defect_declared,
+              comment: values.comment,
+            });
+            setWarrantyOpen(false);
+            notification.success({
+              message: `Создан заказ ${created.number}`,
+            });
+            navigate(`/orders/${created.id}`);
+          } catch (error) {
+            if (error && typeof error === "object" && "errorFields" in error) {
+              return;
+            }
+            notification.error({
+              message: getApiErrorDetail(error, "Не удалось открыть гарантийный возврат"),
+            });
+          }
+        }}
+      >
+        <Typography.Paragraph type="secondary">
+          Будет создан новый заказ-наряд. Исходный заказ {order.number} останется выданным.
+        </Typography.Paragraph>
+        <Form form={warrantyForm} layout="vertical">
+          <Form.Item
+            name="defect_declared"
+            label="Неисправность по гарантии"
+            rules={[{ required: true, message: "Укажите неисправность" }]}
+          >
+            <Input.TextArea rows={3} />
+          </Form.Item>
+          <Form.Item name="comment" label="Комментарий">
+            <Input.TextArea rows={2} />
+          </Form.Item>
+        </Form>
+      </Modal>
 
       <Modal
         title={

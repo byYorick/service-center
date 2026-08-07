@@ -53,3 +53,10 @@ class CompanySettings(TimeStampedModel):
 
     def __str__(self) -> str:
         return self.name
+
+    @classmethod
+    def get_solo(cls) -> "CompanySettings":
+        """Единственная запись настроек (создаёт при отсутствии)."""
+        from apps.common.services.company_settings import get_company_settings
+
+        return get_company_settings()
