@@ -48,6 +48,14 @@ flowchart LR
 
 ## Зависимости между приложениями
 
+Граф ниже — **write-зависимости** (кто вызывает чьи сервисы записи). Обратные
+write-зависимости запрещены: `warehouse` не знает про `orders`, а `orders` вызывает
+сервисы `warehouse`. Если возникает нужда в обратной связи при записи, она решается
+передачей `document_ref` строкой `kind:id` (AR-26), а не импортом сервиса.
+
+**Чтение** моделями через `selectors.py` (в т.ч. `documents`, `reports`) обратным ребром
+графа не считается (AR-03).
+
 ```mermaid
 flowchart TD
     accounts --> clients
@@ -67,10 +75,6 @@ flowchart TD
     trade --> reports
 ```
 
-Обратные зависимости запрещены: `warehouse` не знает про `orders`, а `orders` вызывает
-сервисы `warehouse`. Если возникает нужда в обратной связи, она решается передачей
-ссылки на документ-основание строкой и идентификатором, а не импортом.
-
 ## Структура каталогов
 
 ```
@@ -87,6 +91,7 @@ service-center/
       settings/base.py, dev.py, prod.py
       urls.py, asgi.py, wsgi.py
     apps/
+      common/         exceptions, permissions, pagination, abstract models
       accounts/ clients/ warehouse/ trade/ orders/
       loaners/ finance/ printing/ documents/ reports/
     tests/
@@ -112,7 +117,8 @@ service-center/
 `.env.example` содержит полный список с безопасными значениями по умолчанию.
 
 Обязательные переменные: `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, `DATABASE_URL`,
-`LABEL_PRINTER_DEVICE`, `COMPANY_NAME`, `COMPANY_PHONE`, `COMPANY_ADDRESS`.
+`LABEL_PRINTER_DEVICE`, `COMPANY_NAME`, `COMPANY_PHONE`, `COMPANY_ADDRESS`,
+`TIME_ZONE` (отображение дат; в базе хранение UTC, AR-20).
 
 ## Развёртывание
 

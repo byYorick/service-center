@@ -27,10 +27,15 @@ erDiagram
     RepairOrder ||--o{ OrderWork : "работы"
     RepairOrder ||--o{ OrderPart : "запчасти"
     RepairOrder ||--o{ Payment : "оплаты"
+    RepairOrder |o--o| RepairOrder : "warranty_of"
     Sale ||--o{ Payment : "оплаты"
+    Sale ||--o{ SaleReturn : "возвраты"
     RepairOrder ||--o{ LoanerIssue : "выданные подмены"
     WorkType ||--o{ OrderWork : "прайс работ"
     LoanerItem ||--o{ LoanerIssue : "история выдач"
+    LoanerItem ||--o{ LoanerRepair : "ремонты фонда"
+    LoanerRepair ||--o{ LoanerRepairPart : "запчасти"
+    LoanerRepair ||--o{ LoanerRepairWork : "работы"
     Payment ||--|| CashTransaction : "проводка"
     LoanerIssue ||--o{ CashTransaction : "залог"
     User ||--o{ RepairOrder : "мастер и приёмщик"
@@ -100,8 +105,8 @@ erDiagram
 - `unit_cost` — себестоимость единицы, для давальческих и обменных равна нулю
 - `sale_price` — индивидуальная цена продажи, необязательно; если пусто, берётся `part.sale_price`
 - `source` — `purchase`, `teardown`, `exchange`, `loaner`, `client`
-- `source_ref` — ссылка на документ-основание: имя модели и идентификатор
-- `barcode` — цифровой код с префиксом `2`
+- `source_ref` — ссылка на документ-основание в формате `kind:id` (AR-26)
+- `barcode` — цифровой код с префиксом `2`, уникален в пределах модели (BR-48)
 - `received_at`
 - `note` — описание состояния для Б/У
 
@@ -118,7 +123,7 @@ erDiagram
 - `kind` — `purchase_in`, `transfer_out`, `transfer_in`, `order_out`, `order_return`,
   `sale_out`, `sale_return`, `teardown_in`, `teardown_out`, `write_off`, `inventory_adjust`,
   `client_in`, `client_out`
-- `document_ref` — имя модели и идентификатор документа-основания
+- `document_ref` — ссылка на документ-основание в формате `kind:id` (AR-26)
 - `comment`
 
 Перемещение между складами оформляется парой движений с одинаковым `document_ref`.
@@ -131,12 +136,16 @@ erDiagram
 Документ инвентаризации по складу: фактическое количество по партиям, расхождение,
 и движения типа `inventory_adjust` при проведении.
 
+- `Inventory`: `warehouse`, `status` — `draft | posted` (без `voided`, BR-45), `note`
+- `InventoryItem`: `lot`, `counted_qty`, `system_qty` — снимок на момент строки,
+  расхождение вычисляемое
+
 ### ClientReceipt, ClientReceiptItem
 
 Документ прихода давальческих запчастей.
 
 - `ClientReceipt`: `client`, `warehouse` — склад клиента (`kind = client`), `document_number`,
-  `document_date`, `status` — черновик или проведён, `note`
+  `document_date`, `status` — `draft | posted` (без `voided`, BR-45), `note`
 - `ClientReceiptItem`: `part`, `quantity`, `client_unit_price` — учётная цена клиента (не
   себестоимость сервиса), `lot` — созданная партия
 
@@ -160,11 +169,19 @@ erDiagram
 ### Sale, SaleItem
 
 - `Sale`: `client` — необязательно для розницы без клиента, `date`, `number`,
-  `discount`, `total`, `cost_total`, `margin` — вычисляемые, `status` — черновик или проведена
+  `discount`, `total`, `cost_total`, `margin` — вычисляемые,
+  `status` — `draft | posted | voided` (BR-45)
 - `SaleItem`: `lot`, `quantity`, `price`, `unit_cost` — фиксируется на момент продажи
 
-Возврат от покупателя оформляется документом `SaleReturn` со ссылкой на продажу
-и движениями `sale_return` по исходным партиям.
+### SaleReturn, SaleReturnItem
+
+Возврат от покупателя по проведённой продаже.
+
+- `SaleReturn`: `sale`, `date`, `status` — `draft | posted | voided`, `note`
+- `SaleReturnItem`: исходная `SaleItem` / `lot`, `quantity`, `unit_cost` — та же
+  себестоимость списания (BR-36)
+
+При проведении — движения `sale_return` по исходным партиям.
 
 ### Teardown, TeardownItem
 
@@ -191,8 +208,11 @@ erDiagram
 - `urgency`
 - `estimate` — предварительная стоимость, озвученная клиенту
 - `discount`
-- `warranty_days`
-- `barcode` — цифровой код с префиксом `1`
+- `warranty_days` — срок гарантии в днях; при создании по умолчанию из
+  `CompanySettings.default_warranty_days`
+- `warranty_of` — FK на исходный заказ при гарантийном возврате; пусто у обычного приёма.
+  Исходный заказ при открытии гарантии не меняет статус (остаётся `issued`)
+- `barcode` — цифровой код с префиксом `1`, уникален в пределах модели (BR-48)
 
 Вычисляемые свойства: `works_total`, `parts_total`, `loaner_total`, `total`, `paid`,
 `deposit_applied`, `debt`, `cost_total`, `margin`.
@@ -228,7 +248,7 @@ erDiagram
 - `acquired_cost`, `invested_cost` — стоимость поступления и накопленные вложения в восстановление
 - `origin` — `purchase`, `exchange`, `own_stock`
 - `origin_order` — заказ, по которому единица попала в фонд, необязательно
-- `barcode` — цифровой код с префиксом `3`
+- `barcode` — цифровой код с префиксом `3`, уникален в пределах модели (BR-48)
 
 ### LoanerIssue
 
@@ -239,16 +259,36 @@ erDiagram
 - `resolved_at`, `resolved_by`
 - `condition_on_return`, `comment`
 
+### LoanerRepair, LoanerRepairPart, LoanerRepairWork
+
+Учётный документ восстановления подменной единицы (BR-27, BR-46).
+
+- `LoanerRepair`: `item`, `status` — `draft | posted | voided` (BR-45), `note`,
+  `posted_at`, `voided_at`; вычисляемые `parts_cost`, `works_cost`, `cost_total`
+- `LoanerRepairPart`: `lot`, `quantity`, `unit_cost` — снимок себестоимости при проведении
+- `LoanerRepairWork`: `work_type`, `quantity`, `price` — стоимость вложения в восстановление
+  (не цена для клиента)
+
+Создание черновика переводит `item.state` в `repairing`. Проведение списывает партии
+движениями `write_off` с `document_ref = loanerrepair:{id}`, прибавляет `cost_total` к
+`invested_cost` и возвращает единицу в `in_fund`. Удаление черновика возвращает единицу
+в `in_fund` без движений. Отмена проведённого: обратные движения, вычитание `cost_total`
+из `invested_cost`, единица остаётся `in_fund` (эпизод ремонта аннулирован).
+Единицу в `repairing` выдать нельзя (BR-21, BR-46).
+
 ## finance
 
 ### Payment
 
 - `order` или `sale` — заполнено ровно одно
-- `amount`
+- `amount` — всегда положительный `Decimal`
 - `method` — `cash`, `card`, `transfer`
 - `kind` — `advance`, `final`, `deposit_applied`, `refund`
 - `cash_transaction`
 - `user`
+
+`refund` — возврат денег клиенту: уменьшает `paid` документа (заказ или продажа),
+не пишется отрицательной суммой (BR-31, BR-49).
 
 ### CashTransaction
 
@@ -256,7 +296,7 @@ erDiagram
 - `kind` — `repair_revenue`, `sale_revenue`, `deposit_in`, `deposit_out`, `deposit_applied`,
   `purchase_expense`, `other_in`, `other_out`
 - `amount`, `method`
-- `document_ref`
+- `document_ref` — формат `kind:id` (AR-26); для ручных прочих — `manual:{uuid}` или аналог
 - `user`, `created_at`, `comment`
 
 Залоговые операции учитываются отдельно от выручки: баланс кассы и выручка за смену
@@ -277,5 +317,7 @@ erDiagram
 
 ### CompanySettings
 
-Одна запись: наименование, телефон, адрес, условия хранения оборудования, срок гарантии
-по умолчанию, текст обязательств при выдаче подмены. Используется в печатных формах.
+Одна запись: наименование, телефон, адрес, условия хранения оборудования,
+`default_warranty_days` — срок гарантии по умолчанию для новых заказ-нарядов,
+текст обязательств при выдаче подмены. Используется в печатных формах.
+Часовой пояс организации сюда не входит — это `TIME_ZONE` из окружения (AR-20).

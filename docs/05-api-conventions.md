@@ -18,6 +18,25 @@
 - `GET /api/v1/auth/me` возвращает пользователя, роли и набор разрешений для фронтенда.
 - Время жизни `access` — 30 минут, `refresh` — 12 часов, чтобы смена сотрудника требовала входа.
 
+### Хранение токенов на клиенте
+
+- `access` хранится **только в памяти** React-приложения (модуль/переменная процесса).
+  Не в `localStorage`, не в `sessionStorage`.
+- `refresh` — только httpOnly cookie: `HttpOnly`, `Path=/api/v1/auth/`, `SameSite=Lax`.
+  `Secure=false` допустим в локальной сети без HTTPS — осознанное решение для on-premise
+  сервиса без внешнего доступа.
+
+### CSRF
+
+Бизнес-эндпоинты авторизуются заголовком `Authorization: Bearer <access>`, а не
+cookie-сессией: классический CSRF на них слабый. Поверхность cookie — в основном
+`/auth/refresh` и `/auth/logout`.
+
+Дополнительно все state-changing запросы (`POST`/`PUT`/`PATCH`/`DELETE`) с фронтенда
+отправляют заголовок `X-Requested-With: XMLHttpRequest` (или эквивалент custom header,
+который простой form-POST с чужого сайта не ставит). SameSite на refresh-cookie снижает
+риск cross-site отправки cookie на refresh/logout.
+
 ## Списки
 
 Все списковые эндпоинты поддерживают одинаковый набор параметров:
