@@ -25,6 +25,7 @@ import { useClientWarehouses } from "@/api/hooks/useWarehouses";
 import type { ClientConsignmentLine, ClientStockRow } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
 import { DataTable, useDataTableParams } from "@/components/DataTable";
+import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { canManageClientStock } from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
 
@@ -171,33 +172,56 @@ export function ClientStockReconciliationPage() {
           </Typography.Title>
         </Space>
         {canManage ? (
-          <Button
-            type="primary"
-            disabled={!period.warehouse}
-            loading={createInventory.isPending}
-            onClick={async () => {
-              if (!period.warehouse) {
-                notification.error({ message: "Выберите склад клиента" });
-                return;
-              }
-              try {
-                // Инвентаризация по складу клиента предзаполняет акт сверки (контракт 07).
-                const created = await createInventory.mutateAsync({
-                  warehouse: period.warehouse,
-                  comment: `Сверка давальческих клиента ${clientName}`,
-                });
-                notification.success({ message: "Черновик инвентаризации создан" });
-                navigate(`/stock/inventories/${created.id}`);
-              } catch (error) {
-                notification.error({
-                  message: getApiErrorDetail(error, "Не удалось создать сверку"),
-                });
-              }
+          <Space wrap>
+            <PrintDocumentButton
+              documentType="consignment_usage_report"
+              objectId={validId}
+              label="Отчёт PDF"
+              query={{
+                warehouse: period.warehouse,
+                date_from: period.date_from,
+                date_to: period.date_to,
+              }}
+            />
+            <Button
+              type="primary"
+              disabled={!period.warehouse}
+              loading={createInventory.isPending}
+              onClick={async () => {
+                if (!period.warehouse) {
+                  notification.error({ message: "Выберите склад клиента" });
+                  return;
+                }
+                try {
+                  // Инвентаризация по складу клиента предзаполняет акт сверки (контракт 07).
+                  const created = await createInventory.mutateAsync({
+                    warehouse: period.warehouse,
+                    comment: `Сверка давальческих клиента ${clientName}`,
+                  });
+                  notification.success({ message: "Черновик инвентаризации создан" });
+                  navigate(`/stock/inventories/${created.id}`);
+                } catch (error) {
+                  notification.error({
+                    message: getApiErrorDetail(error, "Не удалось создать сверку"),
+                  });
+                }
+              }}
+            >
+              Создать акт сверки
+            </Button>
+          </Space>
+        ) : (
+          <PrintDocumentButton
+            documentType="consignment_usage_report"
+            objectId={validId}
+            label="Отчёт PDF"
+            query={{
+              warehouse: period.warehouse,
+              date_from: period.date_from,
+              date_to: period.date_to,
             }}
-          >
-            Создать акт сверки
-          </Button>
-        ) : null}
+          />
+        )}
       </Space>
 
       <Form<PeriodForm>

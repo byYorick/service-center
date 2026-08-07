@@ -157,18 +157,6 @@ export function useCreateSaleReturn(saleId: number) {
   });
 }
 
-/** TODO(слой 13): товарный чек PDF. Сейчас API — заглушка 501. */
-export function useSaleReceiptPdf() {
-  return useMutation({
-    mutationFn: async (id: number) => {
-      const { data } = await apiClient.get<Blob>(`/sales/${id}/receipt.pdf`, {
-        responseType: "blob",
-      });
-      return data;
-    },
-  });
-}
-
 export function isSaleItemList(
   result: SaleItemAddResult,
 ): result is { count: number; results: SaleItem[] } {

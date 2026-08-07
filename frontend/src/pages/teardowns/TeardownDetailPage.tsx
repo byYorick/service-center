@@ -25,6 +25,7 @@ import dayjs from "dayjs";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
+import { offerDocumentPrint, useOpenDocument } from "@/api/hooks/useDocuments";
 import { useLoanerItems } from "@/api/hooks/useLoaners";
 import { useLots } from "@/api/hooks/useLots";
 import {
@@ -45,6 +46,7 @@ import {
 } from "@/api/hooks/useTeardowns";
 import { useAuth } from "@/auth/useAuth";
 import { EntitySelect } from "@/components/EntitySelect";
+import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { RoleGate } from "@/components/RoleGate";
 import { applyApiFieldErrors } from "@/shared/form";
 import { formatMoney } from "@/shared/money";
@@ -297,6 +299,7 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
   const deleteItem = useDeleteTeardownItem(teardownId);
   const postTeardown = usePostTeardown();
   const voidTeardown = useVoidTeardown();
+  const openDocument = useOpenDocument();
 
   const teardown = teardownQuery.data;
   const isDraft = teardown?.status === "draft";
@@ -398,6 +401,10 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
       }
       await postTeardown.mutateAsync(teardownId);
       notification.success({ message: "Разборка проведена" });
+      offerDocumentPrint((args) => openDocument.mutateAsync(args), {
+        type: "teardown_act",
+        id: teardownId,
+      });
     } catch (error) {
       notification.error({
         message: getApiErrorDetail(error, "Не удалось провести"),
@@ -748,6 +755,13 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
           {isPosted && canVoid ? (
             <Button onClick={() => setVoidOpen(true)}>Отменить проведение</Button>
           ) : null}
+          {isPosted ? (
+            <PrintDocumentButton
+              documentType="teardown_act"
+              objectId={teardownId}
+              label="Акт разборки"
+            />
+          ) : null}
         </Space>
 
         <div>
@@ -806,8 +820,6 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
             </Form.Item>
           </Form>
         ) : null}
-
-        {/* TODO(слой 13): акт разборки PDF */}
       </Space>
 
       <Modal

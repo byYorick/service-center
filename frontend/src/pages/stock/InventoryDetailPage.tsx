@@ -27,6 +27,7 @@ import {
 import { useLots } from "@/api/hooks/useLots";
 import type { InventoryItem } from "@/api/types";
 import { EntitySelect } from "@/components/EntitySelect";
+import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { INVENTORY_STATUS_LABELS } from "@/shared/labels";
 import { formatQuantity } from "@/shared/quantity";
 
@@ -199,7 +200,16 @@ export function InventoryDetailPage() {
           <Typography.Title level={3} style={{ margin: 0 }}>
             Инвентаризация #{validId}
           </Typography.Title>
-          <Link to="/stock/inventories">← К списку</Link>
+          <Space wrap>
+            {inventory?.status === "posted" && validId ? (
+              <PrintDocumentButton
+                documentType="client_stock_reconciliation"
+                objectId={validId}
+                label="Акт сверки PDF"
+              />
+            ) : null}
+            <Link to="/stock/inventories">← К списку</Link>
+          </Space>
         </Space>
 
         {inventory ? (

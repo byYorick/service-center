@@ -24,7 +24,12 @@ import dayjs from "dayjs";
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
-import { usePendingLoanerWarning } from "@/api/hooks/useLoaners";
+import {
+  offerDocumentPrint,
+  resolveClosureDocumentTarget,
+  useOpenDocument,
+} from "@/api/hooks/useDocuments";
+import { useOrderLoaners, usePendingLoanerWarning } from "@/api/hooks/useLoaners";
 import {
   useAddOrderPart,
   useAddOrderWork,
@@ -50,6 +55,7 @@ import { asRole } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
 import { EntitySelect } from "@/components/EntitySelect";
 import { LotPicker, type LotAllocation } from "@/components/LotPicker";
+import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { PrintLabelButton } from "@/components/PrintLabelButton";
 import { applyApiFieldErrors } from "@/shared/form";
 import { ORDER_STATUS_LABELS, ORDER_URGENCY_LABELS, ORDER_URGENCY_OPTIONS } from "@/shared/labels";
@@ -132,9 +138,11 @@ export function OrderDetailPage() {
 
   const orderQuery = useOrder(validId);
   const historyQuery = useOrderHistory(validId);
+  const loanersQuery = useOrderLoaners(validId);
   const { hasPending: hasPendingLoaner, pendingCount: pendingLoanerCount } =
     usePendingLoanerWarning(validId);
   const transition = useTransitionOrder();
+  const openDocument = useOpenDocument();
   const updateOrder = useUpdateOrder();
   const assignTechnician = useAssignTechnician();
   const addWork = useAddOrderWork(validId ?? 0);
@@ -368,6 +376,16 @@ export function OrderDetailPage() {
         </Space>
         <Space wrap>
           <PrintLabelButton template="order" objectId={order.id} />
+          <PrintDocumentButton
+            documentType="acceptance_receipt"
+            objectId={order.id}
+            label="Квитанция"
+          />
+          {order.closure_type === "repair" ||
+          order.status === "ready" ||
+          order.status === "issued" ? (
+            <PrintDocumentButton documentType="work_act" objectId={order.id} label="Акт работ" />
+          ) : null}
           {transitions.map((toStatus) => (
             <Button
               key={toStatus}
@@ -678,7 +696,7 @@ export function OrderDetailPage() {
             return;
           }
           try {
-            await transition.mutateAsync({
+            const result = await transition.mutateAsync({
               id: order.id,
               to_status: transitionTarget,
               comment: transitionComment,
@@ -687,6 +705,16 @@ export function OrderDetailPage() {
             notification.success({ message: "Статус изменён" });
             setTransitionTarget(null);
             setIssuedWithDebt(false);
+            if (transitionTarget === "issued") {
+              const target = resolveClosureDocumentTarget({
+                closureType: result.closure_type,
+                orderId: order.id,
+                loanerIssues: loanersQuery.data,
+              });
+              if (target) {
+                offerDocumentPrint((args) => openDocument.mutateAsync(args), target);
+              }
+            }
           } catch (error) {
             notification.error({
               message: getApiErrorDetail(error, "Не удалось сменить статус"),

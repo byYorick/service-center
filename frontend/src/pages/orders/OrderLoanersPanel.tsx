@@ -21,6 +21,11 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import {
+  documentTypeForLoanerResolution,
+  offerDocumentPrint,
+  useOpenDocument,
+} from "@/api/hooks/useDocuments";
+import {
   useExchangeLoanerIssue,
   useIssueOrderLoaner,
   useLoanerItem,
@@ -38,6 +43,7 @@ import type {
   RepairOrder,
 } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
+import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { applyApiFieldErrors } from "@/shared/form";
 import {
   DEPOSIT_ACTION_OPTIONS,
@@ -160,6 +166,7 @@ export function OrderLoanersPanel({ order }: Props) {
   const returnIssue = useReturnLoanerIssue(order.id);
   const exchangeIssue = useExchangeLoanerIssue(order.id);
   const lostIssue = useLostLoanerIssue(order.id);
+  const openDocument = useOpenDocument();
 
   const [issueOpen, setIssueOpen] = useState(false);
   const [returnIssueRow, setReturnIssueRow] = useState<OrderLoanerIssue | null>(null);
@@ -253,11 +260,22 @@ export function OrderLoanersPanel({ order }: Props) {
       title: "",
       key: "actions",
       render: (_: unknown, row) => {
+        const docType = documentTypeForLoanerResolution(row.resolution);
+        const printBtn = docType ? (
+          <PrintDocumentButton
+            documentType={docType}
+            objectId={row.id}
+            size="small"
+            type="link"
+            label="PDF"
+          />
+        ) : null;
         if (readonly || row.resolution !== "pending" || !canIssue) {
-          return null;
+          return printBtn;
         }
         return (
           <Space size="small" wrap>
+            {printBtn}
             <Button
               type="link"
               size="small"
@@ -368,7 +386,7 @@ export function OrderLoanersPanel({ order }: Props) {
           layout="vertical"
           onFinish={async (values) => {
             try {
-              await issueLoaner.mutateAsync({
+              const issued = await issueLoaner.mutateAsync({
                 item_id: values.item_id,
                 deposit_amount: values.deposit_amount,
                 due_date: values.due_date,
@@ -377,6 +395,10 @@ export function OrderLoanersPanel({ order }: Props) {
               notification.success({ message: "Подмена выдана" });
               setIssueOpen(false);
               issueForm.resetFields();
+              offerDocumentPrint((args) => openDocument.mutateAsync(args), {
+                type: "loaner_issue_act",
+                id: issued.id,
+              });
             } catch (error) {
               applyApiFieldErrors(issueForm, error);
               notification.error({
@@ -453,8 +475,13 @@ export function OrderLoanersPanel({ order }: Props) {
                   comment: values.comment ?? "",
                 });
                 notification.success({ message: "Возврат оформлен" });
+                const issueId = returnIssueRow.id;
                 setReturnIssueRow(null);
                 returnForm.resetFields();
+                offerDocumentPrint((args) => openDocument.mutateAsync(args), {
+                  type: "loaner_return_act",
+                  id: issueId,
+                });
               } catch (error) {
                 applyApiFieldErrors(returnForm, error);
                 notification.error({
@@ -513,8 +540,13 @@ export function OrderLoanersPanel({ order }: Props) {
               comment: exchangeComment ?? "",
             });
             notification.success({ message: "Обмен оформлен" });
+            const issueId = exchangeIssueRow.id;
             setExchangeIssueRow(null);
             setExchangeComment("");
+            offerDocumentPrint((args) => openDocument.mutateAsync(args), {
+              type: "exchange_act",
+              id: issueId,
+            });
           } catch (error) {
             notification.error({
               message: getApiErrorDetail(error, "Не удалось оформить обмен"),

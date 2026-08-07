@@ -23,6 +23,7 @@ import type {
 import { useAuth } from "@/auth/useAuth";
 import { DataTable, useDataTableParams } from "@/components/DataTable";
 import { EntitySelect } from "@/components/EntitySelect";
+import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { applyApiFieldErrors } from "@/shared/form";
 import {
   CLIENT_RECEIPT_STATUS_LABELS,
@@ -244,6 +245,12 @@ export function ClientStockPanel({ clientId }: { clientId: number }) {
         </Typography.Text>
         <Space wrap>
           <Link to={`/clients/${clientId}/stock/reconciliation`}>Сверка остатков</Link>
+          <PrintDocumentButton
+            documentType="consignment_usage_report"
+            objectId={clientId}
+            label="Отчёт PDF"
+            size="small"
+          />
           {canManage ? (
             <Link to={`/clients/${clientId}/receipts/new`}>
               <Button type="primary" icon={<PlusOutlined />}>

@@ -25,6 +25,7 @@ import dayjs from "dayjs";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
+import { offerDocumentPrint, useOpenDocument } from "@/api/hooks/useDocuments";
 import { useLots } from "@/api/hooks/useLots";
 import {
   useAddSaleItem,
@@ -49,6 +50,7 @@ import type {
 import { useAuth } from "@/auth/useAuth";
 import { EntitySelect } from "@/components/EntitySelect";
 import { LotPicker, type LotAllocation } from "@/components/LotPicker";
+import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { RoleGate } from "@/components/RoleGate";
 import { applyApiFieldErrors } from "@/shared/form";
 import {
@@ -322,6 +324,7 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
   const postSale = usePostSale();
   const voidSale = useVoidSale();
   const createReturn = useCreateSaleReturn(saleId);
+  const openDocument = useOpenDocument();
 
   const warehousesQuery = useWarehouses({
     kind: "service_main",
@@ -477,6 +480,10 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
       }
       await postSale.mutateAsync({ id: saleId, method: paymentMethod });
       notification.success({ message: "Продажа проведена" });
+      offerDocumentPrint((args) => openDocument.mutateAsync(args), {
+        type: "sale_receipt",
+        id: saleId,
+      });
     } catch (error) {
       notification.error({
         message: getApiErrorDetail(error, "Не удалось провести продажу"),
@@ -737,10 +744,13 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
           {isPosted && canReturn ? (
             <Button onClick={() => setReturnOpen(true)}>Возврат</Button>
           ) : null}
-          {/* TODO(слой 13): товарный чек PDF */}
-          <Button disabled title="Товарный чек будет в слое 13">
-            Чек PDF
-          </Button>
+          {isPosted ? (
+            <PrintDocumentButton
+              documentType="sale_receipt"
+              objectId={saleId}
+              label="Товарный чек"
+            />
+          ) : null}
         </Space>
 
         {isDraft && canChange ? (
@@ -895,6 +905,20 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
                   dataIndex: "comment",
                   render: (v: string | undefined) => v || "—",
                 },
+                {
+                  title: "",
+                  key: "pdf",
+                  width: 120,
+                  render: (_, row) => (
+                    <PrintDocumentButton
+                      documentType="sale_return_waybill"
+                      objectId={row.id}
+                      size="small"
+                      type="link"
+                      label="Накладная"
+                    />
+                  ),
+                },
               ]}
             />
           </Card>
@@ -933,9 +957,13 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
             onCancel={() => setReturnOpen(false)}
             onSubmit={async (payload) => {
               try {
-                await createReturn.mutateAsync(payload);
+                const created = await createReturn.mutateAsync(payload);
                 notification.success({ message: "Возврат оформлен" });
                 setReturnOpen(false);
+                offerDocumentPrint((args) => openDocument.mutateAsync(args), {
+                  type: "sale_return_waybill",
+                  id: created.id,
+                });
               } catch (error) {
                 notification.error({
                   message: getApiErrorDetail(error, "Не удалось оформить возврат"),
