@@ -71,7 +71,7 @@ def _grant_purchase_api_perms() -> None:
                 (
                     "trade",
                     "purchase",
-                    ["add_purchase", "change_purchase", "delete_purchase"],
+                    ["add_purchase", "change_purchase"],
                 ),
                 (
                     "trade",
@@ -86,7 +86,7 @@ def _grant_purchase_api_perms() -> None:
     add_perms(
         "admin",
         [
-            ("trade", "purchase", ["void_document"]),
+            ("trade", "purchase", ["delete_purchase", "void_document"]),
         ],
     )
 
@@ -202,6 +202,7 @@ def test_receptionist_cannot_create(api: APIClient, purchase_perms) -> None:
 @pytest.mark.django_db
 def test_patch_and_delete_draft(api: APIClient, purchase_perms) -> None:
     user = make_storekeeper(username="sk-patch")
+    admin = make_admin(username="admin-del-purchase")
     service_main_warehouse()
     created = _create_draft_via_api(api, user)
     part = PartFactory()
@@ -220,9 +221,42 @@ def test_patch_and_delete_draft(api: APIClient, purchase_perms) -> None:
     assert patched.data["total"] == "10.00"
     assert len(patched.data["items"]) == 1
 
-    deleted = api.delete(f"/api/v1/purchases/{created['id']}/", **_auth(user))
+    # BR-41: storekeeper не удаляет документ.
+    forbidden = api.delete(f"/api/v1/purchases/{created['id']}/", **_auth(user))
+    assert forbidden.status_code == 403
+
+    deleted = api.delete(f"/api/v1/purchases/{created['id']}/", **_auth(admin))
     assert deleted.status_code == 204
     assert api.get(f"/api/v1/purchases/{created['id']}/", **_auth(user)).status_code == 404
+
+
+@pytest.mark.django_db
+def test_br41_storekeeper_cannot_delete_purchase_draft(api: APIClient, purchase_perms) -> None:
+    user = make_storekeeper(username="sk-br41-del")
+    service_main_warehouse()
+    created = _create_draft_via_api(api, user)
+    response = api.delete(f"/api/v1/purchases/{created['id']}/", **_auth(user))
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_br41_admin_deletes_draft_voids_posted(api: APIClient, purchase_perms) -> None:
+    admin = make_admin(username="admin-br41")
+    service_main_warehouse()
+    draft = _create_draft_via_api(api, admin)
+    assert api.delete(f"/api/v1/purchases/{draft['id']}/", **_auth(admin)).status_code == 204
+
+    posted = _create_draft_via_api(api, admin)
+    api.post(f"/api/v1/purchases/{posted['id']}/post/", format="json", **_auth(admin))
+    assert api.delete(f"/api/v1/purchases/{posted['id']}/", **_auth(admin)).status_code == 400
+    voided = api.post(
+        f"/api/v1/purchases/{posted['id']}/void/",
+        {"reason": "ошибка"},
+        format="json",
+        **_auth(admin),
+    )
+    assert voided.status_code == 200
+    assert voided.data["status"] == "voided"
 
 
 @pytest.mark.django_db
@@ -274,6 +308,7 @@ def test_post_creates_lots_and_cash(api: APIClient, purchase_perms) -> None:
 @pytest.mark.django_db
 def test_posted_immutable_and_not_deletable(api: APIClient, purchase_perms) -> None:
     user = make_storekeeper(username="sk-imm")
+    admin = make_admin(username="admin-imm")
     service_main_warehouse()
     created = _create_draft_via_api(api, user)
     posted = api.post(
@@ -293,7 +328,11 @@ def test_posted_immutable_and_not_deletable(api: APIClient, purchase_perms) -> N
     assert patch_resp.status_code == 400
     assert patch_resp.data["code"] == "purchase_not_draft"
 
-    del_resp = api.delete(f"/api/v1/purchases/{created['id']}/", **_auth(user))
+    # BR-41: без delete_purchase — 403; у admin проведённый всё равно не удаляется.
+    del_forbidden = api.delete(f"/api/v1/purchases/{created['id']}/", **_auth(user))
+    assert del_forbidden.status_code == 403
+
+    del_resp = api.delete(f"/api/v1/purchases/{created['id']}/", **_auth(admin))
     assert del_resp.status_code == 400
     assert del_resp.data["code"] == "purchase_not_draft"
 

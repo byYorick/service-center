@@ -13,7 +13,6 @@ from django.utils.dateparse import parse_datetime
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -164,7 +163,7 @@ class ClientStockViewSet(viewsets.ViewSet):
             return [CanTakeConsignmentForRepair()]
         if self.action == "return_to_client":
             return [CanOperateConsignment()]
-        return [IsAuthenticated()]
+        return [CanViewClientReceipt()]
 
     def get_paginator(self) -> StandardPagination:
         return StandardPagination()

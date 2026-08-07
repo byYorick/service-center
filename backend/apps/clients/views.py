@@ -4,7 +4,6 @@ import django_filters
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -20,6 +19,9 @@ from apps.clients.permissions import (
     CanEditClientWarehouse,
     CanEditDevice,
     CanEditServiceWarehouse,
+    CanViewClient,
+    CanViewDevice,
+    CanViewWarehouse,
 )
 from apps.clients.serializers import (
     ClientSerializer,
@@ -99,7 +101,7 @@ class ClientViewSet(viewsets.ModelViewSet):
             return [CanEditClient()]
         if self.action == "destroy":
             return [CanDeactivateClient()]
-        return [IsAuthenticated()]
+        return [CanViewClient()]
 
     def filter_queryset(self, queryset):
         qs = super().filter_queryset(queryset)
@@ -163,7 +165,7 @@ class ClientWarehouseViewSet(
             return [CanEditClientWarehouse()]
         if self.action == "destroy":
             return [CanDeactivateWarehouse()]
-        return [IsAuthenticated()]
+        return [CanViewWarehouse()]
 
     def get_client(self) -> Client:
         return get_object_or_404(Client, pk=self.kwargs["client_pk"])
@@ -244,7 +246,7 @@ class ClientDeviceViewSet(
             return [CanEditDevice()]
         if self.action == "destroy":
             return [CanDeactivateDevice()]
-        return [IsAuthenticated()]
+        return [CanViewDevice()]
 
     def get_client(self) -> Client:
         return get_object_or_404(Client, pk=self.kwargs["client_pk"])
@@ -335,7 +337,7 @@ class DeviceViewSet(
             return [CanEditDevice()]
         if self.action == "destroy":
             return [CanDeactivateDevice()]
-        return [IsAuthenticated()]
+        return [CanViewDevice()]
 
     def filter_queryset(self, queryset):
         qs = super().filter_queryset(queryset)

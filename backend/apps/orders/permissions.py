@@ -18,6 +18,18 @@ class IsAuthenticatedReadOnlyOr(RolePermission):
         return super().has_permission(request, view)
 
 
+class CanViewWorkType(RolePermission):
+    message = "Недостаточно прав для просмотра видов работ."
+    permission_codenames = ("orders.view_worktype",)
+
+
+class CanViewOrder(RolePermission):
+    """Список и карточка заказа — view_repairorder (BR-40 режет queryset мастера)."""
+
+    message = "Недостаточно прав для просмотра заказ-нарядов."
+    permission_codenames = ("orders.view_repairorder",)
+
+
 class CanAddWorkType(IsAuthenticatedReadOnlyOr):
     permission_codenames = ("orders.add_worktype",)
 

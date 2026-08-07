@@ -6,7 +6,6 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -33,6 +32,7 @@ from apps.trade.permissions import (
     CanEditSupplier,
     CanViewPurchase,
     CanViewSale,
+    CanViewSupplier,
     CanViewTeardown,
     CanVoidPurchase,
     CanVoidSale,
@@ -116,7 +116,7 @@ class SupplierViewSet(viewsets.ModelViewSet):
             return [CanEditSupplier()]
         if self.action == "destroy":
             return [CanDeactivateSupplier()]
-        return [IsAuthenticated()]
+        return [CanViewSupplier()]
 
     def filter_queryset(self, queryset):
         qs = super().filter_queryset(queryset)

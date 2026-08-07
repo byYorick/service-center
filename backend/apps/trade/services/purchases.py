@@ -289,7 +289,7 @@ def update_draft(
 def delete_draft(*, purchase: Purchase) -> None:
     purchase = Purchase.objects.select_for_update().get(pk=purchase.pk)
     _ensure_draft(purchase)
-    # BR-41: удаление только черновика; проведённый отменяется через void.
+    # BR-41: удаление черновика документа — только admin; проведённый — через void.
     purchase.items.all().delete()
     purchase.delete()
 

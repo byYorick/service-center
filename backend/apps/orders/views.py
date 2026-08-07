@@ -6,7 +6,6 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -41,6 +40,8 @@ from apps.orders.permissions import (
     CanEditWorkType,
     CanPayOrder,
     CanUpdateOrder,
+    CanViewOrder,
+    CanViewWorkType,
     CanWriteOrderParts,
     CanWriteOrderWorks,
 )
@@ -109,7 +110,7 @@ class WorkTypeViewSet(viewsets.ModelViewSet):
             return [CanEditWorkType()]
         if self.action == "destroy":
             return [CanDeactivateWorkType()]
-        return [IsAuthenticated()]
+        return [CanViewWorkType()]
 
     def filter_queryset(self, queryset):
         qs = super().filter_queryset(queryset)
@@ -202,23 +203,23 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             return [CanAssignTechnician()]
         if self.action == "payments":
             if self.request.method in ("GET", "HEAD", "OPTIONS"):
-                return [IsAuthenticated()]
+                return [CanViewOrder()]
             return [CanPayOrder()]
         if self.action == "refund":
             return [CanPayOrder()]
         if self.action in ("works", "destroy_work"):
             if self.request.method in ("GET", "HEAD", "OPTIONS"):
-                return [IsAuthenticated()]
+                return [CanViewOrder()]
             return [CanWriteOrderWorks()]
         if self.action in ("parts", "destroy_part"):
             if self.request.method in ("GET", "HEAD", "OPTIONS"):
-                return [IsAuthenticated()]
+                return [CanViewOrder()]
             return [CanWriteOrderParts()]
         if self.action == "loaners":
             if self.request.method in ("GET", "HEAD", "OPTIONS"):
-                return [IsAuthenticated()]
+                return [CanViewOrder()]
             return [CanIssueLoaner()]
-        return [IsAuthenticated()]
+        return [CanViewOrder()]
 
     def get_queryset(self):
         qs = selectors.orders_visible_to(user=self.request.user)
