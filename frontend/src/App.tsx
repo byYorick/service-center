@@ -44,6 +44,8 @@ import { TeardownDetailPage } from "@/pages/teardowns/TeardownDetailPage";
 import { TeardownsPage } from "@/pages/teardowns/TeardownsPage";
 import { PrintJobsPage } from "@/pages/printing/PrintJobsPage";
 import { PrintSettingsPage } from "@/pages/printing/PrintSettingsPage";
+import { ReportsPage } from "@/pages/reports/ReportsPage";
+import { ReportViewPage } from "@/pages/reports/ReportViewPage";
 
 export default function App() {
   return (
@@ -204,6 +206,14 @@ export default function App() {
             {/* Печать и сканер (контракт 12). */}
             <Route path="print-jobs" element={<PrintJobsPage />} />
             <Route path="settings/printing" element={<PrintSettingsPage />} />
+            {/* Отчёты и дашборд (контракт 14). Append only — не трогать маршруты 13. */}
+            <Route path="reports" element={<ReportsPage />} />
+            <Route path="reports/:name" element={<ReportViewPage />} />
+            {/* Совместимость с tiles[].href дашборда (selectors/dashboard.py). */}
+            <Route
+              path="loaners/on-hand"
+              element={<Navigate to="/reports/loaners-on-hand" replace />}
+            />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

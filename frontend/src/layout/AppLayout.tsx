@@ -1,6 +1,7 @@
 import { Breadcrumb, Button, Flex, Layout, Menu, Typography, theme } from "antd";
 import {
   AppstoreOutlined,
+  BarChartOutlined,
   DatabaseOutlined,
   FileTextOutlined,
   HomeOutlined,
@@ -141,6 +142,12 @@ function buildMenuItems(canSeeLoaners: boolean, isAdmin: boolean): MenuDef[] {
       path: "/settings/printing",
       visible: isAdmin,
     },
+    {
+      key: "reports",
+      label: "Отчёты",
+      icon: <BarChartOutlined />,
+      path: "/reports",
+    },
   ];
 }
 
@@ -243,6 +250,16 @@ function breadcrumbsFor(pathname: string): { title: string }[] {
   }
   if (pathname.startsWith("/settings/printing")) {
     return [{ title: "Главная" }, { title: "Настройки печати" }];
+  }
+  if (pathname === "/reports") {
+    return [{ title: "Главная" }, { title: "Отчёты" }];
+  }
+  if (
+    pathname.startsWith("/reports/") &&
+    !pathname.startsWith("/reports/cash-shift") &&
+    !pathname.startsWith("/reports/loaners-on-hand")
+  ) {
+    return [{ title: "Главная" }, { title: "Отчёты" }, { title: "Отчёт" }];
   }
   return [{ title: "Главная" }];
 }
