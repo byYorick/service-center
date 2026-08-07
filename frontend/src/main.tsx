@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ConfigProvider } from "antd";
+import { ConfigProvider, App as AntApp } from "antd";
 import ruRU from "antd/locale/ru_RU";
 import App from "./App";
 
@@ -25,7 +25,9 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <ConfigProvider locale={ruRU} theme={theme}>
-        <App />
+        <AntApp>
+          <App />
+        </AntApp>
       </ConfigProvider>
     </QueryClientProvider>
   </StrictMode>,

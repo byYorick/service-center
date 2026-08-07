@@ -1,0 +1,103 @@
+"""Машина статусов заказ-наряда (BR-14). Единственное описание переходов."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+from apps.common.exceptions import BusinessRuleViolation
+from apps.orders.models import OrderStatus
+
+if TYPE_CHECKING:
+    from apps.accounts.models import User
+    from apps.orders.models import RepairOrder
+
+logger = logging.getLogger(__name__)
+
+TRANSITIONS: dict[str, list[str]] = {
+    OrderStatus.ACCEPTED: [OrderStatus.DIAGNOSTICS, OrderStatus.DECLINED],
+    OrderStatus.DIAGNOSTICS: [OrderStatus.APPROVAL, OrderStatus.IRREPARABLE],
+    OrderStatus.APPROVAL: [
+        OrderStatus.AWAITING_PARTS,
+        OrderStatus.IN_REPAIR,
+        OrderStatus.DECLINED,
+    ],
+    OrderStatus.AWAITING_PARTS: [OrderStatus.IN_REPAIR],
+    OrderStatus.IN_REPAIR: [OrderStatus.READY, OrderStatus.IRREPARABLE],
+    OrderStatus.READY: [OrderStatus.ISSUED],
+    OrderStatus.DECLINED: [OrderStatus.ISSUED],
+    OrderStatus.IRREPARABLE: [OrderStatus.ISSUED],
+    OrderStatus.ISSUED: [OrderStatus.WARRANTY_RETURN],
+    OrderStatus.WARRANTY_RETURN: [OrderStatus.DIAGNOSTICS],
+}
+
+# Предусловие перехода: (order, user, **context) -> None; при отказе — BusinessRuleViolation.
+TransitionPrecondition = Callable[..., None]
+
+
+def check_no_pending_loaner(
+    order: RepairOrder,
+    user: User,
+    **_context: object,
+) -> None:
+    """BR-16: запрет «выдан» при LoanerIssue с resolution=pending."""
+    from apps.loaners.models import LoanerIssue, LoanerResolution
+
+    if LoanerIssue.objects.filter(
+        order=order,
+        resolution=LoanerResolution.PENDING,
+    ).exists():
+        logger.info(
+            "loaner_issue_pending blocked order=%s user=%s",
+            order.pk,
+            getattr(user, "pk", None),
+        )
+        raise BusinessRuleViolation(
+            "Нельзя выдать заказ: по нему есть невозвращённая подмена",
+            code="loaner_issue_pending",
+            rule="BR-16",
+            fields={"loaner": ["Сначала разрешите выдачу подмены"]},
+        )
+
+
+def check_no_outstanding_debt(
+    order: RepairOrder,
+    user: User,
+    **context: object,
+) -> None:
+    """BR-17: запрет «выдан» при ненулевом долге, кроме права close_order_with_debt + флаг."""
+    from apps.orders import selectors as order_selectors
+
+    debt = order_selectors.order_debt(order=order)
+    if debt <= 0:
+        return
+
+    allow_with_debt = bool(context.get("issued_with_debt"))
+    if allow_with_debt and user.has_perm("orders.close_order_with_debt"):
+        return
+
+    logger.info(
+        "outstanding_debt blocked order=%s debt=%s user=%s flag=%s",
+        order.pk,
+        debt,
+        getattr(user, "pk", None),
+        allow_with_debt,
+    )
+    raise BusinessRuleViolation(
+        "Нельзя выдать заказ при ненулевом долге",
+        code="outstanding_debt",
+        rule="BR-17",
+        fields={"debt": [f"Остаток долга: {debt}"]},
+    )
+
+
+# Список расширяется слоями 08 и 10 без переписывания transition().
+ISSUED_PRECONDITIONS: list[TransitionPrecondition] = [
+    check_no_pending_loaner,
+    check_no_outstanding_debt,
+]
+
+PRECONDITIONS_BY_TARGET: dict[str, list[TransitionPrecondition]] = {
+    OrderStatus.ISSUED: ISSUED_PRECONDITIONS,
+}

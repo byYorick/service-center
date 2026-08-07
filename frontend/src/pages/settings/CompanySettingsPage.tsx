@@ -1,0 +1,112 @@
+import {
+  Alert,
+  Button,
+  Form,
+  Input,
+  InputNumber,
+  Space,
+  Spin,
+  Typography,
+  notification,
+} from "antd";
+import { getApiErrorDetail } from "@/api/errors";
+import { useCompanySettings, useUpdateCompanySettings } from "@/api/hooks/useCompanySettings";
+import type { CompanySettingsUpdate } from "@/api/types";
+import { RoleGate } from "@/components/RoleGate";
+import { applyApiFieldErrors } from "@/shared/form";
+import { PERM_CHANGE_COMPANY_SETTINGS } from "@/shared/permissions";
+
+export function CompanySettingsPage() {
+  const settingsQuery = useCompanySettings();
+  const updateSettings = useUpdateCompanySettings();
+  const [form] = Form.useForm<CompanySettingsUpdate>();
+  const settings = settingsQuery.data;
+
+  if (settingsQuery.isLoading) {
+    return <Spin tip="Загрузка настроек…" />;
+  }
+
+  if (settingsQuery.isError || !settings) {
+    return (
+      <Alert
+        type="error"
+        showIcon
+        message={getApiErrorDetail(settingsQuery.error, "Не удалось загрузить настройки")}
+      />
+    );
+  }
+
+  return (
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Typography.Title level={3} style={{ margin: 0 }}>
+        Настройки организации
+      </Typography.Title>
+      <Typography.Paragraph type="secondary">
+        Реквизиты для печатных форм и тексты обязательств. Создание записи через API не
+        предусмотрено — только изменение.
+      </Typography.Paragraph>
+
+      <RoleGate
+        permission={PERM_CHANGE_COMPANY_SETTINGS}
+        fallback={
+          <Space direction="vertical">
+            <Typography.Text strong>{settings.name}</Typography.Text>
+            <Typography.Text>Телефон: {settings.phone || "—"}</Typography.Text>
+            <Typography.Text>Адрес: {settings.address || "—"}</Typography.Text>
+            <Typography.Text>
+              Гарантия по умолчанию: {settings.default_warranty_days} дн.
+            </Typography.Text>
+          </Space>
+        }
+      >
+        <Form
+          form={form}
+          layout="vertical"
+          key={settings.updated_at}
+          style={{ maxWidth: 640 }}
+          initialValues={{
+            name: settings.name,
+            phone: settings.phone,
+            address: settings.address,
+            storage_terms: settings.storage_terms,
+            default_warranty_days: settings.default_warranty_days,
+            loaner_obligations_text: settings.loaner_obligations_text,
+          }}
+          onFinish={async (values) => {
+            try {
+              await updateSettings.mutateAsync(values);
+              notification.success({ message: "Настройки сохранены" });
+            } catch (error) {
+              applyApiFieldErrors(form, error);
+              notification.error({
+                message: getApiErrorDetail(error, "Не удалось сохранить"),
+              });
+            }
+          }}
+        >
+          <Form.Item name="name" label="Наименование" rules={[{ required: true }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="phone" label="Телефон">
+            <Input />
+          </Form.Item>
+          <Form.Item name="address" label="Адрес">
+            <Input />
+          </Form.Item>
+          <Form.Item name="default_warranty_days" label="Гарантия по умолчанию, дней">
+            <InputNumber min={0} style={{ width: "100%" }} />
+          </Form.Item>
+          <Form.Item name="storage_terms" label="Условия хранения">
+            <Input.TextArea rows={4} />
+          </Form.Item>
+          <Form.Item name="loaner_obligations_text" label="Обязательства при выдаче подмены">
+            <Input.TextArea rows={4} />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" loading={updateSettings.isPending}>
+            Сохранить
+          </Button>
+        </Form>
+      </RoleGate>
+    </Space>
+  );
+}

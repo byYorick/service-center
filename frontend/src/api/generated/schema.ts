@@ -4,6 +4,401 @@
  */
 
 export interface paths {
+    "/api/v1/auth/login/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_auth_login_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_auth_logout_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/me/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_auth_me_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/refresh/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_auth_refresh_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cash/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Журнал кассовых операций. PATCH/DELETE нет (BR-33). */
+        get: operations["v1_cash_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cash/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Журнал кассовых операций. PATCH/DELETE нет (BR-33). */
+        get: operations["v1_cash_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cash/{id}/reverse/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Журнал кассовых операций. PATCH/DELETE нет (BR-33). */
+        post: operations["v1_cash_reverse_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cash/manual/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Журнал кассовых операций. PATCH/DELETE нет (BR-33). */
+        post: operations["v1_cash_manual_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/client-receipts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_client_receipts_list"];
+        put?: never;
+        post: operations["v1_client_receipts_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/client-receipts/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_client_receipts_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clients/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_clients_list"];
+        put?: never;
+        post: operations["v1_clients_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clients/{client_pk}/devices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_clients_devices_list"];
+        put?: never;
+        post: operations["v1_clients_devices_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clients/{client_pk}/devices/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["v1_clients_devices_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["v1_clients_devices_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/clients/{client_pk}/stock/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Остатки и операции давальческих по клиенту. */
+        get: operations["v1_clients_stock_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clients/{client_pk}/stock/movements/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Остатки и операции давальческих по клиенту. */
+        get: operations["v1_clients_stock_movements_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clients/{client_pk}/stock/receive-removed/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Остатки и операции давальческих по клиенту. */
+        post: operations["v1_clients_stock_receive_removed_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clients/{client_pk}/stock/return/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Остатки и операции давальческих по клиенту. */
+        post: operations["v1_clients_stock_return_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clients/{client_pk}/stock/take-for-repair/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Остатки и операции давальческих по клиенту. */
+        post: operations["v1_clients_stock_take_for_repair_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clients/{client_pk}/warehouses/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_clients_warehouses_list"];
+        put?: never;
+        post: operations["v1_clients_warehouses_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/clients/{client_pk}/warehouses/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["v1_clients_warehouses_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["v1_clients_warehouses_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/clients/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_clients_retrieve"];
+        put?: never;
+        post?: never;
+        delete: operations["v1_clients_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["v1_clients_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/company-settings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Единственная запись настроек организации (singleton). */
+        get: operations["v1_company_settings_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Единственная запись настроек организации (singleton). */
+        patch: operations["v1_company_settings_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/devices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_devices_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_devices_retrieve"];
+        put?: never;
+        post?: never;
+        delete: operations["v1_devices_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["v1_devices_partial_update"];
+        trace?: never;
+    };
     "/api/v1/health/": {
         parameters: {
             query?: never;
@@ -20,10 +415,3390 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventories/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_inventories_list"];
+        put?: never;
+        post: operations["v1_inventories_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_inventories_retrieve"];
+        put: operations["v1_inventories_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["v1_inventories_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/inventories/{id}/apply/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_inventories_apply_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventories/{id}/lines/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_inventories_lines_list"];
+        put: operations["v1_inventories_lines_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["v1_inventories_lines_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/loaner-issues/{id}/exchange/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Разрешение выдач подмены: return / exchange / lost. */
+        post: operations["v1_loaner_issues_exchange_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loaner-issues/{id}/lost/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Разрешение выдач подмены: return / exchange / lost. */
+        post: operations["v1_loaner_issues_lost_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loaner-issues/{id}/return/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Разрешение выдач подмены: return / exchange / lost. */
+        post: operations["v1_loaner_issues_return_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loaner-items/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Подменный фонд: список, карточка, постановка, ремонт, списание. */
+        get: operations["v1_loaner_items_list"];
+        put?: never;
+        /** @description Подменный фонд: список, карточка, постановка, ремонт, списание. */
+        post: operations["v1_loaner_items_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loaner-items/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Подменный фонд: список, карточка, постановка, ремонт, списание. */
+        get: operations["v1_loaner_items_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loaner-items/{id}/return-from-repair/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Подменный фонд: список, карточка, постановка, ремонт, списание. */
+        post: operations["v1_loaner_items_return_from_repair_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loaner-items/{id}/send-to-repair/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Подменный фонд: список, карточка, постановка, ремонт, списание. */
+        post: operations["v1_loaner_items_send_to_repair_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/loaner-items/{id}/write-off/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Подменный фонд: список, карточка, постановка, ремонт, списание. */
+        post: operations["v1_loaner_items_write_off_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lots/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_lots_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lots/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_lots_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lots/{id}/pick-preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_lots_pick_preview_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_list"];
+        put?: never;
+        post: operations["v1_orders_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_retrieve"];
+        put?: never;
+        post?: never;
+        delete: operations["v1_orders_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["v1_orders_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/assign-technician/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_orders_assign_technician_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_history_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/loaners/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_loaners_list"];
+        put?: never;
+        post: operations["v1_orders_loaners_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/parts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_parts_list"];
+        put?: never;
+        post: operations["v1_orders_parts_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/parts/{part_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["v1_orders_parts_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/payments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_payments_list"];
+        put?: never;
+        post: operations["v1_orders_payments_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/refund/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_orders_refund_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/transition/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_orders_transition_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/works/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_works_list"];
+        put?: never;
+        post: operations["v1_orders_works_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/works/{work_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["v1_orders_works_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/board/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_board_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/part-categories/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_part_categories_list"];
+        put?: never;
+        post: operations["v1_part_categories_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/part-categories/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_part_categories_retrieve"];
+        put?: never;
+        post?: never;
+        delete: operations["v1_part_categories_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["v1_part_categories_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/parts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_parts_list"];
+        put?: never;
+        post: operations["v1_parts_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_parts_retrieve"];
+        put?: never;
+        post?: never;
+        delete: operations["v1_parts_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["v1_parts_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/parts/{id}/lots/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_parts_lots_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchases/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_purchases_list"];
+        put?: never;
+        post: operations["v1_purchases_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchases/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_purchases_retrieve"];
+        put?: never;
+        post?: never;
+        delete: operations["v1_purchases_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["v1_purchases_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/purchases/{id}/post/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_purchases_post_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchases/{id}/print-labels/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_purchases_print_labels_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchases/{id}/void/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_purchases_void_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchases/pending-for-order/{order_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_purchases_pending_for_order_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/cash-shift/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_reports_cash_shift_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/client-consignment/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_reports_client_consignment_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/loaners-on-hand/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Подмены у клиентов: сроки и сумма залогов. */
+        get: operations["v1_reports_loaners_on_hand_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_sales_list"];
+        put?: never;
+        post: operations["v1_sales_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_sales_retrieve"];
+        put?: never;
+        post?: never;
+        delete: operations["v1_sales_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["v1_sales_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/sales/{id}/items/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_sales_items_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/{id}/items/{item_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["v1_sales_items_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/{id}/post/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_sales_post_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/{id}/receipt.pdf/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_sales_receipt.pdf_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/{id}/returns/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_sales_returns_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sales/{id}/void/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_sales_void_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_stock_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/transfers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_stock_transfers_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/write-offs/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_stock_write_offs_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/suppliers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_suppliers_list"];
+        put?: never;
+        post: operations["v1_suppliers_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/suppliers/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_suppliers_retrieve"];
+        put?: never;
+        post?: never;
+        delete: operations["v1_suppliers_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["v1_suppliers_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/users/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Управление сотрудниками — только администратор. */
+        get: operations["v1_users_list"];
+        put?: never;
+        /** @description Управление сотрудниками — только администратор. */
+        post: operations["v1_users_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Управление сотрудниками — только администратор. */
+        get: operations["v1_users_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Управление сотрудниками — только администратор. */
+        patch: operations["v1_users_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/warehouses/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Список складов (в т.ч. сервиса). Создание складов сервиса через API запрещено. */
+        get: operations["v1_warehouses_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/warehouses/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Список складов (в т.ч. сервиса). Создание складов сервиса через API запрещено. */
+        get: operations["v1_warehouses_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Список складов (в т.ч. сервиса). Создание складов сервиса через API запрещено. */
+        patch: operations["v1_warehouses_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/work-types/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_work_types_list"];
+        put?: never;
+        post: operations["v1_work_types_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-types/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_work_types_retrieve"];
+        put?: never;
+        post?: never;
+        delete: operations["v1_work_types_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["v1_work_types_partial_update"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-    schemas: never;
+    schemas: {
+        AccessToken: {
+            access: string;
+        };
+        AssignTechnician: {
+            technician: number;
+        };
+        BoardColumn: {
+            status: string;
+            label: string;
+            orders: components["schemas"]["BoardOrder"][];
+        };
+        BoardOrder: {
+            id: number;
+            number: string;
+            client_name: string;
+            /** Format: date-time */
+            promised_at: string | null;
+            is_overdue: boolean;
+            urgency: string;
+            technician_name: string | null;
+        };
+        BoardResponse: {
+            columns: components["schemas"]["BoardColumn"][];
+        };
+        CashManual: {
+            direction: string;
+            kind: string;
+            /** Format: decimal */
+            amount: string;
+            method: string;
+            comment: string;
+            /** @default  */
+            document_ref: string;
+        };
+        CashReverse: {
+            /** @default  */
+            reason: string;
+        };
+        CashShiftReport: {
+            revenue: string;
+            revenue_by_kind: {
+                [key: string]: string;
+            };
+            revenue_by_method: {
+                [key: string]: string;
+            };
+            deposits_on_hand: string;
+            expenses: string;
+            other_in: string;
+            balance: string;
+        };
+        CashTransaction: {
+            readonly id: number;
+            /** Направление */
+            readonly direction: components["schemas"]["DirectionEnum"];
+            /** Вид */
+            readonly kind: components["schemas"]["CashTransactionKindEnum"];
+            /** Format: decimal */
+            amount: string;
+            /** Способ */
+            readonly method: components["schemas"]["MethodEnum"];
+            /** Документ-основание */
+            readonly document_ref: string;
+            readonly user: number;
+            readonly user_name: string;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /** Комментарий */
+            readonly comment: string;
+            readonly reverses_id: number | null;
+            readonly payment_id: number | null;
+        };
+        /**
+         * @description * `repair_revenue` - Выручка по ремонту
+         *     * `sale_revenue` - Выручка по продаже
+         *     * `deposit_in` - Приём залога
+         *     * `deposit_out` - Возврат залога
+         *     * `deposit_applied` - Зачёт залога
+         *     * `purchase_expense` - Расход на закупку
+         *     * `other_in` - Прочий приход
+         *     * `other_out` - Прочий расход
+         * @enum {string}
+         */
+        CashTransactionKindEnum: "repair_revenue" | "sale_revenue" | "deposit_in" | "deposit_out" | "deposit_applied" | "purchase_expense" | "other_in" | "other_out";
+        Client: {
+            readonly id: number;
+            /** Вид */
+            kind?: components["schemas"]["KindC13Enum"];
+            /** ФИО / наименование */
+            name: string;
+            /** Телефон */
+            phone?: string;
+            email?: string;
+            /** ИНН */
+            inn?: string;
+            /** Юридический адрес */
+            legal_address?: string;
+            /** Комментарий */
+            note?: string;
+            /** Активен */
+            is_active?: boolean;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
+        };
+        ClientBrief: {
+            readonly id: number;
+            /** ФИО / наименование */
+            readonly name: string;
+        };
+        ClientConsignmentLine: {
+            lot: number;
+            part: number;
+            part_article: string;
+            part_name: string;
+            /** Format: decimal */
+            opening: string;
+            /** Format: decimal */
+            receipts: string;
+            /** Format: decimal */
+            taken_for_repair: string;
+            /** Format: decimal */
+            issued_to_orders: string;
+            /** Format: decimal */
+            returned: string;
+            /** Format: decimal */
+            closing: string;
+        };
+        ClientConsignmentReport: {
+            client: number;
+            period: {
+                [key: string]: string | null;
+            };
+            /** Format: decimal */
+            opening_balance: string;
+            /** Format: decimal */
+            receipts: string;
+            /** Format: decimal */
+            taken_for_repair: string;
+            /** Format: decimal */
+            issued_to_orders: string;
+            /** Format: decimal */
+            returned: string;
+            /** Format: decimal */
+            closing_balance: string;
+            lines: components["schemas"]["ClientConsignmentLine"][];
+            /** Format: decimal */
+            movements_sum: string;
+        };
+        ClientReceipt: {
+            readonly id: number;
+            readonly client: number;
+            readonly client_name: string;
+            readonly warehouse: number;
+            readonly warehouse_name: string;
+            /** Номер документа клиента */
+            readonly document_number: string;
+            /**
+             * Дата
+             * Format: date
+             */
+            readonly date: string;
+            /** Статус */
+            readonly status: components["schemas"]["StatusBe8Enum"];
+            /** Комментарий */
+            readonly comment: string;
+            /** Автор */
+            readonly created_by: number;
+            /**
+             * Проведён
+             * Format: date-time
+             */
+            readonly posted_at: string | null;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            readonly items_count: number;
+            readonly items: components["schemas"]["ClientReceiptItem"][];
+        };
+        ClientReceiptCreate: {
+            client: number;
+            warehouse: number;
+            /** @default  */
+            document_number: string;
+            /** Format: date */
+            date?: string;
+            /** @default  */
+            comment: string;
+            items: components["schemas"]["ClientReceiptItemWrite"][];
+        };
+        ClientReceiptItem: {
+            readonly id: number;
+            readonly part: number;
+            readonly part_article: string;
+            readonly part_name: string;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            client_unit_price: string;
+            /** Состояние */
+            readonly condition: components["schemas"]["ConditionEnum"];
+            /** Комментарий */
+            readonly note: string;
+            readonly lot: number | null;
+        };
+        ClientReceiptItemWrite: {
+            part: number;
+            /** Format: decimal */
+            quantity: string;
+            /**
+             * Format: decimal
+             * @default 0.00
+             */
+            client_unit_price: string;
+            /** @default new */
+            condition: string;
+            /** @default  */
+            note: string;
+        };
+        ClientReceiptList: {
+            readonly id: number;
+            readonly client: number;
+            readonly client_name: string;
+            readonly warehouse: number;
+            readonly warehouse_name: string;
+            /** Номер документа клиента */
+            readonly document_number: string;
+            /**
+             * Дата
+             * Format: date
+             */
+            readonly date: string;
+            /** Статус */
+            readonly status: components["schemas"]["StatusBe8Enum"];
+            /** Комментарий */
+            readonly comment: string;
+            /** Автор */
+            readonly created_by: number;
+            /**
+             * Проведён
+             * Format: date-time
+             */
+            readonly posted_at: string | null;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            readonly items_count: number;
+        };
+        ClientStockMovement: {
+            readonly id: number;
+            readonly lot: number;
+            /** Склад */
+            readonly warehouse: number;
+            readonly warehouse_name: string;
+            /**
+             * Владелец
+             * @description Пусто — собственность сервиса
+             */
+            readonly owner: number | null;
+            /** Format: decimal */
+            quantity: string;
+            /** Вид движения */
+            readonly kind: components["schemas"]["Kind90aEnum"];
+            /**
+             * Документ-основание
+             * @description имя_модели:id
+             */
+            readonly document_ref: string;
+            /** Комментарий */
+            readonly comment: string;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /** Автор */
+            readonly created_by: number | null;
+            readonly part_article: string;
+            readonly part_name: string;
+        };
+        ClientStockRow: {
+            lot: number;
+            barcode: string;
+            part: number;
+            part_article: string;
+            part_name: string;
+            warehouse: number;
+            warehouse_name: string;
+            warehouse_kind: string;
+            /** Format: decimal */
+            quantity: string;
+            is_sellable: boolean;
+            unit_cost: string | null;
+        };
+        ClientWarehouseWrite: {
+            name: string;
+            /** @default  */
+            code: string;
+            /** @default  */
+            address: string;
+            /** @default true */
+            is_active: boolean;
+        };
+        ClientWrite: {
+            kind: components["schemas"]["KindC13Enum"];
+            name: string;
+            /** @default  */
+            phone: string;
+            email?: string;
+            /** @default  */
+            inn: string;
+            /** @default  */
+            legal_address: string;
+            /** @default  */
+            note: string;
+            /** @default true */
+            is_active: boolean;
+        };
+        /**
+         * @description * `repair` - Ремонт
+         *     * `exchange` - Обмен
+         *     * `declined` - Отказ
+         *     * `irreparable` - Неремонтопригоден
+         * @enum {string}
+         */
+        ClosureTypeEnum: "repair" | "exchange" | "declined" | "irreparable";
+        CompanySettings: {
+            readonly id: number;
+            /** Наименование */
+            name: string;
+            /** Телефон */
+            phone?: string;
+            /** Адрес */
+            address?: string;
+            /** Условия хранения оборудования */
+            storage_terms?: string;
+            /** Срок гарантии по умолчанию, дней */
+            default_warranty_days?: number;
+            /** Обязательства при выдаче подмены */
+            loaner_obligations_text?: string;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
+        };
+        /**
+         * @description * `new` - Новая
+         *     * `used` - Б/У
+         *     * `refurbished` - Восстановленная
+         * @enum {string}
+         */
+        ConditionEnum: "new" | "used" | "refurbished";
+        /**
+         * @description * `new` - Новая
+         *     * `used` - Б/У
+         *     * `refurbished` - Восстановленная
+         * @enum {string}
+         */
+        ConditionOnReturnEnum: "new" | "used" | "refurbished";
+        ConsignmentTransferResponse: {
+            document_ref: string;
+            movements: components["schemas"]["StockMovement"][];
+        };
+        /**
+         * @description * `refund` - Вернуть клиенту
+         *     * `apply` - Зачесть в оплату заказа
+         * @enum {string}
+         */
+        DepositActionEnum: "refund" | "apply";
+        Device: {
+            readonly id: number;
+            readonly client_id: number;
+            readonly client: components["schemas"]["ClientBrief"];
+            readonly site_id: number | null;
+            /** Тип */
+            readonly kind: string;
+            /** Бренд */
+            readonly brand: string;
+            /** Модель */
+            readonly model: string;
+            /** Серийный номер */
+            readonly serial_number: string;
+            /** Комментарий */
+            readonly note: string;
+            /** Активен */
+            readonly is_active: boolean;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
+        };
+        DeviceWrite: {
+            kind: string;
+            /** @default  */
+            brand: string;
+            /** @default  */
+            model: string;
+            /** @default  */
+            serial_number: string;
+            site_id?: number | null;
+            /** @default  */
+            note: string;
+            /** @default true */
+            is_active: boolean;
+        };
+        /**
+         * @description * `in` - Приход
+         *     * `out` - Расход
+         * @enum {string}
+         */
+        DirectionEnum: "in" | "out";
+        Inventory: {
+            readonly id: number;
+            /** Склад */
+            readonly warehouse: number;
+            readonly warehouse_name: string;
+            /**
+             * Дата
+             * Format: date
+             */
+            readonly date: string;
+            /** Статус */
+            readonly status: components["schemas"]["Status138Enum"];
+            /** Комментарий */
+            readonly comment: string;
+            /** Автор */
+            readonly created_by: number;
+            /**
+             * Проведена
+             * Format: date-time
+             */
+            readonly posted_at: string | null;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            readonly items: components["schemas"]["InventoryItem"][];
+        };
+        InventoryApplyResponse: {
+            inventory: components["schemas"]["Inventory"];
+            movements: components["schemas"]["StockMovement"][];
+        };
+        InventoryCreate: {
+            warehouse: number;
+            /** Format: date */
+            date?: string;
+            /** @default  */
+            comment: string;
+        };
+        InventoryItem: {
+            readonly id: number;
+            /** Партия */
+            readonly lot: number;
+            readonly lot_barcode: string;
+            readonly part_article: string;
+            /** Владелец */
+            readonly owner: number | null;
+            /** Format: decimal */
+            expected_quantity: string;
+            /** Format: decimal */
+            actual_quantity: string;
+            /** Format: decimal */
+            readonly difference: string;
+        };
+        InventoryLineWrite: {
+            lot: number;
+            owner?: number | null;
+            /** Format: decimal */
+            actual_quantity: string;
+        };
+        InventoryList: {
+            readonly id: number;
+            /** Склад */
+            readonly warehouse: number;
+            readonly warehouse_name: string;
+            /**
+             * Дата
+             * Format: date
+             */
+            readonly date: string;
+            /** Статус */
+            readonly status: components["schemas"]["Status138Enum"];
+            /** Комментарий */
+            readonly comment: string;
+            /** Автор */
+            readonly created_by: number;
+            /**
+             * Проведена
+             * Format: date-time
+             */
+            readonly posted_at: string | null;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+        };
+        InvestedCost: {
+            /** Format: decimal */
+            invested_cost: string;
+        };
+        /**
+         * @description * `advance` - Аванс
+         *     * `final` - Доплата
+         *     * `deposit_applied` - Зачёт залога
+         *     * `refund` - Возврат
+         * @enum {string}
+         */
+        Kind210Enum: "advance" | "final" | "deposit_applied" | "refund";
+        /**
+         * @description * `purchase_in` - Приход от поставщика
+         *     * `transfer_out` - Перемещение: расход
+         *     * `transfer_in` - Перемещение: приход
+         *     * `order_out` - Списание в заказ
+         *     * `order_return` - Возврат из заказа
+         *     * `sale_out` - Продажа
+         *     * `sale_return` - Возврат от покупателя
+         *     * `teardown_in` - Приход с разборки
+         *     * `teardown_out` - Списание донора
+         *     * `write_off` - Списание
+         *     * `inventory_adjust` - Корректировка инвентаризации
+         *     * `client_in` - Приход давальческой / смена владельца +
+         *     * `client_out` - Расход давальческой / смена владельца −
+         * @enum {string}
+         */
+        Kind90aEnum: "purchase_in" | "transfer_out" | "transfer_in" | "order_out" | "order_return" | "sale_out" | "sale_return" | "teardown_in" | "teardown_out" | "write_off" | "inventory_adjust" | "client_in" | "client_out";
+        /**
+         * @description * `person` - Частное лицо
+         *     * `organization` - Организация
+         * @enum {string}
+         */
+        KindC13Enum: "person" | "organization";
+        LoanerExchange: {
+            /** @default  */
+            comment: string;
+        };
+        LoanerIssue: {
+            readonly id: number;
+            /** Подменная единица */
+            readonly item_id: number;
+            readonly inventory_no: string;
+            readonly barcode: string;
+            /**
+             * Выдана
+             * Format: date-time
+             */
+            readonly issued_at: string;
+            /**
+             * Срок возврата
+             * Format: date
+             */
+            readonly due_date: string;
+            /** Format: decimal */
+            deposit_amount: string;
+            /** Исход */
+            readonly resolution: components["schemas"]["ResolutionEnum"];
+            /**
+             * Разрешена
+             * Format: date-time
+             */
+            readonly resolved_at: string | null;
+            /** Состояние при возврате */
+            readonly condition_on_return: components["schemas"]["ConditionOnReturnEnum"];
+            /** Комментарий */
+            readonly comment: string;
+        };
+        LoanerIssueCreate: {
+            item_id: number;
+            /** Format: decimal */
+            deposit_amount: string;
+            /** Format: date */
+            due_date: string;
+            /** @default cash */
+            method: string;
+        };
+        LoanerIssueHistory: {
+            readonly id: number;
+            /** Заказ */
+            readonly order_id: number;
+            readonly order_number: string;
+            /**
+             * Выдана
+             * Format: date-time
+             */
+            readonly issued_at: string;
+            /**
+             * Срок возврата
+             * Format: date
+             */
+            readonly due_date: string;
+            /** Format: decimal */
+            deposit_amount: string;
+            /** Исход */
+            readonly resolution: components["schemas"]["ResolutionEnum"];
+            /**
+             * Разрешена
+             * Format: date-time
+             */
+            readonly resolved_at: string | null;
+            /** Состояние при возврате */
+            readonly condition_on_return: components["schemas"]["ConditionOnReturnEnum"];
+            /** Комментарий */
+            readonly comment: string;
+        };
+        LoanerItemCreate: {
+            part_id: number;
+            inventory_no: string;
+            /** @default  */
+            serial_number: string;
+            /** @default used */
+            condition: components["schemas"]["ConditionEnum"];
+            /** Format: decimal */
+            exchange_price: string;
+            /** Format: decimal */
+            acquired_cost?: string;
+            origin: components["schemas"]["OriginEnum"];
+            origin_order_id?: number | null;
+            source_lot_id?: number | null;
+            source_warehouse_id?: number | null;
+        };
+        LoanerItemDetail: {
+            readonly id: number;
+            /** Инвентарный номер */
+            readonly inventory_no: string;
+            /** Штрихкод */
+            readonly barcode: string;
+            readonly part: number;
+            readonly part_article: string;
+            readonly part_name: string;
+            /** Состояние */
+            readonly condition: components["schemas"]["ConditionEnum"];
+            /** Состояние в фонде */
+            readonly state: components["schemas"]["StateEnum"];
+            /** Format: decimal */
+            exchange_price: string;
+            readonly acquired_cost: string | null;
+            readonly invested_cost: string | null;
+            /** Источник поступления */
+            readonly origin: components["schemas"]["OriginEnum"];
+            readonly current_holder: {
+                [key: string]: unknown;
+            } | null;
+            readonly overdue: boolean;
+            /** Заказ-источник */
+            readonly origin_order_id: number | null;
+            /** Серийный номер */
+            readonly serial_number: string;
+            readonly issues: components["schemas"]["LoanerIssueHistory"][];
+        };
+        LoanerItemList: {
+            readonly id: number;
+            /** Инвентарный номер */
+            readonly inventory_no: string;
+            /** Штрихкод */
+            readonly barcode: string;
+            readonly part: number;
+            readonly part_article: string;
+            readonly part_name: string;
+            /** Состояние */
+            readonly condition: components["schemas"]["ConditionEnum"];
+            /** Состояние в фонде */
+            readonly state: components["schemas"]["StateEnum"];
+            /** Format: decimal */
+            exchange_price: string;
+            readonly acquired_cost: string | null;
+            readonly invested_cost: string | null;
+            /** Источник поступления */
+            readonly origin: components["schemas"]["OriginEnum"];
+            readonly current_holder: {
+                [key: string]: unknown;
+            } | null;
+            readonly overdue: boolean;
+        };
+        LoanerLost: {
+            comment: string;
+        };
+        LoanerOnHandRow: {
+            issue_id: number;
+            item_id: number;
+            inventory_no: string;
+            client_id: number;
+            client_name: string;
+            order_id: number;
+            order_number: string;
+            /** Format: date-time */
+            issued_at: string;
+            /** Format: date */
+            due_date: string;
+            deposit_amount: string;
+            overdue: boolean;
+        };
+        LoanerReturn: {
+            condition_on_return: components["schemas"]["ConditionOnReturnEnum"];
+            deposit_action: components["schemas"]["DepositActionEnum"];
+            /** @default false */
+            needs_repair: boolean;
+            /** @default  */
+            comment: string;
+        };
+        Login: {
+            /** Логин */
+            username: string;
+            /** Пароль */
+            password: string;
+        };
+        /** @description Карточка / строка списка партии. Себестоимость скрывается без view_cost (BR-39). */
+        Lot: {
+            readonly id: number;
+            readonly part: number;
+            readonly part_article: string;
+            readonly part_name: string;
+            /** Состояние */
+            readonly condition: components["schemas"]["ConditionEnum"];
+            readonly unit_cost: string | null;
+            readonly is_sellable: boolean;
+            /** Format: decimal */
+            sale_price: string | null;
+            /** Источник */
+            readonly source: components["schemas"]["SourceEnum"];
+            /**
+             * Документ-основание
+             * @description имя_модели:id
+             */
+            readonly source_ref: string;
+            /** Штрихкод */
+            readonly barcode: string;
+            /**
+             * Дата поступления
+             * Format: date-time
+             */
+            readonly received_at: string;
+            /** Комментарий к состоянию */
+            readonly note: string;
+            /** Format: decimal */
+            readonly balance: string;
+            readonly placements: components["schemas"]["LotPlacement"][];
+            readonly movements: unknown[];
+        };
+        /** @description Карточка / строка списка партии. Себестоимость скрывается без view_cost (BR-39). */
+        LotList: {
+            readonly id: number;
+            readonly part: number;
+            readonly part_article: string;
+            readonly part_name: string;
+            /** Состояние */
+            readonly condition: components["schemas"]["ConditionEnum"];
+            readonly unit_cost: string | null;
+            readonly is_sellable: boolean;
+            /** Format: decimal */
+            sale_price: string | null;
+            /** Источник */
+            readonly source: components["schemas"]["SourceEnum"];
+            /**
+             * Документ-основание
+             * @description имя_модели:id
+             */
+            readonly source_ref: string;
+            /** Штрихкод */
+            readonly barcode: string;
+            /**
+             * Дата поступления
+             * Format: date-time
+             */
+            readonly received_at: string;
+            /** Комментарий к состоянию */
+            readonly note: string;
+            /** Format: decimal */
+            readonly balance: string;
+            readonly placements: components["schemas"]["LotPlacement"][];
+        };
+        LotPlacement: {
+            warehouse_id: number;
+            warehouse_name: string;
+            owner_id: number | null;
+            owner_name: string | null;
+            /** Format: decimal */
+            quantity: string;
+        };
+        Me: {
+            readonly id: number;
+            /**
+             * Имя пользователя
+             * @description Обязательное поле. Не более 150 символов. Только буквы, цифры и символы @/./+/-/_.
+             */
+            readonly username: string;
+            /** ФИО */
+            readonly full_name: string;
+            /** Телефон */
+            readonly phone: string;
+            /**
+             * Активный
+             * @description Отметьте, если пользователь должен считаться активным. Уберите эту отметку вместо удаления учётной записи.
+             */
+            readonly is_active: boolean;
+            readonly role: (components["schemas"]["RoleEnum"] | components["schemas"]["NullEnum"]) | null;
+            readonly permissions: string[];
+        };
+        /**
+         * @description * `cash` - Наличные
+         *     * `card` - Карта
+         *     * `transfer` - Перевод
+         * @enum {string}
+         */
+        MethodEnum: "cash" | "card" | "transfer";
+        /** @enum {unknown} */
+        NullEnum: null;
+        OrderPart: {
+            readonly id: number;
+            readonly lot: number;
+            readonly part: number;
+            readonly part_article: string;
+            readonly part_name: string;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            price: string;
+            readonly unit_cost: string | null;
+            /** Давальческая */
+            readonly is_consignment: boolean;
+            readonly warehouse: number;
+            readonly line_total: string;
+        };
+        OrderPartWrite: {
+            lot?: number | null;
+            part?: number | null;
+            /** Format: decimal */
+            quantity: string;
+            warehouse?: number | null;
+            /** Format: decimal */
+            price?: string | null;
+        };
+        OrderWork: {
+            readonly id: number;
+            readonly work_type: number;
+            readonly work_type_name: string;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            price: string;
+            /** Format: decimal */
+            discount: string;
+            readonly performer: number | null;
+            readonly line_total: string;
+        };
+        OrderWorkWrite: {
+            work_type: number;
+            /**
+             * Format: decimal
+             * @default 1.000
+             */
+            quantity: string;
+            /** Format: decimal */
+            price?: string | null;
+            /**
+             * Format: decimal
+             * @default 0.00
+             */
+            discount: string;
+            performer?: number | null;
+        };
+        /**
+         * @description * `purchase` - Закупка
+         *     * `exchange` - Обменный фонд
+         *     * `own_stock` - Собственные остатки
+         * @enum {string}
+         */
+        OriginEnum: "purchase" | "exchange" | "own_stock";
+        PaginatedCashTransactionList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["CashTransaction"][];
+        };
+        PaginatedClientList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Client"][];
+        };
+        PaginatedClientReceiptListList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["ClientReceiptList"][];
+        };
+        PaginatedClientStockMovementList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["ClientStockMovement"][];
+        };
+        PaginatedClientStockRowList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["ClientStockRow"][];
+        };
+        PaginatedDeviceList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Device"][];
+        };
+        PaginatedInventoryItemList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["InventoryItem"][];
+        };
+        PaginatedInventoryListList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["InventoryList"][];
+        };
+        PaginatedLoanerIssueList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["LoanerIssue"][];
+        };
+        PaginatedLoanerItemListList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["LoanerItemList"][];
+        };
+        PaginatedLoanerOnHandRowList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["LoanerOnHandRow"][];
+        };
+        PaginatedLotListList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["LotList"][];
+        };
+        PaginatedOrderPartList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["OrderPart"][];
+        };
+        PaginatedOrderWorkList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["OrderWork"][];
+        };
+        PaginatedPartCategoryList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["PartCategory"][];
+        };
+        PaginatedPartList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Part"][];
+        };
+        PaginatedPartLotList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["PartLot"][];
+        };
+        PaginatedPaymentList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Payment"][];
+        };
+        PaginatedPendingPurchaseItemList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["PendingPurchaseItem"][];
+        };
+        PaginatedPurchaseListList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["PurchaseList"][];
+        };
+        PaginatedRepairOrderListList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["RepairOrderList"][];
+        };
+        PaginatedSaleListList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["SaleList"][];
+        };
+        PaginatedStatusChangeList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["StatusChange"][];
+        };
+        PaginatedStockRowList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["StockRow"][];
+        };
+        PaginatedSupplierList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Supplier"][];
+        };
+        PaginatedUserList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["User"][];
+        };
+        PaginatedWarehouseList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Warehouse"][];
+        };
+        PaginatedWorkTypeList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["WorkType"][];
+        };
+        Part: {
+            readonly id: number;
+            readonly category_id: number | null;
+            readonly category_name: string | null;
+            /** Артикул */
+            readonly article: string;
+            /** Наименование */
+            readonly name: string;
+            /** Ед. изм. */
+            readonly unit: string;
+            /** Format: decimal */
+            sale_price: string;
+            /** Format: decimal */
+            min_stock: string;
+            /** Активна */
+            readonly is_active: boolean;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
+        };
+        PartCategory: {
+            readonly id: number;
+            /** Наименование */
+            name: string;
+            readonly parent_id: number | null;
+            /** Активна */
+            is_active?: boolean;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
+        };
+        PartCategoryWrite: {
+            name: string;
+            parent_id?: number | null;
+            /** @default true */
+            is_active: boolean;
+        };
+        /** @description Партии позиции: без part_article/part_name. */
+        PartLot: {
+            readonly id: number;
+            readonly part: number;
+            /** Состояние */
+            readonly condition: components["schemas"]["ConditionEnum"];
+            readonly unit_cost: string | null;
+            readonly is_sellable: boolean;
+            /** Format: decimal */
+            sale_price: string | null;
+            /** Источник */
+            readonly source: components["schemas"]["SourceEnum"];
+            /**
+             * Документ-основание
+             * @description имя_модели:id
+             */
+            readonly source_ref: string;
+            /** Штрихкод */
+            readonly barcode: string;
+            /**
+             * Дата поступления
+             * Format: date-time
+             */
+            readonly received_at: string;
+            /** Комментарий к состоянию */
+            readonly note: string;
+            /** Format: decimal */
+            readonly balance: string;
+            readonly placements: components["schemas"]["LotPlacement"][];
+        };
+        PartWrite: {
+            article: string;
+            name: string;
+            category_id?: number | null;
+            /** @default шт */
+            unit: string;
+            /**
+             * Format: decimal
+             * @default 0.00
+             */
+            sale_price: string;
+            /**
+             * Format: decimal
+             * @default 0.000
+             */
+            min_stock: string;
+            /** @default true */
+            is_active: boolean;
+        };
+        PatchedClientUpdate: {
+            kind?: components["schemas"]["KindC13Enum"];
+            name?: string;
+            phone?: string;
+            email?: string;
+            inn?: string;
+            legal_address?: string;
+            note?: string;
+            is_active?: boolean;
+        };
+        PatchedClientWarehouseUpdate: {
+            name?: string;
+            code?: string;
+            address?: string;
+            is_active?: boolean;
+        };
+        PatchedCompanySettingsUpdate: {
+            name?: string;
+            phone?: string;
+            address?: string;
+            storage_terms?: string;
+            default_warranty_days?: number;
+            loaner_obligations_text?: string;
+        };
+        PatchedDeviceUpdate: {
+            kind?: string;
+            brand?: string;
+            model?: string;
+            serial_number?: string;
+            site_id?: number | null;
+            note?: string;
+            is_active?: boolean;
+        };
+        PatchedInventory: {
+            readonly id?: number;
+            /** Склад */
+            readonly warehouse?: number;
+            readonly warehouse_name?: string;
+            /**
+             * Дата
+             * Format: date
+             */
+            readonly date?: string;
+            /** Статус */
+            readonly status?: components["schemas"]["Status138Enum"];
+            /** Комментарий */
+            readonly comment?: string;
+            /** Автор */
+            readonly created_by?: number;
+            /**
+             * Проведена
+             * Format: date-time
+             */
+            readonly posted_at?: string | null;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at?: string;
+            readonly items?: components["schemas"]["InventoryItem"][];
+        };
+        PatchedPartCategoryUpdate: {
+            name?: string;
+            parent_id?: number | null;
+            is_active?: boolean;
+        };
+        PatchedPartUpdate: {
+            article?: string;
+            name?: string;
+            category_id?: number | null;
+            unit?: string;
+            /** Format: decimal */
+            sale_price?: string;
+            /** Format: decimal */
+            min_stock?: string;
+            is_active?: boolean;
+        };
+        PatchedPurchaseUpdate: {
+            supplier?: number;
+            /** Format: date */
+            date?: string;
+            document_number?: string;
+            comment?: string;
+            items?: components["schemas"]["PurchaseItemWrite"][];
+        };
+        PatchedRepairOrderUpdate: {
+            diagnosis?: string;
+            /** Format: date-time */
+            promised_at?: string | null;
+            urgency?: components["schemas"]["UrgencyEnum"];
+            /** Format: decimal */
+            discount?: string;
+            /** Format: decimal */
+            estimate?: string | null;
+            completeness?: string;
+            appearance?: string;
+            warranty_days?: number;
+        };
+        PatchedSaleUpdate: {
+            client?: number | null;
+            /** Format: date */
+            date?: string;
+            /** Format: decimal */
+            discount?: string;
+            comment?: string;
+        };
+        PatchedServiceWarehouseUpdate: {
+            name?: string;
+            address?: string;
+            is_active?: boolean;
+        };
+        PatchedSupplierUpdate: {
+            name?: string;
+            phone?: string;
+            contact_person?: string;
+            note?: string;
+            is_active?: boolean;
+        };
+        PatchedUserUpdate: {
+            full_name?: string;
+            phone?: string;
+            role?: components["schemas"]["RoleEnum"];
+            is_active?: boolean;
+            password?: string;
+        };
+        PatchedWorkTypeUpdate: {
+            name?: string;
+            /** Format: decimal */
+            price?: string;
+            default_duration?: number;
+            category?: string;
+            is_active?: boolean;
+        };
+        Payment: {
+            readonly id: number;
+            /** Format: decimal */
+            amount: string;
+            /** Способ */
+            readonly method: components["schemas"]["MethodEnum"];
+            /** Вид */
+            readonly kind: components["schemas"]["Kind210Enum"];
+            readonly cash_transaction_id: number;
+            readonly user: number;
+            readonly user_name: string;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+        };
+        PaymentActionResponse: {
+            readonly id: number;
+            /** Format: decimal */
+            amount: string;
+            /** Способ */
+            readonly method: components["schemas"]["MethodEnum"];
+            /** Вид */
+            readonly kind: components["schemas"]["Kind210Enum"];
+            readonly cash_transaction_id: number;
+            readonly user: number;
+            readonly user_name: string;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            paid: string;
+            deposit_applied: string;
+            debt: string;
+        };
+        PaymentCreate: {
+            /** Format: decimal */
+            amount: string;
+            method: string;
+            kind: string;
+            /** @default  */
+            comment: string;
+        };
+        PendingPurchaseItem: {
+            readonly id: number;
+            readonly purchase: number;
+            /** Format: date */
+            readonly purchase_date: string;
+            readonly purchase_status: string;
+            readonly part: number;
+            readonly part_article: string;
+            readonly part_name: string;
+            /** Состояние */
+            readonly condition: components["schemas"]["ConditionEnum"];
+            /** Format: decimal */
+            quantity: string;
+            readonly unit_cost: string | null;
+            readonly lot: number | null;
+            readonly reserved_for_order: number;
+        };
+        PickPreview: {
+            allocations: components["schemas"]["PickPreviewAllocation"][];
+            /** Format: decimal */
+            total: string;
+        };
+        PickPreviewAllocation: {
+            lot_id: number;
+            barcode: string;
+            condition: string;
+            /** Format: decimal */
+            quantity: string;
+            unit_cost?: string | null;
+        };
+        PurchaseCreate: {
+            supplier: number;
+            /** Format: date */
+            date?: string;
+            /** @default  */
+            document_number: string;
+            /** @default  */
+            comment: string;
+            items: components["schemas"]["PurchaseItemWrite"][];
+        };
+        PurchaseDetail: {
+            readonly id: number;
+            readonly supplier: number;
+            readonly supplier_name: string;
+            /**
+             * Дата
+             * Format: date
+             */
+            readonly date: string;
+            /** Номер документа поставщика */
+            readonly document_number: string;
+            /** Статус */
+            readonly status: components["schemas"]["Status792Enum"];
+            readonly total: string | null;
+            /** Комментарий */
+            readonly comment: string;
+            /** Кассовая операция */
+            readonly cash_transaction_id: number | null;
+            readonly created_by: number;
+            readonly created_by_name: string;
+            /**
+             * Проведена
+             * Format: date-time
+             */
+            readonly posted_at: string | null;
+            /**
+             * Отменена
+             * Format: date-time
+             */
+            readonly voided_at: string | null;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
+            readonly items: components["schemas"]["PurchaseItem"][];
+        };
+        PurchaseItem: {
+            readonly id: number;
+            readonly part: number;
+            readonly part_article: string;
+            readonly part_name: string;
+            /** Состояние */
+            readonly condition: components["schemas"]["ConditionEnum"];
+            /** Format: decimal */
+            quantity: string;
+            readonly unit_cost: string | null;
+            /** Format: decimal */
+            sale_price: string | null;
+            readonly line_total: string | null;
+            readonly reserved_for_order: number | null;
+            readonly reserved_for_order_number: string | null;
+            readonly lot: number | null;
+        };
+        PurchaseItemWrite: {
+            part: number;
+            condition: components["schemas"]["ConditionEnum"];
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            unit_cost: string;
+            /** Format: decimal */
+            sale_price?: string | null;
+            reserved_for_order?: number | null;
+        };
+        PurchaseList: {
+            readonly id: number;
+            readonly supplier: number;
+            readonly supplier_name: string;
+            /**
+             * Дата
+             * Format: date
+             */
+            readonly date: string;
+            /** Номер документа поставщика */
+            readonly document_number: string;
+            /** Статус */
+            readonly status: components["schemas"]["Status792Enum"];
+            readonly total: string | null;
+            /** Комментарий */
+            readonly comment: string;
+            readonly created_by: number;
+            readonly created_by_name: string;
+            /**
+             * Проведена
+             * Format: date-time
+             */
+            readonly posted_at: string | null;
+            /**
+             * Отменена
+             * Format: date-time
+             */
+            readonly voided_at: string | null;
+            readonly items_count: number;
+        };
+        PurchaseVoid: {
+            /** @default  */
+            reason: string;
+        };
+        ReceiveRemoved: {
+            order: number;
+            part: number;
+            /** Format: decimal */
+            quantity: string;
+            warehouse: number;
+            /** @default  */
+            note: string;
+        };
+        Refund: {
+            /** Format: decimal */
+            amount: string;
+            method: string;
+            /** @default  */
+            reason: string;
+        };
+        RemovedLot: {
+            id: number;
+            part: number;
+            barcode: string;
+            condition: string;
+            source: string;
+            source_ref: string;
+            unit_cost: string;
+            note: string;
+        };
+        RepairOrderCreate: {
+            client: number;
+            device: number;
+            defect_declared: string;
+            /** @default  */
+            completeness: string;
+            /** @default  */
+            appearance: string;
+            /** @default normal */
+            urgency: components["schemas"]["UrgencyEnum"];
+            /** Format: date-time */
+            promised_at?: string | null;
+            /** Format: decimal */
+            estimate?: string | null;
+            /**
+             * Format: decimal
+             * @default 0.00
+             */
+            discount: string;
+            /** @default 30 */
+            warranty_days: number;
+            /** @default  */
+            diagnosis: string;
+            technician?: number | null;
+        };
+        RepairOrderDetail: {
+            readonly id: number;
+            /** Номер */
+            readonly number: string;
+            /** Статус */
+            readonly status: components["schemas"]["Status871Enum"];
+            /** Тип закрытия */
+            readonly closure_type: components["schemas"]["ClosureTypeEnum"];
+            readonly client: number;
+            readonly client_name: string;
+            readonly client_phone: string;
+            readonly device: number;
+            readonly device_label: string;
+            readonly device_serial_number: string;
+            readonly receptionist: number;
+            readonly technician: number | null;
+            readonly technician_name: string | null;
+            /**
+             * Принят
+             * Format: date-time
+             */
+            readonly accepted_at: string;
+            /**
+             * Срок
+             * Format: date-time
+             */
+            readonly promised_at: string | null;
+            /**
+             * Закрыт
+             * Format: date-time
+             */
+            readonly closed_at: string | null;
+            /** Неисправность со слов клиента */
+            readonly defect_declared: string;
+            /** Комплектность */
+            readonly completeness: string;
+            /** Внешнее состояние */
+            readonly appearance: string;
+            /** Заключение мастера */
+            readonly diagnosis: string;
+            /** Срочность */
+            readonly urgency: components["schemas"]["UrgencyEnum"];
+            /** Format: decimal */
+            estimate: string | null;
+            /** Format: decimal */
+            discount: string;
+            /** Гарантия, дней */
+            readonly warranty_days: number;
+            /** Штрихкод */
+            readonly barcode: string;
+            /** Выдан с долгом */
+            readonly issued_with_debt: boolean;
+            readonly works: components["schemas"]["OrderWork"][];
+            readonly parts: components["schemas"]["OrderPart"][];
+            readonly available_transitions: string[];
+            readonly works_total: string;
+            readonly parts_total: string;
+            readonly loaner_total: string;
+            readonly total: string;
+            readonly cost_total: string | null;
+            readonly margin: string | null;
+            readonly paid: string;
+            readonly deposit_applied: string;
+            readonly debt: string;
+            readonly is_overdue: boolean;
+            readonly is_readonly: boolean;
+        };
+        RepairOrderList: {
+            readonly id: number;
+            /** Номер */
+            readonly number: string;
+            /** Статус */
+            readonly status: components["schemas"]["Status871Enum"];
+            readonly client: number;
+            readonly client_name: string;
+            readonly device: number;
+            readonly device_label: string;
+            readonly technician: number | null;
+            readonly technician_name: string | null;
+            readonly receptionist: number;
+            /**
+             * Принят
+             * Format: date-time
+             */
+            readonly accepted_at: string;
+            /**
+             * Срок
+             * Format: date-time
+             */
+            readonly promised_at: string | null;
+            /**
+             * Закрыт
+             * Format: date-time
+             */
+            readonly closed_at: string | null;
+            /** Срочность */
+            readonly urgency: components["schemas"]["UrgencyEnum"];
+            /** Штрихкод */
+            readonly barcode: string;
+            readonly is_overdue: boolean;
+            readonly total: string;
+        };
+        /**
+         * @description * `pending` - Открыта
+         *     * `returned` - Возврат
+         *     * `exchanged` - Обмен
+         *     * `lost` - Утрата
+         * @enum {string}
+         */
+        ResolutionEnum: "pending" | "returned" | "exchanged" | "lost";
+        ReturnToClient: {
+            lot: number;
+            /** Format: decimal */
+            quantity: string;
+            warehouse: number;
+            from_warehouse?: number;
+        };
+        /**
+         * @description * `admin` - Администратор
+         *     * `receptionist` - Приёмщик
+         *     * `technician` - Мастер
+         *     * `storekeeper` - Кладовщик
+         * @enum {string}
+         */
+        RoleEnum: "admin" | "receptionist" | "technician" | "storekeeper";
+        SaleCreate: {
+            client?: number | null;
+            /** Format: date */
+            date?: string;
+            /**
+             * Format: decimal
+             * @default 0.00
+             */
+            discount: string;
+            /** @default  */
+            comment: string;
+        };
+        SaleDetail: {
+            readonly id: number;
+            /** Номер */
+            readonly number: string;
+            /**
+             * Дата
+             * Format: date
+             */
+            readonly date: string;
+            /** Статус */
+            readonly status: components["schemas"]["Status792Enum"];
+            readonly client: number | null;
+            readonly client_name: string | null;
+            /** Format: decimal */
+            discount: string;
+            readonly total: string;
+            readonly cost_total: string | null;
+            readonly margin: string | null;
+            readonly created_by: number;
+            readonly created_by_name: string;
+            /**
+             * Проведена
+             * Format: date-time
+             */
+            readonly posted_at: string | null;
+            /**
+             * Отменена
+             * Format: date-time
+             */
+            readonly voided_at: string | null;
+            readonly items_count: number;
+            readonly comment: string;
+            readonly items: components["schemas"]["SaleItem"][];
+            readonly payments: unknown[];
+            readonly returns: components["schemas"]["SaleReturnBrief"][];
+        };
+        SaleItem: {
+            readonly id: number;
+            readonly lot: number;
+            readonly lot_barcode: string;
+            readonly part: number;
+            readonly part_article: string;
+            readonly part_name: string;
+            readonly condition: string;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            price: string;
+            readonly unit_cost: string | null;
+            readonly line_total: string;
+            readonly line_cost: string | null;
+            readonly line_margin: string | null;
+        };
+        SaleItemWrite: {
+            lot?: number | null;
+            part?: number | null;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            price?: string | null;
+        };
+        SaleList: {
+            readonly id: number;
+            /** Номер */
+            readonly number: string;
+            /**
+             * Дата
+             * Format: date
+             */
+            readonly date: string;
+            /** Статус */
+            readonly status: components["schemas"]["Status792Enum"];
+            readonly client: number | null;
+            readonly client_name: string | null;
+            /** Format: decimal */
+            discount: string;
+            readonly total: string;
+            readonly cost_total: string | null;
+            readonly margin: string | null;
+            readonly created_by: number;
+            readonly created_by_name: string;
+            /**
+             * Проведена
+             * Format: date-time
+             */
+            readonly posted_at: string | null;
+            /**
+             * Отменена
+             * Format: date-time
+             */
+            readonly voided_at: string | null;
+            readonly items_count: number;
+        };
+        SalePost: {
+            method: components["schemas"]["MethodEnum"];
+        };
+        SaleReturnBrief: {
+            readonly id: number;
+            /**
+             * Дата
+             * Format: date
+             */
+            readonly date: string;
+            /** Комментарий */
+            readonly comment: string;
+            readonly items: components["schemas"]["SaleReturnItem"][];
+        };
+        SaleReturnCreate: {
+            items: components["schemas"]["SaleReturnItemWrite"][];
+            method: components["schemas"]["MethodEnum"];
+            /** @default  */
+            comment: string;
+        };
+        SaleReturnDetail: {
+            readonly id: number;
+            readonly sale: number;
+            /**
+             * Дата
+             * Format: date
+             */
+            readonly date: string;
+            /** Комментарий */
+            readonly comment: string;
+            readonly created_by: number;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            readonly items: components["schemas"]["SaleReturnItem"][];
+        };
+        SaleReturnItem: {
+            readonly id: number;
+            readonly sale_item: number;
+            /** Format: decimal */
+            quantity: string;
+            readonly unit_cost: string | null;
+        };
+        SaleReturnItemWrite: {
+            sale_item: number;
+            /** Format: decimal */
+            quantity: string;
+        };
+        SaleVoid: {
+            /** @default  */
+            reason: string;
+        };
+        /**
+         * @description * `purchase` - Закупка
+         *     * `teardown` - Разборка
+         *     * `exchange` - Обмен
+         *     * `loaner` - Подменный фонд
+         *     * `client` - Клиент
+         * @enum {string}
+         */
+        SourceEnum: "purchase" | "teardown" | "exchange" | "loaner" | "client";
+        /**
+         * @description * `in_fund` - В фонде
+         *     * `at_client` - У клиента
+         *     * `sold` - Продана / обменена
+         *     * `repairing` - На восстановлении
+         *     * `written_off` - Списана
+         * @enum {string}
+         */
+        StateEnum: "in_fund" | "at_client" | "sold" | "repairing" | "written_off";
+        /**
+         * @description * `draft` - Черновик
+         *     * `posted` - Проведена
+         * @enum {string}
+         */
+        Status138Enum: "draft" | "posted";
+        /**
+         * @description * `draft` - Черновик
+         *     * `posted` - Проведена
+         *     * `voided` - Отменена
+         * @enum {string}
+         */
+        Status792Enum: "draft" | "posted" | "voided";
+        /**
+         * @description * `accepted` - Принят
+         *     * `diagnostics` - Диагностика
+         *     * `approval` - Согласование
+         *     * `awaiting_parts` - Ожидание запчастей
+         *     * `in_repair` - В ремонте
+         *     * `ready` - Готов к выдаче
+         *     * `issued` - Выдан
+         *     * `declined` - Отказ клиента
+         *     * `irreparable` - Неремонтопригоден
+         *     * `warranty_return` - Гарантийный возврат
+         * @enum {string}
+         */
+        Status871Enum: "accepted" | "diagnostics" | "approval" | "awaiting_parts" | "in_repair" | "ready" | "issued" | "declined" | "irreparable" | "warranty_return";
+        /**
+         * @description * `draft` - Черновик
+         *     * `posted` - Проведён
+         * @enum {string}
+         */
+        StatusBe8Enum: "draft" | "posted";
+        StatusChange: {
+            readonly id: number;
+            /** Из статуса */
+            readonly from_status: string;
+            /** В статус */
+            readonly to_status: components["schemas"]["ToStatusEnum"];
+            readonly user: number;
+            readonly user_name: string;
+            /**
+             * Когда
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /** Комментарий */
+            readonly comment: string;
+        };
+        StockMovement: {
+            readonly id: number;
+            /** Склад */
+            readonly warehouse: number;
+            readonly warehouse_name: string;
+            /**
+             * Владелец
+             * @description Пусто — собственность сервиса
+             */
+            readonly owner: number | null;
+            /** Format: decimal */
+            quantity: string;
+            /** Вид движения */
+            readonly kind: components["schemas"]["Kind90aEnum"];
+            /**
+             * Документ-основание
+             * @description имя_модели:id
+             */
+            readonly document_ref: string;
+            /** Комментарий */
+            readonly comment: string;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /** Автор */
+            readonly created_by: number | null;
+        };
+        StockRow: {
+            part: number;
+            article: string;
+            name: string;
+            unit: string;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            min_stock: string;
+            below_min: boolean;
+            unit_cost_avg?: string | null;
+        };
+        StockTransfer: {
+            lot: number;
+            from_warehouse: number;
+            to_warehouse: number;
+            /** Format: decimal */
+            quantity: string;
+            owner?: number | null;
+            /** @default  */
+            comment: string;
+        };
+        StockTransferResponse: {
+            document_ref: string;
+            movements: components["schemas"]["StockMovement"][];
+        };
+        StockWriteOff: {
+            lot: number;
+            warehouse: number;
+            /** Format: decimal */
+            quantity: string;
+            reason: string;
+            owner?: number | null;
+        };
+        Supplier: {
+            readonly id: number;
+            /** Наименование */
+            name: string;
+            /** Телефон */
+            phone?: string;
+            /** Контактное лицо */
+            contact_person?: string;
+            /** Комментарий */
+            note?: string;
+            /** Активен */
+            is_active?: boolean;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
+        };
+        SupplierWrite: {
+            name: string;
+            /** @default  */
+            phone: string;
+            /** @default  */
+            contact_person: string;
+            /** @default  */
+            note: string;
+            /** @default true */
+            is_active: boolean;
+        };
+        TakeForRepair: {
+            lot: number;
+            /** Format: decimal */
+            quantity: string;
+            order: number;
+            from_warehouse?: number;
+        };
+        /**
+         * @description * `accepted` - Принят
+         *     * `diagnostics` - Диагностика
+         *     * `approval` - Согласование
+         *     * `awaiting_parts` - Ожидание запчастей
+         *     * `in_repair` - В ремонте
+         *     * `ready` - Готов к выдаче
+         *     * `issued` - Выдан
+         *     * `declined` - Отказ клиента
+         *     * `irreparable` - Неремонтопригоден
+         *     * `warranty_return` - Гарантийный возврат
+         * @enum {string}
+         */
+        ToStatusEnum: "accepted" | "diagnostics" | "approval" | "awaiting_parts" | "in_repair" | "ready" | "issued" | "declined" | "irreparable" | "warranty_return";
+        Transition: {
+            to_status: string;
+            /** @default  */
+            comment: string;
+            /** @default false */
+            issued_with_debt: boolean;
+        };
+        TransitionResponse: {
+            id: number;
+            status: string;
+            closure_type: string;
+            /** Format: date-time */
+            closed_at: string | null;
+            issued_with_debt: boolean;
+            available_transitions: string[];
+            status_change: components["schemas"]["StatusChange"];
+        };
+        /**
+         * @description * `normal` - Обычная
+         *     * `urgent` - Срочная
+         * @enum {string}
+         */
+        UrgencyEnum: "normal" | "urgent";
+        User: {
+            readonly id: number;
+            /**
+             * Имя пользователя
+             * @description Обязательное поле. Не более 150 символов. Только буквы, цифры и символы @/./+/-/_.
+             */
+            username: string;
+            /** ФИО */
+            full_name?: string;
+            /** Телефон */
+            phone?: string;
+            /**
+             * Активный
+             * @description Отметьте, если пользователь должен считаться активным. Уберите эту отметку вместо удаления учётной записи.
+             */
+            is_active?: boolean;
+            readonly role: (components["schemas"]["RoleEnum"] | components["schemas"]["NullEnum"]) | null;
+            /**
+             * Дата регистрации
+             * Format: date-time
+             */
+            readonly date_joined: string;
+        };
+        UserCreate: {
+            username: string;
+            password: string;
+            /** @default  */
+            full_name: string;
+            /** @default  */
+            phone: string;
+            role: components["schemas"]["RoleEnum"];
+            /** @default true */
+            is_active: boolean;
+        };
+        Warehouse: {
+            readonly id: number;
+            /** Вид */
+            readonly kind: components["schemas"]["WarehouseKindEnum"];
+            readonly client_id: number | null;
+            /** Наименование */
+            name: string;
+            /** Код */
+            code?: string;
+            /** Адрес */
+            address?: string;
+            /** Активен */
+            is_active?: boolean;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
+        };
+        /**
+         * @description * `service_main` - Основной склад сервиса
+         *     * `loaner_fund` - Подменный фонд
+         *     * `exchange_fund` - Обменный фонд
+         *     * `consignment_zone` - Зона давальческих
+         *     * `client` - Склад клиента
+         * @enum {string}
+         */
+        WarehouseKindEnum: "service_main" | "loaner_fund" | "exchange_fund" | "consignment_zone" | "client";
+        WorkType: {
+            readonly id: number;
+            /** Наименование */
+            readonly name: string;
+            /** Format: decimal */
+            price: string;
+            /** Длительность по умолчанию, мин */
+            readonly default_duration: number;
+            /** Категория */
+            readonly category: string;
+            /** Активен */
+            readonly is_active: boolean;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
+        };
+        WorkTypeWrite: {
+            name: string;
+            /**
+             * Format: decimal
+             * @default 0.00
+             */
+            price: string;
+            /** @default 0 */
+            default_duration: number;
+            /** @default  */
+            category: string;
+            /** @default true */
+            is_active: boolean;
+        };
+        WriteOff: {
+            reason: string;
+        };
+    };
     responses: never;
     parameters: never;
     requestBodies: never;
@@ -32,6 +3807,894 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    v1_auth_login_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Login"];
+                "application/x-www-form-urlencoded": components["schemas"]["Login"];
+                "multipart/form-data": components["schemas"]["Login"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessToken"];
+                };
+            };
+        };
+    };
+    v1_auth_logout_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_auth_me_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    v1_auth_refresh_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessToken"];
+                };
+            };
+        };
+    };
+    v1_cash_list: {
+        parameters: {
+            query?: {
+                date_from?: string;
+                date_to?: string;
+                direction?: string;
+                document_ref?: string;
+                kind?: string;
+                method?: string;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCashTransactionList"];
+                };
+            };
+        };
+    };
+    v1_cash_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Кассовая операция. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashTransaction"];
+                };
+            };
+        };
+    };
+    v1_cash_reverse_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Кассовая операция. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CashReverse"];
+                "application/x-www-form-urlencoded": components["schemas"]["CashReverse"];
+                "multipart/form-data": components["schemas"]["CashReverse"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashTransaction"];
+                };
+            };
+        };
+    };
+    v1_cash_manual_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashManual"];
+                "application/x-www-form-urlencoded": components["schemas"]["CashManual"];
+                "multipart/form-data": components["schemas"]["CashManual"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashTransaction"];
+                };
+            };
+        };
+    };
+    v1_client_receipts_list: {
+        parameters: {
+            query?: {
+                client?: number;
+                date_from?: string;
+                date_to?: string;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+                warehouse?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedClientReceiptListList"];
+                };
+            };
+        };
+    };
+    v1_client_receipts_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientReceiptCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["ClientReceiptCreate"];
+                "multipart/form-data": components["schemas"]["ClientReceiptCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientReceipt"];
+                };
+            };
+        };
+    };
+    v1_client_receipts_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Приход давальческих. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientReceipt"];
+                };
+            };
+        };
+    };
+    v1_clients_list: {
+        parameters: {
+            query?: {
+                is_active?: boolean;
+                kind?: string;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedClientList"];
+                };
+            };
+        };
+    };
+    v1_clients_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["ClientWrite"];
+                "multipart/form-data": components["schemas"]["ClientWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+        };
+    };
+    v1_clients_devices_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path: {
+                client_pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedDeviceList"];
+                };
+            };
+        };
+    };
+    v1_clients_devices_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["DeviceWrite"];
+                "multipart/form-data": components["schemas"]["DeviceWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+        };
+    };
+    v1_clients_devices_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_pk: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_clients_devices_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_pk: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedDeviceUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedDeviceUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedDeviceUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+        };
+    };
+    v1_clients_stock_list: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                warehouse?: number;
+            };
+            header?: never;
+            path: {
+                client_pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedClientStockRowList"];
+                };
+            };
+        };
+    };
+    v1_clients_stock_movements_list: {
+        parameters: {
+            query?: {
+                date_from?: string;
+                date_to?: string;
+                ordering?: string;
+                page?: number;
+                page_size?: number;
+                warehouse?: number;
+            };
+            header?: never;
+            path: {
+                client_pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedClientStockMovementList"];
+                };
+            };
+        };
+    };
+    v1_clients_stock_receive_removed_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReceiveRemoved"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReceiveRemoved"];
+                "multipart/form-data": components["schemas"]["ReceiveRemoved"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedLot"];
+                };
+            };
+        };
+    };
+    v1_clients_stock_return_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnToClient"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReturnToClient"];
+                "multipart/form-data": components["schemas"]["ReturnToClient"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsignmentTransferResponse"];
+                };
+            };
+        };
+    };
+    v1_clients_stock_take_for_repair_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TakeForRepair"];
+                "application/x-www-form-urlencoded": components["schemas"]["TakeForRepair"];
+                "multipart/form-data": components["schemas"]["TakeForRepair"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsignmentTransferResponse"];
+                };
+            };
+        };
+    };
+    v1_clients_warehouses_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path: {
+                client_pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedWarehouseList"];
+                };
+            };
+        };
+    };
+    v1_clients_warehouses_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_pk: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientWarehouseWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["ClientWarehouseWrite"];
+                "multipart/form-data": components["schemas"]["ClientWarehouseWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Warehouse"];
+                };
+            };
+        };
+    };
+    v1_clients_warehouses_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_pk: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_clients_warehouses_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                client_pk: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedClientWarehouseUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedClientWarehouseUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedClientWarehouseUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Warehouse"];
+                };
+            };
+        };
+    };
+    v1_clients_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Клиент. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+        };
+    };
+    v1_clients_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Клиент. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_clients_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Клиент. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedClientUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedClientUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedClientUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+        };
+    };
+    v1_company_settings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySettings"];
+                };
+            };
+        };
+    };
+    v1_company_settings_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedCompanySettingsUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedCompanySettingsUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedCompanySettingsUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySettings"];
+                };
+            };
+        };
+    };
+    v1_devices_list: {
+        parameters: {
+            query?: {
+                client?: number;
+                is_active?: boolean;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                site?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedDeviceList"];
+                };
+            };
+        };
+    };
+    v1_devices_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Оборудование. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+        };
+    };
+    v1_devices_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Оборудование. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_devices_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Оборудование. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedDeviceUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedDeviceUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedDeviceUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+        };
+    };
     v1_health_retrieve: {
         parameters: {
             query?: never;
@@ -50,6 +4713,2588 @@ export interface operations {
                         status?: string;
                         database?: boolean;
                     };
+                };
+            };
+        };
+    };
+    v1_inventories_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+                warehouse?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedInventoryListList"];
+                };
+            };
+        };
+    };
+    v1_inventories_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventoryCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["InventoryCreate"];
+                "multipart/form-data": components["schemas"]["InventoryCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inventory"];
+                };
+            };
+        };
+    };
+    v1_inventories_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Инвентаризация. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inventory"];
+                };
+            };
+        };
+    };
+    v1_inventories_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Инвентаризация. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["Inventory"];
+                "application/x-www-form-urlencoded": components["schemas"]["Inventory"];
+                "multipart/form-data": components["schemas"]["Inventory"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inventory"];
+                };
+            };
+        };
+    };
+    v1_inventories_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Инвентаризация. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedInventory"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedInventory"];
+                "multipart/form-data": components["schemas"]["PatchedInventory"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inventory"];
+                };
+            };
+        };
+    };
+    v1_inventories_apply_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Инвентаризация. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryApplyResponse"];
+                };
+            };
+        };
+    };
+    v1_inventories_lines_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+                warehouse?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Инвентаризация. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedInventoryItemList"];
+                };
+            };
+        };
+    };
+    v1_inventories_lines_update: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+                warehouse?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Инвентаризация. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventoryLineWrite"][];
+                "application/x-www-form-urlencoded": components["schemas"]["InventoryLineWrite"][];
+                "multipart/form-data": components["schemas"]["InventoryLineWrite"][];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedInventoryItemList"];
+                };
+            };
+        };
+    };
+    v1_inventories_lines_partial_update: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+                warehouse?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Инвентаризация. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventoryLineWrite"][];
+                "application/x-www-form-urlencoded": components["schemas"]["InventoryLineWrite"][];
+                "multipart/form-data": components["schemas"]["InventoryLineWrite"][];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedInventoryItemList"];
+                };
+            };
+        };
+    };
+    v1_loaner_issues_exchange_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Выдача подмены. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LoanerExchange"];
+                "application/x-www-form-urlencoded": components["schemas"]["LoanerExchange"];
+                "multipart/form-data": components["schemas"]["LoanerExchange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanerIssue"];
+                };
+            };
+        };
+    };
+    v1_loaner_issues_lost_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Выдача подмены. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanerLost"];
+                "application/x-www-form-urlencoded": components["schemas"]["LoanerLost"];
+                "multipart/form-data": components["schemas"]["LoanerLost"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanerIssue"];
+                };
+            };
+        };
+    };
+    v1_loaner_issues_return_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Выдача подмены. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanerReturn"];
+                "application/x-www-form-urlencoded": components["schemas"]["LoanerReturn"];
+                "multipart/form-data": components["schemas"]["LoanerReturn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanerIssue"];
+                };
+            };
+        };
+    };
+    v1_loaner_items_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                overdue?: boolean;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                part?: number;
+                /** @description A search term. */
+                search?: string;
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedLoanerItemListList"];
+                };
+            };
+        };
+    };
+    v1_loaner_items_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanerItemCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["LoanerItemCreate"];
+                "multipart/form-data": components["schemas"]["LoanerItemCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanerItemList"];
+                };
+            };
+        };
+    };
+    v1_loaner_items_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Подменная единица. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanerItemDetail"];
+                };
+            };
+        };
+    };
+    v1_loaner_items_return_from_repair_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Подменная единица. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvestedCost"];
+                "application/x-www-form-urlencoded": components["schemas"]["InvestedCost"];
+                "multipart/form-data": components["schemas"]["InvestedCost"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanerItemList"];
+                };
+            };
+        };
+    };
+    v1_loaner_items_send_to_repair_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Подменная единица. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanerItemList"];
+                };
+            };
+        };
+    };
+    v1_loaner_items_write_off_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Подменная единица. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteOff"];
+                "application/x-www-form-urlencoded": components["schemas"]["WriteOff"];
+                "multipart/form-data": components["schemas"]["WriteOff"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanerItemList"];
+                };
+            };
+        };
+    };
+    v1_lots_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedLotListList"];
+                };
+            };
+        };
+    };
+    v1_lots_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Партия. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lot"];
+                };
+            };
+        };
+    };
+    v1_lots_pick_preview_retrieve: {
+        parameters: {
+            query: {
+                condition?: string;
+                owner?: string;
+                quantity: string;
+                warehouse: number;
+            };
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Партия. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickPreview"];
+                };
+            };
+        };
+    };
+    v1_orders_list: {
+        parameters: {
+            query?: {
+                accepted_from?: string;
+                accepted_to?: string;
+                client?: number;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                overdue?: boolean;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+                technician?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedRepairOrderListList"];
+                };
+            };
+        };
+    };
+    v1_orders_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepairOrderCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["RepairOrderCreate"];
+                "multipart/form-data": components["schemas"]["RepairOrderCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairOrderDetail"];
+                };
+            };
+        };
+    };
+    v1_orders_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairOrderDetail"];
+                };
+            };
+        };
+    };
+    v1_orders_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_orders_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedRepairOrderUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedRepairOrderUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedRepairOrderUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairOrderDetail"];
+                };
+            };
+        };
+    };
+    v1_orders_assign_technician_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignTechnician"];
+                "application/x-www-form-urlencoded": components["schemas"]["AssignTechnician"];
+                "multipart/form-data": components["schemas"]["AssignTechnician"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairOrderDetail"];
+                };
+            };
+        };
+    };
+    v1_orders_history_list: {
+        parameters: {
+            query?: {
+                accepted_from?: string;
+                accepted_to?: string;
+                client?: number;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                overdue?: boolean;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+                technician?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedStatusChangeList"];
+                };
+            };
+        };
+    };
+    v1_orders_loaners_list: {
+        parameters: {
+            query?: {
+                accepted_from?: string;
+                accepted_to?: string;
+                client?: number;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                overdue?: boolean;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+                technician?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedLoanerIssueList"];
+                };
+            };
+        };
+    };
+    v1_orders_loaners_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanerIssueCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["LoanerIssueCreate"];
+                "multipart/form-data": components["schemas"]["LoanerIssueCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanerIssue"];
+                };
+            };
+        };
+    };
+    v1_orders_parts_list: {
+        parameters: {
+            query?: {
+                accepted_from?: string;
+                accepted_to?: string;
+                client?: number;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                overdue?: boolean;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+                technician?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedOrderPartList"];
+                };
+            };
+        };
+    };
+    v1_orders_parts_create: {
+        parameters: {
+            query?: {
+                accepted_from?: string;
+                accepted_to?: string;
+                client?: number;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                overdue?: boolean;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+                technician?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderPartWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["OrderPartWrite"];
+                "multipart/form-data": components["schemas"]["OrderPartWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedOrderPartList"];
+                };
+            };
+        };
+    };
+    v1_orders_parts_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+                part_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_orders_payments_list: {
+        parameters: {
+            query?: {
+                accepted_from?: string;
+                accepted_to?: string;
+                client?: number;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                overdue?: boolean;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+                technician?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPaymentList"];
+                };
+            };
+        };
+    };
+    v1_orders_payments_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PaymentCreate"];
+                "multipart/form-data": components["schemas"]["PaymentCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentActionResponse"];
+                };
+            };
+        };
+    };
+    v1_orders_refund_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Refund"];
+                "application/x-www-form-urlencoded": components["schemas"]["Refund"];
+                "multipart/form-data": components["schemas"]["Refund"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentActionResponse"];
+                };
+            };
+        };
+    };
+    v1_orders_transition_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Transition"];
+                "application/x-www-form-urlencoded": components["schemas"]["Transition"];
+                "multipart/form-data": components["schemas"]["Transition"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransitionResponse"];
+                };
+            };
+        };
+    };
+    v1_orders_works_list: {
+        parameters: {
+            query?: {
+                accepted_from?: string;
+                accepted_to?: string;
+                client?: number;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                overdue?: boolean;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+                technician?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedOrderWorkList"];
+                };
+            };
+        };
+    };
+    v1_orders_works_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderWorkWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["OrderWorkWrite"];
+                "multipart/form-data": components["schemas"]["OrderWorkWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderWork"];
+                };
+            };
+        };
+    };
+    v1_orders_works_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+                work_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_orders_board_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardResponse"];
+                };
+            };
+        };
+    };
+    v1_part_categories_list: {
+        parameters: {
+            query?: {
+                is_active?: boolean;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                parent?: number;
+                parent__isnull?: boolean;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPartCategoryList"];
+                };
+            };
+        };
+    };
+    v1_part_categories_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartCategoryWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["PartCategoryWrite"];
+                "multipart/form-data": components["schemas"]["PartCategoryWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartCategory"];
+                };
+            };
+        };
+    };
+    v1_part_categories_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Категория номенклатуры. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartCategory"];
+                };
+            };
+        };
+    };
+    v1_part_categories_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Категория номенклатуры. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_part_categories_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Категория номенклатуры. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedPartCategoryUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedPartCategoryUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedPartCategoryUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartCategory"];
+                };
+            };
+        };
+    };
+    v1_parts_list: {
+        parameters: {
+            query?: {
+                category?: number;
+                is_active?: boolean;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPartList"];
+                };
+            };
+        };
+    };
+    v1_parts_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["PartWrite"];
+                "multipart/form-data": components["schemas"]["PartWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Part"];
+                };
+            };
+        };
+    };
+    v1_parts_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Номенклатура. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Part"];
+                };
+            };
+        };
+    };
+    v1_parts_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Номенклатура. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_parts_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Номенклатура. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedPartUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedPartUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedPartUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Part"];
+                };
+            };
+        };
+    };
+    v1_parts_lots_list: {
+        parameters: {
+            query?: {
+                category?: number;
+                condition?: string;
+                is_active?: boolean;
+                only_positive?: boolean;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                owner?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                warehouse?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Номенклатура. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPartLotList"];
+                };
+            };
+        };
+    };
+    v1_purchases_list: {
+        parameters: {
+            query?: {
+                date_from?: string;
+                date_to?: string;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+                supplier?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPurchaseListList"];
+                };
+            };
+        };
+    };
+    v1_purchases_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PurchaseCreate"];
+                "multipart/form-data": components["schemas"]["PurchaseCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseDetail"];
+                };
+            };
+        };
+    };
+    v1_purchases_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Закупка. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseDetail"];
+                };
+            };
+        };
+    };
+    v1_purchases_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Закупка. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_purchases_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Закупка. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedPurchaseUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedPurchaseUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedPurchaseUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseDetail"];
+                };
+            };
+        };
+    };
+    v1_purchases_post_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Закупка. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseDetail"];
+                };
+            };
+        };
+    };
+    v1_purchases_print_labels_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Закупка. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PurchaseDetail"];
+                "application/x-www-form-urlencoded": components["schemas"]["PurchaseDetail"];
+                "multipart/form-data": components["schemas"]["PurchaseDetail"];
+            };
+        };
+        responses: {
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail?: string;
+                        code?: string;
+                        rule?: string;
+                        fields?: Record<string, never>;
+                    };
+                };
+            };
+        };
+    };
+    v1_purchases_void_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Закупка. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PurchaseVoid"];
+                "application/x-www-form-urlencoded": components["schemas"]["PurchaseVoid"];
+                "multipart/form-data": components["schemas"]["PurchaseVoid"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseDetail"];
+                };
+            };
+        };
+    };
+    v1_purchases_pending_for_order_list: {
+        parameters: {
+            query?: {
+                date_from?: string;
+                date_to?: string;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+                supplier?: number;
+            };
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPendingPurchaseItemList"];
+                };
+            };
+        };
+    };
+    v1_reports_cash_shift_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Начало периода (дата или datetime). По умолчанию — сегодня. */
+                date_from?: string;
+                /** @description Конец периода (дата или datetime). По умолчанию — сегодня. */
+                date_to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CashShiftReport"];
+                };
+            };
+        };
+    };
+    v1_reports_client_consignment_retrieve: {
+        parameters: {
+            query: {
+                client: number;
+                date_from?: string;
+                date_to?: string;
+                warehouse?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientConsignmentReport"];
+                };
+            };
+        };
+    };
+    v1_reports_loaners_on_hand_list: {
+        parameters: {
+            query?: {
+                client?: number;
+                overdue?: boolean;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedLoanerOnHandRowList"];
+                };
+            };
+        };
+    };
+    v1_sales_list: {
+        parameters: {
+            query?: {
+                client?: number;
+                created_by?: number;
+                date_from?: string;
+                date_to?: string;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedSaleListList"];
+                };
+            };
+        };
+    };
+    v1_sales_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SaleCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["SaleCreate"];
+                "multipart/form-data": components["schemas"]["SaleCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleDetail"];
+                };
+            };
+        };
+    };
+    v1_sales_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Продажа. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleDetail"];
+                };
+            };
+        };
+    };
+    v1_sales_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Продажа. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_sales_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Продажа. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedSaleUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedSaleUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedSaleUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleDetail"];
+                };
+            };
+        };
+    };
+    v1_sales_items_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Продажа. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaleItemWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["SaleItemWrite"];
+                "multipart/form-data": components["schemas"]["SaleItemWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleItem"];
+                };
+            };
+        };
+    };
+    v1_sales_items_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Продажа. */
+                id: number;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_sales_post_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Продажа. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalePost"];
+                "application/x-www-form-urlencoded": components["schemas"]["SalePost"];
+                "multipart/form-data": components["schemas"]["SalePost"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleDetail"];
+                };
+            };
+        };
+    };
+    "v1_sales_receipt.pdf_retrieve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Продажа. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail?: string;
+                        code?: string;
+                        rule?: string;
+                        fields?: Record<string, never>;
+                    };
+                };
+            };
+        };
+    };
+    v1_sales_returns_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Продажа. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaleReturnCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["SaleReturnCreate"];
+                "multipart/form-data": components["schemas"]["SaleReturnCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleReturnDetail"];
+                };
+            };
+        };
+    };
+    v1_sales_void_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Продажа. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SaleVoid"];
+                "application/x-www-form-urlencoded": components["schemas"]["SaleVoid"];
+                "multipart/form-data": components["schemas"]["SaleVoid"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleDetail"];
+                };
+            };
+        };
+    };
+    v1_stock_list: {
+        parameters: {
+            query?: {
+                category?: number;
+                condition?: string;
+                only_below_min?: boolean;
+                owner?: string;
+                page?: number;
+                page_size?: number;
+                search?: string;
+                warehouse?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedStockRowList"];
+                };
+            };
+        };
+    };
+    v1_stock_transfers_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockTransfer"];
+                "application/x-www-form-urlencoded": components["schemas"]["StockTransfer"];
+                "multipart/form-data": components["schemas"]["StockTransfer"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferResponse"];
+                };
+            };
+        };
+    };
+    v1_stock_write_offs_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockWriteOff"];
+                "application/x-www-form-urlencoded": components["schemas"]["StockWriteOff"];
+                "multipart/form-data": components["schemas"]["StockWriteOff"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockMovement"];
+                };
+            };
+        };
+    };
+    v1_suppliers_list: {
+        parameters: {
+            query?: {
+                is_active?: boolean;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedSupplierList"];
+                };
+            };
+        };
+    };
+    v1_suppliers_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["SupplierWrite"];
+                "multipart/form-data": components["schemas"]["SupplierWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supplier"];
+                };
+            };
+        };
+    };
+    v1_suppliers_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Поставщик. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supplier"];
+                };
+            };
+        };
+    };
+    v1_suppliers_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Поставщик. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_suppliers_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Поставщик. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedSupplierUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedSupplierUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedSupplierUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supplier"];
+                };
+            };
+        };
+    };
+    v1_users_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedUserList"];
+                };
+            };
+        };
+    };
+    v1_users_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["UserCreate"];
+                "multipart/form-data": components["schemas"]["UserCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+        };
+    };
+    v1_users_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Сотрудник. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+        };
+    };
+    v1_users_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Сотрудник. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedUserUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedUserUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedUserUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+        };
+    };
+    v1_warehouses_list: {
+        parameters: {
+            query?: {
+                client?: number;
+                is_active?: boolean;
+                kind?: string;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedWarehouseList"];
+                };
+            };
+        };
+    };
+    v1_warehouses_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Склад. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Warehouse"];
+                };
+            };
+        };
+    };
+    v1_warehouses_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Склад. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedServiceWarehouseUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedServiceWarehouseUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedServiceWarehouseUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Warehouse"];
+                };
+            };
+        };
+    };
+    v1_work_types_list: {
+        parameters: {
+            query?: {
+                category?: string;
+                is_active?: boolean;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedWorkTypeList"];
+                };
+            };
+        };
+    };
+    v1_work_types_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkTypeWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["WorkTypeWrite"];
+                "multipart/form-data": components["schemas"]["WorkTypeWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkType"];
+                };
+            };
+        };
+    };
+    v1_work_types_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Вид работ. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkType"];
+                };
+            };
+        };
+    };
+    v1_work_types_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Вид работ. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_work_types_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Вид работ. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedWorkTypeUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedWorkTypeUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedWorkTypeUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkType"];
                 };
             };
         };

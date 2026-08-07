@@ -1,0 +1,63 @@
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
+
+from apps.warehouse.client_stock_views import (
+    ClientConsignmentReportView,
+    ClientReceiptViewSet,
+    ClientStockViewSet,
+)
+from apps.warehouse.views import (
+    InventoryViewSet,
+    LotViewSet,
+    PartCategoryViewSet,
+    PartViewSet,
+    StockViewSet,
+)
+
+router = DefaultRouter()
+router.register("part-categories", PartCategoryViewSet, basename="part-category")
+router.register("parts", PartViewSet, basename="part")
+router.register("lots", LotViewSet, basename="lot")
+router.register("stock", StockViewSet, basename="stock")
+router.register("inventories", InventoryViewSet, basename="inventory")
+router.register("client-receipts", ClientReceiptViewSet, basename="client-receipt")
+
+client_stock_list = ClientStockViewSet.as_view({"get": "list"})
+client_stock_movements = ClientStockViewSet.as_view({"get": "movements"})
+client_stock_take = ClientStockViewSet.as_view({"post": "take_for_repair"})
+client_stock_return = ClientStockViewSet.as_view({"post": "return_to_client"})
+client_stock_receive_removed = ClientStockViewSet.as_view({"post": "receive_removed"})
+
+urlpatterns = [
+    path(
+        "clients/<int:client_pk>/stock/",
+        client_stock_list,
+        name="client-stock-list",
+    ),
+    path(
+        "clients/<int:client_pk>/stock/movements/",
+        client_stock_movements,
+        name="client-stock-movements",
+    ),
+    path(
+        "clients/<int:client_pk>/stock/take-for-repair/",
+        client_stock_take,
+        name="client-stock-take-for-repair",
+    ),
+    path(
+        "clients/<int:client_pk>/stock/return/",
+        client_stock_return,
+        name="client-stock-return",
+    ),
+    path(
+        "clients/<int:client_pk>/stock/receive-removed/",
+        client_stock_receive_removed,
+        name="client-stock-receive-removed",
+    ),
+    path(
+        "reports/client-consignment/",
+        ClientConsignmentReportView.as_view(),
+        name="report-client-consignment",
+    ),
+    path("", include(router.urls)),
+]

@@ -1,0 +1,744 @@
+from __future__ import annotations
+
+import uuid
+from decimal import Decimal
+from typing import Any
+
+import django_filters
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from apps.clients.models import Client, Warehouse, WarehouseKind
+from apps.common.catalog import apply_catalog_active_filter, hard_or_soft_delete
+from apps.common.pagination import StandardPagination
+from apps.warehouse import selectors
+from apps.warehouse.models import Inventory, Part, PartCategory, StockLot
+from apps.warehouse.permissions import (
+    CanAddInventory,
+    CanAddPart,
+    CanAddPartCategory,
+    CanChangeInventory,
+    CanDeactivatePart,
+    CanDeactivatePartCategory,
+    CanEditPart,
+    CanEditPartCategory,
+    CanOperateStock,
+    CanViewInventory,
+    user_can_view_cost,
+)
+from apps.warehouse.serializers import (
+    InventoryApplyResponseSerializer,
+    InventoryCreateSerializer,
+    InventoryItemSerializer,
+    InventoryLineWriteSerializer,
+    InventoryListSerializer,
+    InventorySerializer,
+    LotListSerializer,
+    LotSerializer,
+    PartCategorySerializer,
+    PartCategoryUpdateSerializer,
+    PartCategoryWriteSerializer,
+    PartLotSerializer,
+    PartSerializer,
+    PartUpdateSerializer,
+    PartWriteSerializer,
+    PickPreviewSerializer,
+    StockMovementSerializer,
+    StockRowSerializer,
+    StockTransferResponseSerializer,
+    StockTransferSerializer,
+    StockWriteOffSerializer,
+)
+from apps.warehouse.services import catalog as catalog_service
+from apps.warehouse.services import inventory as inventory_service
+from apps.warehouse.services import stock as stock_service
+
+
+def _parse_owner_query(request: Request) -> object | Client | None:
+    """
+    owner omit → OWNER_ANY; owner пустой/null → сервис (None); иначе Client.
+    """
+    if "owner" not in request.query_params:
+        return selectors.OWNER_ANY
+    raw = request.query_params.get("owner")
+    if raw is None or raw == "" or raw.lower() == "null":
+        return None
+    return get_object_or_404(Client, pk=int(raw))
+
+
+def _parse_bool(value: str | None, *, default: bool) -> bool:
+    if value is None:
+        return default
+    return value.lower() in ("1", "true", "yes", "on")
+
+
+def _enrich_lot(
+    lot: StockLot,
+    *,
+    warehouse: Warehouse | None = None,
+    owner: object | Client | None = selectors.OWNER_ANY,
+    include_movements: bool = False,
+) -> StockLot:
+    lot.balance = selectors.lot_balance(lot, warehouse=warehouse, owner=owner)  # type: ignore[attr-defined]
+    placements = selectors.lot_placements(lot, warehouse=warehouse, owner=owner)
+    lot.placements = [  # type: ignore[attr-defined]
+        {
+            "warehouse_id": p.warehouse_id,
+            "warehouse_name": p.warehouse_name,
+            "owner_id": p.owner_id,
+            "owner_name": p.owner_name,
+            "quantity": p.quantity,
+        }
+        for p in placements
+    ]
+    if include_movements:
+        lot._api_movements = list(selectors.movement_history(lot=lot))  # noqa: SLF001
+    return lot
+
+
+class PartCategoryFilter(django_filters.FilterSet):
+    parent = django_filters.NumberFilter(field_name="parent_id")
+    parent__isnull = django_filters.BooleanFilter(field_name="parent", lookup_expr="isnull")
+    is_active = django_filters.BooleanFilter()
+
+    class Meta:
+        model = PartCategory
+        fields = ("parent", "parent__isnull", "is_active")
+
+
+class PartFilter(django_filters.FilterSet):
+    category = django_filters.NumberFilter(field_name="category_id")
+    is_active = django_filters.BooleanFilter()
+
+    class Meta:
+        model = Part
+        fields = ("category", "is_active")
+
+
+class InventoryFilter(django_filters.FilterSet):
+    warehouse = django_filters.NumberFilter(field_name="warehouse_id")
+    status = django_filters.CharFilter()
+
+    class Meta:
+        model = Inventory
+        fields = ("warehouse", "status")
+
+
+class StockPagination(StandardPagination):
+    """Пагинация остатков с полем stock_value (BR-12 / BR-39)."""
+
+    def get_paginated_response(self, data: list[Any]) -> Response:
+        stock_value = getattr(self, "stock_value", None)
+        return Response(
+            {
+                "count": self.page.paginator.count,
+                "next": self.get_next_link(),
+                "previous": self.get_previous_link(),
+                "stock_value": stock_value,
+                "results": data,
+            }
+        )
+
+
+@extend_schema_view(
+    list=extend_schema(responses={200: PartCategorySerializer}, tags=["part-categories"]),
+    retrieve=extend_schema(responses={200: PartCategorySerializer}, tags=["part-categories"]),
+    create=extend_schema(
+        request=PartCategoryWriteSerializer,
+        responses={201: PartCategorySerializer},
+        tags=["part-categories"],
+    ),
+    partial_update=extend_schema(
+        request=PartCategoryUpdateSerializer,
+        responses={200: PartCategorySerializer},
+        tags=["part-categories"],
+    ),
+    destroy=extend_schema(responses={204: None}, tags=["part-categories"]),
+)
+class PartCategoryViewSet(viewsets.ModelViewSet):
+    queryset = PartCategory.objects.select_related("parent").all()
+    serializer_class = PartCategorySerializer
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    filterset_class = PartCategoryFilter
+    search_fields = ("name",)
+    ordering_fields = ("name", "created_at")
+    ordering = ("name",)
+
+    def get_permissions(self):
+        if self.action == "create":
+            return [CanAddPartCategory()]
+        if self.action in ("partial_update", "update"):
+            return [CanEditPartCategory()]
+        if self.action == "destroy":
+            return [CanDeactivatePartCategory()]
+        return [IsAuthenticated()]
+
+    def filter_queryset(self, queryset):
+        qs = super().filter_queryset(queryset)
+        return apply_catalog_active_filter(qs, self.request)
+
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        serializer = PartCategoryWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        parent_id = data.pop("parent_id", None)
+        parent = get_object_or_404(PartCategory, pk=parent_id) if parent_id is not None else None
+        category = catalog_service.create_part_category(parent=parent, **data)
+        return Response(
+            PartCategorySerializer(category).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    def partial_update(self, request: Request, *args, **kwargs) -> Response:
+        category = self.get_object()
+        serializer = PartCategoryUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        set_parent = "parent_id" in data
+        parent = None
+        if set_parent:
+            parent_id = data.pop("parent_id")
+            parent = (
+                get_object_or_404(PartCategory, pk=parent_id) if parent_id is not None else None
+            )
+        updated = catalog_service.update_part_category(
+            category=category,
+            parent=parent,
+            set_parent=set_parent,
+            **data,
+        )
+        return Response(PartCategorySerializer(updated).data)
+
+    def destroy(self, request: Request, *args, **kwargs) -> Response:
+        category = self.get_object()
+        hard_or_soft_delete(
+            instance=category,
+            request=request,
+            deactivate=lambda obj: catalog_service.deactivate_part_category(category=obj),
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@extend_schema_view(
+    list=extend_schema(responses={200: PartSerializer}, tags=["parts"]),
+    retrieve=extend_schema(responses={200: PartSerializer}, tags=["parts"]),
+    create=extend_schema(
+        request=PartWriteSerializer,
+        responses={201: PartSerializer},
+        tags=["parts"],
+    ),
+    partial_update=extend_schema(
+        request=PartUpdateSerializer,
+        responses={200: PartSerializer},
+        tags=["parts"],
+    ),
+    destroy=extend_schema(responses={204: None}, tags=["parts"]),
+)
+class PartViewSet(viewsets.ModelViewSet):
+    queryset = Part.objects.select_related("category").all()
+    serializer_class = PartSerializer
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    filterset_class = PartFilter
+    search_fields = ("article", "name")
+    ordering_fields = ("article", "name", "sale_price", "created_at")
+    ordering = ("article",)
+
+    def get_permissions(self):
+        if self.action == "create":
+            return [CanAddPart()]
+        if self.action in ("partial_update", "update"):
+            return [CanEditPart()]
+        if self.action == "destroy":
+            return [CanDeactivatePart()]
+        return [IsAuthenticated()]
+
+    def filter_queryset(self, queryset):
+        qs = super().filter_queryset(queryset)
+        return apply_catalog_active_filter(qs, self.request)
+
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        serializer = PartWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        category_id = data.pop("category_id", None)
+        category = (
+            get_object_or_404(PartCategory, pk=category_id) if category_id is not None else None
+        )
+        part = catalog_service.create_part(category=category, **data)
+        return Response(PartSerializer(part).data, status=status.HTTP_201_CREATED)
+
+    def partial_update(self, request: Request, *args, **kwargs) -> Response:
+        part = self.get_object()
+        serializer = PartUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        set_category = "category_id" in data
+        category = None
+        if set_category:
+            category_id = data.pop("category_id")
+            category = (
+                get_object_or_404(PartCategory, pk=category_id) if category_id is not None else None
+            )
+        updated = catalog_service.update_part(
+            part=part,
+            category=category,
+            set_category=set_category,
+            **data,
+        )
+        return Response(PartSerializer(updated).data)
+
+    def destroy(self, request: Request, *args, **kwargs) -> Response:
+        part = self.get_object()
+        hard_or_soft_delete(
+            instance=part,
+            request=request,
+            deactivate=lambda obj: catalog_service.deactivate_part(part=obj),
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("warehouse", int, required=False),
+            OpenApiParameter("owner", str, required=False),
+            OpenApiParameter("condition", str, required=False),
+            OpenApiParameter("only_positive", bool, required=False),
+        ],
+        responses={200: PartLotSerializer(many=True)},
+        tags=["parts"],
+    )
+    @action(detail=True, methods=["get"], url_path="lots")
+    def lots(self, request: Request, pk: str | None = None) -> Response:
+        part = self.get_object()
+        warehouse_id = request.query_params.get("warehouse")
+        warehouse = get_object_or_404(Warehouse, pk=int(warehouse_id)) if warehouse_id else None
+        owner = _parse_owner_query(request)
+        condition = request.query_params.get("condition") or None
+        only_positive = _parse_bool(request.query_params.get("only_positive"), default=True)
+
+        qs = selectors.filter_lots(
+            part=part,
+            warehouse=warehouse,
+            owner=owner,
+            condition=condition,
+            only_positive=only_positive,
+        ).order_by("received_at", "id")
+
+        page = self.paginate_queryset(qs)
+        lots = page if page is not None else list(qs)
+        enriched = [_enrich_lot(lot, warehouse=warehouse, owner=owner) for lot in lots]
+        serializer = PartLotSerializer(enriched, many=True, context={"request": request})
+        if page is not None:
+            return self.get_paginated_response(serializer.data)
+        return Response(
+            {
+                "count": len(enriched),
+                "next": None,
+                "previous": None,
+                "results": serializer.data,
+            }
+        )
+
+
+@extend_schema_view(
+    list=extend_schema(responses={200: LotListSerializer}, tags=["lots"]),
+    retrieve=extend_schema(responses={200: LotSerializer}, tags=["lots"]),
+)
+class LotViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = StockLot.objects.select_related("part").all()
+    serializer_class = LotListSerializer
+    http_method_names = ["get", "head", "options"]
+    search_fields = ("barcode", "part__article", "part__name")
+    ordering_fields = ("received_at", "id")
+    ordering = ("-received_at", "id")
+
+    def get_permissions(self):
+        if self.action == "pick_preview":
+            return [CanOperateStock()]
+        return [IsAuthenticated()]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.action != "list":
+            return qs
+
+        request = self.request
+        part_id = request.query_params.get("part")
+        part = get_object_or_404(Part, pk=int(part_id)) if part_id else None
+        warehouse_id = request.query_params.get("warehouse")
+        warehouse = get_object_or_404(Warehouse, pk=int(warehouse_id)) if warehouse_id else None
+        owner = _parse_owner_query(request)
+        condition = request.query_params.get("condition") or None
+        source = request.query_params.get("source") or None
+        only_positive = _parse_bool(request.query_params.get("only_positive"), default=False)
+        search = request.query_params.get("search", "")
+
+        return selectors.filter_lots(
+            part=part,
+            warehouse=warehouse,
+            owner=owner,
+            condition=condition,
+            source=source,
+            search=search,
+            only_positive=only_positive,
+        )
+
+    def list(self, request: Request, *args, **kwargs) -> Response:
+        warehouse_id = request.query_params.get("warehouse")
+        warehouse = get_object_or_404(Warehouse, pk=int(warehouse_id)) if warehouse_id else None
+        owner = _parse_owner_query(request)
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        lots = page if page is not None else list(queryset)
+        enriched = [_enrich_lot(lot, warehouse=warehouse, owner=owner) for lot in lots]
+        serializer = LotListSerializer(enriched, many=True, context={"request": request})
+        if page is not None:
+            return self.get_paginated_response(serializer.data)
+        return Response(serializer.data)
+
+    def retrieve(self, request: Request, *args, **kwargs) -> Response:
+        lot = _enrich_lot(self.get_object(), include_movements=True)
+        return Response(LotSerializer(lot, context={"request": request}).data)
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("quantity", str, required=True),
+            OpenApiParameter("warehouse", int, required=True),
+            OpenApiParameter("condition", str, required=False),
+            OpenApiParameter("owner", str, required=False),
+        ],
+        responses={200: PickPreviewSerializer},
+        tags=["lots"],
+    )
+    @action(detail=True, methods=["get"], url_path="pick-preview")
+    def pick_preview(self, request: Request, pk: str | None = None) -> Response:
+        lot = self.get_object()
+        quantity = request.query_params.get("quantity")
+        warehouse_id = request.query_params.get("warehouse")
+        if not quantity or not warehouse_id:
+            return Response(
+                {
+                    "detail": "Параметры quantity и warehouse обязательны",
+                    "code": "validation_error",
+                    "rule": "",
+                    "fields": {
+                        "quantity": ["Обязательное поле"] if not quantity else [],
+                        "warehouse": ["Обязательное поле"] if not warehouse_id else [],
+                    },
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        warehouse = get_object_or_404(Warehouse, pk=int(warehouse_id))
+        condition = request.query_params.get("condition") or None
+        owner: Client | None
+        if "owner" not in request.query_params:
+            owner = None
+        else:
+            raw = request.query_params.get("owner")
+            if raw is None or raw == "" or raw.lower() == "null":
+                owner = None
+            else:
+                owner = get_object_or_404(Client, pk=int(raw))
+
+        allocations = stock_service.pick_lots_fifo(
+            part=lot.part,
+            warehouse=warehouse,
+            quantity=quantity,
+            condition=condition,
+            owner=owner,
+        )
+        can_cost = user_can_view_cost(request.user)
+        payload = {
+            "allocations": [
+                {
+                    "lot_id": a.lot.pk,
+                    "barcode": a.lot.barcode,
+                    "condition": a.lot.condition,
+                    "quantity": a.quantity,
+                    **({"unit_cost": f"{a.lot.unit_cost:.2f}"} if can_cost else {}),
+                }
+                for a in allocations
+            ],
+            "total": Decimal(str(quantity)),
+        }
+        return Response(PickPreviewSerializer(payload).data)
+
+
+@extend_schema(tags=["stock"])
+class StockViewSet(viewsets.ViewSet):
+    pagination_class = StockPagination
+
+    def get_permissions(self):
+        if self.action in ("transfers", "write_offs"):
+            return [CanOperateStock()]
+        return [IsAuthenticated()]
+
+    def get_paginator(self) -> StockPagination:
+        return StockPagination()
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("warehouse", int, required=False),
+            OpenApiParameter("owner", str, required=False),
+            OpenApiParameter("condition", str, required=False),
+            OpenApiParameter("category", int, required=False),
+            OpenApiParameter("only_below_min", bool, required=False),
+            OpenApiParameter("search", str, required=False),
+            OpenApiParameter("page", int, required=False),
+            OpenApiParameter("page_size", int, required=False),
+        ],
+        responses={200: StockRowSerializer(many=True)},
+    )
+    def list(self, request: Request) -> Response:
+        warehouse_id = request.query_params.get("warehouse")
+        warehouse = get_object_or_404(Warehouse, pk=int(warehouse_id)) if warehouse_id else None
+        owner = _parse_owner_query(request)
+        condition = request.query_params.get("condition") or None
+        category_raw = request.query_params.get("category")
+        category_id = int(category_raw) if category_raw else None
+        only_below_min = _parse_bool(request.query_params.get("only_below_min"), default=False)
+        search = request.query_params.get("search", "")
+        can_cost = user_can_view_cost(request.user)
+
+        rows = selectors.stock_by_part(
+            warehouse=warehouse,
+            owner=owner,
+            only_below_min=only_below_min,
+            condition=condition,
+            category_id=category_id,
+            search=search,
+            with_cost_avg=can_cost,
+        )
+        value = selectors.stock_value(warehouse=warehouse) if can_cost else None
+
+        payload = []
+        for row in rows:
+            item: dict[str, Any] = {
+                "part": row.part.pk,
+                "article": row.part.article,
+                "name": row.part.name,
+                "unit": row.part.unit,
+                "quantity": row.quantity,
+                "min_stock": row.min_stock,
+                "below_min": row.quantity < row.min_stock,
+                "unit_cost_avg": (
+                    f"{row.unit_cost_avg:.2f}"
+                    if can_cost and row.unit_cost_avg is not None
+                    else None
+                ),
+            }
+            payload.append(item)
+
+        paginator = self.get_paginator()
+        paginator.stock_value = f"{value:.2f}" if value is not None else None
+        page = paginator.paginate_queryset(payload, request, view=self)
+        serializer = StockRowSerializer(page, many=True)
+        return paginator.get_paginated_response(serializer.data)
+
+    @extend_schema(
+        request=StockTransferSerializer,
+        responses={201: StockTransferResponseSerializer},
+    )
+    @action(detail=False, methods=["post"], url_path="transfers")
+    def transfers(self, request: Request) -> Response:
+        serializer = StockTransferSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        lot = get_object_or_404(StockLot, pk=data["lot"])
+        from_wh = get_object_or_404(Warehouse, pk=data["from_warehouse"])
+        to_wh = get_object_or_404(Warehouse, pk=data["to_warehouse"])
+        owner = None
+        if data.get("owner") is not None:
+            owner = get_object_or_404(Client, pk=data["owner"])
+
+        document_ref = f"stock_transfer:{uuid.uuid4().hex[:12]}"
+        movements = stock_service.move(
+            lot=lot,
+            from_warehouse=from_wh,
+            to_warehouse=to_wh,
+            quantity=data["quantity"],
+            owner=owner,
+            document_ref=document_ref,
+            user=request.user,
+            comment=data.get("comment") or "",
+        )
+        payload = {
+            "document_ref": document_ref,
+            "movements": movements,
+        }
+        return Response(
+            StockTransferResponseSerializer(payload).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        request=StockWriteOffSerializer,
+        responses={201: StockMovementSerializer},
+    )
+    @action(detail=False, methods=["post"], url_path="write-offs")
+    def write_offs(self, request: Request) -> Response:
+        serializer = StockWriteOffSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        lot = get_object_or_404(StockLot, pk=data["lot"])
+        warehouse = get_object_or_404(Warehouse, pk=data["warehouse"])
+        owner = None
+        if data.get("owner") is not None:
+            owner = get_object_or_404(Client, pk=data["owner"])
+
+        document_ref = f"write_off:{uuid.uuid4().hex[:12]}"
+        movement = stock_service.write_off(
+            lot=lot,
+            warehouse=warehouse,
+            quantity=data["quantity"],
+            reason=data["reason"],
+            document_ref=document_ref,
+            user=request.user,
+            owner=owner,
+        )
+        return Response(
+            StockMovementSerializer(movement).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+@extend_schema_view(
+    list=extend_schema(responses={200: InventoryListSerializer}, tags=["inventories"]),
+    retrieve=extend_schema(responses={200: InventorySerializer}, tags=["inventories"]),
+    create=extend_schema(
+        request=InventoryCreateSerializer,
+        responses={201: InventorySerializer},
+        tags=["inventories"],
+    ),
+)
+class InventoryViewSet(viewsets.ModelViewSet):
+    queryset = Inventory.objects.select_related("warehouse", "created_by").prefetch_related(
+        "items__lot__part",
+        "items__owner",
+    )
+    serializer_class = InventorySerializer
+    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+    filterset_class = InventoryFilter
+    ordering_fields = ("date", "id", "created_at", "status")
+    ordering = ("-date", "-id")
+
+    def get_permissions(self):
+        if self.action == "create":
+            return [CanAddInventory()]
+        if self.action in ("lines", "apply"):
+            if self.request.method in ("GET", "HEAD", "OPTIONS"):
+                return [CanViewInventory()]
+            return [CanChangeInventory()]
+        return [CanViewInventory()]
+
+    def get_serializer_class(self):
+        if self.action == "list":
+            return InventoryListSerializer
+        return InventorySerializer
+
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        serializer = InventoryCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        warehouse = get_object_or_404(Warehouse, pk=data["warehouse"])
+        inventory = inventory_service.create_draft(
+            warehouse=warehouse,
+            user=request.user,
+            date_value=data.get("date"),
+            comment=data.get("comment") or "",
+        )
+        # Слой 07: на складе клиента предзаполняем акт сверки учётными остатками.
+        if warehouse.kind == WarehouseKind.CLIENT:
+            inventory_service.seed_client_reconciliation(inventory=inventory)
+            inventory = (
+                Inventory.objects.select_related("warehouse", "created_by")
+                .prefetch_related("items__lot__part", "items__owner")
+                .get(pk=inventory.pk)
+            )
+        return Response(
+            InventorySerializer(inventory).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    def retrieve(self, request: Request, *args, **kwargs) -> Response:
+        inventory = self.get_object()
+        return Response(InventorySerializer(inventory).data)
+
+    @extend_schema(
+        methods=["GET"],
+        responses={200: InventoryItemSerializer(many=True)},
+        tags=["inventories"],
+    )
+    @extend_schema(
+        methods=["PUT", "PATCH"],
+        request=InventoryLineWriteSerializer(many=True),
+        responses={200: InventoryItemSerializer(many=True)},
+        tags=["inventories"],
+    )
+    @action(detail=True, methods=["get", "put", "patch"], url_path="lines")
+    def lines(self, request: Request, pk: str | None = None) -> Response:
+        inventory = self.get_object()
+        if request.method == "GET":
+            items = inventory.items.select_related("lot__part", "owner").all()
+            page = self.paginate_queryset(items)
+            ser = InventoryItemSerializer(page if page is not None else items, many=True)
+            if page is not None:
+                return self.get_paginated_response(ser.data)
+            return Response(
+                {"count": len(ser.data), "next": None, "previous": None, "results": ser.data}
+            )
+
+        raw = request.data
+        if isinstance(raw, dict):
+            lines_data = [raw]
+        else:
+            lines_data = raw
+        write_ser = InventoryLineWriteSerializer(data=lines_data, many=True)
+        write_ser.is_valid(raise_exception=True)
+
+        updated = []
+        for line in write_ser.validated_data:
+            lot = get_object_or_404(StockLot, pk=line["lot"])
+            owner = None
+            if line.get("owner") is not None:
+                owner = get_object_or_404(Client, pk=line["owner"])
+            item = inventory_service.set_item(
+                inventory=inventory,
+                lot=lot,
+                actual_quantity=line["actual_quantity"],
+                owner=owner,
+            )
+            updated.append(item)
+
+        items = (
+            Inventory.objects.prefetch_related("items__lot__part", "items__owner")
+            .get(pk=inventory.pk)
+            .items.filter(pk__in=[i.pk for i in updated])
+        )
+        return Response(InventoryItemSerializer(items, many=True).data)
+
+    @extend_schema(
+        request=None,
+        responses={200: InventoryApplyResponseSerializer},
+        tags=["inventories"],
+    )
+    @action(detail=True, methods=["post"], url_path="apply")
+    def apply(self, request: Request, pk: str | None = None) -> Response:
+        inventory = self.get_object()
+        posted = inventory_service.apply(inventory=inventory, user=request.user)
+        movements = list(selectors.movement_history().filter(document_ref=f"inventory:{posted.pk}"))
+        posted = (
+            Inventory.objects.select_related("warehouse", "created_by")
+            .prefetch_related("items__lot__part", "items__owner")
+            .get(pk=posted.pk)
+        )
+        return Response(
+            {
+                "inventory": InventorySerializer(posted).data,
+                "movements": StockMovementSerializer(movements, many=True).data,
+            }
+        )

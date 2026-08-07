@@ -131,6 +131,19 @@ erDiagram
 Документ инвентаризации по складу: фактическое количество по партиям, расхождение,
 и движения типа `inventory_adjust` при проведении.
 
+### ClientReceipt, ClientReceiptItem
+
+Документ прихода давальческих запчастей.
+
+- `ClientReceipt`: `client`, `warehouse` — склад клиента (`kind = client`), `document_number`,
+  `document_date`, `status` — черновик или проведён, `note`
+- `ClientReceiptItem`: `part`, `quantity`, `client_unit_price` — учётная цена клиента (не
+  себестоимость сервиса), `lot` — созданная партия
+
+При проведении создаются партии с `source = client`, `unit_cost = 0`, `owner = client` и
+движения `client_in`. Учётная цена клиента хранится в позиции и отчётах, но не в `unit_cost`
+партии.
+
 ## trade
 
 ### Supplier

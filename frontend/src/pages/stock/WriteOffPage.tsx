@@ -1,0 +1,125 @@
+import { Button, Form, Input, Select, Space, Typography, notification } from "antd";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { getApiErrorDetail } from "@/api/errors";
+import { useCreateWriteOff } from "@/api/hooks/useLots";
+import type { LotCondition } from "@/api/types";
+import { EntitySelect } from "@/components/EntitySelect";
+import { LotPicker, type LotAllocation } from "@/components/LotPicker";
+import { applyApiFieldErrors } from "@/shared/form";
+import { LOT_CONDITION_OPTIONS } from "@/shared/labels";
+
+type WriteOffFormValues = {
+  part_id: number;
+  warehouse: number;
+  quantity: string;
+  reason: string;
+  condition?: LotCondition;
+  owner?: number | null;
+};
+
+export function WriteOffPage() {
+  const [form] = Form.useForm<WriteOffFormValues>();
+  const navigate = useNavigate();
+  const createWriteOff = useCreateWriteOff();
+  const [allocations, setAllocations] = useState<LotAllocation[]>([]);
+
+  const partId = Form.useWatch("part_id", form) as number | undefined;
+  const warehouse = Form.useWatch("warehouse", form) as number | undefined;
+  const quantity = Form.useWatch("quantity", form) as string | undefined;
+  const condition = Form.useWatch("condition", form) as LotCondition | undefined;
+  const owner = Form.useWatch("owner", form) as number | null | undefined;
+
+  const onFinish = async (values: WriteOffFormValues) => {
+    if (allocations.length === 0) {
+      notification.error({ message: "Выберите партии для списания" });
+      return;
+    }
+    try {
+      for (const row of allocations) {
+        await createWriteOff.mutateAsync({
+          lot: row.lot_id,
+          warehouse: values.warehouse,
+          quantity: row.quantity,
+          reason: values.reason,
+          owner: values.owner ?? null,
+        });
+      }
+      notification.success({ message: "Списание выполнено" });
+      navigate("/stock");
+    } catch (error) {
+      if (!applyApiFieldErrors(form, error)) {
+        notification.error({
+          message: getApiErrorDetail(error, "Не удалось выполнить списание"),
+        });
+      }
+    }
+  };
+
+  return (
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Space style={{ width: "100%", justifyContent: "space-between" }}>
+        <Typography.Title level={3} style={{ margin: 0 }}>
+          Списание
+        </Typography.Title>
+        <Link to="/stock">← К остаткам</Link>
+      </Space>
+
+      <Form
+        form={form}
+        layout="vertical"
+        style={{ maxWidth: 640 }}
+        onFinish={onFinish}
+        initialValues={{ owner: null }}
+      >
+        <Form.Item
+          name="part_id"
+          label="Номенклатура"
+          rules={[{ required: true, message: "Укажите номенклатуру" }]}
+        >
+          <EntitySelect entity="part" />
+        </Form.Item>
+        <Form.Item
+          name="warehouse"
+          label="Склад"
+          rules={[{ required: true, message: "Укажите склад" }]}
+        >
+          <EntitySelect entity="warehouse" />
+        </Form.Item>
+        <Form.Item name="owner" label="Владелец (пусто — сервис)">
+          <EntitySelect entity="client" placeholder="Сервис" />
+        </Form.Item>
+        <Form.Item name="condition" label="Состояние">
+          <Select allowClear options={LOT_CONDITION_OPTIONS} placeholder="Любое" />
+        </Form.Item>
+        <Form.Item
+          name="quantity"
+          label="Количество"
+          rules={[{ required: true, message: "Укажите количество" }]}
+        >
+          <Input placeholder="0" />
+        </Form.Item>
+        <Form.Item
+          name="reason"
+          label="Причина"
+          rules={[{ required: true, message: "Укажите причину списания" }]}
+        >
+          <Input.TextArea rows={2} />
+        </Form.Item>
+        <Form.Item label="Партии">
+          <LotPicker
+            partId={partId ?? null}
+            warehouseId={warehouse ?? null}
+            quantity={quantity ?? ""}
+            condition={condition}
+            ownerId={owner === undefined ? null : owner}
+            onChange={setAllocations}
+          />
+        </Form.Item>
+        <Button type="primary" htmlType="submit" loading={createWriteOff.isPending} danger>
+          Списать
+        </Button>
+      </Form>
+    </Space>
+  );
+}

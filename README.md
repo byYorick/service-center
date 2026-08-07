@@ -20,17 +20,18 @@
 2. Прочитать документацию в [docs/](docs/) в порядке нумерации.
 3. Открыть [plans/00-roadmap.md](plans/00-roadmap.md) и взять следующий незавершённый слой.
 
-## Запуск (слой 01)
+## Запуск (слой 02)
 
 ```bash
 cp .env.example .env
-make up          # production-like: db + api + web + nginx на :80
+make up
 make migrate
-# открыть http://localhost — страница-заглушка с /api/v1/health
+# первый администратор (группа admin):
+docker compose run --rm api python manage.py create_admin \
+  --username admin --password 'change-me-now' --full-name 'Администратор'
+# открыть http://localhost — страница входа
 
 make up-dev      # Vite (:5173) + runserver (:8000), hot reload
-make backup
-make restore FILE=backups/backup_YYYYMMDD_HHMMSS.sql
 ```
 
 Если принтера нет, в `.env` укажите существующее устройство, например

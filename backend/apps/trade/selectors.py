@@ -1,0 +1,151 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
+from typing import TYPE_CHECKING
+
+from django.db.models import DecimalField, ExpressionWrapper, F, Q, QuerySet, Sum, Value
+from django.db.models.functions import Coalesce
+
+from apps.trade.models import Purchase, PurchaseItem, PurchaseStatus, Sale, SaleItem, Supplier
+
+if TYPE_CHECKING:
+    from apps.orders.models import RepairOrder
+
+_ZERO = Value(Decimal("0.00"), output_field=DecimalField(max_digits=12, decimal_places=2))
+_MONEY = DecimalField(max_digits=12, decimal_places=2)
+_MONEY_QUANT = Decimal("0.01")
+
+
+@dataclass(frozen=True, slots=True)
+class SaleTotals:
+    items_total: Decimal
+    discount: Decimal
+    total: Decimal
+    cost_total: Decimal
+    margin: Decimal
+
+
+def search_suppliers(
+    *,
+    query: str = "",
+    include_inactive: bool = False,
+) -> QuerySet[Supplier]:
+    qs = Supplier.objects.all()
+    if not include_inactive:
+        qs = qs.filter(is_active=True)
+    term = (query or "").strip()
+    if term:
+        qs = qs.filter(
+            Q(name__icontains=term) | Q(phone__icontains=term) | Q(contact_person__icontains=term),
+        )
+    return qs.order_by("name")
+
+
+def purchase_total(*, purchase: Purchase) -> Decimal:
+    """Сумма документа: Σ(quantity × unit_cost), округление только в итоге (CS-14)."""
+    line = ExpressionWrapper(F("quantity") * F("unit_cost"), output_field=_MONEY)
+    total = purchase.items.annotate(line_total=line).aggregate(
+        total=Coalesce(Sum("line_total"), _ZERO)
+    )["total"]
+    amount = total if isinstance(total, Decimal) else Decimal(str(total))
+    return amount.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+
+
+def search_purchases(
+    *,
+    supplier_id: int | None = None,
+    status: str | None = None,
+    date_from=None,
+    date_to=None,
+) -> QuerySet[Purchase]:
+    qs = Purchase.objects.select_related("supplier", "created_by").prefetch_related(
+        "items__part",
+        "items__lot",
+        "items__reserved_for_order",
+    )
+    if supplier_id is not None:
+        qs = qs.filter(supplier_id=supplier_id)
+    if status is not None:
+        qs = qs.filter(status=status)
+    if date_from is not None:
+        qs = qs.filter(date__gte=date_from)
+    if date_to is not None:
+        qs = qs.filter(date__lte=date_to)
+    return qs.order_by("-date", "-id")
+
+
+def pending_for_order(*, order: RepairOrder) -> QuerySet[PurchaseItem]:
+    """Позиции закупок, зарезервированные под заказ-наряд."""
+    return (
+        PurchaseItem.objects.filter(reserved_for_order=order)
+        .exclude(purchase__status=PurchaseStatus.VOIDED)
+        .select_related("purchase", "part", "lot", "reserved_for_order")
+        .order_by("purchase__date", "id")
+    )
+
+
+def sale_items_total(*, sale: Sale) -> Decimal:
+    """Σ(quantity × price) по позициям продажи."""
+    line = ExpressionWrapper(F("quantity") * F("price"), output_field=_MONEY)
+    total = (
+        SaleItem.objects.filter(sale=sale)
+        .annotate(line_total=line)
+        .aggregate(total=Coalesce(Sum("line_total"), _ZERO))["total"]
+    )
+    amount = total if isinstance(total, Decimal) else Decimal(str(total))
+    return amount.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+
+
+def sale_cost_total(*, sale: Sale) -> Decimal:
+    """Σ(quantity × unit_cost); до проведения unit_cost пуст → 0."""
+    line = ExpressionWrapper(
+        F("quantity") * Coalesce(F("unit_cost"), Value(Decimal("0.00"))),
+        output_field=_MONEY,
+    )
+    total = (
+        SaleItem.objects.filter(sale=sale)
+        .annotate(line_cost=line)
+        .aggregate(total=Coalesce(Sum("line_cost"), _ZERO))["total"]
+    )
+    amount = total if isinstance(total, Decimal) else Decimal(str(total))
+    return amount.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+
+
+def sale_totals(*, sale: Sale) -> SaleTotals:
+    """Выручка, себестоимость и маржа продажи (единообразно с заказами)."""
+    items_total = sale_items_total(sale=sale)
+    discount = sale.discount
+    total = (items_total - discount).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+    cost = sale_cost_total(sale=sale)
+    return SaleTotals(
+        items_total=items_total,
+        discount=discount,
+        total=total,
+        cost_total=cost,
+        margin=(total - cost).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP),
+    )
+
+
+def search_sales(
+    *,
+    client_id: int | None = None,
+    created_by_id: int | None = None,
+    status: str | None = None,
+    date_from=None,
+    date_to=None,
+) -> QuerySet[Sale]:
+    qs = Sale.objects.select_related("client", "created_by").prefetch_related(
+        "items__lot__part",
+    )
+    if client_id is not None:
+        qs = qs.filter(client_id=client_id)
+    if created_by_id is not None:
+        qs = qs.filter(created_by_id=created_by_id)
+    if status is not None:
+        qs = qs.filter(status=status)
+    if date_from is not None:
+        qs = qs.filter(date__gte=date_from)
+    if date_to is not None:
+        qs = qs.filter(date__lte=date_to)
+    return qs.order_by("-date", "-id")

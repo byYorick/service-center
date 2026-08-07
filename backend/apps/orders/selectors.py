@@ -1,0 +1,262 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+from django.db.models import (
+    DecimalField,
+    ExpressionWrapper,
+    F,
+    OuterRef,
+    Q,
+    QuerySet,
+    Subquery,
+    Sum,
+    Value,
+)
+from django.db.models.functions import Coalesce
+from django.utils import timezone
+
+from apps.accounts.roles import ROLE_TECHNICIAN
+from apps.accounts.services.permissions import user_role
+from apps.finance.models import Payment, PaymentKind
+from apps.orders.models import OrderPart, OrderStatus, OrderWork, RepairOrder, WorkType
+
+if TYPE_CHECKING:
+    from apps.accounts.models import User
+
+_ZERO = Value(Decimal("0.00"), output_field=DecimalField(max_digits=12, decimal_places=2))
+_MONEY = DecimalField(max_digits=12, decimal_places=2)
+
+
+@dataclass(frozen=True, slots=True)
+class OrderTotals:
+    works_total: Decimal
+    parts_total: Decimal
+    loaner_total: Decimal
+    discount: Decimal
+    total: Decimal
+    cost_total: Decimal
+    margin: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class OrderMoney:
+    """Суммы оплат и долга по заказу (BR-19)."""
+
+    total: Decimal
+    paid: Decimal
+    deposit_applied: Decimal
+    debt: Decimal
+
+
+def list_work_types(*, include_inactive: bool = False) -> QuerySet[WorkType]:
+    qs = WorkType.objects.all()
+    if not include_inactive:
+        qs = qs.filter(is_active=True)
+    return qs.order_by("category", "name")
+
+
+def orders_visible_to(*, user: User) -> QuerySet[RepairOrder]:
+    """Мастер видит только свои заказы (BR-40); остальные роли — все."""
+    qs = RepairOrder.objects.select_related(
+        "client",
+        "device",
+        "receptionist",
+        "technician",
+    )
+    if user_role(user) == ROLE_TECHNICIAN:
+        return qs.filter(technician=user)
+    return qs
+
+
+def get_order_for_user(*, order_id: int, user: User) -> RepairOrder | None:
+    return orders_visible_to(user=user).filter(pk=order_id).first()
+
+
+def is_overdue(*, order: RepairOrder, now=None) -> bool:
+    """Просрочен: promised_at < now и статус не issued."""
+    if order.promised_at is None:
+        return False
+    if order.status == OrderStatus.ISSUED:
+        return False
+    moment = now if now is not None else timezone.now()
+    return order.promised_at < moment
+
+
+def device_label(*, device) -> str:
+    parts = [device.kind, device.brand, device.model, device.serial_number]
+    return " ".join(p for p in parts if p).strip() or f"Device #{device.pk}"
+
+
+def works_total(*, order: RepairOrder) -> Decimal:
+    """Σ(quantity * price − discount) по работам."""
+    line = ExpressionWrapper(
+        F("quantity") * F("price") - F("discount"),
+        output_field=_MONEY,
+    )
+    total = (
+        OrderWork.objects.filter(order=order)
+        .annotate(line_total=line)
+        .aggregate(total=Coalesce(Sum("line_total"), _ZERO))["total"]
+    )
+    return total if isinstance(total, Decimal) else Decimal(str(total))
+
+
+def parts_total(*, order: RepairOrder) -> Decimal:
+    """Σ(quantity * price) по своим запчастям (давальческие с price=0 не влияют, BR-11/18)."""
+    line = ExpressionWrapper(F("quantity") * F("price"), output_field=_MONEY)
+    total = (
+        OrderPart.objects.filter(order=order, is_consignment=False)
+        .annotate(line_total=line)
+        .aggregate(total=Coalesce(Sum("line_total"), _ZERO))["total"]
+    )
+    return total if isinstance(total, Decimal) else Decimal(str(total))
+
+
+def cost_total(*, order: RepairOrder) -> Decimal:
+    line = ExpressionWrapper(F("quantity") * F("unit_cost"), output_field=_MONEY)
+    total = (
+        OrderPart.objects.filter(order=order)
+        .annotate(line_cost=line)
+        .aggregate(total=Coalesce(Sum("line_cost"), _ZERO))["total"]
+    )
+    return total if isinstance(total, Decimal) else Decimal(str(total))
+
+
+def loaner_total(*, order: RepairOrder) -> Decimal:
+    """Σ exchange_price единиц по исходам exchanged (BR-18)."""
+    from apps.loaners.models import LoanerIssue, LoanerResolution
+
+    total = LoanerIssue.objects.filter(
+        order=order,
+        resolution=LoanerResolution.EXCHANGED,
+    ).aggregate(total=Coalesce(Sum("item__exchange_price"), _ZERO))["total"]
+    return total if isinstance(total, Decimal) else Decimal(str(total))
+
+
+def order_totals(*, order: RepairOrder) -> OrderTotals:
+    """Суммы заказа на бэкенде (BR-18). Агрегации в БД, не в Python (AR-11)."""
+    w_total = works_total(order=order)
+    p_total = parts_total(order=order)
+    l_total = loaner_total(order=order)
+    discount = order.discount
+    # BR-18: работы + свои запчасти + обмен подмены − скидка.
+    total = w_total + p_total + l_total - discount
+    c_total = cost_total(order=order)
+    return OrderTotals(
+        works_total=w_total,
+        parts_total=p_total,
+        loaner_total=l_total,
+        discount=discount,
+        total=total,
+        cost_total=c_total,
+        margin=total - c_total,
+    )
+
+
+def _payment_sum(*, order: RepairOrder, kinds: tuple[str, ...]) -> Decimal:
+    total = Payment.objects.filter(order=order, kind__in=kinds).aggregate(
+        total=Coalesce(Sum("amount"), _ZERO)
+    )["total"]
+    return total if isinstance(total, Decimal) else Decimal(str(total))
+
+
+def order_paid(*, order: RepairOrder) -> Decimal:
+    """Принятые оплаты минус возвраты (без зачёта залога)."""
+    incoming = _payment_sum(
+        order=order,
+        kinds=(PaymentKind.ADVANCE, PaymentKind.FINAL),
+    )
+    refunds = _payment_sum(order=order, kinds=(PaymentKind.REFUND,))
+    return incoming - refunds
+
+
+def order_deposit_applied(*, order: RepairOrder) -> Decimal:
+    return _payment_sum(order=order, kinds=(PaymentKind.DEPOSIT_APPLIED,))
+
+
+def order_debt(*, order: RepairOrder) -> Decimal:
+    """Долг = сумма заказа − оплаты − зачтённые залоги (BR-19)."""
+    total = order_totals(order=order).total
+    return total - order_paid(order=order) - order_deposit_applied(order=order)
+
+
+def order_money(*, order: RepairOrder) -> OrderMoney:
+    totals = order_totals(order=order)
+    paid = order_paid(order=order)
+    deposit = order_deposit_applied(order=order)
+    return OrderMoney(
+        total=totals.total,
+        paid=paid,
+        deposit_applied=deposit,
+        debt=totals.total - paid - deposit,
+    )
+
+
+def annotate_list_totals(qs: QuerySet[RepairOrder]) -> QuerySet[RepairOrder]:
+    """Аннотация total для списка (BR-18), без декартова произведения works×parts."""
+    works_sq = (
+        OrderWork.objects.filter(order_id=OuterRef("pk"))
+        .annotate(
+            line_total=ExpressionWrapper(
+                F("quantity") * F("price") - F("discount"),
+                output_field=_MONEY,
+            )
+        )
+        .values("order_id")
+        .annotate(s=Coalesce(Sum("line_total"), _ZERO))
+        .values("s")[:1]
+    )
+    parts_sq = (
+        OrderPart.objects.filter(order_id=OuterRef("pk"), is_consignment=False)
+        .annotate(line_total=ExpressionWrapper(F("quantity") * F("price"), output_field=_MONEY))
+        .values("order_id")
+        .annotate(s=Coalesce(Sum("line_total"), _ZERO))
+        .values("s")[:1]
+    )
+    return qs.annotate(
+        _works_total=Coalesce(Subquery(works_sq, output_field=_MONEY), _ZERO),
+        _parts_total=Coalesce(Subquery(parts_sq, output_field=_MONEY), _ZERO),
+    )
+
+
+def status_history(*, order: RepairOrder) -> QuerySet:
+    return order.status_changes.select_related("user").order_by("created_at", "id")
+
+
+def search_orders(
+    *,
+    user: User,
+    query: str = "",
+    status: str | None = None,
+    technician_id: int | None = None,
+    client_id: int | None = None,
+) -> QuerySet[RepairOrder]:
+    qs = orders_visible_to(user=user)
+    if status:
+        qs = qs.filter(status=status)
+    if technician_id is not None:
+        qs = qs.filter(technician_id=technician_id)
+    if client_id is not None:
+        qs = qs.filter(client_id=client_id)
+    term = (query or "").strip()
+    if term:
+        qs = qs.filter(
+            Q(number__icontains=term)
+            | Q(client__name__icontains=term)
+            | Q(client__phone__icontains=term)
+            | Q(device__serial_number__icontains=term)
+            | Q(barcode__icontains=term)
+        )
+    return qs
+
+
+def orders_detail_queryset(*, user: User) -> QuerySet[RepairOrder]:
+    return orders_visible_to(user=user).prefetch_related(
+        "works__work_type",
+        "works__performer",
+        "parts__lot__part",
+        "parts__warehouse",
+    )

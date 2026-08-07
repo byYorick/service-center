@@ -1,0 +1,71 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiClient } from "../client";
+import { keys } from "../keys";
+import { toSearchParams, type ListQueryParams } from "../listParams";
+import type {
+  OrderPayment,
+  OrderPaymentMutationResult,
+  OrderPaymentWrite,
+  OrderRefundWrite,
+  PaginatedOrderPaymentList,
+} from "../types";
+
+async function invalidateOrderPayments(
+  queryClient: ReturnType<typeof useQueryClient>,
+  orderId: number,
+) {
+  await queryClient.invalidateQueries({ queryKey: keys.orders.detail(orderId) });
+  await queryClient.invalidateQueries({ queryKey: keys.orders.all });
+  await queryClient.invalidateQueries({ queryKey: keys.orders.paymentsAll(orderId) });
+  await queryClient.invalidateQueries({ queryKey: keys.cash.all });
+  await queryClient.invalidateQueries({ queryKey: keys.reports.all });
+}
+
+export function useOrderPayments(orderId: number | undefined, params?: ListQueryParams) {
+  return useQuery({
+    queryKey: keys.orders.payments(orderId ?? 0, params),
+    enabled: Boolean(orderId),
+    queryFn: async (): Promise<OrderPayment[]> => {
+      const { data } = await apiClient.get<OrderPayment[] | PaginatedOrderPaymentList>(
+        `/orders/${orderId}/payments/`,
+        { params: toSearchParams(params) },
+      );
+      if (Array.isArray(data)) {
+        return data;
+      }
+      return data.results;
+    },
+  });
+}
+
+export function usePayOrder(orderId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: OrderPaymentWrite) => {
+      const { data } = await apiClient.post<OrderPaymentMutationResult>(
+        `/orders/${orderId}/payments/`,
+        payload,
+      );
+      return data;
+    },
+    onSuccess: async () => {
+      await invalidateOrderPayments(queryClient, orderId);
+    },
+  });
+}
+
+export function useRefundOrder(orderId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: OrderRefundWrite) => {
+      const { data } = await apiClient.post<OrderPaymentMutationResult>(
+        `/orders/${orderId}/refund/`,
+        payload,
+      );
+      return data;
+    },
+    onSuccess: async () => {
+      await invalidateOrderPayments(queryClient, orderId);
+    },
+  });
+}

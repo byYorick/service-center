@@ -1,0 +1,342 @@
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import date, datetime, time
+from decimal import ROUND_HALF_UP, Decimal
+from typing import TYPE_CHECKING
+
+from django.db import transaction
+from django.utils import timezone
+
+from apps.clients.models import Warehouse, WarehouseKind
+from apps.common.exceptions import BusinessRuleViolation
+from apps.finance.models import CashTransaction
+from apps.finance.services import cash as cash_service
+from apps.trade.models import Purchase, PurchaseItem, PurchaseStatus
+from apps.warehouse import selectors as stock_selectors
+from apps.warehouse.models import LotCondition, LotSource, MovementKind
+from apps.warehouse.services import stock as stock_service
+
+if TYPE_CHECKING:
+    from apps.accounts.models import User
+    from apps.orders.models import RepairOrder
+    from apps.trade.models import Supplier
+    from apps.warehouse.models import Part
+
+logger = logging.getLogger(__name__)
+
+_MONEY_QUANT = Decimal("0.01")
+_PURCHASE_EXPENSE = "purchase_expense"
+_PAYMENT_CASH = "cash"
+
+
+@dataclass(frozen=True, slots=True)
+class PurchaseItemInput:
+    part: Part
+    condition: str
+    quantity: Decimal | str
+    unit_cost: Decimal | str
+    sale_price: Decimal | str | None = None
+    reserved_for_order: RepairOrder | None = None
+
+
+def _as_money(value: Decimal | str, *, field: str) -> Decimal:
+    amount = value if isinstance(value, Decimal) else Decimal(str(value))
+    if amount < Decimal("0"):
+        raise BusinessRuleViolation(
+            "Сумма не может быть отрицательной",
+            code="negative_amount",
+            rule="BR-03" if field == "unit_cost" else "",
+            fields={field: ["Значение должно быть ≥ 0"]},
+        )
+    return amount
+
+
+def _as_positive_quantity(value: Decimal | str) -> Decimal:
+    qty = value if isinstance(value, Decimal) else Decimal(str(value))
+    if qty <= Decimal("0"):
+        raise BusinessRuleViolation(
+            "Количество должно быть больше нуля",
+            code="non_positive_quantity",
+            rule="",
+            fields={"quantity": ["Укажите количество больше нуля"]},
+        )
+    return qty
+
+
+def _document_ref(purchase: Purchase) -> str:
+    return f"purchase:{purchase.pk}"
+
+
+def _service_main() -> Warehouse:
+    return Warehouse.objects.get(kind=WarehouseKind.SERVICE_MAIN)
+
+
+def _ensure_draft(purchase: Purchase) -> None:
+    if purchase.status != PurchaseStatus.DRAFT:
+        raise BusinessRuleViolation(
+            "Проведённый документ неизменяем",
+            code="purchase_not_draft",
+            rule="AR-08",
+            fields={"status": ["Документ уже проведён или отменён"]},
+        )
+
+
+def _ensure_posted(purchase: Purchase) -> None:
+    if purchase.status != PurchaseStatus.POSTED:
+        raise BusinessRuleViolation(
+            "Отменить можно только проведённую закупку",
+            code="purchase_not_posted",
+            rule="",
+            fields={"status": ["Документ не в статусе «проведена»"]},
+        )
+
+
+def _validate_condition(condition: str) -> str:
+    if condition not in LotCondition.values:
+        raise BusinessRuleViolation(
+            "Неизвестное состояние",
+            code="invalid_lot_condition",
+            rule="",
+            fields={"condition": ["Выберите допустимое состояние"]},
+        )
+    return condition
+
+
+def _normalize_item(item: PurchaseItemInput) -> dict:
+    sale: Decimal | None
+    if item.sale_price is None:
+        sale = None
+    else:
+        sale = _as_money(item.sale_price, field="sale_price")
+    return {
+        "part": item.part,
+        "condition": _validate_condition(item.condition),
+        "quantity": _as_positive_quantity(item.quantity),
+        "unit_cost": _as_money(item.unit_cost, field="unit_cost"),
+        "sale_price": sale,
+        "reserved_for_order": item.reserved_for_order,
+    }
+
+
+def _replace_items(*, purchase: Purchase, items: list[PurchaseItemInput]) -> None:
+    if not items:
+        raise BusinessRuleViolation(
+            "Закупка должна содержать хотя бы одну позицию",
+            code="purchase_empty",
+            rule="",
+            fields={"items": ["Добавьте хотя бы одну позицию"]},
+        )
+    purchase.items.all().delete()
+    PurchaseItem.objects.bulk_create(
+        [PurchaseItem(purchase=purchase, **_normalize_item(item)) for item in items],
+    )
+
+
+def _items_total(purchase: Purchase) -> Decimal:
+    total = Decimal("0")
+    for item in purchase.items.all():
+        total += item.quantity * item.unit_cost
+    return total.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+
+
+def _received_at(purchase: Purchase):
+    tz = timezone.get_current_timezone()
+    return timezone.make_aware(datetime.combine(purchase.date, time.min), tz)
+
+
+def _create_lot_and_receive(*, item: PurchaseItem, purchase: Purchase, user: User) -> None:
+    ref = _document_ref(purchase)
+    lot = stock_service.create_lot(
+        part=item.part,
+        condition=item.condition,
+        unit_cost=item.unit_cost,
+        source=LotSource.PURCHASE,
+        source_ref=ref,
+        sale_price=item.sale_price,
+        received_at=_received_at(purchase),
+    )
+    stock_service.receive(
+        lot=lot,
+        warehouse=_service_main(),
+        quantity=item.quantity,
+        kind=MovementKind.PURCHASE_IN,
+        document_ref=ref,
+        user=user,
+        owner=None,
+        comment=f"Закупка #{purchase.pk}",
+    )
+    item.lot = lot
+    item.save(update_fields=["lot", "updated_at"])
+
+
+def _register_expense(*, purchase: Purchase, user: User) -> CashTransaction | None:
+    # BR-32: закупка сразу проводит расход по кассе.
+    total = _items_total(purchase)
+    # amount > 0 в кассе; нулевая сумма — без проводки.
+    if total <= Decimal("0"):
+        return None
+    return cash_service.register(
+        direction="out",
+        kind=_PURCHASE_EXPENSE,
+        amount=total,
+        method=_PAYMENT_CASH,
+        document_ref=_document_ref(purchase),
+        user=user,
+        comment=f"Закупка #{purchase.pk}",
+    )
+
+
+def _assert_lots_fully_available(purchase: Purchase) -> None:
+    warehouse = _service_main()
+    for item in purchase.items.select_related("lot"):
+        if item.lot_id is None:
+            raise BusinessRuleViolation(
+                "У позиции нет созданной партии",
+                code="purchase_item_without_lot",
+                rule="",
+            )
+        balance = stock_selectors.lot_balance(
+            item.lot,
+            warehouse=warehouse,
+            owner=None,
+        )
+        # Отмена невозможна, если партия уже частично израсходована.
+        if balance != item.quantity:
+            logger.info(
+                "purchase_void_blocked purchase=%s lot=%s balance=%s qty=%s",
+                purchase.pk,
+                item.lot_id,
+                balance,
+                item.quantity,
+            )
+            raise BusinessRuleViolation(
+                "Нельзя отменить закупку: партия уже частично израсходована",
+                code="purchase_lot_consumed",
+                rule="",
+                fields={"items": [f"Партия {item.lot_id}: остаток {balance} из {item.quantity}"]},
+            )
+
+
+def _reverse_stock(*, purchase: Purchase, user: User) -> None:
+    warehouse = _service_main()
+    ref = _document_ref(purchase)
+    for item in purchase.items.select_related("lot"):
+        stock_service.issue(
+            lot=item.lot,
+            warehouse=warehouse,
+            quantity=item.quantity,
+            kind=MovementKind.PURCHASE_IN,
+            document_ref=ref,
+            user=user,
+            owner=None,
+            comment=f"Отмена закупки #{purchase.pk}",
+        )
+
+
+@transaction.atomic
+def create_draft(
+    *,
+    supplier: Supplier,
+    user: User,
+    items: list[PurchaseItemInput],
+    date_value: date | None = None,
+    document_number: str = "",
+    comment: str = "",
+) -> Purchase:
+    purchase = Purchase.objects.create(
+        supplier=supplier,
+        created_by=user,
+        date=date_value or timezone.localdate(),
+        document_number=document_number.strip(),
+        comment=comment.strip(),
+        status=PurchaseStatus.DRAFT,
+    )
+    _replace_items(purchase=purchase, items=items)
+    return purchase
+
+
+@transaction.atomic
+def update_draft(
+    *,
+    purchase: Purchase,
+    items: list[PurchaseItemInput] | None = None,
+    supplier: Supplier | None = None,
+    date_value: date | None = None,
+    document_number: str | None = None,
+    comment: str | None = None,
+) -> Purchase:
+    purchase = Purchase.objects.select_for_update().get(pk=purchase.pk)
+    _ensure_draft(purchase)
+
+    if supplier is not None:
+        purchase.supplier = supplier
+    if date_value is not None:
+        purchase.date = date_value
+    if document_number is not None:
+        purchase.document_number = document_number.strip()
+    if comment is not None:
+        purchase.comment = comment.strip()
+    purchase.save()
+
+    if items is not None:
+        _replace_items(purchase=purchase, items=items)
+    return purchase
+
+
+@transaction.atomic
+def delete_draft(*, purchase: Purchase) -> None:
+    purchase = Purchase.objects.select_for_update().get(pk=purchase.pk)
+    _ensure_draft(purchase)
+    # BR-41: удаление только черновика; проведённый отменяется через void.
+    purchase.items.all().delete()
+    purchase.delete()
+
+
+@transaction.atomic
+def post(*, purchase: Purchase, user: User) -> Purchase:
+    purchase = Purchase.objects.select_for_update().get(pk=purchase.pk)
+    _ensure_draft(purchase)
+
+    items = list(purchase.items.select_related("part"))
+    if not items:
+        raise BusinessRuleViolation(
+            "Нельзя провести закупку без позиций",
+            code="purchase_empty",
+            rule="",
+            fields={"items": ["Добавьте хотя бы одну позицию"]},
+        )
+
+    for item in items:
+        _create_lot_and_receive(item=item, purchase=purchase, user=user)
+
+    cash_txn = _register_expense(purchase=purchase, user=user)
+    purchase.status = PurchaseStatus.POSTED
+    purchase.posted_at = timezone.now()
+    purchase.cash_transaction = cash_txn
+    purchase.save(
+        update_fields=["status", "posted_at", "cash_transaction", "updated_at"],
+    )
+    return purchase
+
+
+@transaction.atomic
+def void(*, purchase: Purchase, user: User, reason: str = "") -> Purchase:
+    purchase = Purchase.objects.select_for_update().get(pk=purchase.pk)
+    _ensure_posted(purchase)
+    _assert_lots_fully_available(purchase)
+    _reverse_stock(purchase=purchase, user=user)
+
+    if purchase.cash_transaction_id is not None:
+        # BR-33: обратная кассовая операция.
+        cash_service.reverse(
+            transaction=purchase.cash_transaction,
+            user=user,
+            reason=reason or f"Отмена закупки #{purchase.pk}",
+        )
+
+    purchase.status = PurchaseStatus.VOIDED
+    purchase.voided_at = timezone.now()
+    purchase.save(update_fields=["status", "voided_at", "updated_at"])
+    return purchase

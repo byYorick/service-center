@@ -8,15 +8,15 @@
 | Слой | Файл | Статус |
 | --- | --- | --- |
 | 01 Инфраструктура | [01-infrastructure.md](01-infrastructure.md) | выполнен |
-| 02 Пользователи и доступ | [02-accounts.md](02-accounts.md) | не начат |
-| 03 Справочники | [03-catalogs.md](03-catalogs.md) | не начат |
-| 04 Партионный склад | [04-warehouse.md](04-warehouse.md) | не начат |
-| 05 Закупки | [05-purchases.md](05-purchases.md) | не начат |
-| 06 Заказ-наряды | [06-orders.md](06-orders.md) | не начат |
-| 07 Давальческий учёт | [07-client-stock.md](07-client-stock.md) | не начат |
-| 08 Касса и оплаты | [08-finance.md](08-finance.md) | не начат |
-| 09 Продажи | [09-sales.md](09-sales.md) | не начат |
-| 10 Подменный фонд | [10-loaners.md](10-loaners.md) | не начат |
+| 02 Пользователи и доступ | [02-accounts.md](02-accounts.md) | выполнен |
+| 03 Справочники | [03-catalogs.md](03-catalogs.md) | выполнен |
+| 04 Партионный склад | [04-warehouse.md](04-warehouse.md) | выполнен |
+| 05 Закупки | [05-purchases.md](05-purchases.md) | выполнен |
+| 06 Заказ-наряды | [06-orders.md](06-orders.md) | выполнен |
+| 07 Давальческий учёт | [07-client-stock.md](07-client-stock.md) | выполнен |
+| 08 Касса и оплаты | [08-finance.md](08-finance.md) | выполнен |
+| 09 Продажи | [09-sales.md](09-sales.md) | выполнен |
+| 10 Подменный фонд | [10-loaners.md](10-loaners.md) | выполнен |
 | 11 Разборка доноров | [11-teardown.md](11-teardown.md) | не начат |
 | 12 Этикетки и сканер | [12-printing.md](12-printing.md) | не начат |
 | 13 Документы PDF | [13-documents.md](13-documents.md) | не начат |

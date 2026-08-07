@@ -1,0 +1,542 @@
+from __future__ import annotations
+
+from decimal import ROUND_HALF_UP, Decimal
+
+from rest_framework import serializers
+
+from apps.finance.models import PaymentMethod
+from apps.finance.serializers import PaymentSerializer
+from apps.trade.models import (
+    Purchase,
+    PurchaseItem,
+    Sale,
+    SaleItem,
+    SaleReturn,
+    SaleReturnItem,
+    Supplier,
+)
+from apps.trade.selectors import purchase_total, sale_totals
+from apps.warehouse.models import LotCondition
+from apps.warehouse.permissions import user_can_view_cost
+
+_MONEY_QUANT = Decimal("0.01")
+
+
+def _money(value: Decimal | None) -> str | None:
+    if value is None:
+        return None
+    return f"{value.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP):.2f}"
+
+
+def _request_user(serializer: serializers.Serializer):
+    request = serializer.context.get("request")
+    return getattr(request, "user", None) if request is not None else None
+
+
+class SupplierSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Supplier
+        fields = (
+            "id",
+            "name",
+            "phone",
+            "contact_person",
+            "note",
+            "is_active",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at")
+
+
+class SupplierWriteSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=255)
+    phone = serializers.CharField(max_length=32, required=False, allow_blank=True, default="")
+    contact_person = serializers.CharField(
+        max_length=255,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    note = serializers.CharField(required=False, allow_blank=True, default="")
+    is_active = serializers.BooleanField(required=False, default=True)
+
+
+class SupplierUpdateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=255, required=False)
+    phone = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    contact_person = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    note = serializers.CharField(required=False, allow_blank=True)
+    is_active = serializers.BooleanField(required=False)
+
+
+class PurchaseItemSerializer(serializers.ModelSerializer):
+    part = serializers.IntegerField(source="part_id", read_only=True)
+    part_article = serializers.CharField(source="part.article", read_only=True)
+    part_name = serializers.CharField(source="part.name", read_only=True)
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
+    unit_cost = serializers.SerializerMethodField()
+    sale_price = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        coerce_to_string=True,
+        allow_null=True,
+    )
+    line_total = serializers.SerializerMethodField()
+    reserved_for_order = serializers.IntegerField(
+        source="reserved_for_order_id",
+        read_only=True,
+        allow_null=True,
+    )
+    reserved_for_order_number = serializers.SerializerMethodField()
+    lot = serializers.IntegerField(source="lot_id", read_only=True, allow_null=True)
+
+    class Meta:
+        model = PurchaseItem
+        fields = (
+            "id",
+            "part",
+            "part_article",
+            "part_name",
+            "condition",
+            "quantity",
+            "unit_cost",
+            "sale_price",
+            "line_total",
+            "reserved_for_order",
+            "reserved_for_order_number",
+            "lot",
+        )
+        read_only_fields = fields
+
+    def get_unit_cost(self, obj: PurchaseItem) -> str | None:
+        if not user_can_view_cost(_request_user(self)):
+            return None
+        return _money(obj.unit_cost)
+
+    def get_line_total(self, obj: PurchaseItem) -> str | None:
+        if not user_can_view_cost(_request_user(self)):
+            return None
+        return _money(obj.quantity * obj.unit_cost)
+
+    def get_reserved_for_order_number(self, obj: PurchaseItem) -> str | None:
+        order = obj.reserved_for_order
+        if order is None:
+            return None
+        return order.number
+
+
+class PurchaseListSerializer(serializers.ModelSerializer):
+    supplier = serializers.IntegerField(source="supplier_id", read_only=True)
+    supplier_name = serializers.CharField(source="supplier.name", read_only=True)
+    total = serializers.SerializerMethodField()
+    created_by = serializers.IntegerField(source="created_by_id", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
+    items_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Purchase
+        fields = (
+            "id",
+            "supplier",
+            "supplier_name",
+            "date",
+            "document_number",
+            "status",
+            "total",
+            "comment",
+            "created_by",
+            "created_by_name",
+            "posted_at",
+            "voided_at",
+            "items_count",
+        )
+        read_only_fields = fields
+
+    def get_total(self, obj: Purchase) -> str | None:
+        if not user_can_view_cost(_request_user(self)):
+            return None
+        return _money(purchase_total(purchase=obj))
+
+    def get_items_count(self, obj: Purchase) -> int:
+        annotated = getattr(obj, "items_count", None)
+        if annotated is not None:
+            return int(annotated)
+        return obj.items.count()
+
+
+class PurchaseDetailSerializer(serializers.ModelSerializer):
+    supplier = serializers.IntegerField(source="supplier_id", read_only=True)
+    supplier_name = serializers.CharField(source="supplier.name", read_only=True)
+    total = serializers.SerializerMethodField()
+    created_by = serializers.IntegerField(source="created_by_id", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
+    items = PurchaseItemSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Purchase
+        fields = (
+            "id",
+            "supplier",
+            "supplier_name",
+            "date",
+            "document_number",
+            "status",
+            "total",
+            "comment",
+            "cash_transaction_id",
+            "created_by",
+            "created_by_name",
+            "posted_at",
+            "voided_at",
+            "created_at",
+            "updated_at",
+            "items",
+        )
+        read_only_fields = fields
+
+    def get_total(self, obj: Purchase) -> str | None:
+        if not user_can_view_cost(_request_user(self)):
+            return None
+        return _money(purchase_total(purchase=obj))
+
+
+class PurchaseItemWriteSerializer(serializers.Serializer):
+    part = serializers.IntegerField()
+    condition = serializers.ChoiceField(choices=LotCondition.choices)
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
+    unit_cost = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=True)
+    sale_price = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        default=None,
+        coerce_to_string=True,
+    )
+    reserved_for_order = serializers.IntegerField(required=False, allow_null=True, default=None)
+
+
+class PurchaseCreateSerializer(serializers.Serializer):
+    supplier = serializers.IntegerField()
+    date = serializers.DateField(required=False)
+    document_number = serializers.CharField(
+        max_length=64,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    comment = serializers.CharField(required=False, allow_blank=True, default="")
+    items = PurchaseItemWriteSerializer(many=True)
+
+
+class PurchaseUpdateSerializer(serializers.Serializer):
+    supplier = serializers.IntegerField(required=False)
+    date = serializers.DateField(required=False)
+    document_number = serializers.CharField(max_length=64, required=False, allow_blank=True)
+    comment = serializers.CharField(required=False, allow_blank=True)
+    items = PurchaseItemWriteSerializer(many=True, required=False)
+
+
+class PurchaseVoidSerializer(serializers.Serializer):
+    reason = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class PendingPurchaseItemSerializer(serializers.ModelSerializer):
+    purchase = serializers.IntegerField(source="purchase_id", read_only=True)
+    purchase_date = serializers.DateField(source="purchase.date", read_only=True)
+    purchase_status = serializers.CharField(source="purchase.status", read_only=True)
+    part = serializers.IntegerField(source="part_id", read_only=True)
+    part_article = serializers.CharField(source="part.article", read_only=True)
+    part_name = serializers.CharField(source="part.name", read_only=True)
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
+    unit_cost = serializers.SerializerMethodField()
+    lot = serializers.IntegerField(source="lot_id", read_only=True, allow_null=True)
+    reserved_for_order = serializers.IntegerField(source="reserved_for_order_id", read_only=True)
+
+    class Meta:
+        model = PurchaseItem
+        fields = (
+            "id",
+            "purchase",
+            "purchase_date",
+            "purchase_status",
+            "part",
+            "part_article",
+            "part_name",
+            "condition",
+            "quantity",
+            "unit_cost",
+            "lot",
+            "reserved_for_order",
+        )
+        read_only_fields = fields
+
+    def get_unit_cost(self, obj: PurchaseItem) -> str | None:
+        if not user_can_view_cost(_request_user(self)):
+            return None
+        return _money(obj.unit_cost)
+
+
+class SaleItemSerializer(serializers.ModelSerializer):
+    lot = serializers.IntegerField(source="lot_id", read_only=True)
+    lot_barcode = serializers.CharField(source="lot.barcode", read_only=True)
+    part = serializers.IntegerField(source="lot.part_id", read_only=True)
+    part_article = serializers.CharField(source="lot.part.article", read_only=True)
+    part_name = serializers.CharField(source="lot.part.name", read_only=True)
+    condition = serializers.CharField(source="lot.condition", read_only=True)
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
+    price = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=True)
+    unit_cost = serializers.SerializerMethodField()
+    line_total = serializers.SerializerMethodField()
+    line_cost = serializers.SerializerMethodField()
+    line_margin = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SaleItem
+        fields = (
+            "id",
+            "lot",
+            "lot_barcode",
+            "part",
+            "part_article",
+            "part_name",
+            "condition",
+            "quantity",
+            "price",
+            "unit_cost",
+            "line_total",
+            "line_cost",
+            "line_margin",
+        )
+        read_only_fields = fields
+
+    def get_unit_cost(self, obj: SaleItem) -> str | None:
+        if not user_can_view_cost(_request_user(self)):
+            return None
+        if obj.unit_cost is None:
+            return None
+        return _money(obj.unit_cost)
+
+    def get_line_total(self, obj: SaleItem) -> str:
+        return _money(obj.quantity * obj.price) or "0.00"
+
+    def get_line_cost(self, obj: SaleItem) -> str | None:
+        if not user_can_view_cost(_request_user(self)):
+            return None
+        if obj.unit_cost is None:
+            return None
+        return _money(obj.quantity * obj.unit_cost)
+
+    def get_line_margin(self, obj: SaleItem) -> str | None:
+        if not user_can_view_cost(_request_user(self)):
+            return None
+        if obj.unit_cost is None:
+            return None
+        return _money(obj.quantity * obj.price - obj.quantity * obj.unit_cost)
+
+
+class SaleReturnItemSerializer(serializers.ModelSerializer):
+    sale_item = serializers.IntegerField(source="sale_item_id", read_only=True)
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
+    unit_cost = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SaleReturnItem
+        fields = ("id", "sale_item", "quantity", "unit_cost")
+        read_only_fields = fields
+
+    def get_unit_cost(self, obj: SaleReturnItem) -> str | None:
+        if not user_can_view_cost(_request_user(self)):
+            return None
+        return _money(obj.unit_cost)
+
+
+class SaleReturnBriefSerializer(serializers.ModelSerializer):
+    items = SaleReturnItemSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = SaleReturn
+        fields = ("id", "date", "comment", "items")
+        read_only_fields = fields
+
+
+class SaleReturnDetailSerializer(serializers.ModelSerializer):
+    sale = serializers.IntegerField(source="sale_id", read_only=True)
+    created_by = serializers.IntegerField(source="created_by_id", read_only=True)
+    items = SaleReturnItemSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = SaleReturn
+        fields = (
+            "id",
+            "sale",
+            "date",
+            "comment",
+            "created_by",
+            "created_at",
+            "items",
+        )
+        read_only_fields = fields
+
+
+class SaleListSerializer(serializers.ModelSerializer):
+    client = serializers.IntegerField(source="client_id", read_only=True, allow_null=True)
+    client_name = serializers.SerializerMethodField()
+    discount = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=True)
+    total = serializers.SerializerMethodField()
+    cost_total = serializers.SerializerMethodField()
+    margin = serializers.SerializerMethodField()
+    created_by = serializers.IntegerField(source="created_by_id", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
+    items_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Sale
+        fields = (
+            "id",
+            "number",
+            "date",
+            "status",
+            "client",
+            "client_name",
+            "discount",
+            "total",
+            "cost_total",
+            "margin",
+            "created_by",
+            "created_by_name",
+            "posted_at",
+            "voided_at",
+            "items_count",
+        )
+        read_only_fields = fields
+
+    def _totals(self, obj: Sale):
+        cached = getattr(obj, "_sale_totals_cache", None)
+        if cached is None:
+            cached = sale_totals(sale=obj)
+            obj._sale_totals_cache = cached
+        return cached
+
+    def get_client_name(self, obj: Sale) -> str | None:
+        if obj.client_id is None:
+            return None
+        return obj.client.name
+
+    def get_total(self, obj: Sale) -> str:
+        return _money(self._totals(obj).total) or "0.00"
+
+    def get_cost_total(self, obj: Sale) -> str | None:
+        if not user_can_view_cost(_request_user(self)):
+            return None
+        return _money(self._totals(obj).cost_total)
+
+    def get_margin(self, obj: Sale) -> str | None:
+        if not user_can_view_cost(_request_user(self)):
+            return None
+        return _money(self._totals(obj).margin)
+
+    def get_items_count(self, obj: Sale) -> int:
+        annotated = getattr(obj, "items_count", None)
+        if annotated is not None:
+            return int(annotated)
+        return obj.items.count()
+
+
+class SaleDetailSerializer(SaleListSerializer):
+    comment = serializers.CharField(read_only=True)
+    items = SaleItemSerializer(many=True, read_only=True)
+    payments = serializers.SerializerMethodField()
+    returns = SaleReturnBriefSerializer(many=True, read_only=True)
+
+    class Meta(SaleListSerializer.Meta):
+        fields = (
+            *SaleListSerializer.Meta.fields,
+            "comment",
+            "items",
+            "payments",
+            "returns",
+        )
+        read_only_fields = fields
+
+    def get_payments(self, obj: Sale) -> list:
+        qs = obj.payments.select_related("user", "cash_transaction").all()
+        return PaymentSerializer(qs, many=True).data
+
+
+class SaleCreateSerializer(serializers.Serializer):
+    client = serializers.IntegerField(required=False, allow_null=True, default=None)
+    date = serializers.DateField(required=False)
+    discount = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        default="0.00",
+        coerce_to_string=True,
+    )
+    comment = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class SaleUpdateSerializer(serializers.Serializer):
+    client = serializers.IntegerField(required=False, allow_null=True)
+    date = serializers.DateField(required=False)
+    discount = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        coerce_to_string=True,
+    )
+    comment = serializers.CharField(required=False, allow_blank=True)
+
+
+class SaleItemWriteSerializer(serializers.Serializer):
+    lot = serializers.IntegerField(required=False, allow_null=True, default=None)
+    part = serializers.IntegerField(required=False, allow_null=True, default=None)
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
+    price = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        default=None,
+        coerce_to_string=True,
+    )
+
+    def validate(self, attrs: dict) -> dict:
+        lot = attrs.get("lot")
+        part = attrs.get("part")
+        has_lot = lot is not None
+        has_part = part is not None
+        if has_lot == has_part:
+            raise serializers.ValidationError(
+                {
+                    "lot": ["Укажите ровно одно из полей: lot или part"],
+                    "part": ["Укажите ровно одно из полей: lot или part"],
+                },
+            )
+        return attrs
+
+
+class SalePostSerializer(serializers.Serializer):
+    method = serializers.ChoiceField(choices=PaymentMethod.choices)
+
+
+class SaleVoidSerializer(serializers.Serializer):
+    reason = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class SaleReturnItemWriteSerializer(serializers.Serializer):
+    sale_item = serializers.IntegerField()
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
+
+
+class SaleReturnCreateSerializer(serializers.Serializer):
+    items = SaleReturnItemWriteSerializer(many=True)
+    method = serializers.ChoiceField(choices=PaymentMethod.choices)
+    comment = serializers.CharField(required=False, allow_blank=True, default="")
+
+    def validate_items(self, value: list) -> list:
+        if not value:
+            raise serializers.ValidationError("Добавьте хотя бы одну позицию")
+        return value

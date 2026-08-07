@@ -1,0 +1,189 @@
+from __future__ import annotations
+
+import pytest
+from django.contrib.auth.models import Group, Permission
+from django.urls import clear_url_caches, path
+from rest_framework.response import Response
+from rest_framework.test import APIClient
+from rest_framework.views import APIView
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from apps.accounts.cookies import REFRESH_COOKIE_NAME
+from apps.common.permissions import RolePermission
+from tests.factories import make_admin, make_receptionist, make_technician
+
+
+@pytest.fixture
+def api() -> APIClient:
+    return APIClient()
+
+
+def _auth_header(user) -> dict[str, str]:
+    access = str(RefreshToken.for_user(user).access_token)
+    return {"HTTP_AUTHORIZATION": f"Bearer {access}"}
+
+
+def _ensure_admin_user_perms(user) -> None:
+    admin_group = Group.objects.get(name="admin")
+    perms = Permission.objects.filter(
+        content_type__app_label="accounts",
+        codename__in=["view_user", "add_user", "change_user", "delete_user"],
+    )
+    admin_group.permissions.set(perms)
+    user.groups.set([admin_group])
+
+
+@pytest.mark.django_db
+def test_login_ok(api: APIClient) -> None:
+    make_admin(username="boss", password="secret123")
+    response = api.post(
+        "/api/v1/auth/login/",
+        {"username": "boss", "password": "secret123"},
+        format="json",
+    )
+    assert response.status_code == 200
+    assert "access" in response.data
+    assert REFRESH_COOKIE_NAME in response.cookies
+    cookie = response.cookies[REFRESH_COOKIE_NAME]
+    assert cookie["httponly"]
+    assert str(cookie.get("samesite", "")).lower() == "lax"
+
+
+@pytest.mark.django_db
+def test_login_bad_credentials(api: APIClient) -> None:
+    make_admin(username="boss", password="secret123")
+    response = api.post(
+        "/api/v1/auth/login/",
+        {"username": "boss", "password": "wrong"},
+        format="json",
+    )
+    assert response.status_code == 401
+    assert response.data["code"] == "invalid_credentials"
+
+
+@pytest.mark.django_db
+def test_login_inactive_user(api: APIClient) -> None:
+    make_admin(username="boss", password="secret123", is_active=False)
+    response = api.post(
+        "/api/v1/auth/login/",
+        {"username": "boss", "password": "secret123"},
+        format="json",
+    )
+    assert response.status_code == 401
+    assert response.data["code"] == "user_inactive"
+
+
+@pytest.mark.django_db
+def test_refresh_and_logout_blacklist(api: APIClient) -> None:
+    make_admin(username="boss", password="secret123")
+    login = api.post(
+        "/api/v1/auth/login/",
+        {"username": "boss", "password": "secret123"},
+        format="json",
+    )
+    assert login.status_code == 200
+    refresh_value = login.cookies[REFRESH_COOKIE_NAME].value
+    access = login.data["access"]
+
+    api.cookies[REFRESH_COOKIE_NAME] = refresh_value
+    refreshed = api.post("/api/v1/auth/refresh/", format="json")
+    assert refreshed.status_code == 200
+    assert "access" in refreshed.data
+
+    api.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
+    logout = api.post("/api/v1/auth/logout/", format="json")
+    assert logout.status_code == 204
+
+    api.credentials()
+    api.cookies[REFRESH_COOKIE_NAME] = refresh_value
+    after_logout = api.post("/api/v1/auth/refresh/", format="json")
+    assert after_logout.status_code == 401
+    assert after_logout.data["code"] == "invalid_refresh"
+
+
+@pytest.mark.django_db
+def test_me_permissions_differ_by_role(api: APIClient) -> None:
+    admin = make_admin(username="admin1", password="secret123")
+    tech = make_technician(username="tech1", password="secret123")
+    _ensure_admin_user_perms(admin)
+
+    admin_me = api.get("/api/v1/auth/me/", **_auth_header(admin))
+    tech_me = api.get("/api/v1/auth/me/", **_auth_header(tech))
+
+    assert admin_me.status_code == 200
+    assert tech_me.status_code == 200
+    assert admin_me.data["role"] == "admin"
+    assert tech_me.data["role"] == "technician"
+    assert "accounts.view_user" in admin_me.data["permissions"]
+    assert "accounts.view_user" not in tech_me.data["permissions"]
+    assert set(admin_me.data["permissions"]) != set(tech_me.data["permissions"])
+
+
+class _RequireViewUser(RolePermission):
+    permission_codenames = ("accounts.view_user",)
+
+
+class _ProtectedPingView(APIView):
+    permission_classes = [_RequireViewUser]
+
+    def get(self, _request):
+        return Response({"detail": "ok"})
+
+
+@pytest.mark.django_db
+def test_role_permission_rejects_unauthorized(api: APIClient, settings) -> None:
+    class _Urls:
+        urlpatterns = [
+            path("api/v1/test-protected/", _ProtectedPingView.as_view()),
+        ]
+
+    settings.ROOT_URLCONF = _Urls
+    clear_url_caches()
+
+    receptionist = make_receptionist(username="rec1", password="secret123")
+    admin = make_admin(username="admin2", password="secret123")
+    _ensure_admin_user_perms(admin)
+
+    denied = api.get("/api/v1/test-protected/", **_auth_header(receptionist))
+    assert denied.status_code == 403
+
+    allowed = api.get("/api/v1/test-protected/", **_auth_header(admin))
+    assert allowed.status_code == 200
+    assert allowed.data["detail"] == "ok"
+
+
+@pytest.mark.django_db
+def test_users_list_admin_only(api: APIClient) -> None:
+    admin = make_admin(username="admin3", password="secret123")
+    tech = make_technician(username="tech2", password="secret123")
+    _ensure_admin_user_perms(admin)
+
+    denied = api.get("/api/v1/users/", **_auth_header(tech))
+    assert denied.status_code == 403
+
+    ok = api.get("/api/v1/users/", **_auth_header(admin))
+    assert ok.status_code == 200
+    assert ok.data["count"] >= 2
+
+
+@pytest.mark.django_db
+def test_admin_creates_user_with_role(api: APIClient) -> None:
+    admin = make_admin(username="admin4", password="secret123")
+    _ensure_admin_user_perms(admin)
+
+    response = api.post(
+        "/api/v1/users/",
+        {
+            "username": "new_rec",
+            "password": "secret123",
+            "full_name": "Новый Приёмщик",
+            "phone": "+7000",
+            "role": "receptionist",
+            "is_active": True,
+        },
+        format="json",
+        **_auth_header(admin),
+    )
+    assert response.status_code == 201
+    assert response.data["role"] == "receptionist"
+    assert response.data["full_name"] == "Новый Приёмщик"

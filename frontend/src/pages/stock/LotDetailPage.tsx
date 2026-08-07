@@ -1,0 +1,172 @@
+import { Alert, Descriptions, Space, Table, Tag, Typography } from "antd";
+import type { ColumnsType } from "antd/es/table";
+import dayjs from "dayjs";
+import { Link, useParams } from "react-router-dom";
+import { getApiErrorDetail } from "@/api/errors";
+import { useLot } from "@/api/hooks/useLots";
+import type { LotCondition, LotSource, MovementKind, StockMovement } from "@/api/types";
+import { useAuth } from "@/auth/useAuth";
+import { LOT_CONDITION_LABELS, LOT_SOURCE_LABELS, MOVEMENT_KIND_LABELS } from "@/shared/labels";
+import { formatMoney } from "@/shared/money";
+import { PERM_VIEW_COST } from "@/shared/permissions";
+import { formatQuantity } from "@/shared/quantity";
+
+export function LotDetailPage() {
+  const { id } = useParams();
+  const lotId = id ? Number.parseInt(id, 10) : undefined;
+  const lotQuery = useLot(Number.isFinite(lotId) ? lotId : undefined);
+  const { hasPermission } = useAuth();
+  const canViewCost = hasPermission(PERM_VIEW_COST);
+
+  if (lotQuery.isError) {
+    return (
+      <Alert
+        type="error"
+        showIcon
+        message={getApiErrorDetail(lotQuery.error, "Не удалось загрузить партию")}
+      />
+    );
+  }
+
+  const lot = lotQuery.data;
+
+  const movementColumns: ColumnsType<StockMovement> = [
+    {
+      title: "Дата",
+      dataIndex: "created_at",
+      key: "created_at",
+      render: (v: string) => dayjs(v).format("DD.MM.YYYY HH:mm"),
+    },
+    {
+      title: "Вид",
+      dataIndex: "kind",
+      key: "kind",
+      render: (v: MovementKind) => MOVEMENT_KIND_LABELS[v] ?? v,
+    },
+    {
+      title: "Склад",
+      dataIndex: "warehouse_name",
+      key: "warehouse_name",
+    },
+    {
+      title: "Владелец",
+      dataIndex: "owner",
+      key: "owner",
+      render: (v: number | null) => (v == null ? "Сервис" : `#${v}`),
+    },
+    {
+      title: "Количество",
+      dataIndex: "quantity",
+      key: "quantity",
+      render: (v: string) => formatQuantity(v),
+    },
+    {
+      title: "Документ",
+      dataIndex: "document_ref",
+      key: "document_ref",
+      render: (v: string) => v || "—",
+    },
+    {
+      title: "Комментарий",
+      dataIndex: "comment",
+      key: "comment",
+      ellipsis: true,
+    },
+  ];
+
+  return (
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Space style={{ width: "100%", justifyContent: "space-between" }}>
+        <Typography.Title level={3} style={{ margin: 0 }}>
+          Партия {lot?.barcode || (lotId ? `#${lotId}` : "")}
+        </Typography.Title>
+        <Link to="/stock">← К остаткам</Link>
+      </Space>
+
+      <Descriptions bordered size="small" column={2}>
+        <Descriptions.Item label="Номенклатура">
+          {lot
+            ? `${lot.part_article ?? ""} ${lot.part_name ?? ""}`.trim() || `ID ${lot.part}`
+            : "—"}
+        </Descriptions.Item>
+        <Descriptions.Item label="Состояние">
+          {lot ? (
+            <Tag>{LOT_CONDITION_LABELS[lot.condition as LotCondition] ?? lot.condition}</Tag>
+          ) : (
+            "—"
+          )}
+        </Descriptions.Item>
+        <Descriptions.Item label="Источник">
+          {lot ? (LOT_SOURCE_LABELS[lot.source as LotSource] ?? lot.source) : "—"}
+        </Descriptions.Item>
+        <Descriptions.Item label="Продажа">
+          {lot == null ? (
+            "—"
+          ) : lot.is_sellable === false || lot.source === "client" ? (
+            <Tag color="orange">Давальческая · не для продажи</Tag>
+          ) : (
+            <Tag color="success">Можно продавать</Tag>
+          )}
+        </Descriptions.Item>
+        <Descriptions.Item label="Документ-основание">{lot?.source_ref || "—"}</Descriptions.Item>
+        <Descriptions.Item label="Поступление">
+          {lot ? dayjs(lot.received_at).format("DD.MM.YYYY HH:mm") : "—"}
+        </Descriptions.Item>
+        <Descriptions.Item label="Остаток">
+          {lot ? formatQuantity(lot.balance) : "—"}
+        </Descriptions.Item>
+        {canViewCost ? (
+          <Descriptions.Item label="Себестоимость">
+            {lot?.unit_cost != null ? formatMoney(lot.unit_cost) : "—"}
+          </Descriptions.Item>
+        ) : null}
+        <Descriptions.Item label="Цена партии">
+          {lot?.sale_price != null ? formatMoney(lot.sale_price) : "из номенклатуры"}
+        </Descriptions.Item>
+        <Descriptions.Item label="Комментарий" span={2}>
+          {lot?.note || "—"}
+        </Descriptions.Item>
+      </Descriptions>
+
+      <div>
+        <Typography.Title level={5}>Текущее размещение</Typography.Title>
+        <Table
+          size="small"
+          rowKey={(row) => `${row.warehouse_id}-${row.owner_id ?? "service"}`}
+          loading={lotQuery.isLoading}
+          dataSource={lot?.placements ?? []}
+          pagination={false}
+          columns={[
+            { title: "Склад", dataIndex: "warehouse_name", key: "warehouse_name" },
+            {
+              title: "Владелец",
+              dataIndex: "owner_name",
+              key: "owner_name",
+              render: (v: string | null) => v ?? "Сервис",
+            },
+            {
+              title: "Количество",
+              dataIndex: "quantity",
+              key: "quantity",
+              render: (v: string) => formatQuantity(v),
+            },
+          ]}
+          locale={{ emptyText: "Нет размещений с остатком" }}
+        />
+      </div>
+
+      <div>
+        <Typography.Title level={5}>История движений</Typography.Title>
+        <Table<StockMovement>
+          size="small"
+          rowKey="id"
+          loading={lotQuery.isLoading}
+          columns={movementColumns}
+          dataSource={(lot?.movements ?? []) as StockMovement[]}
+          pagination={false}
+          locale={{ emptyText: "Движений пока нет" }}
+        />
+      </div>
+    </Space>
+  );
+}

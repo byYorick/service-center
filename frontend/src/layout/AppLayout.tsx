@@ -1,0 +1,296 @@
+import { Breadcrumb, Button, Flex, Layout, Menu, Typography, theme } from "antd";
+import {
+  AppstoreOutlined,
+  DatabaseOutlined,
+  FileTextOutlined,
+  HomeOutlined,
+  LogoutOutlined,
+  RetweetOutlined,
+  SettingOutlined,
+  ShoppingCartOutlined,
+  ShoppingOutlined,
+  ShopOutlined,
+  TeamOutlined,
+  ToolOutlined,
+  UserOutlined,
+  UsergroupAddOutlined,
+  WalletOutlined,
+} from "@ant-design/icons";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useMemo, type ReactNode } from "react";
+import { useAuth } from "@/auth/useAuth";
+import {
+  canViewLoanerFund,
+  PERM_VIEW_PURCHASE,
+  PERM_VIEW_SALE,
+  PERM_VIEW_USERS,
+  ROLE_LABELS,
+} from "@/shared/permissions";
+
+const { Header, Sider, Content } = Layout;
+
+type MenuDef = {
+  key: string;
+  label: string;
+  icon: ReactNode;
+  path: string;
+  permission?: string;
+  /** Если задано — пункт виден только при true. */
+  visible?: boolean;
+};
+
+function buildMenuItems(canSeeLoaners: boolean): MenuDef[] {
+  return [
+    { key: "home", label: "Главная", icon: <HomeOutlined />, path: "/" },
+    {
+      key: "clients",
+      label: "Клиенты",
+      icon: <UsergroupAddOutlined />,
+      path: "/clients",
+    },
+    {
+      key: "parts",
+      label: "Номенклатура",
+      icon: <AppstoreOutlined />,
+      path: "/parts",
+    },
+    {
+      key: "stock",
+      label: "Остатки",
+      icon: <DatabaseOutlined />,
+      path: "/stock",
+    },
+    {
+      key: "orders",
+      label: "Заказы",
+      icon: <FileTextOutlined />,
+      path: "/orders",
+    },
+    {
+      key: "loaners",
+      label: "Подменный фонд",
+      icon: <RetweetOutlined />,
+      path: "/loaners",
+      visible: canSeeLoaners,
+    },
+    {
+      key: "purchases",
+      label: "Закупки",
+      icon: <ShoppingCartOutlined />,
+      path: "/purchases",
+      permission: PERM_VIEW_PURCHASE,
+    },
+    {
+      key: "work-types",
+      label: "Виды работ",
+      icon: <ToolOutlined />,
+      path: "/work-types",
+    },
+    {
+      key: "suppliers",
+      label: "Поставщики",
+      icon: <ShoppingOutlined />,
+      path: "/suppliers",
+    },
+    {
+      key: "company-settings",
+      label: "Организация",
+      icon: <SettingOutlined />,
+      path: "/settings/company",
+    },
+    {
+      key: "users",
+      label: "Сотрудники",
+      icon: <TeamOutlined />,
+      path: "/users",
+      permission: PERM_VIEW_USERS,
+    },
+    {
+      key: "cash",
+      label: "Касса",
+      icon: <WalletOutlined />,
+      path: "/cash",
+    },
+    {
+      key: "sales",
+      label: "Продажи",
+      icon: <ShopOutlined />,
+      path: "/sales",
+      permission: PERM_VIEW_SALE,
+    },
+  ];
+}
+
+function breadcrumbsFor(pathname: string): { title: string }[] {
+  if (pathname.startsWith("/clients/")) {
+    return [{ title: "Главная" }, { title: "Клиенты" }, { title: "Карточка" }];
+  }
+  if (pathname.startsWith("/clients")) {
+    return [{ title: "Главная" }, { title: "Клиенты" }];
+  }
+  if (pathname.startsWith("/parts")) {
+    return [{ title: "Главная" }, { title: "Номенклатура" }];
+  }
+  if (pathname.startsWith("/stock/lots/")) {
+    return [{ title: "Главная" }, { title: "Остатки" }, { title: "Партия" }];
+  }
+  if (pathname.startsWith("/stock/transfers")) {
+    return [{ title: "Главная" }, { title: "Остатки" }, { title: "Перемещение" }];
+  }
+  if (pathname.startsWith("/stock/write-offs")) {
+    return [{ title: "Главная" }, { title: "Остатки" }, { title: "Списание" }];
+  }
+  if (pathname.startsWith("/stock/inventories/")) {
+    return [
+      { title: "Главная" },
+      { title: "Остатки" },
+      { title: "Инвентаризации" },
+      { title: "Документ" },
+    ];
+  }
+  if (pathname.startsWith("/stock/inventories")) {
+    return [{ title: "Главная" }, { title: "Остатки" }, { title: "Инвентаризации" }];
+  }
+  if (pathname.startsWith("/stock")) {
+    return [{ title: "Главная" }, { title: "Остатки" }];
+  }
+  if (pathname.startsWith("/work-types")) {
+    return [{ title: "Главная" }, { title: "Виды работ" }];
+  }
+  if (pathname.startsWith("/purchases/") && pathname !== "/purchases/new") {
+    return [{ title: "Главная" }, { title: "Закупки" }, { title: "Документ" }];
+  }
+  if (pathname === "/purchases/new") {
+    return [{ title: "Главная" }, { title: "Закупки" }, { title: "Новая" }];
+  }
+
+  if (pathname.startsWith("/orders/")) {
+    return [{ title: "Главная" }, { title: "Заказы" }, { title: "Карточка" }];
+  }
+  if (pathname.startsWith("/orders")) {
+    return [{ title: "Главная" }, { title: "Заказы" }];
+  }
+  if (pathname.startsWith("/purchases")) {
+    return [{ title: "Главная" }, { title: "Закупки" }];
+  }
+  if (pathname.startsWith("/suppliers")) {
+    return [{ title: "Главная" }, { title: "Поставщики" }];
+  }
+  if (pathname.startsWith("/settings/company")) {
+    return [{ title: "Главная" }, { title: "Организация" }];
+  }
+  if (pathname.startsWith("/users")) {
+    return [{ title: "Главная" }, { title: "Сотрудники" }];
+  }
+  if (pathname.startsWith("/reports/cash-shift")) {
+    return [{ title: "Главная" }, { title: "Касса" }, { title: "Отчёт за смену" }];
+  }
+  if (pathname.startsWith("/reports/loaners-on-hand")) {
+    return [{ title: "Главная" }, { title: "Подменный фонд" }, { title: "На руках" }];
+  }
+  if (pathname.startsWith("/loaners/")) {
+    return [{ title: "Главная" }, { title: "Подменный фонд" }, { title: "Единица" }];
+  }
+  if (pathname.startsWith("/loaners")) {
+    return [{ title: "Главная" }, { title: "Подменный фонд" }];
+  }
+  if (pathname.startsWith("/cash")) {
+    return [{ title: "Главная" }, { title: "Касса" }];
+  }
+  if (pathname.startsWith("/sales/") && pathname !== "/sales/new") {
+    return [{ title: "Главная" }, { title: "Продажи" }, { title: "Документ" }];
+  }
+  if (pathname === "/sales/new") {
+    return [{ title: "Главная" }, { title: "Продажи" }, { title: "Новая" }];
+  }
+  if (pathname.startsWith("/sales")) {
+    return [{ title: "Главная" }, { title: "Продажи" }];
+  }
+  return [{ title: "Главная" }];
+}
+
+export function AppLayout() {
+  const { me, hasPermission, logout, role, permissions } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const {
+    token: { colorBgContainer, borderRadiusLG },
+  } = theme.useToken();
+
+  const canSeeLoaners = canViewLoanerFund(role, permissions);
+  const menuDefs = useMemo(() => buildMenuItems(canSeeLoaners), [canSeeLoaners]);
+
+  const items = useMemo(
+    () =>
+      menuDefs
+        .filter((item) => item.visible !== false)
+        .filter((item) => !item.permission || hasPermission(item.permission))
+        .map((item) => ({
+          key: item.key,
+          icon: item.icon,
+          label: <Link to={item.path}>{item.label}</Link>,
+        })),
+    [hasPermission, menuDefs],
+  );
+
+  const selectedKey =
+    menuDefs.find((item) =>
+      item.path === "/" ? location.pathname === "/" : location.pathname.startsWith(item.path),
+    )?.key ?? "home";
+
+  const displayName = me?.full_name || me?.username || "Сотрудник";
+  const roleLabel = me?.role ? (ROLE_LABELS[me.role] ?? me.role) : "";
+
+  return (
+    <Layout style={{ minHeight: "100vh" }}>
+      <Sider breakpoint="lg" collapsedWidth={64}>
+        <Flex vertical gap={4} style={{ padding: 16 }}>
+          <Typography.Text strong style={{ color: "#fff" }}>
+            Сервисный центр
+          </Typography.Text>
+          <Typography.Text style={{ color: "rgba(255,255,255,0.65)", fontSize: 12 }}>
+            Учётная система
+          </Typography.Text>
+        </Flex>
+        <Menu theme="dark" mode="inline" selectedKeys={[selectedKey]} items={items} />
+      </Sider>
+      <Layout>
+        <Header style={{ background: colorBgContainer, paddingInline: 24 }}>
+          <Flex align="center" justify="space-between">
+            <Breadcrumb items={breadcrumbsFor(location.pathname)} />
+            <Flex align="center" gap="middle">
+              <Flex align="center" gap="small">
+                <UserOutlined />
+                <Typography.Text>
+                  {displayName}
+                  {roleLabel ? ` · ${roleLabel}` : ""}
+                </Typography.Text>
+              </Flex>
+              <Button
+                icon={<LogoutOutlined />}
+                onClick={async () => {
+                  await logout();
+                  navigate("/login", { replace: true });
+                }}
+              >
+                Выйти
+              </Button>
+            </Flex>
+          </Flex>
+        </Header>
+        <Content style={{ margin: 24 }}>
+          <div
+            style={{
+              padding: 24,
+              minHeight: 360,
+              background: colorBgContainer,
+              borderRadius: borderRadiusLG,
+            }}
+          >
+            <Outlet />
+          </div>
+        </Content>
+      </Layout>
+    </Layout>
+  );
+}

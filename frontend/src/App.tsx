@@ -1,48 +1,181 @@
-import { Typography, Card, Spin, Alert, Space, Layout } from "antd";
-import { useHealth } from "./api/hooks/useHealth";
-
-const { Title, Text, Paragraph } = Typography;
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "@/auth/AuthProvider";
+import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { RoleGate } from "@/components/RoleGate";
+import { AppLayout } from "@/layout/AppLayout";
+import { HomePage } from "@/pages/HomePage";
+import { LoginPage } from "@/pages/LoginPage";
+import { ClientDetailPage } from "@/pages/clients/ClientDetailPage";
+import { ClientsPage } from "@/pages/clients/ClientsPage";
+import { OrderDetailPage } from "@/pages/orders/OrderDetailPage";
+import { OrdersPage } from "@/pages/orders/OrdersPage";
+import { PartsPage } from "@/pages/parts/PartsPage";
+import { PurchaseDetailPage } from "@/pages/purchases/PurchaseDetailPage";
+import { PurchasesPage } from "@/pages/purchases/PurchasesPage";
+import { CompanySettingsPage } from "@/pages/settings/CompanySettingsPage";
+import { InventoriesPage } from "@/pages/stock/InventoriesPage";
+import { InventoryDetailPage } from "@/pages/stock/InventoryDetailPage";
+import { LotDetailPage } from "@/pages/stock/LotDetailPage";
+import { StockPage } from "@/pages/stock/StockPage";
+import { TransferPage } from "@/pages/stock/TransferPage";
+import { WarehouseOpsRoute } from "@/pages/stock/WarehouseOpsRoute";
+import { WriteOffPage } from "@/pages/stock/WriteOffPage";
+import { SuppliersPage } from "@/pages/suppliers/SuppliersPage";
+import { UsersPage } from "@/pages/users/UsersPage";
+import { WorkTypesPage } from "@/pages/workTypes/WorkTypesPage";
+import {
+  PERM_ADD_PURCHASE,
+  PERM_ADD_SALE,
+  PERM_VIEW_PURCHASE,
+  PERM_VIEW_SALE,
+  PERM_VIEW_USERS,
+} from "@/shared/permissions";
+import { ClientReceiptCreatePage } from "@/pages/clients/ClientReceiptCreatePage";
+import { ClientReceiptDetailPage } from "@/pages/clients/ClientReceiptDetailPage";
+import { ClientStockReconciliationPage } from "@/pages/clients/ClientStockReconciliationPage";
+import { CashPage } from "@/pages/cash/CashPage";
+import { CashShiftReportPage } from "@/pages/cash/CashShiftReportPage";
+import { SaleDetailPage } from "@/pages/sales/SaleDetailPage";
+import { SalesPage } from "@/pages/sales/SalesPage";
+import { LoanerDetailPage } from "@/pages/loaners/LoanerDetailPage";
+import { LoanersOnHandPage } from "@/pages/loaners/LoanersOnHandPage";
+import { LoanersPage } from "@/pages/loaners/LoanersPage";
 
 export default function App() {
-  const { data, isLoading, isError, error } = useHealth();
-
   return (
-    <Layout>
-      <Layout.Content>
-        <Space direction="vertical" size="large">
-          <div>
-            <Title level={2}>Сервисный центр</Title>
-            <Paragraph type="secondary">
-              Каркас инфраструктуры (слой 01). Ниже — ответ <Text code>/api/v1/health</Text>.
-            </Paragraph>
-          </div>
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route
+            element={
+              <ProtectedRoute>
+                <AppLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<HomePage />} />
+            <Route
+              path="users"
+              element={
+                <ProtectedRoute permission={PERM_VIEW_USERS}>
+                  <UsersPage />
+                </ProtectedRoute>
+              }
+            />
+            {/* Справочники: чтение — любой аутентифицированный (контракт 03). */}
+            <Route path="clients" element={<ClientsPage />} />
+            <Route path="clients/:id" element={<ClientDetailPage />} />
 
-          <Card title="Состояние API">
-            {isLoading && <Spin tip="Загрузка…" />}
-            {isError && (
-              <Alert
-                type="error"
-                showIcon
-                message="Не удалось получить health"
-                description={error instanceof Error ? error.message : "Неизвестная ошибка"}
-              />
-            )}
-            {data && (
-              <Space direction="vertical">
-                <Text>
-                  Статус: <Text strong>{data.status}</Text>
-                </Text>
-                <Text>
-                  База данных:{" "}
-                  <Text strong type={data.database ? "success" : "danger"}>
-                    {data.database ? "доступна" : "недоступна"}
-                  </Text>
-                </Text>
-              </Space>
-            )}
-          </Card>
-        </Space>
-      </Layout.Content>
-    </Layout>
+            <Route path="clients/:id/receipts/new" element={<ClientReceiptCreatePage />} />
+            <Route path="clients/:id/receipts/:receiptId" element={<ClientReceiptDetailPage />} />
+            <Route
+              path="clients/:id/stock/reconciliation"
+              element={<ClientStockReconciliationPage />}
+            />
+            <Route path="parts" element={<PartsPage />} />
+            <Route path="work-types" element={<WorkTypesPage />} />
+            <Route path="suppliers" element={<SuppliersPage />} />
+            <Route path="settings/company" element={<CompanySettingsPage />} />
+            {/* Заказ-наряды (контракт 06): мастер — только свои на сервере (BR-40). */}
+            <Route path="orders" element={<OrdersPage />} />
+            <Route path="orders/:id" element={<OrderDetailPage />} />
+            {/* Закупки (контракт 05). */}
+            <Route
+              path="purchases"
+              element={
+                <RoleGate permission={PERM_VIEW_PURCHASE}>
+                  <PurchasesPage />
+                </RoleGate>
+              }
+            />
+            <Route
+              path="purchases/new"
+              element={
+                <RoleGate permission={PERM_ADD_PURCHASE}>
+                  <PurchaseDetailPage />
+                </RoleGate>
+              }
+            />
+            <Route
+              path="purchases/:id"
+              element={
+                <RoleGate permission={PERM_VIEW_PURCHASE}>
+                  <PurchaseDetailPage />
+                </RoleGate>
+              }
+            />
+            {/* Склад (контракт 04): остатки — всем; операции — storekeeper/admin. */}
+            <Route path="stock" element={<StockPage />} />
+            <Route path="stock/lots/:id" element={<LotDetailPage />} />
+            <Route
+              path="stock/transfers"
+              element={
+                <WarehouseOpsRoute>
+                  <TransferPage />
+                </WarehouseOpsRoute>
+              }
+            />
+            <Route
+              path="stock/write-offs"
+              element={
+                <WarehouseOpsRoute>
+                  <WriteOffPage />
+                </WarehouseOpsRoute>
+              }
+            />
+            <Route
+              path="stock/inventories"
+              element={
+                <WarehouseOpsRoute>
+                  <InventoriesPage />
+                </WarehouseOpsRoute>
+              }
+            />
+            <Route
+              path="stock/inventories/:id"
+              element={
+                <WarehouseOpsRoute>
+                  <InventoryDetailPage />
+                </WarehouseOpsRoute>
+              }
+            />
+            {/* Касса и отчёт за смену (контракт 08). */}
+            <Route path="cash" element={<CashPage />} />
+            <Route path="reports/cash-shift" element={<CashShiftReportPage />} />
+            {/* Продажи (контракт 09). */}
+            <Route
+              path="sales"
+              element={
+                <RoleGate permission={PERM_VIEW_SALE}>
+                  <SalesPage />
+                </RoleGate>
+              }
+            />
+            <Route
+              path="sales/new"
+              element={
+                <RoleGate permission={PERM_ADD_SALE}>
+                  <SaleDetailPage />
+                </RoleGate>
+              }
+            />
+            <Route
+              path="sales/:id"
+              element={
+                <RoleGate permission={PERM_VIEW_SALE}>
+                  <SaleDetailPage />
+                </RoleGate>
+              }
+            />
+            {/* Подменный фонд (контракт 10). */}
+            <Route path="loaners" element={<LoanersPage />} />
+            <Route path="loaners/:id" element={<LoanerDetailPage />} />
+            <Route path="reports/loaners-on-hand" element={<LoanersOnHandPage />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }

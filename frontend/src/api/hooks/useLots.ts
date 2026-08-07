@@ -1,0 +1,107 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiClient } from "../client";
+import { keys } from "../keys";
+import type { ListQueryParams } from "../listParams";
+import { toStockSearchParams } from "./useStock";
+import type {
+  PaginatedLotList,
+  PickPreview,
+  StockLotDetail,
+  StockMovement,
+  StockTransferResult,
+  StockTransferWrite,
+  StockWriteOffWrite,
+} from "../types";
+
+export function useLots(params?: ListQueryParams, enabled = true) {
+  return useQuery({
+    queryKey: keys.lots.list(params),
+    enabled,
+    queryFn: async (): Promise<PaginatedLotList> => {
+      const { data } = await apiClient.get<PaginatedLotList>("/lots/", {
+        params: toStockSearchParams(params),
+      });
+      return data;
+    },
+  });
+}
+
+export function useLot(id: number | undefined) {
+  return useQuery({
+    queryKey: keys.lots.detail(id ?? 0),
+    enabled: Boolean(id),
+    queryFn: async (): Promise<StockLotDetail> => {
+      const { data } = await apiClient.get<StockLotDetail>(`/lots/${id}/`);
+      return data;
+    },
+  });
+}
+
+export type PickPreviewQuery = {
+  quantity: string;
+  warehouse: number;
+  condition?: string;
+  /** null / "service" — собственность сервиса; undefined — не передавать */
+  owner?: number | null | "service";
+};
+
+/**
+ * FIFO-превью по контракту: GET /lots/{id}/pick-preview/.
+ * `lotId` — любая партия номенклатуры (бэкенд берёт part); обычно самая ранняя.
+ */
+export function useLotPickPreview(
+  lotId: number | undefined,
+  params: PickPreviewQuery | undefined,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: keys.lots.pickPreview(lotId ?? 0, params),
+    enabled: Boolean(lotId && params?.quantity && params.warehouse && enabled),
+    queryFn: async (): Promise<PickPreview> => {
+      const query: Record<string, string> = {
+        quantity: params!.quantity,
+        warehouse: String(params!.warehouse),
+      };
+      if (params!.condition) {
+        query.condition = params!.condition;
+      }
+      if (params!.owner === null || params!.owner === "service") {
+        query.owner = "";
+      } else if (params!.owner !== undefined) {
+        query.owner = String(params!.owner);
+      }
+      const { data } = await apiClient.get<PickPreview>(`/lots/${lotId}/pick-preview/`, {
+        params: query,
+      });
+      return data;
+    },
+  });
+}
+
+export function useCreateTransfer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: StockTransferWrite) => {
+      const { data } = await apiClient.post<StockTransferResult>("/stock/transfers/", payload);
+      return data;
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.stock.all });
+      await queryClient.invalidateQueries({ queryKey: keys.lots.all });
+    },
+  });
+}
+
+export function useCreateWriteOff() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: StockWriteOffWrite) => {
+      const { data } = await apiClient.post<StockMovement>("/stock/write-offs/", payload);
+      return data;
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.stock.all });
+      await queryClient.invalidateQueries({ queryKey: keys.lots.all });
+    },
+  });
+}

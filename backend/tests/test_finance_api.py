@@ -1,0 +1,397 @@
+"""API-тесты кассы и оплат (слой 08, уровень API)."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+from django.contrib.auth.models import Group, Permission
+from django.contrib.contenttypes.models import ContentType
+from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from apps.finance.models import CashDirection, CashKind, CashTransaction, Payment, PaymentMethod
+from apps.finance.services import cash as cash_service
+from apps.orders.models import OrderStatus, RepairOrder
+from apps.orders.services import works as works_service
+from tests.factories import (
+    WorkTypeFactory,
+    make_admin,
+    make_receptionist,
+    make_storekeeper,
+    make_technician,
+)
+from tests.factories.orders import RepairOrderFactory
+
+
+@pytest.fixture
+def api() -> APIClient:
+    return APIClient()
+
+
+def _auth(user) -> dict[str, str]:
+    access = str(RefreshToken.for_user(user).access_token)
+    return {"HTTP_AUTHORIZATION": f"Bearer {access}"}
+
+
+def _grant_finance_api_perms() -> None:
+    from django.apps import apps as django_apps
+    from django.contrib.auth.management import create_permissions
+
+    for app_config in django_apps.get_app_configs():
+        app_config.models_module = True
+        create_permissions(app_config, verbosity=0)
+        app_config.models_module = None
+
+    def add_perms(group_name: str, specs: list[tuple[str, str, list[str]]]) -> None:
+        group, _ = Group.objects.get_or_create(name=group_name)
+        for app_label, model, codenames in specs:
+            perms = Permission.objects.filter(
+                content_type__app_label=app_label,
+                content_type__model=model,
+                codename__in=codenames,
+            )
+            group.permissions.add(*perms)
+
+    for role in ("admin", "receptionist", "technician", "storekeeper"):
+        add_perms(
+            role,
+            [
+                ("orders", "repairorder", ["view_repairorder"]),
+                ("orders", "statuschange", ["view_statuschange"]),
+                ("orders", "orderwork", ["view_orderwork"]),
+                ("orders", "orderpart", ["view_orderpart"]),
+            ],
+        )
+
+    for role in ("admin", "receptionist"):
+        add_perms(
+            role,
+            [
+                ("orders", "repairorder", ["add_repairorder", "change_repairorder"]),
+                ("orders", "statuschange", ["add_statuschange"]),
+                (
+                    "orders",
+                    "orderwork",
+                    ["add_orderwork", "change_orderwork", "delete_orderwork"],
+                ),
+            ],
+        )
+
+    add_perms(
+        "admin",
+        [
+            ("accounts", "user", ["view_user", "add_user", "change_user"]),
+            ("trade", "purchase", ["void_document"]),
+        ],
+    )
+
+    ct = ContentType.objects.get_for_model(RepairOrder)
+    close_perm = Permission.objects.get(content_type=ct, codename="close_order_with_debt")
+    Group.objects.get(name="admin").permissions.add(close_perm)
+
+
+@pytest.fixture
+def finance_perms(db):
+    _grant_finance_api_perms()
+
+
+def _order_with_work(*, price: str = "1000.00", status: str = OrderStatus.READY):
+    user = make_receptionist(username="rec-pay")
+    order = RepairOrderFactory(status=status, closed_at=None)
+    works_service.add_work(
+        order=order,
+        work_type=WorkTypeFactory(price=price),
+        user=user,
+    )
+    return user, order
+
+
+@pytest.mark.django_db
+def test_pay_and_list_payments(api: APIClient, finance_perms) -> None:
+    user, order = _order_with_work()
+    create = api.post(
+        f"/api/v1/orders/{order.pk}/payments/",
+        {
+            "amount": "400.00",
+            "method": "cash",
+            "kind": "advance",
+            "comment": "Аванс",
+        },
+        format="json",
+        **_auth(user),
+    )
+    assert create.status_code == 201
+    assert create.data["amount"] == "400.00"
+    assert create.data["kind"] == "advance"
+    assert create.data["paid"] == "400.00"
+    assert create.data["debt"] == "600.00"
+    assert create.data["deposit_applied"] == "0.00"
+    assert create.data["cash_transaction_id"]
+    assert Payment.objects.count() == 1
+    assert CashTransaction.objects.count() == 1
+
+    listing = api.get(f"/api/v1/orders/{order.pk}/payments/", **_auth(user))
+    assert listing.status_code == 200
+    assert listing.data["count"] == 1
+    assert listing.data["results"][0]["id"] == create.data["id"]
+
+    detail = api.get(f"/api/v1/orders/{order.pk}/", **_auth(user))
+    assert detail.status_code == 200
+    assert detail.data["paid"] == "400.00"
+    assert detail.data["debt"] == "600.00"
+    assert detail.data["deposit_applied"] == "0.00"
+    assert detail.data["issued_with_debt"] is False
+
+
+@pytest.mark.django_db
+def test_pay_overpay_rejected(api: APIClient, finance_perms) -> None:
+    user, order = _order_with_work(price="100.00")
+    response = api.post(
+        f"/api/v1/orders/{order.pk}/payments/",
+        {"amount": "150.00", "method": "cash", "kind": "final"},
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 400
+    assert response.data["code"] == "order_overpay"
+    assert Payment.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_pay_invalid_kind(api: APIClient, finance_perms) -> None:
+    user, order = _order_with_work()
+    response = api.post(
+        f"/api/v1/orders/{order.pk}/payments/",
+        {"amount": "10.00", "method": "cash", "kind": "refund"},
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 400
+    assert response.data["code"] == "invalid_payment_kind"
+
+
+@pytest.mark.django_db
+def test_refund_and_exceeds_paid(api: APIClient, finance_perms) -> None:
+    user, order = _order_with_work()
+    api.post(
+        f"/api/v1/orders/{order.pk}/payments/",
+        {"amount": "300.00", "method": "card", "kind": "advance"},
+        format="json",
+        **_auth(user),
+    )
+    refund = api.post(
+        f"/api/v1/orders/{order.pk}/refund/",
+        {"amount": "100.00", "method": "card", "reason": "Частичный возврат"},
+        format="json",
+        **_auth(user),
+    )
+    assert refund.status_code == 201
+    assert refund.data["kind"] == "refund"
+    assert refund.data["paid"] == "200.00"
+    assert refund.data["debt"] == "800.00"
+
+    excess = api.post(
+        f"/api/v1/orders/{order.pk}/refund/",
+        {"amount": "500.00", "method": "card"},
+        format="json",
+        **_auth(user),
+    )
+    assert excess.status_code == 400
+    assert excess.data["code"] == "refund_exceeds_paid"
+
+
+@pytest.mark.django_db
+def test_pay_forbidden_for_technician(api: APIClient, finance_perms) -> None:
+    _user, order = _order_with_work()
+    tech = make_technician(username="tech-pay")
+    order.technician = tech
+    order.save(update_fields=["technician"])
+    response = api.post(
+        f"/api/v1/orders/{order.pk}/payments/",
+        {"amount": "10.00", "method": "cash", "kind": "advance"},
+        format="json",
+        **_auth(tech),
+    )
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_issue_with_debt_requires_flag_and_permission(api: APIClient, finance_perms) -> None:
+    user, order = _order_with_work(price="500.00")
+    # Без оплаты — долг > 0.
+    blocked = api.post(
+        f"/api/v1/orders/{order.pk}/transition/",
+        {"to_status": OrderStatus.ISSUED},
+        format="json",
+        **_auth(user),
+    )
+    assert blocked.status_code == 400
+    assert blocked.data["code"] == "outstanding_debt"
+
+    no_comment = api.post(
+        f"/api/v1/orders/{order.pk}/transition/",
+        {"to_status": OrderStatus.ISSUED, "issued_with_debt": True},
+        format="json",
+        **_auth(user),
+    )
+    assert no_comment.status_code == 400
+    assert no_comment.data["code"] == "validation_error"
+
+    # Приёмщик с флагом, но без права — всё ещё outstanding_debt.
+    still = api.post(
+        f"/api/v1/orders/{order.pk}/transition/",
+        {
+            "to_status": OrderStatus.ISSUED,
+            "issued_with_debt": True,
+            "comment": "Клиент обещал",
+        },
+        format="json",
+        **_auth(user),
+    )
+    assert still.status_code == 400
+    assert still.data["code"] == "outstanding_debt"
+
+    admin = make_admin(username="adm-debt")
+    ok = api.post(
+        f"/api/v1/orders/{order.pk}/transition/",
+        {
+            "to_status": OrderStatus.ISSUED,
+            "issued_with_debt": True,
+            "comment": "Выдача с долгом по решению",
+        },
+        format="json",
+        **_auth(admin),
+    )
+    assert ok.status_code == 200
+    assert ok.data["status"] == OrderStatus.ISSUED
+    assert ok.data["issued_with_debt"] is True
+    order.refresh_from_db()
+    assert order.issued_with_debt is True
+
+
+@pytest.mark.django_db
+def test_cash_journal_filters_and_report(api: APIClient, finance_perms) -> None:
+    admin = make_admin(username="adm-cash")
+    user, order = _order_with_work()
+    api.post(
+        f"/api/v1/orders/{order.pk}/payments/",
+        {"amount": "250.00", "method": "cash", "kind": "final"},
+        format="json",
+        **_auth(user),
+    )
+    deposit = cash_service.register(
+        direction=CashDirection.IN,
+        kind=CashKind.DEPOSIT_IN,
+        amount="100.00",
+        method=PaymentMethod.CASH,
+        document_ref="loaner:1",
+        user=admin,
+        comment="Залог",
+    )
+
+    listing = api.get("/api/v1/cash/?kind=repair_revenue", **_auth(user))
+    assert listing.status_code == 200
+    assert listing.data["count"] == 1
+    assert listing.data["results"][0]["payment_id"] is not None
+    assert listing.data["results"][0]["amount"] == "250.00"
+
+    storekeeper = make_storekeeper(username="sk-cash")
+    sk_list = api.get("/api/v1/cash/", **_auth(storekeeper))
+    assert sk_list.status_code == 200
+
+    report = api.get("/api/v1/reports/cash-shift/", **_auth(admin))
+    assert report.status_code == 200
+    assert report.data["revenue"] == "250.00"
+    assert report.data["revenue_by_kind"]["repair_revenue"] == "250.00"
+    assert report.data["deposits_on_hand"] == "100.00"
+    assert Decimal(report.data["balance"]) == Decimal("350.00")
+    cash_ids = {row["id"] for row in api.get("/api/v1/cash/", **_auth(admin)).data["results"]}
+    assert deposit.pk in cash_ids
+
+
+@pytest.mark.django_db
+def test_cash_manual_and_reverse(api: APIClient, finance_perms) -> None:
+    admin = make_admin(username="adm-manual")
+    receptionist = make_receptionist(username="rec-manual")
+
+    forbidden = api.post(
+        "/api/v1/cash/manual/",
+        {
+            "direction": "in",
+            "kind": "other_in",
+            "amount": "50.00",
+            "method": "cash",
+            "comment": "Нашёл в кассе",
+        },
+        format="json",
+        **_auth(receptionist),
+    )
+    assert forbidden.status_code == 403
+
+    created = api.post(
+        "/api/v1/cash/manual/",
+        {
+            "direction": "in",
+            "kind": "other_in",
+            "amount": "50.00",
+            "method": "cash",
+            "comment": "Нашёл в кассе",
+        },
+        format="json",
+        **_auth(admin),
+    )
+    assert created.status_code == 201
+    assert created.data["kind"] == "other_in"
+    assert created.data["document_ref"] == f"manual:{created.data['id']}"
+    txn_id = created.data["id"]
+
+    reverse = api.post(
+        f"/api/v1/cash/{txn_id}/reverse/",
+        {"reason": "Ошибка"},
+        format="json",
+        **_auth(admin),
+    )
+    assert reverse.status_code == 201
+    assert reverse.data["reverses_id"] == txn_id
+    assert reverse.data["direction"] == "out"
+
+    again = api.post(
+        f"/api/v1/cash/{txn_id}/reverse/",
+        {"reason": "Ещё раз"},
+        format="json",
+        **_auth(admin),
+    )
+    assert again.status_code == 400
+    assert again.data["code"] == "cash_already_reversed"
+
+    rec_reverse = api.post(
+        f"/api/v1/cash/{txn_id}/reverse/",
+        {},
+        format="json",
+        **_auth(receptionist),
+    )
+    assert rec_reverse.status_code == 403
+
+
+@pytest.mark.django_db
+def test_issue_without_debt_when_paid(api: APIClient, finance_perms) -> None:
+    user, order = _order_with_work(price="200.00")
+    api.post(
+        f"/api/v1/orders/{order.pk}/payments/",
+        {"amount": "200.00", "method": "transfer", "kind": "final"},
+        format="json",
+        **_auth(user),
+    )
+    # Переводим в issued через сервис после оплаты — долг 0.
+    # Сначала заказ уже READY.
+    response = api.post(
+        f"/api/v1/orders/{order.pk}/transition/",
+        {"to_status": OrderStatus.ISSUED},
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 200
+    assert response.data["issued_with_debt"] is False
+    order.refresh_from_db()
+    assert order.status == OrderStatus.ISSUED

@@ -1,0 +1,202 @@
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+from django.db import transaction
+
+from apps.clients.models import Warehouse, WarehouseKind
+from apps.common.exceptions import BusinessRuleViolation
+from apps.orders.models import OrderPart
+from apps.orders.services.orders import ensure_order_editable
+from apps.warehouse.models import LotSource, MovementKind
+from apps.warehouse.services import stock as stock_service
+from apps.warehouse.services.consignment import ForeignPartInOrder, lot_owner_client
+
+if TYPE_CHECKING:
+    from apps.accounts.models import User
+    from apps.orders.models import RepairOrder
+    from apps.warehouse.models import Part, StockLot
+
+
+def _as_money(value: Decimal | str, *, field: str) -> Decimal:
+    amount = value if isinstance(value, Decimal) else Decimal(str(value))
+    if amount < Decimal("0"):
+        raise BusinessRuleViolation(
+            "Сумма не может быть отрицательной",
+            code="negative_amount",
+            rule="",
+            fields={field: ["Значение должно быть ≥ 0"]},
+        )
+    return amount
+
+
+def _as_positive_quantity(value: Decimal | str) -> Decimal:
+    qty = value if isinstance(value, Decimal) else Decimal(str(value))
+    if qty <= Decimal("0"):
+        raise BusinessRuleViolation(
+            "Количество должно быть больше нуля",
+            code="non_positive_quantity",
+            rule="",
+            fields={"quantity": ["Укажите количество больше нуля"]},
+        )
+    return qty
+
+
+def _default_warehouse() -> Warehouse:
+    return Warehouse.objects.get(kind=WarehouseKind.SERVICE_MAIN)
+
+
+def _default_consignment_warehouse() -> Warehouse:
+    return Warehouse.objects.get(kind=WarehouseKind.CONSIGNMENT_ZONE)
+
+
+def _resolve_price(*, lot: StockLot, price: Decimal | str | None) -> Decimal:
+    if price is not None:
+        return _as_money(price, field="price")
+    if lot.sale_price is not None:
+        return lot.sale_price
+    return lot.part.sale_price
+
+
+def _document_ref(order_part: OrderPart) -> str:
+    return f"orderpart:{order_part.pk}"
+
+
+def _is_consignment_lot(lot: StockLot) -> bool:
+    return lot.source == LotSource.CLIENT
+
+
+def _ensure_consignment_owner(*, lot: StockLot, order: RepairOrder) -> None:
+    """BR-10: давальческая партия только в заказ своего клиента."""
+    owner = lot_owner_client(lot=lot)
+    if owner is None or owner.pk != order.client_id:
+        raise ForeignPartInOrder()
+
+
+def _issue_one(
+    *,
+    order: RepairOrder,
+    lot: StockLot,
+    quantity: Decimal,
+    warehouse: Warehouse,
+    price: Decimal | str | None,
+    user: User,
+) -> OrderPart:
+    is_consignment = _is_consignment_lot(lot)
+    if is_consignment:
+        # BR-10 / BR-11: чужой клиент — отказ; цена и себестоимость принудительно 0.
+        _ensure_consignment_owner(lot=lot, order=order)
+        line_price = Decimal("0.00")
+        unit_cost = Decimal("0.00")
+        owner = order.client
+    else:
+        line_price = _resolve_price(lot=lot, price=price)
+        unit_cost = lot.unit_cost
+        owner = None
+
+    order_part = OrderPart.objects.create(
+        order=order,
+        lot=lot,
+        quantity=quantity,
+        price=line_price,
+        unit_cost=unit_cost,
+        is_consignment=is_consignment,
+        warehouse=warehouse,
+    )
+    stock_service.issue(
+        lot=lot,
+        warehouse=warehouse,
+        quantity=quantity,
+        kind=MovementKind.ORDER_OUT,
+        document_ref=_document_ref(order_part),
+        user=user,
+        owner=owner,
+    )
+    return order_part
+
+
+@transaction.atomic
+def add_part(
+    *,
+    order: RepairOrder,
+    quantity: Decimal | str,
+    user: User,
+    lot: StockLot | None = None,
+    part: Part | None = None,
+    warehouse: Warehouse | None = None,
+    price: Decimal | str | None = None,
+) -> list[OrderPart]:
+    """Списание запчасти в заказ через stock.issue (AR-02). Без lot — FIFO по номенклатуре."""
+    ensure_order_editable(order)
+    qty = _as_positive_quantity(quantity)
+
+    if lot is not None and _is_consignment_lot(lot):
+        wh = warehouse or _default_consignment_warehouse()
+        return [
+            _issue_one(
+                order=order,
+                lot=lot,
+                quantity=qty,
+                warehouse=wh,
+                price=price,
+                user=user,
+            )
+        ]
+
+    wh = warehouse or _default_warehouse()
+    if lot is not None:
+        return [
+            _issue_one(
+                order=order,
+                lot=lot,
+                quantity=qty,
+                warehouse=wh,
+                price=price,
+                user=user,
+            )
+        ]
+
+    if part is None:
+        raise BusinessRuleViolation(
+            "Укажите партию или номенклатуру для FIFO",
+            code="lot_or_part_required",
+            rule="",
+            fields={"lot": ["Укажите партию или номенклатуру"]},
+        )
+
+    allocations = stock_service.pick_lots_fifo(
+        part=part,
+        warehouse=wh,
+        quantity=qty,
+        owner=None,
+    )
+    created: list[OrderPart] = []
+    for allocation in allocations:
+        created.append(
+            _issue_one(
+                order=order,
+                lot=allocation.lot,
+                quantity=allocation.quantity,
+                warehouse=wh,
+                price=price,
+                user=user,
+            )
+        )
+    return created
+
+
+@transaction.atomic
+def remove_part(*, order_part: OrderPart, user: User) -> None:
+    ensure_order_editable(order_part.order)
+    owner = order_part.order.client if order_part.is_consignment else None
+    stock_service.receive(
+        lot=order_part.lot,
+        warehouse=order_part.warehouse,
+        quantity=order_part.quantity,
+        kind=MovementKind.ORDER_RETURN,
+        document_ref=_document_ref(order_part),
+        user=user,
+        owner=owner,
+    )
+    order_part.delete()

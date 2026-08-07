@@ -1,0 +1,574 @@
+from __future__ import annotations
+
+import django_filters
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from drf_spectacular.utils import extend_schema, extend_schema_view
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from apps.accounts.models import User
+from apps.clients.models import Client, Device, Warehouse
+from apps.common.catalog import apply_catalog_active_filter, hard_or_soft_delete
+from apps.finance.models import Payment
+from apps.finance.serializers import (
+    PaymentActionResponseSerializer,
+    PaymentCreateSerializer,
+    PaymentSerializer,
+    RefundSerializer,
+    payment_action_payload,
+)
+from apps.finance.services import payments as payments_service
+from apps.loaners.models import LoanerItem
+from apps.loaners.permissions import CanIssueLoaner
+from apps.loaners.serializers import (
+    LoanerIssueCreateSerializer,
+    LoanerIssueSerializer,
+    order_money_block,
+    serialize_loaner_issue,
+)
+from apps.loaners.services import issues as issues_service
+from apps.orders import selectors
+from apps.orders.models import OrderPart, OrderStatus, OrderWork, RepairOrder, WorkType
+from apps.orders.permissions import (
+    CanAddWorkType,
+    CanAssignTechnician,
+    CanCreateOrder,
+    CanDeactivateWorkType,
+    CanEditWorkType,
+    CanPayOrder,
+    CanUpdateOrder,
+    CanWriteOrderParts,
+    CanWriteOrderWorks,
+)
+from apps.orders.serializers import (
+    AssignTechnicianSerializer,
+    BoardResponseSerializer,
+    OrderPartSerializer,
+    OrderPartWriteSerializer,
+    OrderWorkSerializer,
+    OrderWorkWriteSerializer,
+    RepairOrderCreateSerializer,
+    RepairOrderDetailSerializer,
+    RepairOrderListSerializer,
+    RepairOrderUpdateSerializer,
+    StatusChangeSerializer,
+    TransitionResponseSerializer,
+    TransitionSerializer,
+    WorkTypeSerializer,
+    WorkTypeUpdateSerializer,
+    WorkTypeWriteSerializer,
+)
+from apps.orders.services import orders as orders_service
+from apps.orders.services import parts as parts_service
+from apps.orders.services import work_types as work_types_service
+from apps.orders.services import works as works_service
+from apps.warehouse.models import Part, StockLot
+
+
+class WorkTypeFilter(django_filters.FilterSet):
+    category = django_filters.CharFilter()
+    is_active = django_filters.BooleanFilter()
+
+    class Meta:
+        model = WorkType
+        fields = ("category", "is_active")
+
+
+@extend_schema_view(
+    list=extend_schema(responses={200: WorkTypeSerializer}, tags=["work-types"]),
+    retrieve=extend_schema(responses={200: WorkTypeSerializer}, tags=["work-types"]),
+    create=extend_schema(
+        request=WorkTypeWriteSerializer,
+        responses={201: WorkTypeSerializer},
+        tags=["work-types"],
+    ),
+    partial_update=extend_schema(
+        request=WorkTypeUpdateSerializer,
+        responses={200: WorkTypeSerializer},
+        tags=["work-types"],
+    ),
+    destroy=extend_schema(responses={204: None}, tags=["work-types"]),
+)
+class WorkTypeViewSet(viewsets.ModelViewSet):
+    queryset = WorkType.objects.all()
+    serializer_class = WorkTypeSerializer
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    filterset_class = WorkTypeFilter
+    search_fields = ("name", "category")
+    ordering_fields = ("name", "category", "price", "created_at")
+    ordering = ("category", "name")
+
+    def get_permissions(self):
+        if self.action == "create":
+            return [CanAddWorkType()]
+        if self.action in ("partial_update", "update"):
+            return [CanEditWorkType()]
+        if self.action == "destroy":
+            return [CanDeactivateWorkType()]
+        return [IsAuthenticated()]
+
+    def filter_queryset(self, queryset):
+        qs = super().filter_queryset(queryset)
+        return apply_catalog_active_filter(qs, self.request)
+
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        serializer = WorkTypeWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        work_type = work_types_service.create_work_type(**serializer.validated_data)
+        return Response(WorkTypeSerializer(work_type).data, status=status.HTTP_201_CREATED)
+
+    def partial_update(self, request: Request, *args, **kwargs) -> Response:
+        work_type = self.get_object()
+        serializer = WorkTypeUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = work_types_service.update_work_type(
+            work_type=work_type,
+            **serializer.validated_data,
+        )
+        return Response(WorkTypeSerializer(updated).data)
+
+    def destroy(self, request: Request, *args, **kwargs) -> Response:
+        work_type = self.get_object()
+        hard_or_soft_delete(
+            instance=work_type,
+            request=request,
+            deactivate=lambda obj: work_types_service.deactivate_work_type(work_type=obj),
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class RepairOrderFilter(django_filters.FilterSet):
+    status = django_filters.CharFilter()
+    technician = django_filters.NumberFilter(field_name="technician_id")
+    client = django_filters.NumberFilter(field_name="client_id")
+    overdue = django_filters.BooleanFilter(method="filter_overdue")
+    accepted_from = django_filters.IsoDateTimeFilter(field_name="accepted_at", lookup_expr="gte")
+    accepted_to = django_filters.IsoDateTimeFilter(field_name="accepted_at", lookup_expr="lte")
+
+    class Meta:
+        model = RepairOrder
+        fields = ("status", "technician", "client", "overdue", "accepted_from", "accepted_to")
+
+    def filter_overdue(self, queryset, name, value):  # noqa: ANN001
+        now = timezone.now()
+        overdue_q = queryset.filter(promised_at__lt=now).exclude(status=OrderStatus.ISSUED)
+        if value:
+            return overdue_q
+        return queryset.exclude(pk__in=overdue_q.values("pk"))
+
+
+def _detail_response(order: RepairOrder, request: Request) -> Response:
+    order = selectors.orders_detail_queryset(user=request.user).get(pk=order.pk)
+    return Response(RepairOrderDetailSerializer(order, context={"request": request}).data)
+
+
+@extend_schema_view(
+    list=extend_schema(responses={200: RepairOrderListSerializer}, tags=["orders"]),
+    retrieve=extend_schema(responses={200: RepairOrderDetailSerializer}, tags=["orders"]),
+    create=extend_schema(
+        request=RepairOrderCreateSerializer,
+        responses={201: RepairOrderDetailSerializer},
+        tags=["orders"],
+    ),
+    partial_update=extend_schema(
+        request=RepairOrderUpdateSerializer,
+        responses={200: RepairOrderDetailSerializer},
+        tags=["orders"],
+    ),
+)
+class RepairOrderViewSet(viewsets.ModelViewSet):
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    filterset_class = RepairOrderFilter
+    search_fields = (
+        "number",
+        "client__name",
+        "client__phone",
+        "device__serial_number",
+        "barcode",
+    )
+    ordering_fields = ("accepted_at", "promised_at", "number", "status")
+    ordering = ("-accepted_at", "-id")
+
+    def get_permissions(self):
+        if self.action == "create":
+            return [CanCreateOrder()]
+        if self.action in ("partial_update", "update", "transition"):
+            return [CanUpdateOrder()]
+        if self.action == "assign_technician":
+            return [CanAssignTechnician()]
+        if self.action == "payments":
+            if self.request.method in ("GET", "HEAD", "OPTIONS"):
+                return [IsAuthenticated()]
+            return [CanPayOrder()]
+        if self.action == "refund":
+            return [CanPayOrder()]
+        if self.action in ("works", "destroy_work"):
+            if self.request.method in ("GET", "HEAD", "OPTIONS"):
+                return [IsAuthenticated()]
+            return [CanWriteOrderWorks()]
+        if self.action in ("parts", "destroy_part"):
+            if self.request.method in ("GET", "HEAD", "OPTIONS"):
+                return [IsAuthenticated()]
+            return [CanWriteOrderParts()]
+        if self.action == "loaners":
+            if self.request.method in ("GET", "HEAD", "OPTIONS"):
+                return [IsAuthenticated()]
+            return [CanIssueLoaner()]
+        return [IsAuthenticated()]
+
+    def get_queryset(self):
+        qs = selectors.orders_visible_to(user=self.request.user)
+        if self.action == "list":
+            return selectors.annotate_list_totals(qs)
+        if self.action in ("retrieve", "partial_update", "create"):
+            return selectors.orders_detail_queryset(user=self.request.user)
+        return qs
+
+    def get_serializer_class(self):
+        if self.action == "list":
+            return RepairOrderListSerializer
+        return RepairOrderDetailSerializer
+
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        serializer = RepairOrderCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        client = get_object_or_404(Client, pk=data["client"])
+        device = get_object_or_404(Device, pk=data["device"])
+        technician = None
+        if data.get("technician") is not None:
+            technician = get_object_or_404(User, pk=data["technician"])
+        order = orders_service.create(
+            client=client,
+            device=device,
+            defect_declared=data["defect_declared"],
+            receptionist=request.user,
+            completeness=data.get("completeness", ""),
+            appearance=data.get("appearance", ""),
+            urgency=data.get("urgency", "normal"),
+            promised_at=data.get("promised_at"),
+            estimate=data.get("estimate"),
+            discount=data.get("discount"),
+            warranty_days=data.get("warranty_days"),
+            diagnosis=data.get("diagnosis", ""),
+            technician=technician,
+        )
+        return Response(
+            RepairOrderDetailSerializer(
+                selectors.orders_detail_queryset(user=request.user).get(pk=order.pk),
+                context={"request": request},
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    def partial_update(self, request: Request, *args, **kwargs) -> Response:
+        order = self.get_object()
+        serializer = RepairOrderUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = orders_service.update(order=order, **serializer.validated_data)
+        return _detail_response(updated, request)
+
+    @extend_schema(
+        request=AssignTechnicianSerializer,
+        responses={200: RepairOrderDetailSerializer},
+        tags=["orders"],
+    )
+    @action(detail=True, methods=["post"], url_path="assign-technician")
+    def assign_technician(self, request: Request, pk: str | None = None) -> Response:
+        order = self.get_object()
+        serializer = AssignTechnicianSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        technician = get_object_or_404(User, pk=serializer.validated_data["technician"])
+        updated = orders_service.assign_technician(
+            order=order,
+            user=request.user,
+            technician=technician,
+        )
+        return _detail_response(updated, request)
+
+    @extend_schema(
+        request=TransitionSerializer,
+        responses={200: TransitionResponseSerializer},
+        tags=["orders"],
+    )
+    @action(detail=True, methods=["post"], url_path="transition")
+    def transition(self, request: Request, pk: str | None = None) -> Response:
+        order = self.get_object()
+        serializer = TransitionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        updated = orders_service.transition(
+            order=order,
+            to_status=data["to_status"],
+            user=request.user,
+            comment=data.get("comment", ""),
+            issued_with_debt=data.get("issued_with_debt", False),
+        )
+        change = (
+            updated.status_changes.select_related("user").order_by("-created_at", "-id").first()
+        )
+        return Response(
+            {
+                "id": updated.pk,
+                "status": updated.status,
+                "closure_type": updated.closure_type,
+                "closed_at": updated.closed_at,
+                "issued_with_debt": updated.issued_with_debt,
+                "available_transitions": orders_service.available_transitions(
+                    updated,
+                    request.user,
+                ),
+                "status_change": StatusChangeSerializer(change).data if change else None,
+            }
+        )
+
+    @extend_schema(
+        methods=["GET"],
+        responses={200: PaymentSerializer(many=True)},
+        tags=["orders"],
+    )
+    @extend_schema(
+        methods=["POST"],
+        request=PaymentCreateSerializer,
+        responses={201: PaymentActionResponseSerializer},
+        tags=["orders"],
+    )
+    @action(detail=True, methods=["get", "post"], url_path="payments")
+    def payments(self, request: Request, pk: str | None = None) -> Response:
+        order = self.get_object()
+        if request.method == "GET":
+            items = order.payments.select_related("user", "cash_transaction").all()
+            data = PaymentSerializer(items, many=True).data
+            return Response({"count": len(data), "next": None, "previous": None, "results": data})
+
+        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
+        serializer = PaymentCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        payment = payments_service.pay_order(
+            order=order,
+            amount=data["amount"],
+            method=data["method"],
+            kind=data["kind"],
+            user=request.user,
+            comment=data.get("comment", ""),
+        )
+        payment = Payment.objects.select_related("user", "cash_transaction").get(pk=payment.pk)
+        return Response(
+            payment_action_payload(payment=payment, order=order),
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        request=RefundSerializer,
+        responses={201: PaymentActionResponseSerializer},
+        tags=["orders"],
+    )
+    @action(detail=True, methods=["post"], url_path="refund")
+    def refund(self, request: Request, pk: str | None = None) -> Response:
+        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
+        order = self.get_object()
+        serializer = RefundSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        payment = payments_service.refund_order(
+            order=order,
+            amount=data["amount"],
+            method=data["method"],
+            user=request.user,
+            reason=data.get("reason", ""),
+        )
+        payment = Payment.objects.select_related("user", "cash_transaction").get(pk=payment.pk)
+        return Response(
+            payment_action_payload(payment=payment, order=order),
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        responses={200: StatusChangeSerializer(many=True)},
+        tags=["orders"],
+    )
+    @action(detail=True, methods=["get"], url_path="history")
+    def history(self, request: Request, pk: str | None = None) -> Response:
+        order = self.get_object()
+        changes = list(selectors.status_history(order=order))
+        data = StatusChangeSerializer(changes, many=True).data
+        return Response({"count": len(data), "next": None, "previous": None, "results": data})
+
+    @extend_schema(
+        methods=["GET"],
+        responses={200: OrderWorkSerializer(many=True)},
+        tags=["orders"],
+    )
+    @extend_schema(
+        methods=["POST"],
+        request=OrderWorkWriteSerializer,
+        responses={201: OrderWorkSerializer},
+        tags=["orders"],
+    )
+    @action(detail=True, methods=["get", "post"], url_path="works")
+    def works(self, request: Request, pk: str | None = None) -> Response:
+        order = self.get_object()
+        if request.method == "GET":
+            items = order.works.select_related("work_type", "performer").all()
+            data = OrderWorkSerializer(items, many=True).data
+            return Response({"count": len(data), "next": None, "previous": None, "results": data})
+
+        serializer = OrderWorkWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        work_type = get_object_or_404(WorkType, pk=data["work_type"])
+        performer = None
+        if data.get("performer") is not None:
+            performer = get_object_or_404(User, pk=data["performer"])
+        work = works_service.add_work(
+            order=order,
+            work_type=work_type,
+            user=request.user,
+            quantity=data.get("quantity", "1"),
+            price=data.get("price"),
+            discount=data.get("discount"),
+            performer=performer,
+        )
+        work = OrderWork.objects.select_related("work_type", "performer").get(pk=work.pk)
+        return Response(OrderWorkSerializer(work).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(responses={204: None}, tags=["orders"])
+    @action(detail=True, methods=["delete"], url_path=r"works/(?P<work_id>[^/.]+)")
+    def destroy_work(
+        self,
+        request: Request,
+        pk: str | None = None,
+        work_id: str | None = None,
+    ) -> Response:
+        order = self.get_object()
+        work = get_object_or_404(OrderWork, pk=work_id, order=order)
+        works_service.remove_work(order_work=work, user=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(
+        methods=["GET"],
+        responses={200: OrderPartSerializer(many=True)},
+        tags=["orders"],
+    )
+    @extend_schema(
+        methods=["POST"],
+        request=OrderPartWriteSerializer,
+        responses={201: OrderPartSerializer(many=True)},
+        tags=["orders"],
+    )
+    @action(detail=True, methods=["get", "post"], url_path="parts")
+    def parts(self, request: Request, pk: str | None = None) -> Response:
+        order = self.get_object()
+        if request.method == "GET":
+            items = order.parts.select_related("lot__part", "warehouse").all()
+            data = OrderPartSerializer(items, many=True, context={"request": request}).data
+            return Response({"count": len(data), "next": None, "previous": None, "results": data})
+
+        serializer = OrderPartWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        lot = get_object_or_404(StockLot, pk=data["lot"]) if data.get("lot") is not None else None
+        part = get_object_or_404(Part, pk=data["part"]) if data.get("part") is not None else None
+        warehouse = (
+            get_object_or_404(Warehouse, pk=data["warehouse"])
+            if data.get("warehouse") is not None
+            else None
+        )
+        created = parts_service.add_part(
+            order=order,
+            quantity=data["quantity"],
+            user=request.user,
+            lot=lot,
+            part=part,
+            warehouse=warehouse,
+            price=data.get("price"),
+        )
+        ids = [item.pk for item in created]
+        items = OrderPart.objects.filter(pk__in=ids).select_related("lot__part", "warehouse")
+        payload = OrderPartSerializer(items, many=True, context={"request": request}).data
+        if len(payload) == 1:
+            return Response(payload[0], status=status.HTTP_201_CREATED)
+        return Response(payload, status=status.HTTP_201_CREATED)
+
+    @extend_schema(responses={204: None}, tags=["orders"])
+    @action(detail=True, methods=["delete"], url_path=r"parts/(?P<part_id>[^/.]+)")
+    def destroy_part(
+        self,
+        request: Request,
+        pk: str | None = None,
+        part_id: str | None = None,
+    ) -> Response:
+        order = self.get_object()
+        order_part = get_object_or_404(OrderPart, pk=part_id, order=order)
+        parts_service.remove_part(order_part=order_part, user=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(
+        methods=["GET"],
+        responses={200: LoanerIssueSerializer(many=True)},
+        tags=["orders"],
+    )
+    @extend_schema(
+        methods=["POST"],
+        request=LoanerIssueCreateSerializer,
+        responses={201: LoanerIssueSerializer},
+        tags=["orders"],
+    )
+    @action(detail=True, methods=["get", "post"], url_path="loaners")
+    def loaners(self, request: Request, pk: str | None = None) -> Response:
+        order = self.get_object()
+        if request.method == "GET":
+            items = order.loaner_issues.select_related("item").all()
+            data = LoanerIssueSerializer(items, many=True).data
+            return Response({"count": len(data), "results": data})
+
+        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
+        serializer = LoanerIssueCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        item = get_object_or_404(LoanerItem, pk=data["item_id"])
+        issue = issues_service.issue(
+            order=order,
+            item=item,
+            deposit_amount=data["deposit_amount"],
+            due_date=data["due_date"],
+            user=request.user,
+            method=data.get("method", "cash"),
+        )
+        payload = serialize_loaner_issue(issue)
+        payload.update(order_money_block(order=order))
+        return Response(payload, status=status.HTTP_201_CREATED)
+
+    @extend_schema(
+        responses={200: BoardResponseSerializer},
+        tags=["orders"],
+    )
+    @action(detail=False, methods=["get"], url_path="board")
+    def board(self, request: Request) -> Response:
+        qs = self.filter_queryset(selectors.orders_visible_to(user=request.user))
+        # Доска без пагинации: группировка по статусам жизненного цикла.
+        by_status: dict[str, list] = {value: [] for value, _label in OrderStatus.choices}
+        for order in qs.order_by("promised_at", "id"):
+            by_status.setdefault(order.status, []).append(
+                {
+                    "id": order.pk,
+                    "number": order.number,
+                    "client_name": order.client.name,
+                    "promised_at": order.promised_at,
+                    "is_overdue": selectors.is_overdue(order=order),
+                    "urgency": order.urgency,
+                    "technician_name": (
+                        order.technician.full_name if order.technician_id else None
+                    ),
+                }
+            )
+        columns = [
+            {"status": value, "label": label, "orders": by_status.get(value, [])}
+            for value, label in OrderStatus.choices
+        ]
+        return Response({"columns": columns})

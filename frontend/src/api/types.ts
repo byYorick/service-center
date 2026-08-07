@@ -1,0 +1,282 @@
+/**
+ * Тонкие алиасы поверх OpenAPI-схемы (CS-23).
+ * Поля не дублируются вручную — только `components["schemas"][...]`.
+ */
+import type { components } from "./generated/schema";
+
+export type AccessToken = components["schemas"]["AccessToken"];
+export type LoginPayload = components["schemas"]["Login"];
+export type Me = components["schemas"]["Me"];
+export type User = components["schemas"]["User"];
+export type UserCreate = components["schemas"]["UserCreate"];
+export type UserUpdate = components["schemas"]["PatchedUserUpdate"];
+export type PaginatedUserList = components["schemas"]["PaginatedUserList"];
+export type Role = components["schemas"]["RoleEnum"];
+
+const ROLE_VALUES: readonly Role[] = ["admin", "receptionist", "technician", "storekeeper"];
+
+/** Сужает `me.role` / `user.role` из схемы до RoleEnum. */
+export function asRole(value: Me["role"] | User["role"]): Role | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  return (ROLE_VALUES as readonly string[]).includes(value) ? (value as Role) : null;
+}
+
+/* ——— Справочники (слой 03) ——— */
+
+export type ClientKind = components["schemas"]["KindC13Enum"];
+export type WarehouseKind = components["schemas"]["WarehouseKindEnum"];
+
+export type Client = components["schemas"]["Client"];
+export type ClientWrite = components["schemas"]["ClientWrite"];
+export type ClientUpdate = components["schemas"]["PatchedClientUpdate"];
+export type ClientBrief = components["schemas"]["ClientBrief"];
+export type PaginatedClientList = components["schemas"]["PaginatedClientList"];
+
+export type Warehouse = components["schemas"]["Warehouse"];
+export type ClientWarehouseWrite = components["schemas"]["ClientWarehouseWrite"];
+export type ClientWarehouseUpdate = components["schemas"]["PatchedClientWarehouseUpdate"];
+export type PaginatedWarehouseList = components["schemas"]["PaginatedWarehouseList"];
+
+export type Device = components["schemas"]["Device"];
+export type DeviceWrite = components["schemas"]["DeviceWrite"];
+export type DeviceUpdate = components["schemas"]["PatchedDeviceUpdate"];
+export type PaginatedDeviceList = components["schemas"]["PaginatedDeviceList"];
+
+export type PartCategory = components["schemas"]["PartCategory"];
+export type PartCategoryWrite = components["schemas"]["PartCategoryWrite"];
+export type PartCategoryUpdate = components["schemas"]["PatchedPartCategoryUpdate"];
+export type PaginatedPartCategoryList = components["schemas"]["PaginatedPartCategoryList"];
+
+export type Part = components["schemas"]["Part"];
+export type PartWrite = components["schemas"]["PartWrite"];
+export type PartUpdate = components["schemas"]["PatchedPartUpdate"];
+export type PaginatedPartList = components["schemas"]["PaginatedPartList"];
+
+export type WorkType = components["schemas"]["WorkType"];
+export type WorkTypeWrite = components["schemas"]["WorkTypeWrite"];
+export type WorkTypeUpdate = components["schemas"]["PatchedWorkTypeUpdate"];
+export type PaginatedWorkTypeList = components["schemas"]["PaginatedWorkTypeList"];
+
+export type Supplier = components["schemas"]["Supplier"];
+export type SupplierWrite = components["schemas"]["SupplierWrite"];
+export type SupplierUpdate = components["schemas"]["PatchedSupplierUpdate"];
+export type PaginatedSupplierList = components["schemas"]["PaginatedSupplierList"];
+
+export type CompanySettings = components["schemas"]["CompanySettings"];
+export type CompanySettingsUpdate = components["schemas"]["PatchedCompanySettingsUpdate"];
+
+/* ——— Склад (слой 04) ——— */
+
+export type LotCondition = components["schemas"]["ConditionEnum"];
+export type LotSource = components["schemas"]["SourceEnum"];
+export type MovementKind = components["schemas"]["Kind90aEnum"];
+export type InventoryStatus = components["schemas"]["Status138Enum"];
+
+export type LotPlacement = components["schemas"]["LotPlacement"];
+/** Строка списка партий (`GET /lots/`). */
+export type StockLot = components["schemas"]["LotList"];
+/** Карточка партии с движениями (`GET /lots/{id}/`). */
+export type StockLotDetail = components["schemas"]["Lot"];
+/** Партии номенклатуры (`GET /parts/{id}/lots/`). */
+export type PartLot = components["schemas"]["PartLot"];
+export type PaginatedLotList = components["schemas"]["PaginatedLotListList"];
+export type PaginatedPartLotList = components["schemas"]["PaginatedPartLotList"];
+
+export type StockMovement = components["schemas"]["StockMovement"];
+export type StockRow = components["schemas"]["StockRow"];
+export type StockListResponse = components["schemas"]["PaginatedStockRowList"];
+
+export type PickPreview = components["schemas"]["PickPreview"];
+export type PickPreviewAllocation = components["schemas"]["PickPreviewAllocation"];
+
+export type StockTransferWrite = components["schemas"]["StockTransfer"];
+export type StockTransferResult = components["schemas"]["StockTransferResponse"];
+export type StockWriteOffWrite = components["schemas"]["StockWriteOff"];
+
+export type Inventory = components["schemas"]["InventoryList"];
+export type InventoryDetail = components["schemas"]["Inventory"];
+export type InventoryWrite = components["schemas"]["InventoryCreate"];
+export type InventoryItem = components["schemas"]["InventoryItem"];
+export type InventoryLineWrite = components["schemas"]["InventoryLineWrite"];
+export type InventoryApplyResult = components["schemas"]["InventoryApplyResponse"];
+export type PaginatedInventoryList = components["schemas"]["PaginatedInventoryListList"];
+export type PaginatedInventoryItemList = components["schemas"]["PaginatedInventoryItemList"];
+
+/* ——— Заказ-наряды (слой 06) ——— */
+
+export type OrderStatus = components["schemas"]["Status871Enum"];
+export type ClosureType = components["schemas"]["ClosureTypeEnum"];
+export type OrderUrgency = components["schemas"]["UrgencyEnum"];
+
+export type OrderListItem = components["schemas"]["RepairOrderList"];
+export type RepairOrder = components["schemas"]["RepairOrderDetail"];
+export type OrderWork = components["schemas"]["OrderWork"];
+export type OrderPart = components["schemas"]["OrderPart"];
+export type OrderCreateWrite = components["schemas"]["RepairOrderCreate"];
+export type OrderUpdateWrite = components["schemas"]["PatchedRepairOrderUpdate"];
+export type OrderTransitionWrite = components["schemas"]["Transition"];
+export type OrderTransitionResult = components["schemas"]["TransitionResponse"];
+export type OrderStatusChange = components["schemas"]["StatusChange"];
+export type OrderWorkWrite = components["schemas"]["OrderWorkWrite"];
+export type OrderPartWrite = components["schemas"]["OrderPartWrite"];
+export type AssignTechnician = components["schemas"]["AssignTechnician"];
+export type PaginatedRepairOrderList = components["schemas"]["PaginatedRepairOrderListList"];
+export type PaginatedOrderWorkList = components["schemas"]["PaginatedOrderWorkList"];
+export type PaginatedOrderPartList = components["schemas"]["PaginatedOrderPartList"];
+export type PaginatedStatusChangeList = components["schemas"]["PaginatedStatusChangeList"];
+export type BoardResponse = components["schemas"]["BoardResponse"];
+export type BoardColumn = components["schemas"]["BoardColumn"];
+export type BoardOrder = components["schemas"]["BoardOrder"];
+
+/* ——— Закупки (слой 05) ——— */
+
+export type PurchaseStatus = components["schemas"]["Status792Enum"];
+export type PurchaseListItem = components["schemas"]["PurchaseList"];
+export type Purchase = components["schemas"]["PurchaseDetail"];
+export type PurchaseItem = components["schemas"]["PurchaseItem"];
+export type PurchaseItemWrite = components["schemas"]["PurchaseItemWrite"];
+export type PurchaseWrite = components["schemas"]["PurchaseCreate"];
+export type PurchaseUpdate = components["schemas"]["PatchedPurchaseUpdate"];
+export type PurchaseVoidWrite = components["schemas"]["PurchaseVoid"];
+export type PendingPurchaseItem = components["schemas"]["PendingPurchaseItem"];
+export type PaginatedPurchaseList = components["schemas"]["PaginatedPurchaseListList"];
+export type PaginatedPendingPurchaseItemList =
+  components["schemas"]["PaginatedPendingPurchaseItemList"];
+
+/* ——— Давальческий учёт (слой 07) ——— */
+
+export type ClientReceiptStatus = components["schemas"]["StatusBe8Enum"];
+export type ClientReceipt = components["schemas"]["ClientReceipt"];
+export type ClientReceiptListItem = components["schemas"]["ClientReceiptList"];
+export type ClientReceiptItem = components["schemas"]["ClientReceiptItem"];
+export type ClientReceiptItemWrite = components["schemas"]["ClientReceiptItemWrite"];
+export type ClientReceiptWrite = components["schemas"]["ClientReceiptCreate"];
+export type PaginatedClientReceiptList = components["schemas"]["PaginatedClientReceiptListList"];
+
+export type ClientStockRow = components["schemas"]["ClientStockRow"];
+export type ClientStockMovement = components["schemas"]["ClientStockMovement"];
+export type PaginatedClientStockRowList = components["schemas"]["PaginatedClientStockRowList"];
+export type PaginatedClientStockMovementList =
+  components["schemas"]["PaginatedClientStockMovementList"];
+
+export type TakeForRepairWrite = components["schemas"]["TakeForRepair"];
+export type ClientStockReturnWrite = components["schemas"]["ReturnToClient"];
+export type ReceiveRemovedWrite = components["schemas"]["ReceiveRemoved"];
+export type ClientStockTransferResult = components["schemas"]["ConsignmentTransferResponse"];
+export type RemovedLot = components["schemas"]["RemovedLot"];
+
+export type ClientConsignmentLine = components["schemas"]["ClientConsignmentLine"];
+export type ClientConsignmentReport = components["schemas"]["ClientConsignmentReport"];
+
+/* ——— Касса и оплаты (слой 08) ——— */
+
+export type CashDirection = components["schemas"]["DirectionEnum"];
+export type CashKind = components["schemas"]["CashTransactionKindEnum"];
+export type PaymentMethod = components["schemas"]["MethodEnum"];
+export type PaymentKind = components["schemas"]["Kind210Enum"];
+
+export type OrderPayment = components["schemas"]["Payment"];
+export type OrderPaymentWrite = components["schemas"]["PaymentCreate"];
+export type OrderRefundWrite = components["schemas"]["Refund"];
+export type OrderPaymentMutationResult = components["schemas"]["PaymentActionResponse"];
+export type PaginatedOrderPaymentList = components["schemas"]["PaginatedPaymentList"];
+
+export type CashTransaction = components["schemas"]["CashTransaction"];
+export type CashManualWrite = components["schemas"]["CashManual"];
+export type CashReverseWrite = components["schemas"]["CashReverse"];
+export type PaginatedCashTransactionList = components["schemas"]["PaginatedCashTransactionList"];
+export type CashShiftReport = components["schemas"]["CashShiftReport"];
+
+/* ——— Продажи (слой 09) ——— */
+
+export type SaleStatus = components["schemas"]["Status792Enum"];
+export type SaleListItem = components["schemas"]["SaleList"];
+export type Sale = components["schemas"]["SaleDetail"] & {
+  /** Не в OpenAPI detail; UI показывает при наличии. */
+  items_total?: string;
+  paid?: string;
+  refunded?: string;
+};
+export type SaleItem = components["schemas"]["SaleItem"];
+/** Create с default-полями spectacular; вызов может слать частичный черновик. */
+export type SaleWrite = Partial<components["schemas"]["SaleCreate"]> & {
+  client?: number | null;
+};
+export type SaleUpdate = components["schemas"]["PatchedSaleUpdate"];
+export type SaleItemWrite = components["schemas"]["SaleItemWrite"];
+export type SaleItemAddResult = SaleItem | { count: number; results: SaleItem[] };
+export type SalePostWrite = components["schemas"]["SalePost"];
+export type SaleVoidWrite = components["schemas"]["SaleVoid"];
+export type SaleReturnItemWrite = components["schemas"]["SaleReturnItemWrite"];
+export type SaleReturnWrite = Omit<components["schemas"]["SaleReturnCreate"], "comment"> & {
+  comment?: string;
+};
+export type SaleReturn = components["schemas"]["SaleReturnDetail"];
+export type SaleReturnBrief = components["schemas"]["SaleReturnBrief"];
+export type SalePaymentBrief = components["schemas"]["Payment"];
+export type PaginatedSaleList = components["schemas"]["PaginatedSaleListList"];
+
+/* ——— Подменный фонд (слой 10) ——— */
+
+export type LoanerItemState = components["schemas"]["StateEnum"];
+export type LoanerOrigin = components["schemas"]["OriginEnum"];
+export type LoanerResolution = components["schemas"]["ResolutionEnum"];
+export type DepositAction = components["schemas"]["DepositActionEnum"];
+
+/** spectacular отдаёт current_holder как object; поля зафиксированы контрактом 10. */
+export type LoanerCurrentHolder = {
+  order_id: number;
+  order_number: string;
+  client_id: number;
+  client_name: string;
+  due_date: string;
+  issue_id: number;
+};
+
+export type LoanerItemList = Omit<components["schemas"]["LoanerItemList"], "current_holder"> & {
+  current_holder: LoanerCurrentHolder | null;
+};
+export type LoanerItem = Omit<components["schemas"]["LoanerItemDetail"], "current_holder"> & {
+  current_holder: LoanerCurrentHolder | null;
+};
+export type LoanerIssueHistory = components["schemas"]["LoanerIssueHistory"];
+export type PaginatedLoanerItemList = Omit<
+  components["schemas"]["PaginatedLoanerItemListList"],
+  "results"
+> & {
+  results: LoanerItemList[];
+};
+export type LoanerItemCreate = components["schemas"]["LoanerItemCreate"];
+export type LoanerReturnFromRepairWrite = components["schemas"]["InvestedCost"];
+export type LoanerWriteOffWrite = components["schemas"]["WriteOff"];
+
+export type OrderLoanerIssue = components["schemas"]["LoanerIssue"];
+export type OrderLoanerListResponse = components["schemas"]["PaginatedLoanerIssueList"];
+export type OrderLoanerIssueWrite = components["schemas"]["LoanerIssueCreate"];
+export type LoanerReturnWrite = Omit<
+  components["schemas"]["LoanerReturn"],
+  "comment" | "needs_repair"
+> & {
+  comment?: string;
+  needs_repair?: boolean;
+};
+export type LoanerExchangeWrite = Partial<components["schemas"]["LoanerExchange"]>;
+export type LoanerLostWrite = components["schemas"]["LoanerLost"];
+/** Ответ разрешения: схема LoanerIssue + поля заказа/партии с сервера. */
+export type LoanerIssueActionResult = components["schemas"]["LoanerIssue"] & {
+  state?: LoanerItemState;
+  loaner_total?: string;
+  total?: string;
+  debt?: string;
+  paid?: string;
+  deposit_applied?: string;
+  lot_id?: number;
+};
+
+export type LoanersOnHandLine = components["schemas"]["LoanerOnHandRow"];
+/** Пагинация + Σ залогов (поле вне стандартной Paginated* схемы spectacular). */
+export type LoanersOnHandReport = components["schemas"]["PaginatedLoanerOnHandRowList"] & {
+  deposits_total: string;
+};

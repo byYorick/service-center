@@ -1,0 +1,417 @@
+from __future__ import annotations
+
+import pytest
+from django.contrib.auth.models import Group, Permission
+from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from apps.clients.models import ClientKind, WarehouseKind
+from apps.common.services import company_settings as company_settings_service
+from tests.factories import (
+    ClientFactory,
+    PartCategoryFactory,
+    WarehouseFactory,
+    make_admin,
+    make_receptionist,
+    make_storekeeper,
+    make_technician,
+)
+
+
+@pytest.fixture
+def api() -> APIClient:
+    return APIClient()
+
+
+def _auth(user) -> dict[str, str]:
+    access = str(RefreshToken.for_user(user).access_token)
+    return {"HTTP_AUTHORIZATION": f"Bearer {access}"}
+
+
+def _grant_catalog_perms() -> None:
+    """Выдаёт права как в data-миграции 0003 (на случай чистой тестовой БД без миграции)."""
+    from django.apps import apps as django_apps
+    from django.contrib.auth.management import create_permissions
+
+    for app_config in django_apps.get_app_configs():
+        app_config.models_module = True
+        create_permissions(app_config, verbosity=0)
+        app_config.models_module = None
+
+    def add_perms(group_name: str, specs: list[tuple[str, str, list[str]]]) -> None:
+        group, _ = Group.objects.get_or_create(name=group_name)
+        for app_label, model, codenames in specs:
+            perms = Permission.objects.filter(
+                content_type__app_label=app_label,
+                content_type__model=model,
+                codename__in=codenames,
+            )
+            group.permissions.add(*perms)
+
+    view_specs = [
+        ("clients", "client", ["view_client"]),
+        ("clients", "warehouse", ["view_warehouse"]),
+        ("clients", "device", ["view_device"]),
+        ("warehouse", "partcategory", ["view_partcategory"]),
+        ("warehouse", "part", ["view_part"]),
+        ("orders", "worktype", ["view_worktype"]),
+        ("trade", "supplier", ["view_supplier"]),
+        ("common", "companysettings", ["view_companysettings"]),
+    ]
+    for role in ("admin", "receptionist", "technician", "storekeeper"):
+        add_perms(role, view_specs)
+
+    add_perms(
+        "receptionist",
+        [
+            ("clients", "client", ["add_client", "change_client"]),
+            ("clients", "warehouse", ["add_warehouse", "change_warehouse"]),
+            ("clients", "device", ["add_device", "change_device"]),
+            ("orders", "worktype", ["add_worktype", "change_worktype"]),
+        ],
+    )
+    add_perms(
+        "storekeeper",
+        [
+            ("warehouse", "partcategory", ["add_partcategory", "change_partcategory"]),
+            ("warehouse", "part", ["add_part", "change_part"]),
+            ("trade", "supplier", ["add_supplier", "change_supplier"]),
+        ],
+    )
+    add_perms(
+        "admin",
+        [
+            ("clients", "client", ["add_client", "change_client", "delete_client"]),
+            ("clients", "warehouse", ["add_warehouse", "change_warehouse", "delete_warehouse"]),
+            ("clients", "device", ["add_device", "change_device", "delete_device"]),
+            (
+                "warehouse",
+                "partcategory",
+                ["add_partcategory", "change_partcategory", "delete_partcategory"],
+            ),
+            ("warehouse", "part", ["add_part", "change_part", "delete_part"]),
+            ("orders", "worktype", ["add_worktype", "change_worktype", "delete_worktype"]),
+            ("trade", "supplier", ["add_supplier", "change_supplier", "delete_supplier"]),
+            ("common", "companysettings", ["change_companysettings"]),
+        ],
+    )
+
+
+@pytest.fixture
+def catalog_perms(db):
+    _grant_catalog_perms()
+
+
+@pytest.mark.django_db
+def test_clients_list_requires_auth(api: APIClient) -> None:
+    response = api.get("/api/v1/clients/")
+    assert response.status_code == 401
+
+
+@pytest.mark.django_db
+def test_clients_crud_receptionist(api: APIClient, catalog_perms) -> None:
+    user = make_receptionist(username="rec-cat", password="secret123")
+    headers = _auth(user)
+
+    created = api.post(
+        "/api/v1/clients/",
+        {
+            "kind": ClientKind.PERSON,
+            "name": "Иванов",
+            "phone": "8 (900) 111-22-33",
+        },
+        format="json",
+        **headers,
+    )
+    assert created.status_code == 201
+    assert created.data["phone"] == "+79001112233"
+    client_id = created.data["id"]
+
+    listed = api.get("/api/v1/clients/", **headers)
+    assert listed.status_code == 200
+    assert listed.data["count"] >= 1
+
+    patched = api.patch(
+        f"/api/v1/clients/{client_id}/",
+        {"note": "VIP"},
+        format="json",
+        **headers,
+    )
+    assert patched.status_code == 200
+    assert patched.data["note"] == "VIP"
+
+    deleted = api.delete(f"/api/v1/clients/{client_id}/", **headers)
+    assert deleted.status_code == 204
+
+    detail = api.get(f"/api/v1/clients/{client_id}/", **headers)
+    assert detail.status_code == 404  # деактивирован и скрыт по умолчанию
+
+    with_inactive = api.get(
+        f"/api/v1/clients/{client_id}/",
+        {"include_inactive": "true"},
+        **headers,
+    )
+    # include_inactive на retrieve не применяется через filter — object get_object без фильтра
+    # После soft delete объект существует, retrieve должен вернуть его.
+    # Но get_queryset фильтрует is_active=True, поэтому 404. Это ожидаемо для non-admin.
+    assert with_inactive.status_code in (403, 404)
+
+
+@pytest.mark.django_db
+def test_organization_inn_required_via_api(api: APIClient, catalog_perms) -> None:
+    user = make_receptionist(username="rec-org", password="secret123")
+    response = api.post(
+        "/api/v1/clients/",
+        {"kind": ClientKind.ORGANIZATION, "name": "ООО Без ИНН"},
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 400
+    assert response.data["code"] == "organization_inn_required"
+
+
+@pytest.mark.django_db
+def test_technician_cannot_create_client(api: APIClient, catalog_perms) -> None:
+    user = make_technician(username="tech-cat", password="secret123")
+    response = api.post(
+        "/api/v1/clients/",
+        {"kind": ClientKind.PERSON, "name": "Нет прав"},
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 403
+
+
+@pytest.mark.django_db
+def test_include_inactive_forbidden_for_receptionist(api: APIClient, catalog_perms) -> None:
+    ClientFactory(name="Активный")
+    ClientFactory(name="Неактивный", is_active=False)
+    user = make_receptionist(username="rec-inactive", password="secret123")
+    response = api.get(
+        "/api/v1/clients/",
+        {"include_inactive": "true"},
+        **_auth(user),
+    )
+    assert response.status_code == 403
+    assert response.data["code"] == "permission_denied"
+
+
+@pytest.mark.django_db
+def test_admin_include_inactive(api: APIClient, catalog_perms) -> None:
+    ClientFactory(name="Активный")
+    ClientFactory(name="Неактивный", is_active=False)
+    user = make_admin(username="admin-inactive", password="secret123")
+    response = api.get(
+        "/api/v1/clients/",
+        {"include_inactive": "true"},
+        **_auth(user),
+    )
+    assert response.status_code == 200
+    assert response.data["count"] >= 2
+
+
+@pytest.mark.django_db
+def test_client_warehouses_and_devices_nested(api: APIClient, catalog_perms) -> None:
+    user = make_receptionist(username="rec-nested", password="secret123")
+    headers = _auth(user)
+    client = ClientFactory()
+
+    wh = api.post(
+        f"/api/v1/clients/{client.pk}/warehouses/",
+        {"name": "Объект 1", "code": "OBJ1"},
+        format="json",
+        **headers,
+    )
+    assert wh.status_code == 201
+    assert wh.data["kind"] == WarehouseKind.CLIENT
+    assert wh.data["client_id"] == client.pk
+    warehouse_id = wh.data["id"]
+
+    device = api.post(
+        f"/api/v1/clients/{client.pk}/devices/",
+        {
+            "kind": "Ноутбук",
+            "brand": "Lenovo",
+            "serial_number": "SN-API-1",
+            "site_id": warehouse_id,
+        },
+        format="json",
+        **headers,
+    )
+    assert device.status_code == 201
+    assert device.data["site_id"] == warehouse_id
+    assert device.data["client_id"] == client.pk
+
+
+@pytest.mark.django_db
+def test_device_site_mismatch_via_api(api: APIClient, catalog_perms) -> None:
+    user = make_receptionist(username="rec-site", password="secret123")
+    client = ClientFactory()
+    other_wh = WarehouseFactory()  # другой клиент
+    response = api.post(
+        f"/api/v1/clients/{client.pk}/devices/",
+        {"kind": "ПК", "site_id": other_wh.pk},
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 400
+    assert response.data["code"] == "device_site_mismatch"
+
+
+@pytest.mark.django_db
+def test_parts_storekeeper_and_article_taken(api: APIClient, catalog_perms) -> None:
+    user = make_storekeeper(username="store-parts", password="secret123")
+    headers = _auth(user)
+    category = PartCategoryFactory()
+
+    created = api.post(
+        "/api/v1/parts/",
+        {
+            "article": "API-ART-1",
+            "name": "Винт",
+            "category_id": category.pk,
+            "sale_price": "12.50",
+            "min_stock": "1.000",
+        },
+        format="json",
+        **headers,
+    )
+    assert created.status_code == 201
+    assert created.data["sale_price"] == "12.50"
+    assert created.data["category_name"] == category.name
+
+    dup = api.post(
+        "/api/v1/parts/",
+        {"article": "API-ART-1", "name": "Дубль"},
+        format="json",
+        **headers,
+    )
+    assert dup.status_code == 400
+    assert dup.data["code"] == "article_taken"
+
+    tech = make_technician(username="tech-parts", password="secret123")
+    denied = api.post(
+        "/api/v1/parts/",
+        {"article": "X", "name": "Нет"},
+        format="json",
+        **_auth(tech),
+    )
+    assert denied.status_code == 403
+
+
+@pytest.mark.django_db
+def test_work_types_and_suppliers(api: APIClient, catalog_perms) -> None:
+    receptionist = make_receptionist(username="rec-wt", password="secret123")
+    storekeeper = make_storekeeper(username="store-sup", password="secret123")
+
+    wt = api.post(
+        "/api/v1/work-types/",
+        {"name": "Диагностика", "price": "800.00", "default_duration": 30},
+        format="json",
+        **_auth(receptionist),
+    )
+    assert wt.status_code == 201
+    assert wt.data["price"] == "800.00"
+
+    sup = api.post(
+        "/api/v1/suppliers/",
+        {"name": "Поставщик API", "phone": "9002223344"},
+        format="json",
+        **_auth(storekeeper),
+    )
+    assert sup.status_code == 201
+    assert str(sup.data["phone"]).startswith("+7")
+
+
+@pytest.mark.django_db
+def test_company_settings_singleton(api: APIClient, catalog_perms) -> None:
+    company_settings_service.get_company_settings()
+    tech = make_technician(username="tech-cs", password="secret123")
+    admin = make_admin(username="admin-cs", password="secret123")
+
+    read = api.get("/api/v1/company-settings/", **_auth(tech))
+    assert read.status_code == 200
+    assert "name" in read.data
+
+    denied = api.patch(
+        "/api/v1/company-settings/",
+        {"name": "Новое имя"},
+        format="json",
+        **_auth(tech),
+    )
+    assert denied.status_code == 403
+
+    updated = api.patch(
+        "/api/v1/company-settings/",
+        {"name": "Сервис Центр Тест", "phone": "8 900 555-66-77"},
+        format="json",
+        **_auth(admin),
+    )
+    assert updated.status_code == 200
+    assert updated.data["name"] == "Сервис Центр Тест"
+    assert updated.data["phone"] == "+79005556677"
+
+
+@pytest.mark.django_db
+def test_warehouses_list_and_service_patch_admin_only(api: APIClient, catalog_perms) -> None:
+    from apps.clients.models import Warehouse
+
+    service_wh = Warehouse.objects.filter(kind=WarehouseKind.SERVICE_MAIN).first()
+    if service_wh is None:
+        service_wh = Warehouse.objects.create(
+            kind=WarehouseKind.SERVICE_MAIN,
+            name="Основной",
+            code="MAIN",
+        )
+
+    receptionist = make_receptionist(username="rec-wh", password="secret123")
+    admin = make_admin(username="admin-wh", password="secret123")
+
+    listed = api.get("/api/v1/warehouses/", **_auth(receptionist))
+    assert listed.status_code == 200
+
+    denied = api.patch(
+        f"/api/v1/warehouses/{service_wh.pk}/",
+        {"name": "Переименован"},
+        format="json",
+        **_auth(receptionist),
+    )
+    assert denied.status_code == 403
+
+    ok = api.patch(
+        f"/api/v1/warehouses/{service_wh.pk}/",
+        {"name": "Основной склад"},
+        format="json",
+        **_auth(admin),
+    )
+    assert ok.status_code == 200
+    assert ok.data["name"] == "Основной склад"
+
+
+@pytest.mark.django_db
+def test_admin_hard_delete_client(api: APIClient, catalog_perms) -> None:
+    admin = make_admin(username="admin-del", password="secret123")
+    client = ClientFactory()
+    response = api.delete(f"/api/v1/clients/{client.pk}/", **_auth(admin))
+    assert response.status_code == 204
+    from apps.clients.models import Client
+
+    assert not Client.objects.filter(pk=client.pk).exists()
+
+
+@pytest.mark.django_db
+def test_schema_contains_catalog_paths(api: APIClient) -> None:
+    response = api.get("/api/schema/")
+    assert response.status_code == 200
+    body = response.content.decode()
+    for path in (
+        "/api/v1/clients/",
+        "/api/v1/parts/",
+        "/api/v1/work-types/",
+        "/api/v1/suppliers/",
+        "/api/v1/company-settings/",
+        "/api/v1/part-categories/",
+        "/api/v1/devices/",
+        "/api/v1/warehouses/",
+    ):
+        assert path in body

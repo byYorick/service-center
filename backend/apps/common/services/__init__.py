@@ -1,1 +1,1 @@
-# Shared services package (AR-06).
+# Shared service helpers for common app.

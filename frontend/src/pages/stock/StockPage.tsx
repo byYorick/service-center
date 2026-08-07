@@ -1,0 +1,262 @@
+import { Input, Select, Space, Switch, Table, Tag, Typography } from "antd";
+import type { ColumnsType } from "antd/es/table";
+import { Link } from "react-router-dom";
+import { usePartLots, useStock } from "@/api/hooks/useStock";
+import { useWarehouses } from "@/api/hooks/useWarehouses";
+import { EntitySelect } from "@/components/EntitySelect";
+import type { LotCondition, PartLot, StockListResponse, StockRow } from "@/api/types";
+
+/** stock_value есть в ответе API (кастомная пагинация), но не в OpenAPI. */
+function stockValueOf(data: StockListResponse | undefined): string | null | undefined {
+  if (!data || !("stock_value" in data)) {
+    return undefined;
+  }
+  return (data as StockListResponse & { stock_value?: string | null }).stock_value;
+}
+import { DataTable, useDataTableParams } from "@/components/DataTable";
+import { useAuth } from "@/auth/useAuth";
+import { LOT_CONDITION_LABELS, LOT_CONDITION_OPTIONS, OWNER_SERVICE_FILTER } from "@/shared/labels";
+import { formatMoney } from "@/shared/money";
+import { canOperateWarehouse, PERM_VIEW_COST } from "@/shared/permissions";
+import { formatQuantity } from "@/shared/quantity";
+
+const FILTER_KEYS = ["warehouse", "owner", "condition", "category", "only_below_min"];
+
+function PartLotsExpand({
+  partId,
+  warehouse,
+  owner,
+  condition,
+  canViewCost,
+}: {
+  partId: number;
+  warehouse?: string;
+  owner?: string;
+  condition?: string;
+  canViewCost: boolean;
+}) {
+  const lotsQuery = usePartLots(partId, {
+    warehouse,
+    owner,
+    condition,
+    only_positive: true,
+    page_size: 100,
+  });
+
+  const columns: ColumnsType<PartLot> = [
+    {
+      title: "Штрихкод",
+      dataIndex: "barcode",
+      key: "barcode",
+      render: (v: string, row) => <Link to={`/stock/lots/${row.id}`}>{v || `#${row.id}`}</Link>,
+    },
+    {
+      title: "Состояние",
+      dataIndex: "condition",
+      key: "condition",
+      render: (v: LotCondition) => LOT_CONDITION_LABELS[v] ?? v,
+    },
+    {
+      title: "Остаток",
+      dataIndex: "balance",
+      key: "balance",
+      render: (v: string) => formatQuantity(v),
+    },
+    ...(canViewCost
+      ? [
+          {
+            title: "Себестоимость",
+            dataIndex: "unit_cost",
+            key: "unit_cost",
+            render: (v: string | null) => (v != null ? formatMoney(v) : "—"),
+          } satisfies ColumnsType<PartLot>[number],
+        ]
+      : []),
+    {
+      title: "Размещение",
+      key: "placements",
+      render: (_: unknown, row: PartLot) =>
+        row.placements
+          .map((p) => {
+            const ownerLabel = p.owner_name ?? "сервис";
+            return `${p.warehouse_name}: ${formatQuantity(p.quantity)} (${ownerLabel})`;
+          })
+          .join("; ") || "—",
+    },
+  ];
+
+  return (
+    <Table<PartLot>
+      size="small"
+      rowKey="id"
+      loading={lotsQuery.isFetching}
+      columns={columns}
+      dataSource={lotsQuery.data?.results}
+      pagination={false}
+      locale={{ emptyText: "Нет партий" }}
+    />
+  );
+}
+
+export function StockPage() {
+  const { hasPermission, role, permissions } = useAuth();
+  const canViewCost = hasPermission(PERM_VIEW_COST);
+  const canOperate = canOperateWarehouse(role, permissions);
+
+  const { params, apiParams, setPage, setOrdering, setSearch, setFilter } = useDataTableParams({
+    filterKeys: FILTER_KEYS,
+  });
+
+  const stockQuery = useStock(apiParams);
+  const warehousesQuery = useWarehouses({ page_size: 200, is_active: true });
+
+  const columns: ColumnsType<StockRow> = [
+    { title: "Артикул", dataIndex: "article", key: "article", sorter: true },
+    { title: "Наименование", dataIndex: "name", key: "name", sorter: true },
+    { title: "Ед.", dataIndex: "unit", key: "unit", width: 72 },
+    {
+      title: "Остаток",
+      dataIndex: "quantity",
+      key: "quantity",
+      render: (v: string) => formatQuantity(v),
+    },
+    {
+      title: "Мин.",
+      dataIndex: "min_stock",
+      key: "min_stock",
+      render: (v: string) => formatQuantity(v),
+    },
+    {
+      title: "Ниже мин.",
+      dataIndex: "below_min",
+      key: "below_min",
+      render: (v: boolean) => (v ? <Tag color="error">Да</Tag> : <Tag>Нет</Tag>),
+    },
+    ...(canViewCost
+      ? [
+          {
+            title: "Ср. себестоимость",
+            dataIndex: "unit_cost_avg",
+            key: "unit_cost_avg",
+            render: (v: string | null) => (v != null ? formatMoney(v) : "—"),
+          } satisfies ColumnsType<StockRow>[number],
+        ]
+      : []),
+  ];
+
+  return (
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
+        <Typography.Title level={3} style={{ margin: 0 }}>
+          Остатки
+        </Typography.Title>
+        {canOperate ? (
+          <Space wrap>
+            <Link to="/stock/transfers">Перемещение</Link>
+            <Link to="/stock/write-offs">Списание</Link>
+            <Link to="/stock/inventories">Инвентаризации</Link>
+          </Space>
+        ) : null}
+      </Space>
+
+      {canViewCost && stockValueOf(stockQuery.data) != null ? (
+        <Typography.Text>
+          Стоимость запаса сервиса: <strong>{formatMoney(stockValueOf(stockQuery.data)!)}</strong>
+        </Typography.Text>
+      ) : null}
+
+      <DataTable<StockRow>
+        rowKey="part"
+        columns={columns}
+        dataSource={stockQuery.data?.results}
+        loading={stockQuery.isFetching}
+        error={stockQuery.error}
+        total={stockQuery.data?.count}
+        page={params.page}
+        pageSize={params.pageSize}
+        ordering={params.ordering}
+        onPageChange={setPage}
+        onOrderingChange={setOrdering}
+        emptyText="Нет остатков"
+        rowClassName={(row) => (row.below_min ? "stock-row-below-min" : "")}
+        expandable={{
+          expandedRowRender: (row) => (
+            <PartLotsExpand
+              partId={row.part}
+              warehouse={params.filters.warehouse}
+              owner={params.filters.owner}
+              condition={params.filters.condition}
+              canViewCost={canViewCost}
+            />
+          ),
+        }}
+        toolbar={
+          <Space wrap style={{ marginBottom: 16 }}>
+            <Input.Search
+              allowClear
+              placeholder="Поиск"
+              defaultValue={params.search}
+              onSearch={setSearch}
+              style={{ width: 220 }}
+            />
+            <Select
+              allowClear
+              placeholder="Склад"
+              style={{ width: 220 }}
+              value={params.filters.warehouse ? Number(params.filters.warehouse) : undefined}
+              options={(warehousesQuery.data?.results ?? []).map((w) => ({
+                value: w.id,
+                label: w.name,
+              }))}
+              onChange={(v) => setFilter("warehouse", v != null ? String(v) : null)}
+            />
+            <Select
+              allowClear
+              placeholder="Владелец: все"
+              style={{ width: 140 }}
+              value={
+                params.filters.owner === OWNER_SERVICE_FILTER ? OWNER_SERVICE_FILTER : undefined
+              }
+              options={[{ value: OWNER_SERVICE_FILTER, label: "Сервис" }]}
+              onChange={(v) => {
+                if (v === OWNER_SERVICE_FILTER) {
+                  setFilter("owner", OWNER_SERVICE_FILTER);
+                } else if (!params.filters.owner || params.filters.owner === OWNER_SERVICE_FILTER) {
+                  setFilter("owner", null);
+                }
+              }}
+            />
+            <div style={{ width: 220 }}>
+              <EntitySelect
+                entity="client"
+                placeholder="Клиент-владелец"
+                disabled={params.filters.owner === OWNER_SERVICE_FILTER}
+                value={
+                  params.filters.owner && params.filters.owner !== OWNER_SERVICE_FILTER
+                    ? Number(params.filters.owner)
+                    : null
+                }
+                onChange={(id) => setFilter("owner", id != null ? String(id) : null)}
+              />
+            </div>
+            <Select
+              allowClear
+              placeholder="Состояние"
+              style={{ width: 160 }}
+              value={params.filters.condition}
+              options={LOT_CONDITION_OPTIONS}
+              onChange={(v) => setFilter("condition", v ?? null)}
+            />
+            <Space>
+              <Switch
+                checked={params.filters.only_below_min === "true"}
+                onChange={(checked) => setFilter("only_below_min", checked ? "true" : null)}
+              />
+              <Typography.Text>Ниже минимума</Typography.Text>
+            </Space>
+          </Space>
+        }
+      />
+    </Space>
+  );
+}
