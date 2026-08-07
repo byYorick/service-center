@@ -17,6 +17,11 @@ export const keys = {
   loanerIssues: {
     all: ["loaner-issues"] as const,
   },
+  loanerRepairs: {
+    all: ["loaner-repairs"] as const,
+    list: (params?: Record<string, unknown>) => ["loaner-repairs", "list", params] as const,
+    detail: (id: number) => ["loaner-repairs", "detail", id] as const,
+  },
   clientReceipts: {
     all: ["client-receipts"] as const,
     list: (params?: Record<string, unknown>) => ["client-receipts", "list", params] as const,

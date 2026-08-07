@@ -1,4 +1,4 @@
-"""Постановка единиц в фонд, восстановление и списание (BR-27)."""
+"""Постановка единиц в фонд и списание. Ремонт — apps.loaners.services.repairs (BR-27)."""
 
 from __future__ import annotations
 
@@ -42,24 +42,6 @@ def _assign_barcode(item: LoanerItem) -> None:
 
 def _service_main() -> Warehouse:
     return Warehouse.objects.get(kind=WarehouseKind.SERVICE_MAIN)
-
-
-def _ensure_state(item: LoanerItem, *, expected: str, code: str, detail: str) -> LoanerItem:
-    locked = LoanerItem.objects.select_for_update().get(pk=item.pk)
-    if locked.state != expected:
-        logger.info(
-            "loaner_state_blocked item=%s state=%s expected=%s",
-            locked.pk,
-            locked.state,
-            expected,
-        )
-        raise BusinessRuleViolation(
-            detail,
-            code=code,
-            rule="",
-            fields={"item": [f"Текущее состояние: {locked.get_state_display()}"]},
-        )
-    return locked
 
 
 @transaction.atomic
@@ -148,54 +130,6 @@ def create_item(
         getattr(user, "pk", None),
     )
     return item
-
-
-@transaction.atomic
-def send_to_repair(*, item: LoanerItem, user: User) -> LoanerItem:
-    """Перевод единицы на восстановление."""
-    locked = _ensure_state(
-        item,
-        expected=LoanerItemState.IN_FUND,
-        code="loaner_not_in_fund",
-        detail="На восстановление можно отправить только единицу из фонда",
-    )
-    locked.state = LoanerItemState.REPAIRING
-    locked.save(update_fields=["state", "updated_at"])
-    logger.info(
-        "loaner.send_to_repair item=%s user=%s",
-        locked.pk,
-        getattr(user, "pk", None),
-    )
-    return locked
-
-
-@transaction.atomic
-def return_from_repair(
-    *,
-    item: LoanerItem,
-    invested_cost: Decimal | str,
-    user: User,
-) -> LoanerItem:
-    """Возврат из восстановления с накоплением invested_cost (BR-27)."""
-    locked = _ensure_state(
-        item,
-        expected=LoanerItemState.REPAIRING,
-        code="loaner_not_repairing",
-        detail="Единица не находится на восстановлении",
-    )
-    add = _as_money(invested_cost, field="invested_cost")
-    # BR-27: накопление вложений из списанных партий и работ.
-    locked.invested_cost = locked.invested_cost + add
-    locked.state = LoanerItemState.IN_FUND
-    locked.save(update_fields=["invested_cost", "state", "updated_at"])
-    logger.info(
-        "loaner.return_from_repair item=%s add=%s total=%s user=%s",
-        locked.pk,
-        add,
-        locked.invested_cost,
-        getattr(user, "pk", None),
-    )
-    return locked
 
 
 @transaction.atomic

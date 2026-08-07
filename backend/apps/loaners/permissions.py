@@ -15,17 +15,31 @@ class CanViewLoanerFund(RolePermission):
 
 
 class CanManageLoanerFund(RolePermission):
-    """Постановка, списание, ремонт единицы — admin, storekeeper."""
+    """Постановка, списание единицы — admin, storekeeper."""
 
     message = "Недостаточно прав для управления подменным фондом."
     permission_codenames = ("loaners.add_loaneritem",)
 
 
 class CanChangeLoanerItem(RolePermission):
-    """Состояние единицы (ремонт / списание) — admin, storekeeper."""
+    """Списание единицы — admin, storekeeper."""
 
     message = "Недостаточно прав для изменения подменной единицы."
     permission_codenames = ("loaners.change_loaneritem",)
+
+
+class CanViewLoanerRepair(RolePermission):
+    """Список / карточка ремонта подмены — admin, storekeeper."""
+
+    message = "Недостаточно прав для просмотра ремонта подмены."
+    permission_codenames = ("loaners.view_loanerrepair",)
+
+
+class CanManageLoanerRepair(RolePermission):
+    """Черновик / проведение / отмена ремонта — admin, storekeeper."""
+
+    message = "Недостаточно прав для управления ремонтом подмены."
+    permission_codenames = ("loaners.change_loanerrepair",)
 
 
 class CanIssueLoaner(RolePermission):

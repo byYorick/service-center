@@ -6,6 +6,7 @@ import {
   Input,
   Modal,
   Popconfirm,
+  Select,
   Space,
   Table,
   Tag,
@@ -14,20 +15,31 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { documentTypeForLoanerResolution } from "@/api/hooks/useDocuments";
 import {
+  useAddLoanerRepairPart,
+  useAddLoanerRepairWork,
+  useCreateLoanerRepair,
+  useDeleteLoanerRepair,
+  useDeleteLoanerRepairPart,
+  useDeleteLoanerRepairWork,
   useLoanerItem,
-  useReturnLoanerFromRepair,
-  useSendLoanerToRepair,
+  useLoanerRepair,
+  useLoanerRepairs,
+  usePostLoanerRepair,
   useWriteOffLoanerItem,
 } from "@/api/hooks/useLoaners";
+import { useLots } from "@/api/hooks/useLots";
+import { useWorkTypes } from "@/api/hooks/useWorkTypes";
 import type {
   LoanerIssueHistory,
   LoanerItemState,
   LoanerOrigin,
+  LoanerRepairPart,
+  LoanerRepairWork,
   LoanerResolution,
   LotCondition,
 } from "@/api/types";
@@ -43,6 +55,7 @@ import {
 } from "@/shared/labels";
 import { formatMoney } from "@/shared/money";
 import { canManageLoanerFund, PERM_VIEW_COST } from "@/shared/permissions";
+import { formatQuantity } from "@/shared/quantity";
 
 export function LoanerDetailPage() {
   const { id } = useParams();
@@ -54,14 +67,54 @@ export function LoanerDetailPage() {
   const canViewCost = hasPermission(PERM_VIEW_COST);
 
   const itemQuery = useLoanerItem(validId);
-  const sendToRepair = useSendLoanerToRepair();
-  const returnFromRepair = useReturnLoanerFromRepair();
+  const draftsQuery = useLoanerRepairs(
+    { item: validId, status: "draft", page_size: 5 },
+    Boolean(validId),
+  );
+  const openDraftId = draftsQuery.data?.results[0]?.id;
+  const repairQuery = useLoanerRepair(openDraftId);
+  const repair = repairQuery.data;
+
+  const createRepair = useCreateLoanerRepair();
+  const deleteRepair = useDeleteLoanerRepair();
+  const postRepair = usePostLoanerRepair();
+  const addPart = useAddLoanerRepairPart(openDraftId ?? 0);
+  const deletePart = useDeleteLoanerRepairPart(openDraftId ?? 0);
+  const addWork = useAddLoanerRepairWork(openDraftId ?? 0);
+  const deleteWork = useDeleteLoanerRepairWork(openDraftId ?? 0);
   const writeOff = useWriteOffLoanerItem();
 
-  const [repairOpen, setRepairOpen] = useState(false);
+  const lotsQuery = useLots({ page_size: 100, ordering: "-id" }, Boolean(openDraftId));
+  const workTypesQuery = useWorkTypes({ is_active: true, page_size: 200 });
+
   const [writeOffOpen, setWriteOffOpen] = useState(false);
-  const [repairForm] = Form.useForm<{ invested_cost: string }>();
+  const [partOpen, setPartOpen] = useState(false);
+  const [workOpen, setWorkOpen] = useState(false);
   const [writeOffForm] = Form.useForm<{ reason: string }>();
+  const [partForm] = Form.useForm<{ lot: number; quantity: string }>();
+  const [workForm] = Form.useForm<{ work_type: number; quantity: string; price?: string }>();
+
+  const lotOptions = useMemo(
+    () =>
+      (lotsQuery.data?.results ?? [])
+        .filter((lot) => lot.source !== "client")
+        .map((lot) => ({
+          value: lot.id,
+          label: `${lot.part_article} · партия #${lot.id}${
+            canViewCost && lot.unit_cost != null ? ` · ${formatMoney(lot.unit_cost)}` : ""
+          }`,
+        })),
+    [lotsQuery.data?.results, canViewCost],
+  );
+
+  const workTypeOptions = useMemo(
+    () =>
+      (workTypesQuery.data?.results ?? []).map((wt) => ({
+        value: wt.id,
+        label: `${wt.name} (${formatMoney(wt.price)})`,
+      })),
+    [workTypesQuery.data?.results],
+  );
 
   if (!validId) {
     return <Alert type="error" showIcon message="Некорректный идентификатор единицы" />;
@@ -151,6 +204,87 @@ export function LoanerDetailPage() {
     },
   ];
 
+  const partColumns: ColumnsType<LoanerRepairPart> = [
+    { title: "Артикул", dataIndex: "part_article", key: "part_article" },
+    { title: "Наименование", dataIndex: "part_name", key: "part_name" },
+    {
+      title: "Кол-во",
+      dataIndex: "quantity",
+      key: "quantity",
+      render: (v: string) => formatQuantity(v),
+    },
+    {
+      title: "Себестоимость",
+      dataIndex: "unit_cost",
+      key: "unit_cost",
+      render: (v: string | null) => (canViewCost && v != null ? formatMoney(v) : "—"),
+    },
+    {
+      title: "",
+      key: "actions",
+      width: 90,
+      render: (_: unknown, row) =>
+        canManage && repair?.status === "draft" ? (
+          <Popconfirm
+            title="Удалить позицию?"
+            onConfirm={async () => {
+              try {
+                await deletePart.mutateAsync(row.id);
+              } catch (error) {
+                notification.error({
+                  message: getApiErrorDetail(error, "Не удалось удалить"),
+                });
+              }
+            }}
+          >
+            <Button type="link" danger size="small">
+              Удалить
+            </Button>
+          </Popconfirm>
+        ) : null,
+    },
+  ];
+
+  const workColumns: ColumnsType<LoanerRepairWork> = [
+    { title: "Работа", dataIndex: "work_type_name", key: "work_type_name" },
+    {
+      title: "Кол-во",
+      dataIndex: "quantity",
+      key: "quantity",
+      render: (v: string) => formatQuantity(v),
+    },
+    {
+      title: "Вложение",
+      dataIndex: "price",
+      key: "price",
+      render: (v: string) => formatMoney(v),
+    },
+    {
+      title: "",
+      key: "actions",
+      width: 90,
+      render: (_: unknown, row) =>
+        canManage && repair?.status === "draft" ? (
+          <Popconfirm
+            title="Удалить работу?"
+            onConfirm={async () => {
+              try {
+                await deleteWork.mutateAsync(row.id);
+              } catch (error) {
+                notification.error({
+                  message: getApiErrorDetail(error, "Не удалось удалить"),
+                });
+              }
+            }}
+          >
+            <Button type="link" danger size="small">
+              Удалить
+            </Button>
+          </Popconfirm>
+        ) : null,
+    },
+  ];
+
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
@@ -171,31 +305,21 @@ export function LoanerDetailPage() {
             {canManage ? (
               <>
                 {state === "in_fund" ? (
-                  <Popconfirm
-                    title="Отправить на восстановление?"
-                    onConfirm={async () => {
+                  <Button
+                    type="primary"
+                    loading={createRepair.isPending}
+                    onClick={async () => {
                       try {
-                        await sendToRepair.mutateAsync(item.id);
-                        notification.success({ message: "Единица на восстановлении" });
+                        await createRepair.mutateAsync({ item: item.id });
+                        notification.success({ message: "Черновик ремонта создан" });
                       } catch (error) {
                         notification.error({
-                          message: getApiErrorDetail(error, "Не удалось отправить"),
+                          message: getApiErrorDetail(error, "Не удалось создать ремонт"),
                         });
                       }
                     }}
                   >
-                    <Button loading={sendToRepair.isPending}>На восстановление</Button>
-                  </Popconfirm>
-                ) : null}
-                {state === "repairing" ? (
-                  <Button
-                    type="primary"
-                    onClick={() => {
-                      repairForm.setFieldsValue({ invested_cost: "0.00" });
-                      setRepairOpen(true);
-                    }}
-                  >
-                    Вернуть из восстановления
+                    Создать ремонт
                   </Button>
                 ) : null}
                 {state === "in_fund" || state === "repairing" ? (
@@ -264,6 +388,95 @@ export function LoanerDetailPage() {
         </Descriptions.Item>
       </Descriptions>
 
+      {state === "repairing" || openDraftId ? (
+        <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+          <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
+            <Typography.Title level={5} style={{ margin: 0 }}>
+              Ремонт подмены
+              {openDraftId ? ` #${openDraftId}` : ""}
+            </Typography.Title>
+            {canManage && repair?.status === "draft" ? (
+              <Space wrap>
+                <Button onClick={() => setPartOpen(true)}>Добавить запчасть</Button>
+                <Button onClick={() => setWorkOpen(true)}>Добавить работу</Button>
+                <Popconfirm
+                  title="Провести ремонт? Партии будут списаны, вложения накоплены."
+                  onConfirm={async () => {
+                    try {
+                      await postRepair.mutateAsync(repair.id);
+                      notification.success({ message: "Ремонт проведён" });
+                    } catch (error) {
+                      notification.error({
+                        message: getApiErrorDetail(error, "Не удалось провести"),
+                      });
+                    }
+                  }}
+                >
+                  <Button type="primary" loading={postRepair.isPending}>
+                    Провести
+                  </Button>
+                </Popconfirm>
+                <Popconfirm
+                  title="Удалить черновик? Единица вернётся в фонд."
+                  onConfirm={async () => {
+                    try {
+                      await deleteRepair.mutateAsync(repair.id);
+                      notification.success({ message: "Черновик удалён" });
+                    } catch (error) {
+                      notification.error({
+                        message: getApiErrorDetail(error, "Не удалось удалить"),
+                      });
+                    }
+                  }}
+                >
+                  <Button danger loading={deleteRepair.isPending}>
+                    Удалить черновик
+                  </Button>
+                </Popconfirm>
+              </Space>
+            ) : null}
+          </Space>
+
+          {!openDraftId && state === "repairing" ? (
+            <Alert
+              type="info"
+              showIcon
+              message="Единица на восстановлении, но открытого черновика нет."
+            />
+          ) : null}
+
+          {repair ? (
+            <>
+              {canViewCost ? (
+                <Typography.Text type="secondary">
+                  Запчасти: {formatMoney(repair.parts_cost ?? "0")} · Работы:{" "}
+                  {formatMoney(repair.works_cost ?? "0")} · Итого:{" "}
+                  {formatMoney(repair.cost_total ?? "0")}
+                </Typography.Text>
+              ) : null}
+              <Table<LoanerRepairPart>
+                size="small"
+                rowKey="id"
+                loading={repairQuery.isFetching}
+                columns={partColumns}
+                dataSource={repair.parts}
+                pagination={false}
+                locale={{ emptyText: "Запчастей нет" }}
+              />
+              <Table<LoanerRepairWork>
+                size="small"
+                rowKey="id"
+                loading={repairQuery.isFetching}
+                columns={workColumns}
+                dataSource={repair.works}
+                pagination={false}
+                locale={{ emptyText: "Работ нет" }}
+              />
+            </>
+          ) : null}
+        </Space>
+      ) : null}
+
       <Typography.Title level={5} style={{ margin: 0 }}>
         История выдач
       </Typography.Title>
@@ -278,50 +491,114 @@ export function LoanerDetailPage() {
       />
 
       <Modal
-        title="Возврат из восстановления"
-        open={repairOpen}
+        title="Добавить запчасть"
+        open={partOpen}
         onCancel={() => {
-          setRepairOpen(false);
-          repairForm.resetFields();
+          setPartOpen(false);
+          partForm.resetFields();
         }}
-        onOk={() => repairForm.submit()}
-        confirmLoading={returnFromRepair.isPending}
+        onOk={() => partForm.submit()}
+        confirmLoading={addPart.isPending}
         destroyOnClose
-        okText="Вернуть в фонд"
+        okText="Добавить"
         cancelText="Отмена"
       >
         <Form
-          form={repairForm}
+          form={partForm}
           layout="vertical"
+          initialValues={{ quantity: "1" }}
           onFinish={async (values) => {
             try {
-              await returnFromRepair.mutateAsync({
-                id: validId,
-                invested_cost: values.invested_cost,
+              await addPart.mutateAsync({
+                lot: values.lot,
+                quantity: values.quantity,
               });
-              notification.success({ message: "Единица возвращена в фонд" });
-              setRepairOpen(false);
-              repairForm.resetFields();
+              notification.success({ message: "Позиция добавлена" });
+              setPartOpen(false);
+              partForm.resetFields();
             } catch (error) {
-              applyApiFieldErrors(repairForm, error);
+              applyApiFieldErrors(partForm, error);
               notification.error({
-                message: getApiErrorDetail(error, "Не удалось вернуть"),
+                message: getApiErrorDetail(error, "Не удалось добавить"),
               });
             }
           }}
         >
-          <Alert
-            type="info"
-            showIcon
-            style={{ marginBottom: 16 }}
-            message="Сумма добавится к накопленным вложениям invested_cost (BR-27)."
-          />
           <Form.Item
-            name="invested_cost"
-            label="Сумма вложений"
-            rules={[{ required: true, message: "Укажите сумму ≥ 0" }]}
+            name="lot"
+            label="Партия"
+            rules={[{ required: true, message: "Выберите партию" }]}
+          >
+            <Select
+              showSearch
+              optionFilterProp="label"
+              options={lotOptions}
+              loading={lotsQuery.isFetching}
+              placeholder="Партия собственности сервиса"
+            />
+          </Form.Item>
+          <Form.Item
+            name="quantity"
+            label="Количество"
+            rules={[{ required: true, message: "Укажите количество" }]}
           >
             <Input />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="Добавить работу"
+        open={workOpen}
+        onCancel={() => {
+          setWorkOpen(false);
+          workForm.resetFields();
+        }}
+        onOk={() => workForm.submit()}
+        confirmLoading={addWork.isPending}
+        destroyOnClose
+        okText="Добавить"
+        cancelText="Отмена"
+      >
+        <Form
+          form={workForm}
+          layout="vertical"
+          initialValues={{ quantity: "1" }}
+          onFinish={async (values) => {
+            try {
+              await addWork.mutateAsync({
+                work_type: values.work_type,
+                quantity: values.quantity,
+                price: values.price || undefined,
+              });
+              notification.success({ message: "Работа добавлена" });
+              setWorkOpen(false);
+              workForm.resetFields();
+            } catch (error) {
+              applyApiFieldErrors(workForm, error);
+              notification.error({
+                message: getApiErrorDetail(error, "Не удалось добавить"),
+              });
+            }
+          }}
+        >
+          <Form.Item
+            name="work_type"
+            label="Вид работ"
+            rules={[{ required: true, message: "Выберите работу" }]}
+          >
+            <Select
+              showSearch
+              optionFilterProp="label"
+              options={workTypeOptions}
+              loading={workTypesQuery.isFetching}
+            />
+          </Form.Item>
+          <Form.Item name="quantity" label="Количество">
+            <Input />
+          </Form.Item>
+          <Form.Item name="price" label="Стоимость вложения (пусто = цена вида работ)">
+            <Input placeholder="по умолчанию из WorkType" />
           </Form.Item>
         </Form>
       </Modal>

@@ -249,8 +249,63 @@ export type PaginatedLoanerItemList = Omit<
   results: LoanerItemList[];
 };
 export type LoanerItemCreate = components["schemas"]["LoanerItemCreate"];
-export type LoanerReturnFromRepairWrite = components["schemas"]["InvestedCost"];
 export type LoanerWriteOffWrite = components["schemas"]["WriteOff"];
+
+/** Ремонт подмены (fix-loaner-repair); схема OpenAPI ещё не сгенерирована. */
+export type LoanerRepairStatus = "draft" | "posted" | "voided";
+export type LoanerRepairPart = {
+  id: number;
+  lot: number;
+  part_article: string;
+  part_name: string;
+  quantity: string;
+  unit_cost: string | null;
+};
+export type LoanerRepairWork = {
+  id: number;
+  work_type: number;
+  work_type_name: string;
+  quantity: string;
+  price: string;
+};
+export type LoanerRepairListItem = {
+  id: number;
+  status: LoanerRepairStatus;
+  item: number;
+  item_inventory_no: string;
+  cost_total: string | null;
+  created_at: string;
+  posted_at: string | null;
+  voided_at: string | null;
+};
+export type LoanerRepair = LoanerRepairListItem & {
+  item_state: LoanerItemState;
+  note: string;
+  parts: LoanerRepairPart[];
+  works: LoanerRepairWork[];
+  parts_cost: string | null;
+  works_cost: string | null;
+  created_by: number;
+};
+export type PaginatedLoanerRepairList = {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: LoanerRepairListItem[];
+};
+export type LoanerRepairCreate = {
+  item: number;
+  note?: string;
+};
+export type LoanerRepairPartWrite = {
+  lot: number;
+  quantity: string;
+};
+export type LoanerRepairWorkWrite = {
+  work_type: number;
+  quantity?: string;
+  price?: string;
+};
 
 export type OrderLoanerIssue = components["schemas"]["LoanerIssue"];
 export type OrderLoanerListResponse = components["schemas"]["PaginatedLoanerIssueList"];
