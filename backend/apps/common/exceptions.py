@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
+
+logger = logging.getLogger("apps.business")
 
 
 class BusinessRuleViolation(Exception):
@@ -29,6 +32,13 @@ class BusinessRuleViolation(Exception):
 
 def custom_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
     if isinstance(exc, BusinessRuleViolation):
+        # CS-08: ожидаемый отказ, не exception-stack (слой 15).
+        logger.info(
+            "business_rule_refusal code=%s rule=%s detail=%s",
+            exc.code,
+            exc.rule,
+            exc.detail,
+        )
         return Response(
             {
                 "detail": exc.detail,

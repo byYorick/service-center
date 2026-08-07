@@ -17,6 +17,23 @@ class IsAuthenticatedReadOnlyOr(RolePermission):
         return super().has_permission(request, view)
 
 
+class CanViewPartCategory(RolePermission):
+    message = "Недостаточно прав для просмотра категорий."
+    permission_codenames = ("warehouse.view_partcategory",)
+
+
+class CanViewPart(RolePermission):
+    message = "Недостаточно прав для просмотра номенклатуры."
+    permission_codenames = ("warehouse.view_part",)
+
+
+class CanViewStockLot(RolePermission):
+    """Партии и остатки — view_stocklot (все роли)."""
+
+    message = "Недостаточно прав для просмотра партий и остатков."
+    permission_codenames = ("warehouse.view_stocklot",)
+
+
 class CanEditPartCategory(IsAuthenticatedReadOnlyOr):
     permission_codenames = ("warehouse.change_partcategory",)
 

@@ -9,7 +9,6 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -29,6 +28,9 @@ from apps.warehouse.permissions import (
     CanEditPartCategory,
     CanOperateStock,
     CanViewInventory,
+    CanViewPart,
+    CanViewPartCategory,
+    CanViewStockLot,
     user_can_view_cost,
 )
 from apps.warehouse.serializers import (
@@ -176,7 +178,7 @@ class PartCategoryViewSet(viewsets.ModelViewSet):
             return [CanEditPartCategory()]
         if self.action == "destroy":
             return [CanDeactivatePartCategory()]
-        return [IsAuthenticated()]
+        return [CanViewPartCategory()]
 
     def filter_queryset(self, queryset):
         qs = super().filter_queryset(queryset)
@@ -255,7 +257,7 @@ class PartViewSet(viewsets.ModelViewSet):
             return [CanEditPart()]
         if self.action == "destroy":
             return [CanDeactivatePart()]
-        return [IsAuthenticated()]
+        return [CanViewPart()]
 
     def filter_queryset(self, queryset):
         qs = super().filter_queryset(queryset)
@@ -362,7 +364,7 @@ class LotViewSet(viewsets.ReadOnlyModelViewSet):
     def get_permissions(self):
         if self.action == "pick_preview":
             return [CanOperateStock()]
-        return [IsAuthenticated()]
+        return [CanViewStockLot()]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -478,7 +480,7 @@ class StockViewSet(viewsets.ViewSet):
     def get_permissions(self):
         if self.action in ("transfers", "write_offs"):
             return [CanOperateStock()]
-        return [IsAuthenticated()]
+        return [CanViewStockLot()]
 
     def get_paginator(self) -> StockPagination:
         return StockPagination()

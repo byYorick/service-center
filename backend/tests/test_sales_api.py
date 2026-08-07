@@ -72,7 +72,7 @@ def _grant_sale_api_perms() -> None:
         add_perms(
             role,
             [
-                ("trade", "sale", ["add_sale", "change_sale", "delete_sale"]),
+                ("trade", "sale", ["add_sale", "change_sale"]),
                 (
                     "trade",
                     "saleitem",
@@ -90,6 +90,7 @@ def _grant_sale_api_perms() -> None:
     add_perms(
         "admin",
         [
+            ("trade", "sale", ["delete_sale"]),
             ("trade", "purchase", ["void_document"]),
             ("warehouse", "stocklot", ["view_cost"]),
         ],
@@ -302,6 +303,7 @@ def test_consignment_not_sellable_via_api(api: APIClient, sale_perms) -> None:
 @pytest.mark.django_db
 def test_update_and_delete_draft(api: APIClient, sale_perms) -> None:
     user = make_receptionist(username="rc-edit")
+    admin = make_admin(username="admin-del-sale")
     client = ClientFactory()
     draft = _create_draft(api, user)
     patched = api.patch(
@@ -315,9 +317,20 @@ def test_update_and_delete_draft(api: APIClient, sale_perms) -> None:
     assert patched.data["discount"] == "5.00"
     assert patched.data["comment"] == "обновлено"
 
-    deleted = api.delete(f"/api/v1/sales/{draft['id']}/", **_auth(user))
+    # BR-41: приёмщик не удаляет документ.
+    forbidden = api.delete(f"/api/v1/sales/{draft['id']}/", **_auth(user))
+    assert forbidden.status_code == 403
+
+    deleted = api.delete(f"/api/v1/sales/{draft['id']}/", **_auth(admin))
     assert deleted.status_code == 204
     assert not Sale.objects.filter(pk=draft["id"]).exists()
+
+
+@pytest.mark.django_db
+def test_br41_receptionist_cannot_delete_sale_draft(api: APIClient, sale_perms) -> None:
+    user = make_receptionist(username="rc-br41-del")
+    draft = _create_draft(api, user)
+    assert api.delete(f"/api/v1/sales/{draft['id']}/", **_auth(user)).status_code == 403
 
 
 @pytest.mark.django_db

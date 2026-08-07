@@ -74,7 +74,7 @@ def _grant_teardown_api_perms() -> None:
                 (
                     "trade",
                     "teardown",
-                    ["add_teardown", "change_teardown", "delete_teardown"],
+                    ["add_teardown", "change_teardown"],
                 ),
                 (
                     "trade",
@@ -89,7 +89,7 @@ def _grant_teardown_api_perms() -> None:
     add_perms(
         "admin",
         [
-            ("trade", "teardown", ["void_document"]),
+            ("trade", "teardown", ["delete_teardown", "void_document"]),
         ],
     )
 
@@ -282,6 +282,7 @@ def test_items_crud_and_preview(api: APIClient, teardown_perms) -> None:
 @pytest.mark.django_db
 def test_patch_header_and_delete_draft(api: APIClient, teardown_perms) -> None:
     user = make_storekeeper(username="sk-td-patch")
+    admin = make_admin(username="admin-td-del")
     donor = _buy_donor(user=user)
     draft = _create_draft(api, user, source_lot=donor.pk, comment="old")
 
@@ -295,9 +296,21 @@ def test_patch_header_and_delete_draft(api: APIClient, teardown_perms) -> None:
     assert patched.data["comment"] == "new"
     assert patched.data["date"] == "2026-01-15"
 
-    deleted = api.delete(f"/api/v1/teardowns/{draft['id']}/", **_auth(user))
+    # BR-41: storekeeper не удаляет документ.
+    forbidden = api.delete(f"/api/v1/teardowns/{draft['id']}/", **_auth(user))
+    assert forbidden.status_code == 403
+
+    deleted = api.delete(f"/api/v1/teardowns/{draft['id']}/", **_auth(admin))
     assert deleted.status_code == 204
     assert api.get(f"/api/v1/teardowns/{draft['id']}/", **_auth(user)).status_code == 404
+
+
+@pytest.mark.django_db
+def test_br41_storekeeper_cannot_delete_teardown_draft(api: APIClient, teardown_perms) -> None:
+    user = make_storekeeper(username="sk-br41-td")
+    donor = _buy_donor(user=user)
+    draft = _create_draft(api, user, source_lot=donor.pk)
+    assert api.delete(f"/api/v1/teardowns/{draft['id']}/", **_auth(user)).status_code == 403
 
 
 @pytest.mark.django_db

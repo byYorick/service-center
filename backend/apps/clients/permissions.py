@@ -24,6 +24,23 @@ class IsAuthenticatedReadOnlyOr(RolePermission):
         return super().has_permission(request, view)
 
 
+class CanViewClient(RolePermission):
+    """Список и карточка клиента — любой с view_client (все роли)."""
+
+    message = "Недостаточно прав для просмотра клиентов."
+    permission_codenames = ("clients.view_client",)
+
+
+class CanViewWarehouse(RolePermission):
+    message = "Недостаточно прав для просмотра складов."
+    permission_codenames = ("clients.view_warehouse",)
+
+
+class CanViewDevice(RolePermission):
+    message = "Недостаточно прав для просмотра оборудования."
+    permission_codenames = ("clients.view_device",)
+
+
 class CanEditClient(IsAuthenticatedReadOnlyOr):
     """Создание/изменение клиентов — receptionist, admin."""
 

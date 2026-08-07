@@ -17,6 +17,11 @@ class IsAuthenticatedReadOnlyOr(RolePermission):
         return super().has_permission(request, view)
 
 
+class CanViewSupplier(RolePermission):
+    message = "Недостаточно прав для просмотра поставщиков."
+    permission_codenames = ("trade.view_supplier",)
+
+
 class CanAddSupplier(IsAuthenticatedReadOnlyOr):
     permission_codenames = ("trade.add_supplier",)
 
@@ -51,6 +56,8 @@ class CanChangePurchase(RolePermission):
 
 
 class CanDeletePurchase(RolePermission):
+    """Удаление черновика закупки — только admin (BR-41)."""
+
     message = "Недостаточно прав для удаления закупки."
     permission_codenames = ("trade.delete_purchase",)
 
@@ -78,6 +85,8 @@ class CanChangeSale(RolePermission):
 
 
 class CanDeleteSale(RolePermission):
+    """Удаление черновика продажи — только admin (BR-41)."""
+
     message = "Недостаточно прав для удаления продажи."
     permission_codenames = ("trade.delete_sale",)
 
@@ -110,6 +119,8 @@ class CanChangeTeardown(RolePermission):
 
 
 class CanDeleteTeardown(RolePermission):
+    """Удаление черновика разборки — только admin (BR-41)."""
+
     message = "Недостаточно прав для удаления разборки."
     permission_codenames = ("trade.delete_teardown",)
 
