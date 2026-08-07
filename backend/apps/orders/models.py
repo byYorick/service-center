@@ -16,7 +16,6 @@ class OrderStatus(models.TextChoices):
     ISSUED = "issued", "Выдан"
     DECLINED = "declined", "Отказ клиента"
     IRREPARABLE = "irreparable", "Неремонтопригоден"
-    WARRANTY_RETURN = "warranty_return", "Гарантийный возврат"
 
 
 class ClosureType(models.TextChoices):
@@ -138,7 +137,16 @@ class RepairOrder(TimeStampedModel):
         default=Decimal("0.00"),
     )
     warranty_days = models.PositiveIntegerField("Гарантия, дней", default=30)
-    barcode = models.CharField("Штрихкод", max_length=32, blank=True, default="")
+    # BR-20: гарантийный цикл — новый заказ с ссылкой на исходный; исходный не меняется.
+    warranty_of = models.ForeignKey(
+        "self",
+        on_delete=models.PROTECT,
+        related_name="warranty_children",
+        verbose_name="Гарантия по заказу",
+        null=True,
+        blank=True,
+    )
+    barcode = models.CharField("Штрихкод", max_length=32, unique=True, blank=True, default="")
     # Отметка выдачи с долгом по решению администратора (BR-17).
     # В плане 08 — closed_with_debt; в коде/контракте 06 закреплено issued_with_debt.
     issued_with_debt = models.BooleanField("Выдан с долгом", default=False)
@@ -153,7 +161,6 @@ class RepairOrder(TimeStampedModel):
         indexes = [
             models.Index(fields=["status", "promised_at"], name="orders_status_promised_idx"),
             models.Index(fields=["technician", "status"], name="orders_tech_status_idx"),
-            models.Index(fields=["barcode"], name="orders_barcode_idx"),
         ]
 
     def __str__(self) -> str:

@@ -65,6 +65,7 @@ def orders_visible_to(*, user: User) -> QuerySet[RepairOrder]:
         "device",
         "receptionist",
         "technician",
+        "warranty_of",
     )
     if user_role(user) == ROLE_TECHNICIAN:
         return qs.filter(technician=user)

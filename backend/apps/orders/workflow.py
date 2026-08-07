@@ -28,8 +28,7 @@ TRANSITIONS: dict[str, list[str]] = {
     OrderStatus.READY: [OrderStatus.ISSUED],
     OrderStatus.DECLINED: [OrderStatus.ISSUED],
     OrderStatus.IRREPARABLE: [OrderStatus.ISSUED],
-    OrderStatus.ISSUED: [OrderStatus.WARRANTY_RETURN],
-    OrderStatus.WARRANTY_RETURN: [OrderStatus.DIAGNOSTICS],
+    OrderStatus.ISSUED: [],
 }
 
 # Предусловие перехода: (order, user, **context) -> None; при отказе — BusinessRuleViolation.

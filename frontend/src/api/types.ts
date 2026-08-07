@@ -106,12 +106,16 @@ export type PaginatedInventoryItemList = components["schemas"]["PaginatedInvento
 
 /* ——— Заказ-наряды (слой 06) ——— */
 
-export type OrderStatus = components["schemas"]["Status871Enum"];
+export type OrderStatus = Exclude<components["schemas"]["Status871Enum"], "warranty_return">;
 export type ClosureType = components["schemas"]["ClosureTypeEnum"];
 export type OrderUrgency = components["schemas"]["UrgencyEnum"];
 
 export type OrderListItem = components["schemas"]["RepairOrderList"];
-export type RepairOrder = components["schemas"]["RepairOrderDetail"];
+export type RepairOrder = components["schemas"]["RepairOrderDetail"] & {
+  warranty_of: number | null;
+  warranty_of_number: string | null;
+  warranty_children_count: number;
+};
 export type OrderWork = components["schemas"]["OrderWork"];
 export type OrderPart = components["schemas"]["OrderPart"];
 export type OrderCreateWrite = components["schemas"]["RepairOrderCreate"];
@@ -122,6 +126,19 @@ export type OrderStatusChange = components["schemas"]["StatusChange"];
 export type OrderWorkWrite = components["schemas"]["OrderWorkWrite"];
 export type OrderPartWrite = components["schemas"]["OrderPartWrite"];
 export type AssignTechnician = components["schemas"]["AssignTechnician"];
+export type OpenWarrantyReturnWrite = {
+  defect_declared: string;
+  completeness?: string;
+  appearance?: string;
+  urgency?: OrderUrgency;
+  promised_at?: string | null;
+  estimate?: string | null;
+  discount?: string;
+  warranty_days?: number;
+  diagnosis?: string;
+  technician?: number | null;
+  comment?: string;
+};
 export type PaginatedRepairOrderList = components["schemas"]["PaginatedRepairOrderListList"];
 export type PaginatedOrderWorkList = components["schemas"]["PaginatedOrderWorkList"];
 export type PaginatedOrderPartList = components["schemas"]["PaginatedOrderPartList"];

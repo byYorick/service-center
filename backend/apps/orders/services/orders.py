@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -10,6 +11,7 @@ from django.utils import timezone
 from apps.accounts.roles import ROLE_TECHNICIAN
 from apps.accounts.services.permissions import user_role
 from apps.common.exceptions import BusinessRuleViolation
+from apps.common.models import CompanySettings
 from apps.orders.models import (
     ClosureType,
     OrderNumberCounter,
@@ -65,6 +67,10 @@ def _as_money(value: Decimal | str | None, *, field: str) -> Decimal | None:
     return amount
 
 
+def _default_warranty_days() -> int:
+    return CompanySettings.get_solo().default_warranty_days
+
+
 def _allocate_number(*, year: int) -> str:
     # Блокируем строку счётчика, а не max(number)+1: иначе гонка даст дубликат (BR-13).
     try:
@@ -85,7 +91,7 @@ def _assign_barcode(order: RepairOrder) -> None:
 
 
 def ensure_order_editable(order: RepairOrder) -> None:
-    """BR-20: после закрытия — только чтение (кроме гарантийного возврата через transition)."""
+    """BR-20: после закрытия — только чтение; гарантия — через open_warranty_return."""
     # related order на OrderWork/OrderPart может быть устаревшим после transition.
     order.refresh_from_db(fields=["closed_at"])
     if order.closed_at is not None:
@@ -137,10 +143,93 @@ def _apply_issue_side_effects(
         order.issued_with_debt = True
 
 
-def _apply_warranty_return_side_effects(*, order: RepairOrder) -> None:
-    order.closed_at = None
-    order.closure_type = ""
-    order.issued_with_debt = False
+def _validate_create_inputs(
+    *,
+    client: Client,
+    device: Device,
+    defect_declared: str,
+    urgency: str,
+    technician: User | None,
+) -> str:
+    if device.client_id != client.pk:
+        raise BusinessRuleViolation(
+            "Оборудование принадлежит другому клиенту",
+            code="device_client_mismatch",
+            rule="",
+            fields={"device": ["Выберите оборудование этого клиента"]},
+        )
+    if urgency not in OrderUrgency.values:
+        raise BusinessRuleViolation(
+            "Неизвестная срочность",
+            code="invalid_urgency",
+            rule="",
+            fields={"urgency": ["Выберите допустимое значение"]},
+        )
+    defect = defect_declared.strip()
+    if not defect:
+        raise BusinessRuleViolation(
+            "Укажите заявленную неисправность",
+            code="defect_required",
+            rule="",
+            fields={"defect_declared": ["Обязательное поле"]},
+        )
+    if technician is not None and user_role(technician) != ROLE_TECHNICIAN:
+        raise BusinessRuleViolation(
+            "Назначить можно только пользователя с ролью мастера",
+            code="invalid_technician",
+            rule="",
+            fields={"technician": ["Выберите мастера"]},
+        )
+    return defect
+
+
+def _create_order_row(
+    *,
+    client: Client,
+    device: Device,
+    defect: str,
+    receptionist: User,
+    completeness: str,
+    appearance: str,
+    urgency: str,
+    promised_at: datetime | None,
+    estimate_amount: Decimal | None,
+    discount_amount: Decimal,
+    warranty_days: int,
+    diagnosis: str,
+    technician: User | None,
+    warranty_of: RepairOrder | None,
+    status_comment: str,
+) -> RepairOrder:
+    now = timezone.now()
+    order = RepairOrder.objects.create(
+        number=_allocate_number(year=timezone.localdate().year),
+        client=client,
+        device=device,
+        status=OrderStatus.ACCEPTED,
+        receptionist=receptionist,
+        technician=technician,
+        accepted_at=now,
+        promised_at=promised_at,
+        defect_declared=defect,
+        completeness=completeness.strip(),
+        appearance=appearance.strip(),
+        diagnosis=diagnosis.strip(),
+        urgency=urgency,
+        estimate=estimate_amount,
+        discount=discount_amount,
+        warranty_days=warranty_days,
+        warranty_of=warranty_of,
+    )
+    _assign_barcode(order)
+    _record_status_change(
+        order=order,
+        from_status="",
+        to_status=OrderStatus.ACCEPTED,
+        user=receptionist,
+        comment=status_comment,
+    )
+    return order
 
 
 @transaction.atomic
@@ -160,70 +249,105 @@ def create(
     diagnosis: str = "",
     technician: User | None = None,
 ) -> RepairOrder:
-    if device.client_id != client.pk:
-        raise BusinessRuleViolation(
-            "Оборудование принадлежит другому клиенту",
-            code="device_client_mismatch",
-            rule="",
-            fields={"device": ["Выберите оборудование этого клиента"]},
-        )
-    if urgency not in OrderUrgency.values:
-        raise BusinessRuleViolation(
-            "Неизвестная срочность",
-            code="invalid_urgency",
-            rule="",
-            fields={"urgency": ["Выберите допустимое значение"]},
-        )
-
-    defect = defect_declared.strip()
-    if not defect:
-        raise BusinessRuleViolation(
-            "Укажите заявленную неисправность",
-            code="defect_required",
-            rule="",
-            fields={"defect_declared": ["Обязательное поле"]},
-        )
-
-    now = timezone.now()
-    number = _allocate_number(year=timezone.localdate().year)
-    estimate_amount = _as_money(estimate, field="estimate")
-    discount_amount = _as_money(discount, field="discount") or Decimal("0.00")
-
-    if technician is not None and user_role(technician) != ROLE_TECHNICIAN:
-        raise BusinessRuleViolation(
-            "Назначить можно только пользователя с ролью мастера",
-            code="invalid_technician",
-            rule="",
-            fields={"technician": ["Выберите мастера"]},
-        )
-
-    order = RepairOrder.objects.create(
-        number=number,
+    defect = _validate_create_inputs(
         client=client,
         device=device,
-        status=OrderStatus.ACCEPTED,
-        receptionist=receptionist,
-        technician=technician,
-        accepted_at=now,
-        promised_at=promised_at,
-        defect_declared=defect,
-        completeness=completeness.strip(),
-        appearance=appearance.strip(),
-        diagnosis=diagnosis.strip(),
+        defect_declared=defect_declared,
         urgency=urgency,
-        estimate=estimate_amount,
-        discount=discount_amount,
-        warranty_days=30 if warranty_days is None else warranty_days,
+        technician=technician,
     )
-    _assign_barcode(order)
-    _record_status_change(
-        order=order,
-        from_status="",
-        to_status=OrderStatus.ACCEPTED,
-        user=receptionist,
-        comment="Приём оборудования",
+    return _create_order_row(
+        client=client,
+        device=device,
+        defect=defect,
+        receptionist=receptionist,
+        completeness=completeness,
+        appearance=appearance,
+        urgency=urgency,
+        promised_at=promised_at,
+        estimate_amount=_as_money(estimate, field="estimate"),
+        discount_amount=_as_money(discount, field="discount") or Decimal("0.00"),
+        warranty_days=_default_warranty_days() if warranty_days is None else warranty_days,
+        diagnosis=diagnosis,
+        technician=technician,
+        warranty_of=None,
+        status_comment="Приём оборудования",
     )
-    return order
+
+
+def _assert_warranty_source_eligible(*, source: RepairOrder) -> None:
+    if source.status != OrderStatus.ISSUED:
+        logger.info("warranty_return not_issued order=%s status=%s", source.pk, source.status)
+        raise BusinessRuleViolation(
+            "Гарантийный возврат возможен только для выданного заказа",
+            code="order_not_issued",
+            rule="BR-20",
+            fields={"status": ["Заказ должен быть в статусе «выдан»"]},
+        )
+    if source.closed_at is None:
+        logger.info("warranty_return missing_closed_at order=%s", source.pk)
+        raise BusinessRuleViolation(
+            "У выданного заказа отсутствует дата закрытия",
+            code="closed_at_required",
+            rule="BR-20",
+            fields={"closed_at": ["Нельзя открыть гарантию без даты закрытия"]},
+        )
+    warranty_until = source.closed_at + timedelta(days=source.warranty_days)
+    if timezone.now() > warranty_until:
+        logger.info("warranty_return expired order=%s until=%s", source.pk, warranty_until)
+        raise BusinessRuleViolation(
+            "Срок гарантии истёк",
+            code="warranty_expired",
+            rule="BR-20",
+            fields={"warranty_days": ["Срок гарантии по исходному заказу истёк"]},
+        )
+
+
+@transaction.atomic
+def open_warranty_return(
+    *,
+    order: RepairOrder,
+    user: User,
+    defect_declared: str,
+    completeness: str = "",
+    appearance: str = "",
+    urgency: str = OrderUrgency.NORMAL,
+    promised_at: datetime | None = None,
+    estimate: Decimal | str | None = None,
+    discount: Decimal | str | None = None,
+    warranty_days: int | None = None,
+    diagnosis: str = "",
+    technician: User | None = None,
+    comment: str = "",
+) -> RepairOrder:
+    """BR-20: новый заказ по гарантии; исходный остаётся issued."""
+    source = RepairOrder.objects.select_for_update().get(pk=order.pk)
+    _assert_warranty_source_eligible(source=source)
+    defect = _validate_create_inputs(
+        client=source.client,
+        device=source.device,
+        defect_declared=defect_declared,
+        urgency=urgency,
+        technician=technician,
+    )
+    status_comment = comment.strip() or f"Гарантийный возврат по заказу {source.number}"
+    return _create_order_row(
+        client=source.client,
+        device=source.device,
+        defect=defect,
+        receptionist=user,
+        completeness=completeness,
+        appearance=appearance,
+        urgency=urgency,
+        promised_at=promised_at,
+        estimate_amount=_as_money(estimate, field="estimate"),
+        discount_amount=_as_money(discount, field="discount") or Decimal("0.00"),
+        warranty_days=_default_warranty_days() if warranty_days is None else warranty_days,
+        diagnosis=diagnosis,
+        technician=technician,
+        warranty_of=source,
+        status_comment=status_comment,
+    )
 
 
 @transaction.atomic
@@ -259,8 +383,6 @@ def transition(
             from_status=from_status,
             context=context,
         )
-    elif to_status == OrderStatus.WARRANTY_RETURN:
-        _apply_warranty_return_side_effects(order=order)
 
     order.save()
     _record_status_change(
