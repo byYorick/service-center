@@ -40,6 +40,10 @@ import { SalesPage } from "@/pages/sales/SalesPage";
 import { LoanerDetailPage } from "@/pages/loaners/LoanerDetailPage";
 import { LoanersOnHandPage } from "@/pages/loaners/LoanersOnHandPage";
 import { LoanersPage } from "@/pages/loaners/LoanersPage";
+import { TeardownDetailPage } from "@/pages/teardowns/TeardownDetailPage";
+import { TeardownsPage } from "@/pages/teardowns/TeardownsPage";
+import { PrintJobsPage } from "@/pages/printing/PrintJobsPage";
+import { PrintSettingsPage } from "@/pages/printing/PrintSettingsPage";
 
 export default function App() {
   return (
@@ -172,6 +176,34 @@ export default function App() {
             <Route path="loaners" element={<LoanersPage />} />
             <Route path="loaners/:id" element={<LoanerDetailPage />} />
             <Route path="reports/loaners-on-hand" element={<LoanersOnHandPage />} />
+            {/* Разборки (контракт 11). */}
+            <Route
+              path="teardowns"
+              element={
+                <RoleGate permission="trade.view_teardown">
+                  <TeardownsPage />
+                </RoleGate>
+              }
+            />
+            <Route
+              path="teardowns/new"
+              element={
+                <RoleGate permission="trade.add_teardown">
+                  <TeardownDetailPage />
+                </RoleGate>
+              }
+            />
+            <Route
+              path="teardowns/:id"
+              element={
+                <RoleGate permission="trade.view_teardown">
+                  <TeardownDetailPage />
+                </RoleGate>
+              }
+            />
+            {/* Печать и сканер (контракт 12). */}
+            <Route path="print-jobs" element={<PrintJobsPage />} />
+            <Route path="settings/printing" element={<PrintSettingsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

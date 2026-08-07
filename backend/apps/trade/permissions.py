@@ -92,3 +92,30 @@ class CanVoidSale(RolePermission):
 class CanAddSaleReturn(RolePermission):
     message = "Недостаточно прав для оформления возврата продажи."
     permission_codenames = ("trade.add_salereturn",)
+
+
+class CanViewTeardown(RolePermission):
+    message = "Недостаточно прав для просмотра разборок."
+    permission_codenames = ("trade.view_teardown",)
+
+
+class CanAddTeardown(RolePermission):
+    message = "Недостаточно прав для создания разборки."
+    permission_codenames = ("trade.add_teardown",)
+
+
+class CanChangeTeardown(RolePermission):
+    message = "Недостаточно прав для изменения разборки."
+    permission_codenames = ("trade.change_teardown",)
+
+
+class CanDeleteTeardown(RolePermission):
+    message = "Недостаточно прав для удаления разборки."
+    permission_codenames = ("trade.delete_teardown",)
+
+
+class CanVoidTeardown(RolePermission):
+    """Отмена проведённой разборки — только admin (void_document)."""
+
+    message = "Недостаточно прав для отмены проведённой разборки."
+    permission_codenames = ("trade.void_document",)

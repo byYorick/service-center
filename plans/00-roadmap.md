@@ -17,8 +17,8 @@
 | 08 Касса и оплаты | [08-finance.md](08-finance.md) | выполнен |
 | 09 Продажи | [09-sales.md](09-sales.md) | выполнен |
 | 10 Подменный фонд | [10-loaners.md](10-loaners.md) | выполнен |
-| 11 Разборка доноров | [11-teardown.md](11-teardown.md) | не начат |
-| 12 Этикетки и сканер | [12-printing.md](12-printing.md) | не начат |
+| 11 Разборка доноров | [11-teardown.md](11-teardown.md) | выполнен |
+| 12 Этикетки и сканер | [12-printing.md](12-printing.md) | выполнен |
 | 13 Документы PDF | [13-documents.md](13-documents.md) | не начат |
 | 14 Отчёты и дашборд | [14-reports.md](14-reports.md) | не начат |
 | 15 Права, тесты, эксплуатация | [15-hardening.md](15-hardening.md) | не начат |

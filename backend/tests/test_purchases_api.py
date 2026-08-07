@@ -383,18 +383,61 @@ def test_void_forbidden_when_lot_consumed(api: APIClient, purchase_perms) -> Non
 
 
 @pytest.mark.django_db
-def test_print_labels_stub_501(api: APIClient, purchase_perms) -> None:
+def test_print_labels_posted_purchase(api: APIClient, purchase_perms, settings, tmp_path) -> None:
+    from pathlib import Path
+
+    from apps.printing.models import PrintJobStatus
+
+    device = Path(tmp_path) / "lp-purchase"
+    device.write_bytes(b"")
+    settings.LABEL_PRINTER_DEVICE = str(device)
+    settings.LABEL_PRINTER_TIMEOUT = 5.0
+
     user = make_storekeeper(username="sk-labels")
     service_main_warehouse()
-    created = _create_draft_via_api(api, user)
+    created = _create_draft_via_api(
+        api,
+        user,
+        items=[
+            _item_payload(quantity="1", unit_cost="10.00"),
+            _item_payload(quantity="2", unit_cost="20.00"),
+        ],
+    )
+    posted = api.post(
+        f"/api/v1/purchases/{created['id']}/post/",
+        {},
+        format="json",
+        **_auth(user),
+    )
+    assert posted.status_code == 200, posted.data
+    lot_ids = [item["lot"] for item in posted.data["items"]]
+    assert all(lot_ids)
+
+    # Черновик — нельзя печатать.
+    draft = _create_draft_via_api(api, user)
+    draft_resp = api.post(
+        f"/api/v1/purchases/{draft['id']}/print-labels/",
+        {},
+        format="json",
+        **_auth(user),
+    )
+    assert draft_resp.status_code == 400
+    assert draft_resp.data["code"] == "purchase_not_posted"
+
     response = api.post(
         f"/api/v1/purchases/{created['id']}/print-labels/",
         {},
         format="json",
         **_auth(user),
     )
-    assert response.status_code == 501
-    assert response.data["code"] == "not_implemented"
+    assert response.status_code == 201, response.data
+    assert response.data["count"] == 2
+    assert len(response.data["results"]) == 2
+    assert {row["object_ref"] for row in response.data["results"]} == {
+        f"lot:{lot_ids[0]}",
+        f"lot:{lot_ids[1]}",
+    }
+    assert all(row["status"] == PrintJobStatus.PRINTED for row in response.data["results"])
 
 
 @pytest.mark.django_db

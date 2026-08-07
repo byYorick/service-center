@@ -31,6 +31,7 @@ import type {
   LotCondition,
 } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
+import { PrintLabelButton } from "@/components/PrintLabelButton";
 import { applyApiFieldErrors } from "@/shared/form";
 import {
   LOANER_ITEM_STATE_LABELS,
@@ -142,40 +143,45 @@ export function LoanerDetailPage() {
           </Space>
           <Typography.Text type="secondary">Штрихкод: {item?.barcode || "—"}</Typography.Text>
         </Space>
-        {canManage && item ? (
+        {item ? (
           <Space wrap>
-            {state === "in_fund" ? (
-              <Popconfirm
-                title="Отправить на восстановление?"
-                onConfirm={async () => {
-                  try {
-                    await sendToRepair.mutateAsync(item.id);
-                    notification.success({ message: "Единица на восстановлении" });
-                  } catch (error) {
-                    notification.error({
-                      message: getApiErrorDetail(error, "Не удалось отправить"),
-                    });
-                  }
-                }}
-              >
-                <Button loading={sendToRepair.isPending}>На восстановление</Button>
-              </Popconfirm>
-            ) : null}
-            {state === "repairing" ? (
-              <Button
-                type="primary"
-                onClick={() => {
-                  repairForm.setFieldsValue({ invested_cost: "0.00" });
-                  setRepairOpen(true);
-                }}
-              >
-                Вернуть из восстановления
-              </Button>
-            ) : null}
-            {state === "in_fund" || state === "repairing" ? (
-              <Button danger onClick={() => setWriteOffOpen(true)}>
-                Списать
-              </Button>
+            <PrintLabelButton template="loaner_item" objectId={item.id} />
+            {canManage ? (
+              <>
+                {state === "in_fund" ? (
+                  <Popconfirm
+                    title="Отправить на восстановление?"
+                    onConfirm={async () => {
+                      try {
+                        await sendToRepair.mutateAsync(item.id);
+                        notification.success({ message: "Единица на восстановлении" });
+                      } catch (error) {
+                        notification.error({
+                          message: getApiErrorDetail(error, "Не удалось отправить"),
+                        });
+                      }
+                    }}
+                  >
+                    <Button loading={sendToRepair.isPending}>На восстановление</Button>
+                  </Popconfirm>
+                ) : null}
+                {state === "repairing" ? (
+                  <Button
+                    type="primary"
+                    onClick={() => {
+                      repairForm.setFieldsValue({ invested_cost: "0.00" });
+                      setRepairOpen(true);
+                    }}
+                  >
+                    Вернуть из восстановления
+                  </Button>
+                ) : null}
+                {state === "in_fund" || state === "repairing" ? (
+                  <Button danger onClick={() => setWriteOffOpen(true)}>
+                    Списать
+                  </Button>
+                ) : null}
+              </>
             ) : null}
           </Space>
         ) : null}

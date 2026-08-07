@@ -134,4 +134,19 @@ export const keys = {
     search: string,
     params?: Record<string, unknown>,
   ) => ["entity-select", kind, search, params] as const,
+  teardowns: {
+    all: ["teardowns"] as const,
+    list: (params?: Record<string, unknown>) => ["teardowns", "list", params] as const,
+    detail: (id: number) => ["teardowns", "detail", id] as const,
+    allocationPreview: (id: number) => ["teardowns", id, "allocation-preview"] as const,
+  },
+  printing: {
+    all: ["printing"] as const,
+    jobsAll: ["printing", "jobs"] as const,
+    jobs: (params?: Record<string, unknown>) => ["printing", "jobs", "list", params] as const,
+    job: (id: number) => ["printing", "jobs", "detail", id] as const,
+    preview: (template: string, objectId: number) =>
+      ["printing", "preview", template, objectId] as const,
+    printer: ["printing", "printer"] as const,
+  },
 };

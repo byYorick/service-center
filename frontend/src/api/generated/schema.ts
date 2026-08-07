@@ -479,6 +479,54 @@ export interface paths {
         patch: operations["v1_inventories_lines_partial_update"];
         trace?: never;
     };
+    "/api/v1/labels/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_labels_preview_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labels/print/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_labels_print_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labels/print-batch/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_labels_print_batch_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/loaner-issues/{id}/exchange/": {
         parameters: {
             query?: never;
@@ -952,6 +1000,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/print-jobs/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_print_jobs_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print-jobs/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_print_jobs_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/print-jobs/{id}/retry/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_print_jobs_retry_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printer/gap-detect/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_printer_gap_detect_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printer/self-test/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_printer_self_test_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/purchases/": {
         parameters: {
             query?: never;
@@ -1225,6 +1353,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/scan/{code}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_scan_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock/": {
         parameters: {
             query?: never;
@@ -1303,6 +1447,118 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["v1_suppliers_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/teardowns/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_teardowns_list"];
+        put?: never;
+        post: operations["v1_teardowns_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teardowns/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_teardowns_retrieve"];
+        put?: never;
+        post?: never;
+        delete: operations["v1_teardowns_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["v1_teardowns_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/teardowns/{id}/allocation-preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_teardowns_allocation_preview_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teardowns/{id}/items/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_teardowns_items_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teardowns/{id}/items/{item_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["v1_teardowns_items_destroy"];
+        options?: never;
+        head?: never;
+        patch: operations["v1_teardowns_items_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/teardowns/{id}/post/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_teardowns_post_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teardowns/{id}/void/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_teardowns_void_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/users/": {
@@ -1971,6 +2227,21 @@ export interface components {
          * @enum {string}
          */
         KindC13Enum: "person" | "organization";
+        LabelPrint: {
+            template: string;
+            object_id: number;
+            /** @default 1 */
+            copies: number;
+        };
+        LabelPrintBatch: {
+            items: components["schemas"]["LabelPrintBatchItem"][];
+        };
+        LabelPrintBatchItem: {
+            template: string;
+            object_id: number;
+            /** @default 1 */
+            copies: number;
+        };
         LoanerExchange: {
             /** @default  */
             comment: string;
@@ -2176,6 +2447,9 @@ export interface components {
             readonly balance: string;
             readonly placements: components["schemas"]["LotPlacement"][];
             readonly movements: unknown[];
+            readonly teardown: number | null;
+            readonly teardown_source_lot: number | null;
+            readonly teardown_source_loaner_item: number | null;
         };
         /** @description Карточка / строка списка партии. Себестоимость скрывается без view_cost (BR-39). */
         LotList: {
@@ -2591,6 +2865,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["PendingPurchaseItem"][];
         };
+        PaginatedPrintJobList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["PrintJob"][];
+        };
         PaginatedPurchaseListList: {
             /** @example 123 */
             count: number;
@@ -2680,6 +2969,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Supplier"][];
+        };
+        PaginatedTeardownListList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["TeardownList"][];
         };
         PaginatedUserList: {
             /** @example 123 */
@@ -2944,6 +3248,17 @@ export interface components {
             note?: string;
             is_active?: boolean;
         };
+        PatchedTeardownItemUpdate: {
+            /** Format: decimal */
+            quantity?: string;
+            /** Format: decimal */
+            estimated_value?: string;
+        };
+        PatchedTeardownUpdate: {
+            /** Format: date */
+            date?: string;
+            comment?: string;
+        };
         PatchedUserUpdate: {
             full_name?: string;
             phone?: string;
@@ -3033,6 +3348,50 @@ export interface components {
             /** Format: decimal */
             quantity: string;
             unit_cost?: string | null;
+        };
+        PrintJob: {
+            readonly id: number;
+            /** Шаблон */
+            readonly template: components["schemas"]["TemplateEnum"];
+            /**
+             * Объект
+             * @description шаблон:id, например lot:12
+             */
+            readonly object_ref: string;
+            /** Размер данных, байт */
+            readonly payload_size: number;
+            /** Копий */
+            readonly copies: number;
+            /** Статус */
+            readonly status: components["schemas"]["PrintJobStatusEnum"];
+            /** Ошибка */
+            readonly error: string;
+            readonly user: number | null;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
+        };
+        PrintJobBatchResponse: {
+            count: number;
+            results: components["schemas"]["PrintJob"][];
+        };
+        /**
+         * @description * `queued` - В очереди
+         *     * `printed` - Напечатано
+         *     * `failed` - Ошибка
+         * @enum {string}
+         */
+        PrintJobStatusEnum: "queued" | "printed" | "failed";
+        PrinterCommandResult: {
+            ok: boolean;
+            detail?: string;
         };
         PurchaseCreate: {
             supplier: number;
@@ -3483,6 +3842,13 @@ export interface components {
             /** @default  */
             reason: string;
         };
+        ScanResult: {
+            type: components["schemas"]["TypeEnum"];
+            id: number;
+            title: string;
+            url: string;
+            barcode: string;
+        };
         /**
          * @description * `purchase` - Закупка
          *     * `teardown` - Разборка
@@ -3654,6 +4020,122 @@ export interface components {
             order: number;
             from_warehouse?: number;
         };
+        TeardownAllocationLine: {
+            item_id: number;
+            part_id: number;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            estimated_value: string;
+            /** Format: decimal */
+            allocated_cost: string;
+            /** Format: decimal */
+            unit_cost: string;
+            is_scrap: boolean;
+        };
+        TeardownAllocationPreview: {
+            /** Format: decimal */
+            source_cost: string;
+            lines: components["schemas"]["TeardownAllocationLine"][];
+        };
+        TeardownCreate: {
+            source_lot?: number | null;
+            source_loaner_item?: number | null;
+            /** Format: date */
+            date?: string;
+            /** @default  */
+            comment: string;
+        };
+        TeardownDetail: {
+            readonly id: number;
+            /**
+             * Дата
+             * Format: date
+             */
+            readonly date: string;
+            /** Статус */
+            readonly status: components["schemas"]["Status792Enum"];
+            readonly comment: string;
+            readonly source_lot: number | null;
+            readonly source_lot_part_article: string | null;
+            readonly source_lot_part_name: string | null;
+            readonly source_loaner_item: number | null;
+            readonly source_loaner_inventory_no: string | null;
+            readonly source_cost: string | null;
+            readonly created_by: number;
+            readonly created_by_name: string;
+            /**
+             * Проведена
+             * Format: date-time
+             */
+            readonly posted_at: string | null;
+            /**
+             * Отменена
+             * Format: date-time
+             */
+            readonly voided_at: string | null;
+            readonly items: components["schemas"]["TeardownItem"][];
+        };
+        TeardownItem: {
+            readonly id: number;
+            readonly part: number;
+            readonly part_article: string;
+            readonly part_name: string;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            estimated_value: string;
+            readonly allocated_cost: string | null;
+            readonly lot: number | null;
+            readonly lot_unit_cost: string | null;
+            readonly is_scrap: boolean;
+        };
+        TeardownItemWrite: {
+            part: number;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            estimated_value: string;
+        };
+        TeardownList: {
+            readonly id: number;
+            /**
+             * Дата
+             * Format: date
+             */
+            readonly date: string;
+            /** Статус */
+            readonly status: components["schemas"]["Status792Enum"];
+            readonly source_lot: number | null;
+            readonly source_loaner_item: number | null;
+            readonly source_label: string;
+            readonly source_cost: string | null;
+            readonly items_count: number;
+            readonly created_by: number;
+            readonly created_by_name: string;
+            /**
+             * Проведена
+             * Format: date-time
+             */
+            readonly posted_at: string | null;
+            /**
+             * Отменена
+             * Format: date-time
+             */
+            readonly voided_at: string | null;
+        };
+        TeardownVoid: {
+            /** @default  */
+            reason: string;
+        };
+        /**
+         * @description * `order` - Заказ-наряд
+         *     * `lot` - Партия
+         *     * `loaner_item` - Подменная единица
+         *     * `warehouse` - Склад
+         * @enum {string}
+         */
+        TemplateEnum: "order" | "lot" | "loaner_item" | "warehouse";
         /**
          * @description * `accepted` - Принят
          *     * `diagnostics` - Диагностика
@@ -3685,6 +4167,14 @@ export interface components {
             available_transitions: string[];
             status_change: components["schemas"]["StatusChange"];
         };
+        /**
+         * @description * `order` - Заказ-наряд
+         *     * `lot` - Партия
+         *     * `loaner_item` - Подменная единица
+         *     * `warehouse` - Склад
+         * @enum {string}
+         */
+        TypeEnum: "order" | "lot" | "loaner_item" | "warehouse";
         /**
          * @description * `normal` - Обычная
          *     * `urgent` - Срочная
@@ -4983,6 +5473,77 @@ export interface operations {
             };
         };
     };
+    v1_labels_preview_retrieve: {
+        parameters: {
+            query: {
+                object_id: number;
+                template: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PNG-предпросмотр этикетки */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_labels_print_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabelPrint"];
+                "application/x-www-form-urlencoded": components["schemas"]["LabelPrint"];
+                "multipart/form-data": components["schemas"]["LabelPrint"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintJob"];
+                };
+            };
+        };
+    };
+    v1_labels_print_batch_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LabelPrintBatch"];
+                "application/x-www-form-urlencoded": components["schemas"]["LabelPrintBatch"];
+                "multipart/form-data": components["schemas"]["LabelPrintBatch"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintJobBatchResponse"];
+                };
+            };
+        };
+    };
     v1_loaner_issues_exchange_create: {
         parameters: {
             query?: never;
@@ -6179,6 +6740,114 @@ export interface operations {
             };
         };
     };
+    v1_print_jobs_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPrintJobList"];
+                };
+            };
+        };
+    };
+    v1_print_jobs_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintJob"];
+                };
+            };
+        };
+    };
+    v1_print_jobs_retry_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintJob"];
+                };
+            };
+        };
+    };
+    v1_printer_gap_detect_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterCommandResult"];
+                };
+            };
+        };
+    };
+    v1_printer_self_test_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterCommandResult"];
+                };
+            };
+        };
+    };
     v1_purchases_list: {
         parameters: {
             query?: {
@@ -6347,16 +7016,14 @@ export interface operations {
             };
         };
         responses: {
-            501: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        detail?: string;
-                        code?: string;
-                        rule?: string;
-                        fields?: Record<string, never>;
+                        count?: number;
+                        results?: Record<string, never>[];
                     };
                 };
             };
@@ -6786,6 +7453,27 @@ export interface operations {
             };
         };
     };
+    v1_scan_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanResult"];
+                };
+            };
+        };
+    };
     v1_stock_list: {
         parameters: {
             query?: {
@@ -6985,6 +7673,286 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Supplier"];
+                };
+            };
+        };
+    };
+    v1_teardowns_list: {
+        parameters: {
+            query?: {
+                date_from?: string;
+                date_to?: string;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                source_loaner_item?: number;
+                source_lot?: number;
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedTeardownListList"];
+                };
+            };
+        };
+    };
+    v1_teardowns_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TeardownCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["TeardownCreate"];
+                "multipart/form-data": components["schemas"]["TeardownCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeardownDetail"];
+                };
+            };
+        };
+    };
+    v1_teardowns_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Разборка. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeardownDetail"];
+                };
+            };
+        };
+    };
+    v1_teardowns_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Разборка. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_teardowns_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Разборка. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedTeardownUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedTeardownUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedTeardownUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeardownDetail"];
+                };
+            };
+        };
+    };
+    v1_teardowns_allocation_preview_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Разборка. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeardownAllocationPreview"];
+                };
+            };
+        };
+    };
+    v1_teardowns_items_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Разборка. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeardownItemWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["TeardownItemWrite"];
+                "multipart/form-data": components["schemas"]["TeardownItemWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeardownItem"];
+                };
+            };
+        };
+    };
+    v1_teardowns_items_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Разборка. */
+                id: number;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    v1_teardowns_items_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Разборка. */
+                id: number;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedTeardownItemUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedTeardownItemUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedTeardownItemUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeardownItem"];
+                };
+            };
+        };
+    };
+    v1_teardowns_post_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Разборка. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeardownDetail"];
+                };
+            };
+        };
+    };
+    v1_teardowns_void_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Разборка. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TeardownVoid"];
+                "application/x-www-form-urlencoded": components["schemas"]["TeardownVoid"];
+                "multipart/form-data": components["schemas"]["TeardownVoid"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeardownDetail"];
                 };
             };
         };

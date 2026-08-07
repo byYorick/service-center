@@ -12,25 +12,31 @@ from rest_framework.response import Response
 
 from apps.clients.models import Client
 from apps.common.catalog import apply_catalog_active_filter, hard_or_soft_delete
+from apps.loaners.models import LoanerItem
 from apps.orders import selectors as order_selectors
 from apps.orders.models import RepairOrder
 from apps.trade import selectors as trade_selectors
-from apps.trade.models import Purchase, Sale, SaleItem, SaleReturn, Supplier
+from apps.trade.models import Purchase, Sale, SaleItem, SaleReturn, Supplier, Teardown, TeardownItem
 from apps.trade.permissions import (
     CanAddPurchase,
     CanAddSale,
     CanAddSaleReturn,
     CanAddSupplier,
+    CanAddTeardown,
     CanChangePurchase,
     CanChangeSale,
+    CanChangeTeardown,
     CanDeactivateSupplier,
     CanDeletePurchase,
     CanDeleteSale,
+    CanDeleteTeardown,
     CanEditSupplier,
     CanViewPurchase,
     CanViewSale,
+    CanViewTeardown,
     CanVoidPurchase,
     CanVoidSale,
+    CanVoidTeardown,
 )
 from apps.trade.serializers import (
     PendingPurchaseItemSerializer,
@@ -52,10 +58,21 @@ from apps.trade.serializers import (
     SupplierSerializer,
     SupplierUpdateSerializer,
     SupplierWriteSerializer,
+    TeardownAllocationLineSerializer,
+    TeardownAllocationPreviewSerializer,
+    TeardownCreateSerializer,
+    TeardownDetailSerializer,
+    TeardownItemSerializer,
+    TeardownItemUpdateSerializer,
+    TeardownItemWriteSerializer,
+    TeardownListSerializer,
+    TeardownUpdateSerializer,
+    TeardownVoidSerializer,
 )
 from apps.trade.services import purchases as purchases_service
 from apps.trade.services import sales as sales_service
 from apps.trade.services import suppliers as suppliers_service
+from apps.trade.services import teardown as teardown_service
 from apps.trade.services.purchases import PurchaseItemInput
 from apps.warehouse.models import Part, StockLot
 
@@ -303,13 +320,11 @@ class PurchaseViewSet(viewsets.ModelViewSet):
 
     @extend_schema(
         responses={
-            501: {
+            201: {
                 "type": "object",
                 "properties": {
-                    "detail": {"type": "string"},
-                    "code": {"type": "string"},
-                    "rule": {"type": "string"},
-                    "fields": {"type": "object"},
+                    "count": {"type": "integer"},
+                    "results": {"type": "array", "items": {"type": "object"}},
                 },
             }
         },
@@ -317,16 +332,29 @@ class PurchaseViewSet(viewsets.ModelViewSet):
     )
     @action(detail=True, methods=["post"], url_path="print-labels")
     def print_labels(self, request: Request, pk: str | None = None) -> Response:
-        # TODO(слой 12): печать этикеток на приход.
-        self.get_object()
+        from apps.common.exceptions import BusinessRuleViolation
+        from apps.printing.models import LabelTemplate
+        from apps.printing.serializers import PrintJobSerializer
+        from apps.printing.services import jobs as jobs_service
+        from apps.trade.models import PurchaseStatus
+
+        purchase = self.get_object()
+        if purchase.status != PurchaseStatus.POSTED:
+            raise BusinessRuleViolation(
+                "Печать этикеток доступна только для проведённой закупки",
+                code="purchase_not_posted",
+                rule="",
+                fields={},
+            )
+        items = [
+            (LabelTemplate.LOT, item.lot, 1)
+            for item in purchase.items.select_related("lot", "lot__part")
+            if item.lot_id is not None
+        ]
+        jobs = jobs_service.print_batch(items=items, user=request.user)
         return Response(
-            {
-                "detail": "Печать этикеток закупок будет в слое 12",
-                "code": "not_implemented",
-                "rule": "",
-                "fields": {},
-            },
-            status=status.HTTP_501_NOT_IMPLEMENTED,
+            {"count": len(jobs), "results": PrintJobSerializer(jobs, many=True).data},
+            status=status.HTTP_201_CREATED,
         )
 
     @extend_schema(
@@ -619,3 +647,261 @@ class SaleViewSet(viewsets.ModelViewSet):
             },
             status=status.HTTP_501_NOT_IMPLEMENTED,
         )
+
+
+class TeardownFilter(django_filters.FilterSet):
+    status = django_filters.CharFilter()
+    date_from = django_filters.DateFilter(field_name="date", lookup_expr="gte")
+    date_to = django_filters.DateFilter(field_name="date", lookup_expr="lte")
+    source_lot = django_filters.NumberFilter(field_name="source_lot_id")
+    source_loaner_item = django_filters.NumberFilter(field_name="source_loaner_item_id")
+
+    class Meta:
+        model = Teardown
+        fields = ("status", "date_from", "date_to", "source_lot", "source_loaner_item")
+
+
+def _teardown_detail(teardown: Teardown, request: Request) -> Response:
+    teardown = (
+        Teardown.objects.select_related(
+            "source_lot__part",
+            "source_loaner_item__part",
+            "created_by",
+        )
+        .prefetch_related("items__part", "items__lot")
+        .get(pk=teardown.pk)
+    )
+    return Response(TeardownDetailSerializer(teardown, context={"request": request}).data)
+
+
+@extend_schema_view(
+    list=extend_schema(responses={200: TeardownListSerializer}, tags=["teardowns"]),
+    retrieve=extend_schema(responses={200: TeardownDetailSerializer}, tags=["teardowns"]),
+    create=extend_schema(
+        request=TeardownCreateSerializer,
+        responses={201: TeardownDetailSerializer},
+        tags=["teardowns"],
+    ),
+    partial_update=extend_schema(
+        request=TeardownUpdateSerializer,
+        responses={200: TeardownDetailSerializer},
+        tags=["teardowns"],
+    ),
+    destroy=extend_schema(responses={204: None}, tags=["teardowns"]),
+)
+class TeardownViewSet(viewsets.ModelViewSet):
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    filterset_class = TeardownFilter
+    search_fields = (
+        "=id",
+        "source_lot__part__article",
+        "source_lot__part__name",
+        "source_loaner_item__inventory_no",
+        "source_loaner_item__part__article",
+        "source_loaner_item__part__name",
+    )
+    ordering_fields = ("date", "id")
+    ordering = ("-date", "-id")
+
+    def get_permissions(self):
+        if self.action == "create":
+            return [CanAddTeardown()]
+        if self.action in (
+            "partial_update",
+            "update",
+            "items",
+            "manage_item",
+            "post_document",
+        ):
+            return [CanChangeTeardown()]
+        if self.action == "destroy":
+            return [CanDeleteTeardown()]
+        if self.action == "void":
+            return [CanVoidTeardown()]
+        return [CanViewTeardown()]
+
+    def get_queryset(self):
+        qs = Teardown.objects.select_related(
+            "source_lot__part",
+            "source_loaner_item__part",
+            "created_by",
+        ).prefetch_related("items__part", "items__lot")
+        if self.action == "list":
+            return qs.annotate(items_count=Count("items"))
+        return qs
+
+    def get_serializer_class(self):
+        if self.action == "list":
+            return TeardownListSerializer
+        return TeardownDetailSerializer
+
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        serializer = TeardownCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        source_lot = None
+        source_loaner = None
+        if data.get("source_lot") is not None:
+            source_lot = get_object_or_404(StockLot, pk=data["source_lot"])
+        if data.get("source_loaner_item") is not None:
+            source_loaner = get_object_or_404(LoanerItem, pk=data["source_loaner_item"])
+        teardown = teardown_service.create_draft(
+            user=request.user,
+            source_lot=source_lot,
+            source_loaner_item=source_loaner,
+            date_value=data.get("date"),
+            comment=data.get("comment", ""),
+        )
+        return Response(
+            TeardownDetailSerializer(
+                Teardown.objects.select_related(
+                    "source_lot__part",
+                    "source_loaner_item__part",
+                    "created_by",
+                )
+                .prefetch_related("items")
+                .get(pk=teardown.pk),
+                context={"request": request},
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    def partial_update(self, request: Request, *args, **kwargs) -> Response:
+        teardown = self.get_object()
+        serializer = TeardownUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        updated = teardown_service.update_draft(
+            teardown=teardown,
+            date_value=data.get("date"),
+            comment=data.get("comment"),
+        )
+        return _teardown_detail(updated, request)
+
+    def destroy(self, request: Request, *args, **kwargs) -> Response:
+        teardown = self.get_object()
+        teardown_service.delete_draft(teardown=teardown)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(
+        request=TeardownItemWriteSerializer,
+        responses={201: TeardownItemSerializer},
+        tags=["teardowns"],
+    )
+    @action(detail=True, methods=["post"], url_path="items")
+    def items(self, request: Request, pk: str | None = None) -> Response:
+        teardown = self.get_object()
+        serializer = TeardownItemWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        part = get_object_or_404(Part, pk=data["part"])
+        item = teardown_service.add_item(
+            teardown=teardown,
+            part=part,
+            quantity=data["quantity"],
+            estimated_value=data["estimated_value"],
+        )
+        item = TeardownItem.objects.select_related("part", "lot").get(pk=item.pk)
+        return Response(
+            TeardownItemSerializer(item, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        methods=["PATCH"],
+        request=TeardownItemUpdateSerializer,
+        responses={200: TeardownItemSerializer},
+        tags=["teardowns"],
+    )
+    @extend_schema(methods=["DELETE"], responses={204: None}, tags=["teardowns"])
+    @action(detail=True, methods=["patch", "delete"], url_path=r"items/(?P<item_id>[^/.]+)")
+    def manage_item(
+        self,
+        request: Request,
+        pk: str | None = None,
+        item_id: str | None = None,
+    ) -> Response:
+        teardown = self.get_object()
+        item = get_object_or_404(TeardownItem, pk=item_id)
+        if request.method == "DELETE":
+            teardown_service.remove_item(teardown=teardown, item=item)
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
+        serializer = TeardownItemUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        updated = teardown_service.update_item(
+            teardown=teardown,
+            item=item,
+            quantity=data.get("quantity"),
+            estimated_value=data.get("estimated_value"),
+        )
+        updated = TeardownItem.objects.select_related("part", "lot").get(pk=updated.pk)
+        return Response(TeardownItemSerializer(updated, context={"request": request}).data)
+
+    @extend_schema(
+        responses={200: TeardownAllocationPreviewSerializer},
+        tags=["teardowns"],
+    )
+    @action(detail=True, methods=["get"], url_path="allocation-preview")
+    def allocation_preview(self, request: Request, pk: str | None = None) -> Response:
+        from apps.warehouse.permissions import user_can_view_cost
+
+        teardown = self.get_object()
+        lines = teardown_service.preview_allocation(teardown=teardown)
+        can_cost = user_can_view_cost(request.user)
+        serialized_lines = TeardownAllocationLineSerializer(
+            [
+                {
+                    "item_id": line.item_id,
+                    "part_id": line.part_id,
+                    "quantity": line.quantity,
+                    "estimated_value": line.estimated_value,
+                    "allocated_cost": line.allocated_cost,
+                    "unit_cost": line.unit_cost,
+                    "is_scrap": line.is_scrap,
+                }
+                for line in lines
+            ],
+            many=True,
+        ).data
+        if not can_cost:
+            for row in serialized_lines:
+                row["allocated_cost"] = None
+                row["unit_cost"] = None
+        return Response(
+            {
+                "source_cost": f"{teardown.source_cost:.2f}" if can_cost else None,
+                "lines": serialized_lines,
+            }
+        )
+
+    @extend_schema(
+        request=None,
+        responses={200: TeardownDetailSerializer},
+        tags=["teardowns"],
+    )
+    @action(detail=True, methods=["post"], url_path="post")
+    def post_document(self, request: Request, pk: str | None = None) -> Response:
+        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
+        teardown = self.get_object()
+        posted = teardown_service.post(teardown=teardown, user=request.user)
+        return _teardown_detail(posted, request)
+
+    @extend_schema(
+        request=TeardownVoidSerializer,
+        responses={200: TeardownDetailSerializer},
+        tags=["teardowns"],
+    )
+    @action(detail=True, methods=["post"], url_path="void")
+    def void(self, request: Request, pk: str | None = None) -> Response:
+        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
+        teardown = self.get_object()
+        serializer = TeardownVoidSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        voided = teardown_service.void(
+            teardown=teardown,
+            user=request.user,
+            reason=serializer.validated_data["reason"],
+        )
+        return _teardown_detail(voided, request)

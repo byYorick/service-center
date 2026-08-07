@@ -280,3 +280,34 @@ export type LoanersOnHandLine = components["schemas"]["LoanerOnHandRow"];
 export type LoanersOnHandReport = components["schemas"]["PaginatedLoanerOnHandRowList"] & {
   deposits_total: string;
 };
+
+/* ——— Печать и сканер (слой 12) ——— */
+
+export type LabelTemplate = components["schemas"]["TemplateEnum"];
+export type PrintJobStatus = components["schemas"]["PrintJobStatusEnum"];
+export type PrintJob = components["schemas"]["PrintJob"];
+export type PaginatedPrintJobList = components["schemas"]["PaginatedPrintJobList"];
+export type LabelPrintWrite = components["schemas"]["LabelPrint"];
+export type LabelPrintBatchWrite = components["schemas"]["LabelPrintBatch"];
+export type LabelPrintBatchResult = components["schemas"]["PrintJobBatchResponse"];
+export type ScanResult = components["schemas"]["ScanResult"];
+export type ScanObjectType = components["schemas"]["TypeEnum"];
+export type PrinterActionResult = components["schemas"]["PrinterCommandResult"] & {
+  /** Путь LABEL_PRINTER_DEVICE, если API отдаёт. */
+  device?: string;
+};
+
+/* ——— Разборки (слой 11) ——— */
+
+export type TeardownStatus = components["schemas"]["Status792Enum"];
+export type TeardownListItem = components["schemas"]["TeardownList"];
+export type Teardown = components["schemas"]["TeardownDetail"];
+export type TeardownItem = components["schemas"]["TeardownItem"];
+export type TeardownWrite = components["schemas"]["TeardownCreate"];
+export type TeardownUpdate = components["schemas"]["PatchedTeardownUpdate"];
+export type TeardownItemWrite = components["schemas"]["TeardownItemWrite"];
+export type TeardownItemUpdate = components["schemas"]["PatchedTeardownItemUpdate"];
+export type TeardownVoidWrite = components["schemas"]["TeardownVoid"];
+export type TeardownAllocationPreview = components["schemas"]["TeardownAllocationPreview"];
+export type TeardownAllocationPreviewLine = components["schemas"]["TeardownAllocationLine"];
+export type PaginatedTeardownList = components["schemas"]["PaginatedTeardownListList"];

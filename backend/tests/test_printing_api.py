@@ -1,0 +1,416 @@
+"""API-тесты печати этикеток и сканера (слой 12)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from django.contrib.auth.models import Group, Permission
+from django.utils import timezone
+from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from apps.clients.models import WarehouseKind
+from apps.clients.services import warehouses as warehouses_service
+from apps.loaners.models import LoanerOrigin
+from apps.loaners.services import fund as fund_service
+from apps.orders.services import orders as orders_service
+from apps.printing.models import LabelTemplate, PrintJob, PrintJobStatus
+from apps.printing.services import barcode as barcode_service
+from apps.warehouse.models import LotCondition, LotSource
+from apps.warehouse.services import stock as stock_service
+from tests.factories import (
+    ClientFactory,
+    DeviceFactory,
+    PartFactory,
+    make_admin,
+    make_receptionist,
+    make_storekeeper,
+)
+
+
+@pytest.fixture
+def api() -> APIClient:
+    return APIClient()
+
+
+def _auth(user) -> dict[str, str]:
+    access = str(RefreshToken.for_user(user).access_token)
+    return {"HTTP_AUTHORIZATION": f"Bearer {access}"}
+
+
+def _grant_printing_api_perms() -> None:
+    from django.apps import apps as django_apps
+    from django.contrib.auth.management import create_permissions
+
+    for app_config in django_apps.get_app_configs():
+        app_config.models_module = True
+        create_permissions(app_config, verbosity=0)
+        app_config.models_module = None
+
+    def add_perms(group_name: str, specs: list[tuple[str, str, list[str]]]) -> None:
+        group, _ = Group.objects.get_or_create(name=group_name)
+        for app_label, model, codenames in specs:
+            perms = Permission.objects.filter(
+                content_type__app_label=app_label,
+                content_type__model=model,
+                codename__in=codenames,
+            )
+            group.permissions.add(*perms)
+
+    for role in ("admin", "receptionist", "technician", "storekeeper"):
+        add_perms(
+            role,
+            [
+                ("printing", "printjob", ["view_printjob", "add_printjob"]),
+                ("orders", "repairorder", ["view_repairorder"]),
+                ("warehouse", "stocklot", ["view_stocklot"]),
+                ("clients", "warehouse", ["view_warehouse"]),
+            ],
+        )
+
+    for role in ("admin", "storekeeper", "receptionist"):
+        add_perms(role, [("loaners", "loaneritem", ["view_loaneritem"])])
+
+    add_perms(
+        "admin",
+        [
+            ("printing", "printjob", ["change_printjob", "delete_printjob"]),
+            ("accounts", "user", ["view_user"]),
+        ],
+    )
+
+
+@pytest.fixture
+def printing_perms(db):
+    _grant_printing_api_perms()
+
+
+def _create_order():
+    client = ClientFactory()
+    return orders_service.create(
+        client=client,
+        device=DeviceFactory(client=client),
+        defect_declared="Не включается",
+        receptionist=make_receptionist(username=f"recv-{timezone.now().timestamp()}"),
+    )
+
+
+def _create_lot():
+    return stock_service.create_lot(
+        part=PartFactory(),
+        condition=LotCondition.NEW,
+        unit_cost="100.00",
+        source=LotSource.PURCHASE,
+        sale_price="250.00",
+    )
+
+
+def _create_loaner(user):
+    return fund_service.create_item(
+        part=PartFactory(),
+        inventory_no=f"LF-API-{timezone.now().timestamp()}",
+        exchange_price="5000.00",
+        acquired_cost="2000.00",
+        origin=LoanerOrigin.PURCHASE,
+        user=user,
+    )
+
+
+def _create_warehouse():
+    return warehouses_service.create_warehouse(
+        kind=WarehouseKind.CLIENT,
+        name="Склад клиента API",
+        client=ClientFactory(),
+        code="API-WH",
+    )
+
+
+@pytest.mark.django_db
+def test_print_label_stub_device_returns_failed_job(
+    api: APIClient,
+    printing_perms,
+    settings,
+) -> None:
+    settings.LABEL_PRINTER_DEVICE = "/dev/null"
+    user = make_storekeeper(username="sk-print")
+    lot = _create_lot()
+
+    response = api.post(
+        "/api/v1/labels/print/",
+        {"template": "lot", "object_id": lot.pk, "copies": 1},
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 201, response.data
+    assert response.data["status"] == PrintJobStatus.FAILED
+    assert response.data["error"]
+    assert response.data["template"] == LabelTemplate.LOT
+    assert response.data["object_ref"] == f"lot:{lot.pk}"
+    assert response.data["user"] == user.pk
+
+
+@pytest.mark.django_db
+def test_print_label_to_temp_device(
+    api: APIClient,
+    printing_perms,
+    settings,
+    tmp_path: Path,
+) -> None:
+    device = tmp_path / "lp0"
+    device.write_bytes(b"")
+    settings.LABEL_PRINTER_DEVICE = str(device)
+    settings.LABEL_PRINTER_TIMEOUT = 5.0
+    user = make_storekeeper(username="sk-print-ok")
+    lot = _create_lot()
+
+    response = api.post(
+        "/api/v1/labels/print/",
+        {"template": "lot", "object_id": lot.pk, "copies": 2},
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 201, response.data
+    assert response.data["status"] == PrintJobStatus.PRINTED
+    assert response.data["copies"] == 2
+    assert response.data["error"] == ""
+    assert device.read_bytes().startswith(b"SIZE ")
+
+
+@pytest.mark.django_db
+def test_print_invalid_template_and_copies(api: APIClient, printing_perms) -> None:
+    user = make_storekeeper(username="sk-print-bad")
+    lot = _create_lot()
+
+    bad_template = api.post(
+        "/api/v1/labels/print/",
+        {"template": "unknown", "object_id": lot.pk},
+        format="json",
+        **_auth(user),
+    )
+    assert bad_template.status_code == 400
+    assert bad_template.data["code"] == "invalid_label_template"
+
+    bad_copies = api.post(
+        "/api/v1/labels/print/",
+        {"template": "lot", "object_id": lot.pk, "copies": 0},
+        format="json",
+        **_auth(user),
+    )
+    assert bad_copies.status_code == 400
+    assert bad_copies.data["code"] == "invalid_copies"
+
+
+@pytest.mark.django_db
+def test_print_unknown_object(api: APIClient, printing_perms) -> None:
+    user = make_storekeeper(username="sk-unknown")
+
+    response = api.post(
+        "/api/v1/labels/print/",
+        {"template": "lot", "object_id": 9_999_999},
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 404
+    assert response.data["code"] == "unknown_barcode"
+
+
+@pytest.mark.django_db
+def test_print_batch(api: APIClient, printing_perms, settings, tmp_path: Path) -> None:
+    device = tmp_path / "lp-batch"
+    device.write_bytes(b"")
+    settings.LABEL_PRINTER_DEVICE = str(device)
+    user = make_storekeeper(username="sk-batch")
+    lot1 = _create_lot()
+    lot2 = _create_lot()
+
+    response = api.post(
+        "/api/v1/labels/print-batch/",
+        {
+            "items": [
+                {"template": "lot", "object_id": lot1.pk, "copies": 1},
+                {"template": "lot", "object_id": lot2.pk, "copies": 2},
+            ]
+        },
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 201, response.data
+    assert response.data["count"] == 2
+    assert len(response.data["results"]) == 2
+    assert [j["object_ref"] for j in response.data["results"]] == [
+        f"lot:{lot1.pk}",
+        f"lot:{lot2.pk}",
+    ]
+
+
+@pytest.mark.django_db
+def test_labels_preview_png(api: APIClient, printing_perms) -> None:
+    user = make_storekeeper(username="sk-preview")
+    lot = _create_lot()
+
+    response = api.get(
+        "/api/v1/labels/preview/",
+        {"template": "lot", "object_id": lot.pk},
+        **_auth(user),
+    )
+    assert response.status_code == 200
+    assert response["Content-Type"] == "image/png"
+    assert "inline" in response["Content-Disposition"]
+    assert response.content[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+@pytest.mark.django_db
+def test_print_jobs_list_filters_own_vs_admin(
+    api: APIClient,
+    printing_perms,
+    settings,
+) -> None:
+    settings.LABEL_PRINTER_DEVICE = "/dev/null"
+    storekeeper = make_storekeeper(username="sk-jobs")
+    other = make_storekeeper(username="sk-jobs-other")
+    admin = make_admin(username="adm-jobs")
+    lot = _create_lot()
+
+    own = api.post(
+        "/api/v1/labels/print/",
+        {"template": "lot", "object_id": lot.pk},
+        format="json",
+        **_auth(storekeeper),
+    )
+    assert own.status_code == 201
+    other_job = api.post(
+        "/api/v1/labels/print/",
+        {"template": "lot", "object_id": lot.pk},
+        format="json",
+        **_auth(other),
+    )
+    assert other_job.status_code == 201
+
+    listed = api.get("/api/v1/print-jobs/", **_auth(storekeeper))
+    assert listed.status_code == 200
+    assert listed.data["count"] == 1
+    assert listed.data["results"][0]["id"] == own.data["id"]
+
+    admin_list = api.get("/api/v1/print-jobs/", **_auth(admin))
+    assert admin_list.status_code == 200
+    assert admin_list.data["count"] >= 2
+
+    filtered = api.get(
+        "/api/v1/print-jobs/",
+        {"status": PrintJobStatus.FAILED, "template": "lot"},
+        **_auth(admin),
+    )
+    assert filtered.status_code == 200
+    assert all(row["status"] == PrintJobStatus.FAILED for row in filtered.data["results"])
+
+
+@pytest.mark.django_db
+def test_print_job_retry_owner_and_forbidden(
+    api: APIClient,
+    printing_perms,
+    settings,
+    tmp_path: Path,
+) -> None:
+    settings.LABEL_PRINTER_DEVICE = "/dev/null"
+    owner = make_storekeeper(username="sk-retry")
+    stranger = make_storekeeper(username="sk-retry-other")
+    lot = _create_lot()
+
+    created = api.post(
+        "/api/v1/labels/print/",
+        {"template": "lot", "object_id": lot.pk},
+        format="json",
+        **_auth(owner),
+    )
+    assert created.status_code == 201
+    job_id = created.data["id"]
+
+    forbidden = api.post(
+        f"/api/v1/print-jobs/{job_id}/retry/",
+        {},
+        format="json",
+        **_auth(stranger),
+    )
+    assert forbidden.status_code == 404
+
+    device = tmp_path / "lp-retry"
+    device.write_bytes(b"")
+    settings.LABEL_PRINTER_DEVICE = str(device)
+
+    retried = api.post(
+        f"/api/v1/print-jobs/{job_id}/retry/",
+        {},
+        format="json",
+        **_auth(owner),
+    )
+    assert retried.status_code == 200, retried.data
+    assert retried.data["status"] == PrintJobStatus.PRINTED
+    assert PrintJob.objects.get(pk=job_id).status == PrintJobStatus.PRINTED
+
+
+@pytest.mark.django_db
+def test_printer_commands_admin_only(api: APIClient, printing_perms, settings) -> None:
+    settings.LABEL_PRINTER_DEVICE = "/dev/null"
+    storekeeper = make_storekeeper(username="sk-printer")
+    admin = make_admin(username="adm-printer")
+
+    denied = api.post("/api/v1/printer/gap-detect/", {}, format="json", **_auth(storekeeper))
+    assert denied.status_code == 403
+
+    gap = api.post("/api/v1/printer/gap-detect/", {}, format="json", **_auth(admin))
+    assert gap.status_code == 200
+    assert gap.data["ok"] is False
+    assert "detail" in gap.data
+
+    self_test = api.post("/api/v1/printer/self-test/", {}, format="json", **_auth(admin))
+    assert self_test.status_code == 200
+    assert self_test.data["ok"] is False
+
+
+@pytest.mark.django_db
+def test_scan_resolves_objects(api: APIClient, printing_perms) -> None:
+    receptionist = make_receptionist(username="recv-scan")
+    order = _create_order()
+    lot = _create_lot()
+    loaner = _create_loaner(receptionist)
+    warehouse = _create_warehouse()
+
+    cases = [
+        (order, "order", f"/orders/{order.pk}", order.number),
+        (lot, "lot", f"/stock/lots/{lot.pk}", lot.part.article),
+        (loaner, "loaner_item", f"/loaners/{loaner.pk}", loaner.inventory_no),
+        (warehouse, "warehouse", f"/warehouses/{warehouse.pk}", warehouse.code),
+    ]
+    for obj, object_type, url, title_part in cases:
+        code = barcode_service.encode(obj)
+        response = api.get(f"/api/v1/scan/{code}/", **_auth(receptionist))
+        assert response.status_code == 200, response.data
+        assert response.data["type"] == object_type
+        assert response.data["id"] == obj.pk
+        assert response.data["url"] == url
+        assert title_part in response.data["title"]
+        assert response.data["barcode"] == code
+
+
+@pytest.mark.django_db
+def test_scan_unknown_barcode(api: APIClient, printing_perms) -> None:
+    user = make_receptionist(username="recv-scan-bad")
+
+    response = api.get("/api/v1/scan/9999999999999/", **_auth(user))
+    assert response.status_code == 404
+    assert response.data["code"] == "unknown_barcode"
+
+    alpha = api.get("/api/v1/scan/ABC/", **_auth(user))
+    assert alpha.status_code == 404
+    assert alpha.data["code"] == "unknown_barcode"
+
+
+@pytest.mark.django_db
+def test_print_requires_auth(api: APIClient) -> None:
+    response = api.post(
+        "/api/v1/labels/print/",
+        {"template": "lot", "object_id": 1},
+        format="json",
+    )
+    assert response.status_code == 401

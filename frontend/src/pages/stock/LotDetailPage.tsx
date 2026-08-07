@@ -1,15 +1,59 @@
 import { Alert, Descriptions, Space, Table, Tag, Typography } from "antd";
+import type { ReactNode } from "react";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { Link, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { useLot } from "@/api/hooks/useLots";
-import type { LotCondition, LotSource, MovementKind, StockMovement } from "@/api/types";
+import type {
+  LotCondition,
+  LotSource,
+  MovementKind,
+  StockLotDetail,
+  StockMovement,
+} from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
+import { PrintLabelButton } from "@/components/PrintLabelButton";
 import { LOT_CONDITION_LABELS, LOT_SOURCE_LABELS, MOVEMENT_KIND_LABELS } from "@/shared/labels";
 import { formatMoney } from "@/shared/money";
 import { PERM_VIEW_COST } from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
+
+function TeardownDonorPath({ lot }: { lot: StockLotDetail }) {
+  const parts: ReactNode[] = [];
+
+  if (lot.teardown != null) {
+    parts.push(
+      <Link key="teardown" to={`/teardowns/${lot.teardown}`}>
+        Разборка #{lot.teardown}
+      </Link>,
+    );
+  }
+  if (lot.teardown_source_lot != null) {
+    parts.push(
+      <span key="lot">
+        донор-партия{" "}
+        <Link to={`/stock/lots/${lot.teardown_source_lot}`}>#{lot.teardown_source_lot}</Link>
+      </span>,
+    );
+  }
+  if (lot.teardown_source_loaner_item != null) {
+    parts.push(
+      <span key="loaner">
+        донор-подмена{" "}
+        <Link to={`/loaners/${lot.teardown_source_loaner_item}`}>
+          #{lot.teardown_source_loaner_item}
+        </Link>
+      </span>,
+    );
+  }
+
+  if (parts.length === 0) {
+    return <Typography.Text type="secondary">{lot.source_ref || "—"}</Typography.Text>;
+  }
+
+  return <Space split="·">{parts}</Space>;
+}
 
 export function LotDetailPage() {
   const { id } = useParams();
@@ -76,11 +120,14 @@ export function LotDetailPage() {
 
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
-      <Space style={{ width: "100%", justifyContent: "space-between" }}>
+      <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
         <Typography.Title level={3} style={{ margin: 0 }}>
           Партия {lot?.barcode || (lotId ? `#${lotId}` : "")}
         </Typography.Title>
-        <Link to="/stock">← К остаткам</Link>
+        <Space wrap>
+          {lot ? <PrintLabelButton template="lot" objectId={lot.id} /> : null}
+          <Link to="/stock">← К остаткам</Link>
+        </Space>
       </Space>
 
       <Descriptions bordered size="small" column={2}>
@@ -109,6 +156,11 @@ export function LotDetailPage() {
           )}
         </Descriptions.Item>
         <Descriptions.Item label="Документ-основание">{lot?.source_ref || "—"}</Descriptions.Item>
+        {lot?.source === "teardown" ? (
+          <Descriptions.Item label="Путь до донора" span={2}>
+            <TeardownDonorPath lot={lot} />
+          </Descriptions.Item>
+        ) : null}
         <Descriptions.Item label="Поступление">
           {lot ? dayjs(lot.received_at).format("DD.MM.YYYY HH:mm") : "—"}
         </Descriptions.Item>

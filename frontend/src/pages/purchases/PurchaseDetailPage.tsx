@@ -352,18 +352,33 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
 
   const offerPrintLabels = () => {
     Modal.confirm({
-      title: "Напечатать этикетки?",
-      // TODO(слой 12): реальная печать этикеток на приход
-      content: "Печать этикеток закупок будет доступна в слое 12. Можно вызвать заглушку API.",
-      okText: "Вызвать заглушку",
-      cancelText: "Позже",
+      title: "Напечатать этикетки всех партий?",
+      content: "Будут напечатаны этикетки для каждой позиции проведённой закупки.",
+      okText: "Печать",
+      cancelText: "Отмена",
       onOk: async () => {
         try {
-          await printLabels.mutateAsync(purchaseId);
-          notification.info({ message: "Печать этикеток ещё не реализована" });
+          const data = await printLabels.mutateAsync(purchaseId);
+          const results = Array.isArray(data) ? data : data.results;
+          const failed = results.filter((job) => job.status === "failed");
+          if (failed.length === 0) {
+            notification.success({
+              message: `Напечатано этикеток: ${results.length}`,
+            });
+          } else if (failed.length === results.length) {
+            notification.warning({
+              message: "Печать не удалась",
+              description: failed[0]?.error || "Принтер недоступен. Повторите из журнала печати.",
+            });
+          } else {
+            notification.warning({
+              message: `Частичный успех: ${results.length - failed.length} из ${results.length}`,
+              description: "Неудачные задания можно повторить в журнале печати.",
+            });
+          }
         } catch (error) {
-          notification.info({
-            message: getApiErrorDetail(error, "Печать этикеток закупок будет в слое 12"),
+          notification.error({
+            message: getApiErrorDetail(error, "Не удалось напечатать этикетки"),
           });
         }
       },

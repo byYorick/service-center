@@ -5,6 +5,7 @@ import type {
   ClientReceiptStatus,
   DepositAction,
   InventoryStatus,
+  LabelTemplate,
   LoanerItemState,
   LoanerOrigin,
   LoanerResolution,
@@ -15,6 +16,7 @@ import type {
   OrderUrgency,
   PaymentKind,
   PaymentMethod,
+  PrintJobStatus,
   PurchaseStatus,
   SaleStatus,
   WarehouseKind,
@@ -223,6 +225,27 @@ export const DEPOSIT_ACTION_LABELS: Record<DepositAction, string> = {
 
 export const DEPOSIT_ACTION_OPTIONS = (
   Object.entries(DEPOSIT_ACTION_LABELS) as [DepositAction, string][]
+).map(([value, label]) => ({ value, label }));
+
+export const LABEL_TEMPLATE_LABELS: Record<LabelTemplate, string> = {
+  order: "Заказ-наряд",
+  lot: "Партия",
+  loaner_item: "Подменная единица",
+  warehouse: "Склад",
+};
+
+export const LABEL_TEMPLATE_OPTIONS = (
+  Object.entries(LABEL_TEMPLATE_LABELS) as [LabelTemplate, string][]
+).map(([value, label]) => ({ value, label }));
+
+export const PRINT_JOB_STATUS_LABELS: Record<PrintJobStatus, string> = {
+  queued: "В очереди",
+  printed: "Напечатано",
+  failed: "Ошибка",
+};
+
+export const PRINT_JOB_STATUS_OPTIONS = (
+  Object.entries(PRINT_JOB_STATUS_LABELS) as [PrintJobStatus, string][]
 ).map(([value, label]) => ({ value, label }));
 
 /** В URL: `service` → собственность сервиса (owner пустой в API). */

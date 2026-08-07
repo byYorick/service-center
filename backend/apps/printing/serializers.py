@@ -1,0 +1,102 @@
+from __future__ import annotations
+
+from rest_framework import serializers
+
+from apps.common.exceptions import BusinessRuleViolation
+from apps.printing.models import LabelTemplate, PrintJob
+
+
+class PrintJobSerializer(serializers.ModelSerializer):
+    user = serializers.IntegerField(source="user_id", read_only=True, allow_null=True)
+
+    class Meta:
+        model = PrintJob
+        fields = (
+            "id",
+            "template",
+            "object_ref",
+            "payload_size",
+            "copies",
+            "status",
+            "error",
+            "user",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = fields
+
+
+def _validate_template(value: str) -> str:
+    if value not in LabelTemplate.values:
+        raise BusinessRuleViolation(
+            "Неизвестный шаблон этикетки",
+            code="invalid_label_template",
+            rule="",
+            fields={"template": ["Неизвестный шаблон"]},
+        )
+    return value
+
+
+def _validate_copies(value: int) -> int:
+    if value < 1 or value > 100:
+        raise BusinessRuleViolation(
+            "Число копий вне допустимого диапазона",
+            code="invalid_copies",
+            rule="",
+            fields={"copies": ["Допустимо от 1 до 100"]},
+        )
+    return value
+
+
+class LabelPrintSerializer(serializers.Serializer):
+    template = serializers.CharField()
+    object_id = serializers.IntegerField(min_value=1)
+    copies = serializers.IntegerField(required=False, default=1)
+
+    def validate_template(self, value: str) -> str:
+        return _validate_template(value)
+
+    def validate_copies(self, value: int) -> int:
+        return _validate_copies(value)
+
+
+class LabelPrintBatchItemSerializer(serializers.Serializer):
+    template = serializers.CharField()
+    object_id = serializers.IntegerField(min_value=1)
+    copies = serializers.IntegerField(required=False, default=1)
+
+    def validate_template(self, value: str) -> str:
+        return _validate_template(value)
+
+    def validate_copies(self, value: int) -> int:
+        return _validate_copies(value)
+
+
+class LabelPrintBatchSerializer(serializers.Serializer):
+    items = LabelPrintBatchItemSerializer(many=True, allow_empty=False)
+
+
+class LabelPreviewQuerySerializer(serializers.Serializer):
+    template = serializers.CharField()
+    object_id = serializers.IntegerField(min_value=1)
+
+    def validate_template(self, value: str) -> str:
+        return _validate_template(value)
+
+
+class PrintJobBatchResponseSerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    results = PrintJobSerializer(many=True)
+
+
+class PrinterCommandResultSerializer(serializers.Serializer):
+    ok = serializers.BooleanField()
+    detail = serializers.CharField(required=False)
+
+
+class ScanResultSerializer(serializers.Serializer):
+    type = serializers.ChoiceField(choices=LabelTemplate.choices)
+    id = serializers.IntegerField()
+    title = serializers.CharField()
+    url = serializers.CharField()
+    barcode = serializers.CharField()

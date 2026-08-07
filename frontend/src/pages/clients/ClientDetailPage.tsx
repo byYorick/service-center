@@ -40,6 +40,7 @@ import type {
 } from "@/api/types";
 import { DataTable, useDataTableParams } from "@/components/DataTable";
 import { EntitySelect } from "@/components/EntitySelect";
+import { PrintLabelButton } from "@/components/PrintLabelButton";
 import { RoleGate } from "@/components/RoleGate";
 import { applyApiFieldErrors } from "@/shared/form";
 import { CLIENT_KIND_LABELS, CLIENT_KIND_OPTIONS } from "@/shared/labels";
@@ -229,6 +230,13 @@ function WarehousesTab({ clientId }: { clientId: number }) {
             key: "actions",
             render: (_, record) => (
               <Space>
+                <PrintLabelButton
+                  template="warehouse"
+                  objectId={record.id}
+                  size="small"
+                  type="link"
+                  label="Этикетка"
+                />
                 <RoleGate permission={PERM_CHANGE_WAREHOUSE}>
                   <Button
                     type="link"

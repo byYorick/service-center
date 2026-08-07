@@ -3,9 +3,11 @@ import { apiClient } from "../client";
 import { keys } from "../keys";
 import { toSearchParams, type ListQueryParams } from "../listParams";
 import type {
+  LabelPrintBatchResult,
   PaginatedPendingPurchaseItemList,
   PaginatedPurchaseList,
   PendingPurchaseItem,
+  PrintJob,
   Purchase,
   PurchaseUpdate,
   PurchaseVoidWrite,
@@ -122,15 +124,19 @@ export function useVoidPurchase() {
   });
 }
 
-/** TODO(слой 12): реальная печать этикеток. Сейчас API отвечает 501. */
+/** Печать этикеток всех партий проведённой закупки (делегирует в print_batch). */
 export function usePrintPurchaseLabels() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      const { data } = await apiClient.post<{ detail?: string; code?: string }>(
+      const { data } = await apiClient.post<LabelPrintBatchResult | PrintJob[]>(
         `/purchases/${id}/print-labels`,
         {},
       );
       return data;
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.printing.jobsAll });
     },
   });
 }

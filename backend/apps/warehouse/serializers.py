@@ -8,6 +8,7 @@ from apps.warehouse.models import (
     ClientReceiptItem,
     Inventory,
     InventoryItem,
+    LotSource,
     Part,
     PartCategory,
     StockLot,
@@ -169,6 +170,9 @@ class LotSerializer(serializers.ModelSerializer):
     )
     placements = LotPlacementSerializer(many=True, read_only=True)
     movements = serializers.SerializerMethodField()
+    teardown = serializers.SerializerMethodField()
+    teardown_source_lot = serializers.SerializerMethodField()
+    teardown_source_loaner_item = serializers.SerializerMethodField()
 
     class Meta:
         model = StockLot
@@ -189,8 +193,43 @@ class LotSerializer(serializers.ModelSerializer):
             "balance",
             "placements",
             "movements",
+            "teardown",
+            "teardown_source_lot",
+            "teardown_source_loaner_item",
         )
         read_only_fields = fields
+
+    def _teardown_document(self, obj: StockLot):
+        """Документ разборки для партии с source=teardown (слой 11)."""
+        if hasattr(obj, "_teardown_document_cache"):
+            return obj._teardown_document_cache
+        if obj.source != LotSource.TEARDOWN:
+            obj._teardown_document_cache = None
+            return None
+        from django.core.exceptions import ObjectDoesNotExist
+
+        try:
+            item = obj.teardown_item
+        except ObjectDoesNotExist:
+            item = None
+        if item is not None:
+            obj._teardown_document_cache = item.teardown
+            return item.teardown
+        # Fallback по source_ref=teardown:{id}.
+        ref = obj.source_ref or ""
+        if ref.startswith("teardown:"):
+            try:
+                teardown_id = int(ref.split(":", 1)[1])
+            except ValueError:
+                obj._teardown_document_cache = None
+                return None
+            from apps.trade.models import Teardown
+
+            doc = Teardown.objects.filter(pk=teardown_id).first()
+            obj._teardown_document_cache = doc
+            return doc
+        obj._teardown_document_cache = None
+        return None
 
     def get_unit_cost(self, obj: StockLot) -> str | None:
         request = self.context.get("request")
@@ -207,6 +246,22 @@ class LotSerializer(serializers.ModelSerializer):
         if movements is None:
             return []
         return StockMovementSerializer(movements, many=True).data
+
+    def get_teardown(self, obj: StockLot) -> int | None:
+        doc = self._teardown_document(obj)
+        return None if doc is None else doc.pk
+
+    def get_teardown_source_lot(self, obj: StockLot) -> int | None:
+        doc = self._teardown_document(obj)
+        if doc is None:
+            return None
+        return doc.source_lot_id
+
+    def get_teardown_source_loaner_item(self, obj: StockLot) -> int | None:
+        doc = self._teardown_document(obj)
+        if doc is None:
+            return None
+        return doc.source_loaner_item_id
 
 
 class LotListSerializer(LotSerializer):

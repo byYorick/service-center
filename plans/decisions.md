@@ -60,3 +60,8 @@
 | 2026-08-07 | Слой 12 данные приняты | Worktree `layer/12-printing`: BR-42/43/44, контракт `12-printing.md`; организатор: `make lint` OK, `make test` 257 passed. Физический принтер — на человека. Дальше API∥фронт после приёмки данных 11. | организатор |
 | 2026-08-07 | Слой 11 данные приняты | Worktree `layer/11-teardown`: миграция 0007, сервисы, контракт `11-teardown.md`, BR-03/37/38; организатор: lint OK, test 257 passed, AR-02 OK. Данные 11+12 вливаются в `main`, затем API∥фронт. | организатор |
 | 2026-08-07 | Волна 9 данные на main | 11+12 данные влиты в `main` (`430296a`), 267 passed, запушено. Запуск API∥фронт: 11-api, 11-fe, 12-api, 12-fe. | организатор |
+| 2026-08-07 | Слой 11 фронт принят (ожидает API) | Worktree `layer/11-teardown-frontend`: список/карточка, allocation-preview, LotDetail донор. Lint OK. Слияние после 11-api + `make api-types` (CS-23). | организатор |
+| 2026-08-07 | Слой 12 фронт принят (ожидает API) | Worktree `layer/12-printing-frontend`: PrintLabelButton, ScannerListener, журнал, настройки. Lint OK. Слияние после 12-api + `make api-types`. | организатор |
+| 2026-08-07 | Слой 11 API принят (ожидает merge) | Worktree `layer/11-teardown-api`: lint OK, 282 passed; views через teardown_service. Слияние с 11-fe после 12-api. | организатор |
+| 2026-08-07 | Слой 12 API принят | Worktree: lint OK, 279 passed; print-labels → print_batch; scan/labels/print-jobs. | организатор |
+| 2026-08-07 | Волна 9 закрыта | 11+12 API∥FE влиты в main; api-types; CS-23; 294 passed. Слои 11–12 выполнены. Дальше волна 10 = 13 документы ∥ 14 отчёты. | организатор |

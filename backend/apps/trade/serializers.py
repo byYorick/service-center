@@ -4,6 +4,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from rest_framework import serializers
 
+from apps.common.exceptions import BusinessRuleViolation
 from apps.finance.models import PaymentMethod
 from apps.finance.serializers import PaymentSerializer
 from apps.trade.models import (
@@ -14,6 +15,8 @@ from apps.trade.models import (
     SaleReturn,
     SaleReturnItem,
     Supplier,
+    Teardown,
+    TeardownItem,
 )
 from apps.trade.selectors import purchase_total, sale_totals
 from apps.warehouse.models import LotCondition
@@ -540,3 +543,236 @@ class SaleReturnCreateSerializer(serializers.Serializer):
         if not value:
             raise serializers.ValidationError("Добавьте хотя бы одну позицию")
         return value
+
+
+# --- Разборка доноров (слой 11) ---
+
+
+class TeardownItemSerializer(serializers.ModelSerializer):
+    part = serializers.IntegerField(source="part_id", read_only=True)
+    part_article = serializers.CharField(source="part.article", read_only=True)
+    part_name = serializers.CharField(source="part.name", read_only=True)
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
+    estimated_value = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        coerce_to_string=True,
+    )
+    allocated_cost = serializers.SerializerMethodField()
+    lot = serializers.IntegerField(source="lot_id", read_only=True, allow_null=True)
+    lot_unit_cost = serializers.SerializerMethodField()
+    is_scrap = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TeardownItem
+        fields = (
+            "id",
+            "part",
+            "part_article",
+            "part_name",
+            "quantity",
+            "estimated_value",
+            "allocated_cost",
+            "lot",
+            "lot_unit_cost",
+            "is_scrap",
+        )
+        read_only_fields = fields
+
+    def get_allocated_cost(self, obj: TeardownItem) -> str | None:
+        if not user_can_view_cost(_request_user(self)):
+            return None
+        return _money(obj.allocated_cost)
+
+    def get_lot_unit_cost(self, obj: TeardownItem) -> str | None:
+        if not user_can_view_cost(_request_user(self)):
+            return None
+        if obj.lot_id is None:
+            return None
+        return _money(obj.lot.unit_cost)
+
+    def get_is_scrap(self, obj: TeardownItem) -> bool:
+        return obj.estimated_value == Decimal("0.00")
+
+
+class TeardownListSerializer(serializers.ModelSerializer):
+    source_lot = serializers.IntegerField(source="source_lot_id", read_only=True, allow_null=True)
+    source_loaner_item = serializers.IntegerField(
+        source="source_loaner_item_id",
+        read_only=True,
+        allow_null=True,
+    )
+    source_label = serializers.SerializerMethodField()
+    source_cost = serializers.SerializerMethodField()
+    created_by = serializers.IntegerField(source="created_by_id", read_only=True)
+    created_by_name = serializers.CharField(source="created_by.full_name", read_only=True)
+    items_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Teardown
+        fields = (
+            "id",
+            "date",
+            "status",
+            "source_lot",
+            "source_loaner_item",
+            "source_label",
+            "source_cost",
+            "items_count",
+            "created_by",
+            "created_by_name",
+            "posted_at",
+            "voided_at",
+        )
+        read_only_fields = fields
+
+    def get_source_label(self, obj: Teardown) -> str:
+        if obj.source_lot_id is not None:
+            part = obj.source_lot.part
+            return f"{part.article} — {part.name}"
+        item = obj.source_loaner_item
+        return f"{item.inventory_no} — {item.part.name}"
+
+    def get_source_cost(self, obj: Teardown) -> str | None:
+        if not user_can_view_cost(_request_user(self)):
+            return None
+        return _money(obj.source_cost)
+
+    def get_items_count(self, obj: Teardown) -> int:
+        annotated = getattr(obj, "items_count", None)
+        if annotated is not None:
+            return int(annotated)
+        return obj.items.count()
+
+
+class TeardownDetailSerializer(TeardownListSerializer):
+    comment = serializers.CharField(read_only=True)
+    source_lot_part_article = serializers.SerializerMethodField()
+    source_lot_part_name = serializers.SerializerMethodField()
+    source_loaner_inventory_no = serializers.SerializerMethodField()
+    items = TeardownItemSerializer(many=True, read_only=True)
+
+    class Meta(TeardownListSerializer.Meta):
+        fields = (
+            "id",
+            "date",
+            "status",
+            "comment",
+            "source_lot",
+            "source_lot_part_article",
+            "source_lot_part_name",
+            "source_loaner_item",
+            "source_loaner_inventory_no",
+            "source_cost",
+            "created_by",
+            "created_by_name",
+            "posted_at",
+            "voided_at",
+            "items",
+        )
+        read_only_fields = fields
+
+    def get_source_lot_part_article(self, obj: Teardown) -> str | None:
+        if obj.source_lot_id is None:
+            return None
+        return obj.source_lot.part.article
+
+    def get_source_lot_part_name(self, obj: Teardown) -> str | None:
+        if obj.source_lot_id is None:
+            return None
+        return obj.source_lot.part.name
+
+    def get_source_loaner_inventory_no(self, obj: Teardown) -> str | None:
+        if obj.source_loaner_item_id is None:
+            return None
+        return obj.source_loaner_item.inventory_no
+
+
+class TeardownCreateSerializer(serializers.Serializer):
+    source_lot = serializers.IntegerField(required=False, allow_null=True, default=None)
+    source_loaner_item = serializers.IntegerField(required=False, allow_null=True, default=None)
+    date = serializers.DateField(required=False)
+    comment = serializers.CharField(required=False, allow_blank=True, default="")
+
+    def validate(self, attrs: dict) -> dict:
+        has_lot = attrs.get("source_lot") is not None
+        has_loaner = attrs.get("source_loaner_item") is not None
+        if has_lot == has_loaner:
+            raise BusinessRuleViolation(
+                "Укажите ровно один источник: партию или подменную единицу",
+                code="teardown_source_xor",
+                rule="",
+                fields={
+                    "source_lot": ["Заполните только одно поле"],
+                    "source_loaner_item": ["Заполните только одно поле"],
+                },
+            )
+        return attrs
+
+
+class TeardownUpdateSerializer(serializers.Serializer):
+    date = serializers.DateField(required=False)
+    comment = serializers.CharField(required=False, allow_blank=True)
+
+
+class TeardownItemWriteSerializer(serializers.Serializer):
+    part = serializers.IntegerField()
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
+    estimated_value = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        coerce_to_string=True,
+    )
+
+
+class TeardownItemUpdateSerializer(serializers.Serializer):
+    quantity = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        required=False,
+        coerce_to_string=True,
+    )
+    estimated_value = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        coerce_to_string=True,
+    )
+
+
+class TeardownVoidSerializer(serializers.Serializer):
+    reason = serializers.CharField(required=False, allow_blank=True, default="")
+
+    def validate_reason(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise BusinessRuleViolation(
+                "Укажите причину отмены",
+                code="teardown_void_reason_required",
+                rule="",
+                fields={"reason": ["Обязательное поле"]},
+            )
+        return cleaned
+
+
+class TeardownAllocationLineSerializer(serializers.Serializer):
+    item_id = serializers.IntegerField()
+    part_id = serializers.IntegerField()
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
+    estimated_value = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        coerce_to_string=True,
+    )
+    allocated_cost = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        coerce_to_string=True,
+    )
+    unit_cost = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=True)
+    is_scrap = serializers.BooleanField()
+
+
+class TeardownAllocationPreviewSerializer(serializers.Serializer):
+    source_cost = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=True)
+    lines = TeardownAllocationLineSerializer(many=True)

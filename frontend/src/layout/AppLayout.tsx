@@ -5,6 +5,8 @@ import {
   FileTextOutlined,
   HomeOutlined,
   LogoutOutlined,
+  PrinterOutlined,
+  ScissorOutlined,
   RetweetOutlined,
   SettingOutlined,
   ShoppingCartOutlined,
@@ -19,6 +21,7 @@ import {
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useMemo, type ReactNode } from "react";
 import { useAuth } from "@/auth/useAuth";
+import { ScannerListener } from "@/components/ScannerListener";
 import {
   canViewLoanerFund,
   PERM_VIEW_PURCHASE,
@@ -39,7 +42,7 @@ type MenuDef = {
   visible?: boolean;
 };
 
-function buildMenuItems(canSeeLoaners: boolean): MenuDef[] {
+function buildMenuItems(canSeeLoaners: boolean, isAdmin: boolean): MenuDef[] {
   return [
     { key: "home", label: "Главная", icon: <HomeOutlined />, path: "/" },
     {
@@ -117,6 +120,26 @@ function buildMenuItems(canSeeLoaners: boolean): MenuDef[] {
       icon: <ShopOutlined />,
       path: "/sales",
       permission: PERM_VIEW_SALE,
+    },
+    {
+      key: "teardowns",
+      label: "Разборки",
+      icon: <ScissorOutlined />,
+      path: "/teardowns",
+      permission: "trade.view_teardown",
+    },
+    {
+      key: "print-jobs",
+      label: "Журнал печати",
+      icon: <PrinterOutlined />,
+      path: "/print-jobs",
+    },
+    {
+      key: "print-settings",
+      label: "Настройки печати",
+      icon: <PrinterOutlined />,
+      path: "/settings/printing",
+      visible: isAdmin,
     },
   ];
 }
@@ -206,6 +229,21 @@ function breadcrumbsFor(pathname: string): { title: string }[] {
   if (pathname.startsWith("/sales")) {
     return [{ title: "Главная" }, { title: "Продажи" }];
   }
+  if (pathname.startsWith("/teardowns/") && pathname !== "/teardowns/new") {
+    return [{ title: "Главная" }, { title: "Разборки" }, { title: "Документ" }];
+  }
+  if (pathname === "/teardowns/new") {
+    return [{ title: "Главная" }, { title: "Разборки" }, { title: "Новая" }];
+  }
+  if (pathname.startsWith("/teardowns")) {
+    return [{ title: "Главная" }, { title: "Разборки" }];
+  }
+  if (pathname.startsWith("/print-jobs")) {
+    return [{ title: "Главная" }, { title: "Журнал печати" }];
+  }
+  if (pathname.startsWith("/settings/printing")) {
+    return [{ title: "Главная" }, { title: "Настройки печати" }];
+  }
   return [{ title: "Главная" }];
 }
 
@@ -218,7 +256,8 @@ export function AppLayout() {
   } = theme.useToken();
 
   const canSeeLoaners = canViewLoanerFund(role, permissions);
-  const menuDefs = useMemo(() => buildMenuItems(canSeeLoaners), [canSeeLoaners]);
+  const isAdmin = role === "admin";
+  const menuDefs = useMemo(() => buildMenuItems(canSeeLoaners, isAdmin), [canSeeLoaners, isAdmin]);
 
   const items = useMemo(
     () =>
@@ -243,6 +282,7 @@ export function AppLayout() {
 
   return (
     <Layout style={{ minHeight: "100vh" }}>
+      <ScannerListener />
       <Sider breakpoint="lg" collapsedWidth={64}>
         <Flex vertical gap={4} style={{ padding: 16 }}>
           <Typography.Text strong style={{ color: "#fff" }}>

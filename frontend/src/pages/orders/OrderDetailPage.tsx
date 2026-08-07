@@ -50,6 +50,7 @@ import { asRole } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
 import { EntitySelect } from "@/components/EntitySelect";
 import { LotPicker, type LotAllocation } from "@/components/LotPicker";
+import { PrintLabelButton } from "@/components/PrintLabelButton";
 import { applyApiFieldErrors } from "@/shared/form";
 import { ORDER_STATUS_LABELS, ORDER_URGENCY_LABELS, ORDER_URGENCY_OPTIONS } from "@/shared/labels";
 import { formatMoney, isPositiveMoney } from "@/shared/money";
@@ -366,6 +367,7 @@ export function OrderDetailPage() {
           <Typography.Text type="secondary">Штрихкод: {order.barcode}</Typography.Text>
         </Space>
         <Space wrap>
+          <PrintLabelButton template="order" objectId={order.id} />
           {transitions.map((toStatus) => (
             <Button
               key={toStatus}
