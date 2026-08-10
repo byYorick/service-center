@@ -33,7 +33,7 @@ import {
 
 const { Header, Sider, Content } = Layout;
 
-type MenuDef = {
+type MenuLeaf = {
   key: string;
   label: string;
   icon: ReactNode;
@@ -43,112 +43,162 @@ type MenuDef = {
   visible?: boolean;
 };
 
-function buildMenuItems(canSeeLoaners: boolean, isAdmin: boolean): MenuDef[] {
+type MenuGroup = {
+  key: string;
+  label: string;
+  items: MenuLeaf[];
+};
+
+function buildMenuGroups(canSeeLoaners: boolean, isAdmin: boolean): MenuGroup[] {
   return [
-    { key: "home", label: "Главная", icon: <HomeOutlined />, path: "/" },
     {
-      key: "clients",
-      label: "Клиенты",
-      icon: <UsergroupAddOutlined />,
-      path: "/clients",
+      key: "grp-home",
+      label: "",
+      items: [{ key: "home", label: "Главная", icon: <HomeOutlined />, path: "/" }],
     },
     {
-      key: "parts",
-      label: "Номенклатура",
-      icon: <AppstoreOutlined />,
-      path: "/parts",
+      key: "grp-repair",
+      label: "Ремонт",
+      items: [
+        {
+          key: "clients",
+          label: "Клиенты",
+          icon: <UsergroupAddOutlined />,
+          path: "/clients",
+        },
+        {
+          key: "orders",
+          label: "Заказы",
+          icon: <FileTextOutlined />,
+          path: "/orders",
+        },
+        {
+          key: "loaners",
+          label: "Подменный фонд",
+          icon: <RetweetOutlined />,
+          path: "/loaners",
+          visible: canSeeLoaners,
+        },
+      ],
     },
     {
-      key: "stock",
-      label: "Остатки",
-      icon: <DatabaseOutlined />,
-      path: "/stock",
+      key: "grp-stock",
+      label: "Склад",
+      items: [
+        {
+          key: "parts",
+          label: "Номенклатура",
+          icon: <AppstoreOutlined />,
+          path: "/parts",
+        },
+        {
+          key: "stock",
+          label: "Остатки",
+          icon: <DatabaseOutlined />,
+          path: "/stock",
+        },
+        {
+          key: "work-types",
+          label: "Виды работ",
+          icon: <ToolOutlined />,
+          path: "/work-types",
+        },
+      ],
     },
     {
-      key: "orders",
-      label: "Заказы",
-      icon: <FileTextOutlined />,
-      path: "/orders",
+      key: "grp-trade",
+      label: "Торговля",
+      items: [
+        {
+          key: "purchases",
+          label: "Закупки",
+          icon: <ShoppingCartOutlined />,
+          path: "/purchases",
+          permission: PERM_VIEW_PURCHASE,
+        },
+        {
+          key: "suppliers",
+          label: "Поставщики",
+          icon: <ShoppingOutlined />,
+          path: "/suppliers",
+        },
+        {
+          key: "sales",
+          label: "Продажи",
+          icon: <ShopOutlined />,
+          path: "/sales",
+          permission: PERM_VIEW_SALE,
+        },
+        {
+          key: "teardowns",
+          label: "Разборки",
+          icon: <ScissorOutlined />,
+          path: "/teardowns",
+          permission: "trade.view_teardown",
+        },
+      ],
     },
     {
-      key: "loaners",
-      label: "Подменный фонд",
-      icon: <RetweetOutlined />,
-      path: "/loaners",
-      visible: canSeeLoaners,
+      key: "grp-finance",
+      label: "Финансы",
+      items: [
+        {
+          key: "cash",
+          label: "Касса",
+          icon: <WalletOutlined />,
+          path: "/cash",
+        },
+        {
+          key: "reports",
+          label: "Отчёты",
+          icon: <BarChartOutlined />,
+          path: "/reports",
+        },
+      ],
     },
     {
-      key: "purchases",
-      label: "Закупки",
-      icon: <ShoppingCartOutlined />,
-      path: "/purchases",
-      permission: PERM_VIEW_PURCHASE,
-    },
-    {
-      key: "work-types",
-      label: "Виды работ",
-      icon: <ToolOutlined />,
-      path: "/work-types",
-    },
-    {
-      key: "suppliers",
-      label: "Поставщики",
-      icon: <ShoppingOutlined />,
-      path: "/suppliers",
-    },
-    {
-      key: "company-settings",
-      label: "Организация",
-      icon: <SettingOutlined />,
-      path: "/settings/company",
-    },
-    {
-      key: "users",
-      label: "Сотрудники",
-      icon: <TeamOutlined />,
-      path: "/users",
-      permission: PERM_VIEW_USERS,
-    },
-    {
-      key: "cash",
-      label: "Касса",
-      icon: <WalletOutlined />,
-      path: "/cash",
-    },
-    {
-      key: "sales",
-      label: "Продажи",
-      icon: <ShopOutlined />,
-      path: "/sales",
-      permission: PERM_VIEW_SALE,
-    },
-    {
-      key: "teardowns",
-      label: "Разборки",
-      icon: <ScissorOutlined />,
-      path: "/teardowns",
-      permission: "trade.view_teardown",
-    },
-    {
-      key: "print-jobs",
-      label: "Журнал печати",
-      icon: <PrinterOutlined />,
-      path: "/print-jobs",
-    },
-    {
-      key: "print-settings",
-      label: "Настройки печати",
-      icon: <PrinterOutlined />,
-      path: "/settings/printing",
-      visible: isAdmin,
-    },
-    {
-      key: "reports",
-      label: "Отчёты",
-      icon: <BarChartOutlined />,
-      path: "/reports",
+      key: "grp-system",
+      label: "Система",
+      items: [
+        {
+          key: "print-jobs",
+          label: "Журнал печати",
+          icon: <PrinterOutlined />,
+          path: "/print-jobs",
+        },
+        {
+          key: "print-settings",
+          label: "Настройки печати",
+          icon: <PrinterOutlined />,
+          path: "/settings/printing",
+          visible: isAdmin,
+        },
+        {
+          key: "company-settings",
+          label: "Организация",
+          icon: <SettingOutlined />,
+          path: "/settings/company",
+        },
+        {
+          key: "users",
+          label: "Сотрудники",
+          icon: <TeamOutlined />,
+          path: "/users",
+          permission: PERM_VIEW_USERS,
+        },
+      ],
     },
   ];
+}
+
+function isLeafVisible(item: MenuLeaf, hasPermission: (permission: string) => boolean): boolean {
+  if (item.visible === false) {
+    return false;
+  }
+  if (item.permission && !hasPermission(item.permission)) {
+    return false;
+  }
+  return true;
 }
 
 function breadcrumbsFor(pathname: string): { title: string }[] {
@@ -194,6 +244,12 @@ function breadcrumbsFor(pathname: string): { title: string }[] {
     return [{ title: "Главная" }, { title: "Закупки" }, { title: "Новая" }];
   }
 
+  if (pathname === "/orders/intake" || pathname === "/orders/new") {
+    return [{ title: "Главная" }, { title: "Заказы" }, { title: "Приёмка" }];
+  }
+  if (pathname === "/orders/issue") {
+    return [{ title: "Главная" }, { title: "Заказы" }, { title: "Окно выдачи" }];
+  }
   if (pathname.startsWith("/orders/")) {
     return [{ title: "Главная" }, { title: "Заказы" }, { title: "Карточка" }];
   }
@@ -274,25 +330,55 @@ export function AppLayout() {
 
   const canSeeLoaners = canViewLoanerFund(role, permissions);
   const isAdmin = role === "admin";
-  const menuDefs = useMemo(() => buildMenuItems(canSeeLoaners, isAdmin), [canSeeLoaners, isAdmin]);
+  const menuGroups = useMemo(
+    () => buildMenuGroups(canSeeLoaners, isAdmin),
+    [canSeeLoaners, isAdmin],
+  );
 
-  const items = useMemo(
-    () =>
-      menuDefs
-        .filter((item) => item.visible !== false)
-        .filter((item) => !item.permission || hasPermission(item.permission))
+  const menuLeaves = useMemo(() => menuGroups.flatMap((group) => group.items), [menuGroups]);
+
+  const items = useMemo(() => {
+    const result: {
+      key: string;
+      type?: "group";
+      label?: ReactNode;
+      icon?: ReactNode;
+      children?: { key: string; icon: ReactNode; label: ReactNode }[];
+    }[] = [];
+
+    for (const group of menuGroups) {
+      const children = group.items
+        .filter((item) => isLeafVisible(item, hasPermission))
         .map((item) => ({
           key: item.key,
           icon: item.icon,
           label: <Link to={item.path}>{item.label}</Link>,
-        })),
-    [hasPermission, menuDefs],
-  );
+        }));
+      if (children.length === 0) {
+        continue;
+      }
+      if (!group.label) {
+        result.push(...children);
+        continue;
+      }
+      result.push({
+        key: group.key,
+        type: "group",
+        label: group.label,
+        children,
+      });
+    }
+    return result;
+  }, [hasPermission, menuGroups]);
 
-  const selectedKey =
-    menuDefs.find((item) =>
+  const selectedKey = useMemo(() => {
+    const visibleLeaves = menuLeaves.filter((item) => isLeafVisible(item, hasPermission));
+    const matches = visibleLeaves.filter((item) =>
       item.path === "/" ? location.pathname === "/" : location.pathname.startsWith(item.path),
-    )?.key ?? "home";
+    );
+    matches.sort((a, b) => b.path.length - a.path.length);
+    return matches[0]?.key ?? "home";
+  }, [hasPermission, location.pathname, menuLeaves]);
 
   const displayName = me?.full_name || me?.username || "Сотрудник";
   const roleLabel = me?.role ? (ROLE_LABELS[me.role] ?? me.role) : "";

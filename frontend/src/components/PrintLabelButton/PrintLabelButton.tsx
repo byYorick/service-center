@@ -1,4 +1,5 @@
-import { Button, Image, InputNumber, Modal, Space, Spin, Typography, notification } from "antd";
+import { Button, Image, InputNumber, Modal, Space, Spin, Typography } from "antd";
+import { notification } from "@/shared/feedback";
 import { PrinterOutlined } from "@ant-design/icons";
 import { useEffect, useMemo, useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
@@ -94,7 +95,7 @@ export function PrintLabelButton({
             });
           }
         }}
-        destroyOnClose
+        destroyOnHidden
       >
         <Space direction="vertical" size="middle" style={{ width: "100%" }}>
           <Space align="center">
@@ -109,7 +110,11 @@ export function PrintLabelButton({
           <Typography.Text type="secondary">
             Предпросмотр 30×20 мм (без расхода этикеток)
           </Typography.Text>
-          {previewQuery.isLoading ? <Spin tip="Загрузка предпросмотра…" /> : null}
+          {previewQuery.isLoading ? (
+            <Spin tip="Загрузка предпросмотра…">
+              <div style={{ padding: 32 }} />
+            </Spin>
+          ) : null}
           {previewQuery.isError ? (
             <Typography.Text type="danger">
               {getApiErrorDetail(previewQuery.error, "Не удалось загрузить предпросмотр")}

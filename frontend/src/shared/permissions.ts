@@ -67,10 +67,50 @@ export const PERM_DELETE_PURCHASE = "trade.delete_purchase";
 /** Отмена проведённых документов (admin); также reverse кассы (контракт 08). */
 export const PERM_VOID_DOCUMENT = "trade.void_document";
 
+/** Заказы: просмотр / приём / правка (контракт 06). */
+export const PERM_VIEW_REPAIR_ORDER = "orders.view_repairorder";
+export const PERM_ADD_REPAIR_ORDER = "orders.add_repairorder";
 /** Заказы: приём оплаты / возврат (контракт 08). */
 export const PERM_CHANGE_REPAIR_ORDER = "orders.change_repairorder";
 /** Выдача с долгом — admin (BR-17). */
 export const PERM_CLOSE_ORDER_WITH_DEBT = "orders.close_order_with_debt";
+
+/** Приём оборудования — admin, receptionist. */
+export function canCreateOrder(role: string | null | undefined, permissions?: string[]): boolean {
+  if (role === "admin" || role === "receptionist") {
+    return true;
+  }
+  return hasPermission(permissions, PERM_ADD_REPAIR_ORDER);
+}
+
+/**
+ * Оплата и возврат по заказу — только admin/receptionist.
+ * У мастера есть change_repairorder, но CanPayOrder на сервере режет по роли.
+ */
+export function canPayOrder(role: string | null | undefined, permissions?: string[]): boolean {
+  if (role !== "admin" && role !== "receptionist") {
+    return false;
+  }
+  return hasPermission(permissions, PERM_CHANGE_REPAIR_ORDER);
+}
+
+/** Рабочий контур ремонта: список/доска заказов. */
+export function canWorkOrders(role: string | null | undefined, permissions?: string[]): boolean {
+  if (
+    role === "admin" ||
+    role === "receptionist" ||
+    role === "technician" ||
+    role === "storekeeper"
+  ) {
+    return true;
+  }
+  return hasPermission(permissions, PERM_VIEW_REPAIR_ORDER);
+}
+
+/** Очередь выдачи — admin, receptionist. */
+export function canIssueOrders(role: string | null | undefined, permissions?: string[]): boolean {
+  return canCreateOrder(role, permissions);
+}
 
 /** Продажи (контракт 09). */
 export const PERM_VIEW_SALE = "trade.view_sale";

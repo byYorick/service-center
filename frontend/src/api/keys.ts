@@ -40,7 +40,7 @@ export const keys = {
     loanersAll: (id: number) => ["orders", id, "loaners"] as const,
     loaners: (id: number, params?: Record<string, unknown>) =>
       ["orders", id, "loaners", params] as const,
-    // TODO(слой 06): доска по статусам — keys.orders.board(params)
+    board: (params?: Record<string, unknown>) => ["orders", "board", params] as const,
   },
   cash: {
     all: ["cash"] as const,
@@ -56,6 +56,10 @@ export const keys = {
     all: ["users"] as const,
     list: (params?: Record<string, unknown>) => ["users", "list", params] as const,
     detail: (id: number) => ["users", "detail", id] as const,
+  },
+  technicians: {
+    all: ["technicians"] as const,
+    list: ["technicians", "list"] as const,
   },
   clients: {
     all: ["clients"] as const,

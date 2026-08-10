@@ -114,19 +114,79 @@ export type OrderListItem = components["schemas"]["RepairOrderList"];
 export type RepairOrder = components["schemas"]["RepairOrderDetail"];
 export type OrderWork = components["schemas"]["OrderWork"];
 export type OrderPart = components["schemas"]["OrderPart"];
-export type OrderCreateWrite = components["schemas"]["RepairOrderCreate"];
+export type OrderCreateWrite = Omit<
+  components["schemas"]["RepairOrderCreate"],
+  "defect_declared"
+> & {
+  defect_declared?: string;
+};
+export type OrderBulkCreateItemWrite = {
+  device: number;
+  defect_declared?: string;
+  completeness?: string;
+  appearance?: string;
+};
+export type OrderBulkCreateWrite = {
+  client: number;
+  items: OrderBulkCreateItemWrite[];
+  urgency?: OrderUrgency;
+  promised_at?: string | null;
+  estimate?: string | null;
+  discount?: string;
+  warranty_days?: number;
+  diagnosis?: string;
+  technician?: number | null;
+};
+export type OrderBulkCreateResult = {
+  items: RepairOrder[];
+};
 export type OrderUpdateWrite = components["schemas"]["PatchedRepairOrderUpdate"];
 export type OrderTransitionWrite = components["schemas"]["Transition"];
 export type OrderTransitionResult = components["schemas"]["TransitionResponse"];
 export type OrderStatusChange = components["schemas"]["StatusChange"];
 export type OrderWorkWrite = components["schemas"]["OrderWorkWrite"];
 export type OrderPartWrite = components["schemas"]["OrderPartWrite"];
+
+/** Пакетный ответ POST .../works|parts/ с items[]. */
+export type OrderLinesMoney = {
+  works_total: string;
+  parts_total: string;
+  total: string;
+  paid: string;
+  debt: string;
+};
+
+export type OrderWorksBulkResult = {
+  items: OrderWork[];
+  order: OrderLinesMoney;
+};
+
+export type OrderPartsBulkResult = {
+  items: OrderPart[];
+  order: OrderLinesMoney;
+};
+
+export type BulkTransitionWrite = {
+  order_ids: number[];
+  to_status: string;
+  comment?: string;
+  issued_with_debt?: boolean;
+};
+
+export type BulkTransitionFailure = {
+  id: number;
+  detail: string;
+  code: string;
+  rule: string;
+};
+
+export type BulkTransitionResult = {
+  succeeded: number[];
+  failed: BulkTransitionFailure[];
+};
+
 export type AssignTechnician = components["schemas"]["AssignTechnician"];
-export type OpenWarrantyReturnWrite = Pick<
-  components["schemas"]["OpenWarrantyReturn"],
-  "defect_declared"
-> &
-  Partial<Omit<components["schemas"]["OpenWarrantyReturn"], "defect_declared">>;
+export type OpenWarrantyReturnWrite = Partial<components["schemas"]["OpenWarrantyReturn"]>;
 export type PaginatedRepairOrderList = components["schemas"]["PaginatedRepairOrderListList"];
 export type PaginatedOrderWorkList = components["schemas"]["PaginatedOrderWorkList"];
 export type PaginatedOrderPartList = components["schemas"]["PaginatedOrderPartList"];
@@ -134,6 +194,7 @@ export type PaginatedStatusChangeList = components["schemas"]["PaginatedStatusCh
 export type BoardResponse = components["schemas"]["BoardResponse"];
 export type BoardColumn = components["schemas"]["BoardColumn"];
 export type BoardOrder = components["schemas"]["BoardOrder"];
+export type TechnicianOption = components["schemas"]["TechnicianOption"];
 
 /* ——— Закупки (слой 05) ——— */
 

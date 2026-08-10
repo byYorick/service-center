@@ -1,3 +1,4 @@
+import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import {
   Alert,
   Button,
@@ -17,11 +18,11 @@ import {
   Tabs,
   Tag,
   Typography,
-  notification,
 } from "antd";
+import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import {
@@ -31,18 +32,18 @@ import {
 } from "@/api/hooks/useDocuments";
 import { useOrderLoaners, usePendingLoanerWarning } from "@/api/hooks/useLoaners";
 import {
-  useAddOrderPart,
-  useAddOrderWork,
+  useAddOrderParts,
+  useAddOrderWorks,
   useAssignTechnician,
   useOpenWarrantyReturn,
   useOrder,
   useOrderHistory,
   useRemoveOrderPart,
   useRemoveOrderWork,
+  useTechnicians,
   useTransitionOrder,
   useUpdateOrder,
 } from "@/api/hooks/useOrders";
-import { useUsers } from "@/api/hooks/useUsers";
 import { useWorkTypes } from "@/api/hooks/useWorkTypes";
 import type {
   OrderPart,
@@ -52,34 +53,38 @@ import type {
   OrderWork,
   RepairOrder,
 } from "@/api/types";
-import { asRole } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
 import { EntitySelect } from "@/components/EntitySelect";
-import { LotPicker, type LotAllocation } from "@/components/LotPicker";
 import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { PrintLabelButton } from "@/components/PrintLabelButton";
 import { applyApiFieldErrors } from "@/shared/form";
 import { ORDER_STATUS_LABELS, ORDER_URGENCY_LABELS, ORDER_URGENCY_OPTIONS } from "@/shared/labels";
 import { formatMoney, isPositiveMoney } from "@/shared/money";
-import { PERM_CLOSE_ORDER_WITH_DEBT, PERM_VIEW_COST } from "@/shared/permissions";
+import { PERM_CLOSE_ORDER_WITH_DEBT, PERM_VIEW_COST, canIssueOrders } from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
 import { OrderLoanersPanel } from "./OrderLoanersPanel";
 import { OrderPaymentsPanel } from "./OrderPaymentsPanel";
 
-type WorkFormValues = {
-  work_type: number;
-  quantity: string;
+type WorkRowValues = {
+  work_type?: number;
+  quantity?: string;
   price?: string;
   discount?: string;
 };
 
-type PartFormValues = {
-  part_id: number;
-  warehouse: number;
-  quantity: string;
+type WorksFormValues = {
+  items: WorkRowValues[];
+};
+
+type PartRowValues = {
+  part?: number;
+  warehouse?: number;
+  quantity?: string;
   price?: string;
-  /** Списание давальческой из зоны consignment (BR-11). */
-  is_consignment?: boolean;
+};
+
+type PartsFormValues = {
+  items: PartRowValues[];
 };
 
 type MetaFormValues = {
@@ -138,11 +143,12 @@ export function OrderDetailPage() {
   const orderId = id ? Number.parseInt(id, 10) : undefined;
   const validId = Number.isFinite(orderId) ? orderId : undefined;
 
-  const { hasPermission, role } = useAuth();
+  const { hasPermission, role, permissions } = useAuth();
   const canViewCost = hasPermission(PERM_VIEW_COST);
   const canAssignTechnician = role === "admin" || role === "receptionist";
   const canOpenWarranty = role === "admin" || role === "receptionist";
   const canIssueWithDebt = hasPermission(PERM_CLOSE_ORDER_WITH_DEBT);
+  const showIssueQueue = canIssueOrders(role, permissions);
 
   const orderQuery = useOrder(validId);
   const historyQuery = useOrderHistory(validId);
@@ -154,17 +160,14 @@ export function OrderDetailPage() {
   const openDocument = useOpenDocument();
   const updateOrder = useUpdateOrder();
   const assignTechnician = useAssignTechnician();
-  const addWork = useAddOrderWork(validId ?? 0);
+  const addWorks = useAddOrderWorks(validId ?? 0);
   const removeWork = useRemoveOrderWork(validId ?? 0);
-  const addPart = useAddOrderPart(validId ?? 0);
+  const addParts = useAddOrderParts(validId ?? 0);
   const removePart = useRemoveOrderPart(validId ?? 0);
 
   const workTypesQuery = useWorkTypes({ is_active: true, page_size: 200 });
-  const usersQuery = useUsers({ enabled: canAssignTechnician });
-  const technicians = useMemo(
-    () => (usersQuery.data?.results ?? []).filter((u) => asRole(u.role) === "technician"),
-    [usersQuery.data?.results],
-  );
+  const techniciansQuery = useTechnicians({ enabled: canAssignTechnician });
+  const technicians = techniciansQuery.data ?? [];
 
   const [transitionTarget, setTransitionTarget] = useState<OrderStatus | null>(null);
   const [transitionComment, setTransitionComment] = useState("");
@@ -172,16 +175,10 @@ export function OrderDetailPage() {
   const [warrantyOpen, setWarrantyOpen] = useState(false);
   const [workOpen, setWorkOpen] = useState(false);
   const [partOpen, setPartOpen] = useState(false);
-  const [allocations, setAllocations] = useState<LotAllocation[]>([]);
-  const [workForm] = Form.useForm<WorkFormValues>();
-  const [partForm] = Form.useForm<PartFormValues>();
+  const [workForm] = Form.useForm<WorksFormValues>();
+  const [partForm] = Form.useForm<PartsFormValues>();
   const [metaForm] = Form.useForm<MetaFormValues>();
   const [warrantyForm] = Form.useForm<WarrantyFormValues>();
-
-  const partId = Form.useWatch("part_id", partForm) as number | undefined;
-  const warehouseId = Form.useWatch("warehouse", partForm) as number | undefined;
-  const partQty = Form.useWatch("quantity", partForm) as string | undefined;
-  const isConsignmentPart = Boolean(Form.useWatch("is_consignment", partForm));
 
   const order = orderQuery.data;
   const readonly = Boolean(order?.is_readonly);
@@ -394,6 +391,11 @@ export function OrderDetailPage() {
           <Typography.Text type="secondary">Штрихкод: {order.barcode}</Typography.Text>
         </Space>
         <Space wrap>
+          {showIssueQueue && order.status === "ready" ? (
+            <Link to={`/orders/issue?client=${order.client}`}>
+              <Button>К выдаче</Button>
+            </Link>
+          ) : null}
           <PrintLabelButton template="order" objectId={order.id} />
           <PrintDocumentButton
             documentType="acceptance_receipt"
@@ -464,7 +466,7 @@ export function OrderDetailPage() {
                         value: u.id,
                         label: u.full_name || u.username,
                       }))}
-                      loading={assignTechnician.isPending}
+                      loading={assignTechnician.isPending || techniciansQuery.isLoading}
                       onChange={async (value) => {
                         if (value == null) {
                           return;
@@ -584,7 +586,10 @@ export function OrderDetailPage() {
                     Сохранить реквизиты
                   </Button>
                 </Form>
-              ) : null}
+              ) : (
+                // Держим form instance подключённым (antd useForm warning).
+                <Form form={metaForm} component={false} />
+              )}
             </Card>
 
             <Card
@@ -596,10 +601,7 @@ export function OrderDetailPage() {
                     type="link"
                     onClick={() => {
                       workForm.setFieldsValue({
-                        quantity: "1",
-                        discount: "0.00",
-                        price: undefined,
-                        work_type: undefined,
+                        items: [{ quantity: "1", discount: "0.00" }],
                       });
                       setWorkOpen(true);
                     }}
@@ -627,8 +629,9 @@ export function OrderDetailPage() {
                   <Button
                     type="link"
                     onClick={() => {
-                      partForm.resetFields();
-                      setAllocations([]);
+                      partForm.setFieldsValue({
+                        items: [{ quantity: "1" }],
+                      });
                       setPartOpen(true);
                     }}
                   >
@@ -718,12 +721,8 @@ export function OrderDetailPage() {
           Будет создан новый заказ-наряд. Исходный заказ {order.number} останется выданным.
         </Typography.Paragraph>
         <Form form={warrantyForm} layout="vertical">
-          <Form.Item
-            name="defect_declared"
-            label="Неисправность по гарантии"
-            rules={[{ required: true, message: "Укажите неисправность" }]}
-          >
-            <Input.TextArea rows={3} />
+          <Form.Item name="defect_declared" label="Неисправность по гарантии">
+            <Input.TextArea rows={3} placeholder="Необязательно" />
           </Form.Item>
           <Form.Item name="comment" label="Комментарий">
             <Input.TextArea rows={2} />
@@ -886,196 +885,272 @@ export function OrderDetailPage() {
       </Modal>
 
       <Modal
-        title="Добавить работу"
+        title="Добавить работы"
         open={workOpen}
         onCancel={() => {
           setWorkOpen(false);
           workForm.resetFields();
         }}
         onOk={() => workForm.submit()}
-        confirmLoading={addWork.isPending}
-        destroyOnClose
+        confirmLoading={addWorks.isPending}
+        width={880}
         okText="Добавить"
         cancelText="Отмена"
+        forceRender
       >
-        <Form<WorkFormValues>
+        <Form<WorksFormValues>
           form={workForm}
           layout="vertical"
+          initialValues={{ items: [{ quantity: "1", discount: "0.00" }] }}
           onFinish={async (values) => {
+            const items = (values.items ?? [])
+              .filter((row) => row.work_type != null && row.quantity)
+              .map((row) => ({
+                work_type: row.work_type!,
+                quantity: String(row.quantity),
+                price: row.price || undefined,
+                discount: row.discount || "0.00",
+              }));
+            if (items.length === 0) {
+              notification.error({ message: "Добавьте хотя бы одну строку" });
+              return;
+            }
             try {
-              await addWork.mutateAsync({
-                work_type: values.work_type,
-                quantity: values.quantity,
-                price: values.price || undefined,
-                discount: values.discount || "0.00",
+              await addWorks.mutateAsync(items);
+              notification.success({
+                message:
+                  items.length === 1 ? "Работа добавлена" : `Добавлено работ: ${items.length}`,
               });
-              notification.success({ message: "Работа добавлена" });
               setWorkOpen(false);
               workForm.resetFields();
             } catch (error) {
               applyApiFieldErrors(workForm, error);
               notification.error({
-                message: getApiErrorDetail(error, "Не удалось добавить работу"),
+                message: getApiErrorDetail(error, "Не удалось добавить работы"),
               });
             }
           }}
         >
-          <Form.Item
-            name="work_type"
-            label="Вид работ"
-            rules={[{ required: true, message: "Выберите вид работ" }]}
-          >
-            <Select
-              showSearch
-              optionFilterProp="label"
-              options={(workTypesQuery.data?.results ?? []).map((wt) => ({
-                value: wt.id,
-                label: `${wt.name} (${formatMoney(wt.price)})`,
-              }))}
-              onChange={(value) => {
-                const wt = workTypesQuery.data?.results.find((item) => item.id === value);
-                if (wt && !workForm.getFieldValue("price")) {
-                  workForm.setFieldValue("price", wt.price);
-                }
-              }}
-            />
-          </Form.Item>
-          <Form.Item
-            name="quantity"
-            label="Количество"
-            rules={[{ required: true, message: "Укажите количество" }]}
-          >
-            <Input />
-          </Form.Item>
-          <Form.Item name="price" label="Цена (пусто — из вида работ)">
-            <Input />
-          </Form.Item>
-          <Form.Item name="discount" label="Скидка">
-            <Input />
-          </Form.Item>
+          <Form.List name="items">
+            {(fields, { add, remove }) => (
+              <Space direction="vertical" size="small" style={{ width: "100%" }}>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "minmax(200px, 2fr) 90px 110px 110px 36px",
+                    gap: 8,
+                    color: "rgba(0,0,0,0.45)",
+                    fontSize: 12,
+                  }}
+                >
+                  <span>Вид работ</span>
+                  <span>Кол-во</span>
+                  <span>Цена</span>
+                  <span>Скидка</span>
+                  <span />
+                </div>
+                {fields.map((field) => (
+                  <div
+                    key={field.key}
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "minmax(200px, 2fr) 90px 110px 110px 36px",
+                      gap: 8,
+                      alignItems: "start",
+                    }}
+                  >
+                    <Form.Item
+                      name={[field.name, "work_type"]}
+                      rules={[{ required: true, message: "Выберите" }]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <Select
+                        showSearch
+                        optionFilterProp="label"
+                        placeholder="Вид работ"
+                        options={(workTypesQuery.data?.results ?? []).map((wt) => ({
+                          value: wt.id,
+                          label: `${wt.name} (${formatMoney(wt.price)})`,
+                        }))}
+                        onChange={(value) => {
+                          const wt = workTypesQuery.data?.results.find((item) => item.id === value);
+                          const items = workForm.getFieldValue("items") as WorkRowValues[];
+                          if (wt && items[field.name] && !items[field.name]?.price) {
+                            workForm.setFieldValue(["items", field.name, "price"], wt.price);
+                          }
+                        }}
+                      />
+                    </Form.Item>
+                    <Form.Item
+                      name={[field.name, "quantity"]}
+                      rules={[{ required: true, message: "Кол-во" }]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <Input />
+                    </Form.Item>
+                    <Form.Item name={[field.name, "price"]} style={{ marginBottom: 0 }}>
+                      <Input placeholder="из вида" />
+                    </Form.Item>
+                    <Form.Item name={[field.name, "discount"]} style={{ marginBottom: 0 }}>
+                      <Input placeholder="0.00" />
+                    </Form.Item>
+                    <Button
+                      type="text"
+                      danger
+                      icon={<DeleteOutlined />}
+                      disabled={fields.length <= 1}
+                      onClick={() => remove(field.name)}
+                      aria-label="Удалить строку"
+                    />
+                  </div>
+                ))}
+                <Button
+                  type="dashed"
+                  icon={<PlusOutlined />}
+                  block
+                  onClick={() => add({ quantity: "1", discount: "0.00" })}
+                >
+                  Добавить строку
+                </Button>
+              </Space>
+            )}
+          </Form.List>
         </Form>
       </Modal>
 
       <Modal
-        title="Списать запчасть"
+        title="Списать запчасти"
         open={partOpen}
         onCancel={() => {
           setPartOpen(false);
           partForm.resetFields();
-          setAllocations([]);
         }}
         onOk={() => partForm.submit()}
-        confirmLoading={addPart.isPending}
-        destroyOnClose
-        width={720}
+        confirmLoading={addParts.isPending}
+        width={920}
         okText="Списать"
         cancelText="Отмена"
+        forceRender
       >
-        <Form<PartFormValues>
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="Несколько строк одним сохранением. Списание FIFO по номенклатуре на складе сервиса."
+        />
+        <Form<PartsFormValues>
           form={partForm}
           layout="vertical"
-          initialValues={{ is_consignment: false }}
+          initialValues={{ items: [{ quantity: "1" }] }}
           onFinish={async (values) => {
-            if (allocations.length === 0) {
-              notification.error({ message: "Выберите партии через LotPicker" });
+            const items = (values.items ?? [])
+              .filter((row) => row.part != null && row.warehouse != null && row.quantity)
+              .map((row) => ({
+                part: row.part!,
+                warehouse: row.warehouse!,
+                quantity: String(row.quantity),
+                price: row.price || undefined,
+              }));
+            if (items.length === 0) {
+              notification.error({ message: "Добавьте хотя бы одну строку" });
               return;
             }
             try {
-              // Явные партии из LotPicker (тот же компонент, что в списании склада).
-              for (const row of allocations) {
-                await addPart.mutateAsync({
-                  lot: row.lot_id,
-                  quantity: row.quantity,
-                  warehouse: values.warehouse,
-                  // Давальческие: сервер принудительно обнуляет цену (BR-11).
-                  price: values.is_consignment ? "0.00" : values.price || undefined,
-                });
-              }
+              await addParts.mutateAsync(items);
               notification.success({
-                message: values.is_consignment
-                  ? "Давальческая запчасть списана в заказ"
-                  : "Запчасть списана в заказ",
+                message:
+                  items.length === 1
+                    ? "Запчасть списана в заказ"
+                    : `Списано позиций: ${items.length}`,
               });
               setPartOpen(false);
               partForm.resetFields();
-              setAllocations([]);
             } catch (error) {
               applyApiFieldErrors(partForm, error);
               notification.error({
-                message: getApiErrorDetail(error, "Не удалось списать запчасть"),
+                message: getApiErrorDetail(error, "Не удалось списать запчасти"),
               });
             }
           }}
         >
-          <Form.Item
-            name="is_consignment"
-            label="Давальческая деталь клиента"
-            valuePropName="checked"
-          >
-            <Switch
-              onChange={(checked) => {
-                setAllocations([]);
-                if (checked) {
-                  partForm.setFieldsValue({ price: "0.00", warehouse: undefined });
-                } else {
-                  partForm.setFieldsValue({ price: undefined, warehouse: undefined });
-                }
-              }}
-            />
-          </Form.Item>
-          {isConsignmentPart ? (
-            <Alert
-              type="info"
-              showIcon
-              style={{ marginBottom: 16 }}
-              message="Списание из зоны давальческих. Цена и себестоимость будут 0, позиция не войдёт в сумму заказа."
-            />
-          ) : null}
-          <Form.Item
-            name="part_id"
-            label="Номенклатура"
-            rules={[{ required: true, message: "Укажите номенклатуру" }]}
-          >
-            <EntitySelect entity="part" />
-          </Form.Item>
-          <Form.Item
-            name="warehouse"
-            label="Склад"
-            rules={[{ required: true, message: "Укажите склад" }]}
-          >
-            <EntitySelect
-              entity="warehouse"
-              params={{
-                kind: isConsignmentPart ? "consignment_zone" : "service_main",
-              }}
-            />
-          </Form.Item>
-          <Form.Item
-            name="quantity"
-            label="Количество"
-            rules={[{ required: true, message: "Укажите количество" }]}
-          >
-            <Input placeholder="0" />
-          </Form.Item>
-          <Form.Item
-            name="price"
-            label={
-              isConsignmentPart
-                ? "Цена (давальческая — всегда 0)"
-                : "Цена продажи (пусто — из партии/номенклатуры)"
-            }
-          >
-            <Input disabled={isConsignmentPart} />
-          </Form.Item>
-          <Form.Item label="Партии">
-            <LotPicker
-              partId={partId ?? null}
-              warehouseId={warehouseId ?? null}
-              quantity={partQty ?? ""}
-              ownerId={isConsignmentPart ? order.client : null}
-              onChange={setAllocations}
-            />
-          </Form.Item>
+          <Form.List name="items">
+            {(fields, { add, remove }) => (
+              <Space direction="vertical" size="small" style={{ width: "100%" }}>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "minmax(180px, 2fr) minmax(160px, 1.5fr) 100px 120px 36px",
+                    gap: 8,
+                    color: "rgba(0,0,0,0.45)",
+                    fontSize: 12,
+                  }}
+                >
+                  <span>Номенклатура</span>
+                  <span>Склад</span>
+                  <span>Кол-во</span>
+                  <span>Цена</span>
+                  <span />
+                </div>
+                {fields.map((field) => (
+                  <div
+                    key={field.key}
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns:
+                        "minmax(180px, 2fr) minmax(160px, 1.5fr) 100px 120px 36px",
+                      gap: 8,
+                      alignItems: "start",
+                    }}
+                  >
+                    <Form.Item
+                      name={[field.name, "part"]}
+                      rules={[{ required: true, message: "Укажите" }]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <EntitySelect entity="part" placeholder="Номенклатура" />
+                    </Form.Item>
+                    <Form.Item
+                      name={[field.name, "warehouse"]}
+                      rules={[{ required: true, message: "Склад" }]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <EntitySelect
+                        entity="warehouse"
+                        params={{ kind: "service_main" }}
+                        placeholder="Склад"
+                      />
+                    </Form.Item>
+                    <Form.Item
+                      name={[field.name, "quantity"]}
+                      rules={[{ required: true, message: "Кол-во" }]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <Input />
+                    </Form.Item>
+                    <Form.Item name={[field.name, "price"]} style={{ marginBottom: 0 }}>
+                      <Input placeholder="из партии" />
+                    </Form.Item>
+                    <Button
+                      type="text"
+                      danger
+                      icon={<DeleteOutlined />}
+                      disabled={fields.length <= 1}
+                      onClick={() => remove(field.name)}
+                      aria-label="Удалить строку"
+                    />
+                  </div>
+                ))}
+                <Button
+                  type="dashed"
+                  icon={<PlusOutlined />}
+                  block
+                  onClick={() => add({ quantity: "1" })}
+                >
+                  Добавить строку
+                </Button>
+              </Space>
+            )}
+          </Form.List>
         </Form>
       </Modal>
     </Space>

@@ -271,6 +271,12 @@ def _build_pdf(
 class DocumentPdfView(APIView):
     permission_classes: list[type[BasePermission]] = [CanAccessDocumentType]
 
+    def perform_content_negotiation(self, request: Request, force: bool = False):
+        # Ответ — сырой HttpResponse(application/pdf). Клиент шлёт Accept: application/pdf
+        # (axios blob), а дефолтные renderer'ы DRF умеют только JSON → иначе 406.
+        renderer = self.get_renderers()[0]
+        return renderer, renderer.media_type
+
     def get(
         self,
         request: Request,

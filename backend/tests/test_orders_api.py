@@ -210,6 +210,64 @@ def test_create_order_returns_card(api: APIClient, order_perms) -> None:
 
 
 @pytest.mark.django_db
+def test_create_order_without_defect(api: APIClient, order_perms) -> None:
+    user = make_receptionist(username="rec-no-defect")
+    client = ClientFactory()
+    device = DeviceFactory(client=client)
+    response = api.post(
+        "/api/v1/orders/",
+        {"client": client.pk, "device": device.pk},
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 201
+    assert response.data["defect_declared"] == ""
+
+
+@pytest.mark.django_db
+def test_bulk_create_orders(api: APIClient, order_perms) -> None:
+    user = make_receptionist(username="rec-bulk-create")
+    client = ClientFactory()
+    device_a = DeviceFactory(client=client)
+    device_b = DeviceFactory(client=client)
+    response = api.post(
+        "/api/v1/orders/",
+        {
+            "client": client.pk,
+            "items": [
+                {"device": device_a.pk, "defect_declared": "Не включается"},
+                {"device": device_b.pk},
+            ],
+        },
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 201
+    assert len(response.data["items"]) == 2
+    assert response.data["items"][0]["defect_declared"] == "Не включается"
+    assert response.data["items"][1]["defect_declared"] == ""
+    assert response.data["items"][0]["number"] != response.data["items"][1]["number"]
+
+
+@pytest.mark.django_db
+def test_bulk_create_duplicate_device(api: APIClient, order_perms) -> None:
+    user = make_receptionist(username="rec-bulk-dup")
+    client = ClientFactory()
+    device = DeviceFactory(client=client)
+    response = api.post(
+        "/api/v1/orders/",
+        {
+            "client": client.pk,
+            "items": [{"device": device.pk}, {"device": device.pk}],
+        },
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 400
+    assert response.data["code"] == "duplicate_device"
+
+
+@pytest.mark.django_db
 def test_create_device_client_mismatch(api: APIClient, order_perms) -> None:
     user = make_receptionist(username="rec-mismatch")
     client = ClientFactory()
@@ -417,6 +475,29 @@ def test_assign_technician(api: APIClient, order_perms) -> None:
 
 
 @pytest.mark.django_db
+def test_list_technicians_for_receptionist(api: APIClient, order_perms) -> None:
+    """Приёмщик не видит /users/, но получает список мастеров для назначения."""
+    tech = make_technician(username="tech-list", full_name="Мастер Список")
+    inactive = make_technician(username="tech-off", full_name="Выключен")
+    inactive.is_active = False
+    inactive.save(update_fields=["is_active"])
+    make_receptionist(username="rec-other")
+
+    receptionist = make_receptionist(username="rec-tech-list")
+    headers = _auth(receptionist)
+
+    denied = api.get("/api/v1/users/", **headers)
+    assert denied.status_code == 403
+
+    response = api.get("/api/v1/orders/technicians/", **headers)
+    assert response.status_code == 200
+    ids = {row["id"] for row in response.data}
+    assert tech.pk in ids
+    assert inactive.pk not in ids
+    assert all("username" in row and "full_name" in row for row in response.data)
+
+
+@pytest.mark.django_db
 def test_patch_diagnosis(api: APIClient, order_perms) -> None:
     order = _create_via_service()
     user = make_receptionist(username="rec-patch")
@@ -451,6 +532,52 @@ def test_board_groups_by_status(api: APIClient, order_perms) -> None:
 
 
 @pytest.mark.django_db
+def test_status_group_open_filters_list_and_board(api: APIClient, order_perms) -> None:
+    """status_group=open исключает issued/declined/irreparable, как dashboard."""
+    open_order = RepairOrderFactory(status=OrderStatus.IN_REPAIR)
+    ready = RepairOrderFactory(status=OrderStatus.READY)
+    issued = RepairOrderFactory(status=OrderStatus.ISSUED)
+    declined = RepairOrderFactory(status=OrderStatus.DECLINED)
+    irreparable = RepairOrderFactory(status=OrderStatus.IRREPARABLE)
+
+    user = make_admin(username="adm-open")
+    headers = _auth(user)
+
+    listing = api.get("/api/v1/orders/?status_group=open&page_size=100", **headers)
+    assert listing.status_code == 200
+    ids = {row["id"] for row in listing.data["results"]}
+    assert open_order.pk in ids
+    assert ready.pk in ids
+    assert issued.pk not in ids
+    assert declined.pk not in ids
+    assert irreparable.pk not in ids
+
+    board = api.get("/api/v1/orders/board/?status_group=open", **headers)
+    assert board.status_code == 200
+    board_ids = {order["id"] for column in board.data["columns"] for order in column["orders"]}
+    assert open_order.pk in board_ids
+    assert ready.pk in board_ids
+    assert issued.pk not in board_ids
+    assert declined.pk not in board_ids
+    assert irreparable.pk not in board_ids
+
+
+@pytest.mark.django_db
+def test_br40_status_group_open_board_for_technician(api: APIClient, order_perms) -> None:
+    tech_a = make_technician(username="tech-open-a")
+    tech_b = make_technician(username="tech-open-b")
+    mine = RepairOrderFactory(technician=tech_a, status=OrderStatus.DIAGNOSTICS)
+    other = RepairOrderFactory(technician=tech_b, status=OrderStatus.DIAGNOSTICS)
+    RepairOrderFactory(technician=tech_a, status=OrderStatus.ISSUED)
+
+    response = api.get("/api/v1/orders/board/?status_group=open", **_auth(tech_a))
+    assert response.status_code == 200
+    ids = {order["id"] for column in response.data["columns"] for order in column["orders"]}
+    assert mine.pk in ids
+    assert other.pk not in ids
+
+
+@pytest.mark.django_db
 def test_list_filters_overdue_and_search(api: APIClient, order_perms) -> None:
     client = ClientFactory(name="Иванов Пётр", phone="+79990001122")
     device = DeviceFactory(client=client, serial_number="SN-XYZ-99")
@@ -475,6 +602,41 @@ def test_list_filters_overdue_and_search(api: APIClient, order_perms) -> None:
     assert search.status_code == 200
     assert search.data["count"] >= 1
     assert search.data["results"][0]["id"] == overdue.pk
+
+
+@pytest.mark.django_db
+def test_list_includes_paid_and_debt(api: APIClient, order_perms) -> None:
+    """Список отдаёт paid/debt для окна выдачи (BR-19), без N+1 пересчёта на клиенте."""
+    from apps.finance.models import PaymentKind, PaymentMethod
+    from apps.finance.services import payments as payments_service
+    from apps.orders.services import works as works_service
+
+    user = make_receptionist(username="rec-list-debt")
+    order = RepairOrderFactory(status=OrderStatus.READY, receptionist=user)
+    wt = WorkTypeFactory(price=Decimal("1000.00"))
+    works_service.add_work(
+        order=order,
+        work_type=wt,
+        user=user,
+        quantity=Decimal("1"),
+        price=Decimal("1000.00"),
+        discount=Decimal("0.00"),
+    )
+    payments_service.pay_order(
+        order=order,
+        amount=Decimal("400.00"),
+        method=PaymentMethod.CASH,
+        kind=PaymentKind.ADVANCE,
+        user=user,
+        comment="Аванс",
+    )
+
+    response = api.get(f"/api/v1/orders/?status=ready&search={order.number}", **_auth(user))
+    assert response.status_code == 200
+    row = next(item for item in response.data["results"] if item["id"] == order.pk)
+    assert row["total"] == "1000.00"
+    assert row["paid"] == "400.00"
+    assert row["debt"] == "600.00"
 
 
 @pytest.mark.django_db
@@ -545,3 +707,116 @@ def test_open_warranty_return_api_expired(api: APIClient, order_perms) -> None:
     )
     assert response.status_code == 400
     assert response.data["code"] == "warranty_expired"
+
+
+@pytest.mark.django_db
+def test_works_bulk_items(api: APIClient, order_perms) -> None:
+    order = _create_via_service()
+    user = make_receptionist(username="rec-works-bulk")
+    wt1 = WorkTypeFactory(price=Decimal("100.00"))
+    wt2 = WorkTypeFactory(price=Decimal("250.00"))
+    response = api.post(
+        f"/api/v1/orders/{order.pk}/works/",
+        {
+            "items": [
+                {"work_type": wt1.pk, "quantity": "1"},
+                {"work_type": wt2.pk, "quantity": "2", "discount": "50.00"},
+            ]
+        },
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 201
+    assert len(response.data["items"]) == 2
+    assert response.data["order"]["works_total"] == "550.00"
+
+
+@pytest.mark.django_db
+def test_parts_bulk_items_atomic_rollback(api: APIClient, order_perms) -> None:
+    from apps.warehouse import selectors as stock_selectors
+
+    order = _create_via_service()
+    lot_ok = _receive_lot(quantity=Decimal("5"), sale_price="100.00")
+    lot_short = _receive_lot(quantity=Decimal("1"), sale_price="50.00")
+    user = make_receptionist(username="rec-parts-bulk")
+    response = api.post(
+        f"/api/v1/orders/{order.pk}/parts/",
+        {
+            "items": [
+                {"lot": lot_ok.pk, "quantity": "2"},
+                {"lot": lot_short.pk, "quantity": "2"},
+            ]
+        },
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 400
+    assert response.data["code"] == "insufficient_stock"
+    assert order.parts.count() == 0
+    assert stock_selectors.lot_balance(lot_ok) == Decimal("5")
+    assert stock_selectors.lot_balance(lot_short) == Decimal("1")
+
+
+@pytest.mark.django_db
+def test_bulk_transition_ready_to_issued(api: APIClient, order_perms) -> None:
+    user = make_receptionist(username="rec-bulk-issue")
+    a = RepairOrderFactory(status=OrderStatus.READY, closed_at=None)
+    b = RepairOrderFactory(status=OrderStatus.READY, closed_at=None)
+    response = api.post(
+        "/api/v1/orders/bulk-transition/",
+        {"order_ids": [a.pk, b.pk], "to_status": OrderStatus.ISSUED, "comment": "Выдача"},
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 200
+    assert set(response.data["succeeded"]) == {a.pk, b.pk}
+    assert response.data["failed"] == []
+    a.refresh_from_db()
+    b.refresh_from_db()
+    assert a.status == OrderStatus.ISSUED
+    assert b.status == OrderStatus.ISSUED
+
+
+@pytest.mark.django_db
+def test_bulk_transition_partial_loaner_and_br40(api: APIClient, order_perms) -> None:
+    from apps.loaners.services import issues as issues_service
+    from tests.factories.loaners import LoanerItemFactory
+
+    receptionist = make_receptionist(username="rec-bulk-partial")
+    tech = make_technician(username="tech-bulk-br40")
+    ok_order = RepairOrderFactory(status=OrderStatus.READY, closed_at=None)
+    blocked = RepairOrderFactory(status=OrderStatus.READY, closed_at=None)
+    invisible = RepairOrderFactory(status=OrderStatus.READY, closed_at=None, technician=None)
+
+    item = LoanerItemFactory()
+    issues_service.issue(
+        order=blocked,
+        item=item,
+        deposit_amount="0.00",
+        due_date=(timezone.now() + timedelta(days=2)).date(),
+        user=receptionist,
+    )
+
+    partial = api.post(
+        "/api/v1/orders/bulk-transition/",
+        {"order_ids": [ok_order.pk, blocked.pk], "to_status": OrderStatus.ISSUED},
+        format="json",
+        **_auth(receptionist),
+    )
+    assert partial.status_code == 200
+    assert partial.data["succeeded"] == [ok_order.pk]
+    assert partial.data["failed"][0]["id"] == blocked.pk
+    assert partial.data["failed"][0]["code"] == "loaner_issue_pending"
+
+    # Мастер не видит чужой заказ — id уходит в failed (BR-40).
+    tech_resp = api.post(
+        "/api/v1/orders/bulk-transition/",
+        {"order_ids": [invisible.pk], "to_status": OrderStatus.ISSUED},
+        format="json",
+        **_auth(tech),
+    )
+    assert tech_resp.status_code == 200
+    assert tech_resp.data["succeeded"] == []
+    assert tech_resp.data["failed"][0]["id"] == invisible.pk
+    assert tech_resp.data["failed"][0]["code"] == "not_found"
+    assert tech_resp.data["failed"][0]["rule"] == "BR-40"

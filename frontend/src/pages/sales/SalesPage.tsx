@@ -1,4 +1,5 @@
-import { Button, Input, Select, Space, Tag, Typography, notification } from "antd";
+import { Button, Input, Select, Space, Tag, Typography } from "antd";
+import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import { PlusOutlined } from "@ant-design/icons";
 import Decimal from "decimal.js";

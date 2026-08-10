@@ -1,14 +1,5 @@
-import {
-  Alert,
-  Button,
-  Form,
-  Input,
-  InputNumber,
-  Space,
-  Spin,
-  Typography,
-  notification,
-} from "antd";
+import { Alert, Button, Form, Input, InputNumber, Space, Spin, Typography } from "antd";
+import { notification } from "@/shared/feedback";
 import { getApiErrorDetail } from "@/api/errors";
 import { useCompanySettings, useUpdateCompanySettings } from "@/api/hooks/useCompanySettings";
 import type { CompanySettingsUpdate } from "@/api/types";
@@ -23,7 +14,11 @@ export function CompanySettingsPage() {
   const settings = settingsQuery.data;
 
   if (settingsQuery.isLoading) {
-    return <Spin tip="Загрузка настроек…" />;
+    return (
+      <Spin tip="Загрузка настроек…">
+        <div style={{ padding: 48 }} />
+      </Spin>
+    );
   }
 
   if (settingsQuery.isError || !settings) {

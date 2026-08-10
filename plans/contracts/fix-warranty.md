@@ -44,7 +44,7 @@
 Запрос:
 | Поле | Тип | Обязательно | Описание |
 | --- | --- | --- | --- |
-| defect_declared | string | да | неисправность по гарантии со слов клиента |
+| defect_declared | string | нет | неисправность по гарантии со слов клиента |
 | completeness | string | нет | |
 | appearance | string | нет | |
 | urgency | string | нет | default `normal` |
@@ -69,7 +69,6 @@
 | 400 | order_not_issued | BR-20 | исходный не в статусе `issued` |
 | 400 | warranty_expired | BR-20 | срок `closed_at + warranty_days` истёк |
 | 400 | closed_at_required | BR-20 | у исходного нет `closed_at` |
-| 400 | defect_required | | пустая неисправность |
 | 400 | negative_amount | | estimate/discount < 0 |
 | 404 | | BR-40 | заказ не найден / недоступен |
 

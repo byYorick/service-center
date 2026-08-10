@@ -1,5 +1,6 @@
-import { Alert, Button, Form, Input, Select, Space, Spin, Typography, notification } from "antd";
-import { MinusCircleOutlined, PlusOutlined } from "@ant-design/icons";
+import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
+import { Alert, Button, Card, Form, Input, Select, Space, Spin, Typography } from "antd";
+import { notification } from "@/shared/feedback";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { useClient } from "@/api/hooks/useClients";
@@ -26,6 +27,8 @@ type ReceiptFormValues = {
   comment?: string;
   items: ReceiptFormItem[];
 };
+
+const TABLE_COLUMNS = "minmax(200px, 2fr) 100px 120px 140px minmax(120px, 1fr) 40px";
 
 export function ClientReceiptCreatePage() {
   const { id } = useParams();
@@ -58,165 +61,195 @@ export function ClientReceiptCreatePage() {
   const clientName = clientQuery.data?.name ?? `Клиент #${validId}`;
 
   return (
-    <Space direction="vertical" size="large" style={{ width: "100%", maxWidth: 720 }}>
-      <Space>
-        <Link to={`/clients/${validId}`}>← К карточке клиента</Link>
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
+        <div>
+          <Typography.Title level={3} style={{ margin: 0 }}>
+            Приход давальческих · {clientName}
+          </Typography.Title>
+          <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+            Несколько позиций одним проведением. Партии с владельцем-клиентом и нулевой
+            себестоимостью сервиса (BR-12).
+          </Typography.Paragraph>
+        </div>
+        <Link to={`/clients/${validId}?tab=stock`}>К складу клиента</Link>
       </Space>
-      <Typography.Title level={3} style={{ margin: 0 }}>
-        Приход давальческих · {clientName}
-      </Typography.Title>
-      <Typography.Paragraph type="secondary">
-        Партии создаются с владельцем-клиентом и нулевой себестоимостью сервиса (BR-12). Учётная
-        цена клиента хранится в позициях документа.
-      </Typography.Paragraph>
 
-      <Form<ReceiptFormValues>
-        form={form}
-        layout="vertical"
-        initialValues={{
-          items: [{ part: undefined, quantity: "1", client_unit_price: "0.00", condition: "new" }],
-        }}
-        onFinish={async (values) => {
-          try {
-            const items: ClientReceiptItemWrite[] = values.items.map((item) => ({
-              part: item.part as number,
-              quantity: item.quantity,
-              client_unit_price: item.client_unit_price || "0.00",
-              condition: item.condition || "new",
-              note: item.note || "",
-            }));
-            const created = await createReceipt.mutateAsync({
-              client: validId,
-              warehouse: values.warehouse,
-              document_number: values.document_number || "",
-              date: values.date,
-              comment: values.comment || "",
-              items,
-            });
-            notification.success({ message: "Приход проведён" });
-            navigate(`/clients/${validId}/receipts/${created.id}`);
-          } catch (error) {
-            if (!applyApiFieldErrors(form, error)) {
-              notification.error({
-                message: getApiErrorDetail(error, "Не удалось оформить приход"),
+      <Card>
+        <Form<ReceiptFormValues>
+          form={form}
+          layout="vertical"
+          initialValues={{
+            items: [
+              { part: undefined, quantity: "1", client_unit_price: "0.00", condition: "new" },
+            ],
+          }}
+          onFinish={async (values) => {
+            try {
+              const items: ClientReceiptItemWrite[] = values.items.map((item) => ({
+                part: item.part as number,
+                quantity: item.quantity,
+                client_unit_price: item.client_unit_price || "0.00",
+                condition: item.condition || "new",
+                note: item.note || "",
+              }));
+              const created = await createReceipt.mutateAsync({
+                client: validId,
+                warehouse: values.warehouse,
+                document_number: values.document_number || "",
+                date: values.date,
+                comment: values.comment || "",
+                items,
               });
+              notification.success({ message: "Приход проведён" });
+              void navigate(`/clients/${validId}/receipts/${created.id}`);
+            } catch (error) {
+              if (!applyApiFieldErrors(form, error)) {
+                notification.error({
+                  message: getApiErrorDetail(error, "Не удалось оформить приход"),
+                });
+              }
             }
-          }
-        }}
-      >
-        <Form.Item
-          name="warehouse"
-          label="Склад клиента"
-          rules={[{ required: true, message: "Укажите склад" }]}
+          }}
         >
-          <EntitySelect
-            entity="warehouse"
-            params={{ client: validId, kind: "client" }}
-            placeholder="Склад клиента"
-          />
-        </Form.Item>
-        <Form.Item name="document_number" label="Номер документа клиента">
-          <Input />
-        </Form.Item>
-        <Form.Item name="date" label="Дата документа">
-          <Input type="date" />
-        </Form.Item>
-        <Form.Item name="comment" label="Комментарий">
-          <Input.TextArea rows={2} />
-        </Form.Item>
+          <Space wrap size="middle" style={{ width: "100%", marginBottom: 8 }}>
+            <Form.Item
+              name="warehouse"
+              label="Склад клиента"
+              rules={[{ required: true, message: "Укажите склад" }]}
+              style={{ marginBottom: 0, minWidth: 260 }}
+            >
+              <EntitySelect
+                entity="warehouse"
+                params={{ client: validId, kind: "client" }}
+                placeholder="Склад клиента"
+              />
+            </Form.Item>
+            <Form.Item
+              name="document_number"
+              label="№ документа клиента"
+              style={{ marginBottom: 0 }}
+            >
+              <Input placeholder="Необязательно" style={{ width: 180 }} />
+            </Form.Item>
+            <Form.Item name="date" label="Дата" style={{ marginBottom: 0 }}>
+              <Input type="date" style={{ width: 160 }} />
+            </Form.Item>
+            <Form.Item name="comment" label="Комментарий" style={{ marginBottom: 0, flex: 1 }}>
+              <Input placeholder="Необязательно" style={{ minWidth: 180 }} />
+            </Form.Item>
+          </Space>
 
-        <Typography.Title level={5}>Позиции</Typography.Title>
-        <Form.List
-          name="items"
-          rules={[
-            {
-              validator: async (_, items) => {
-                if (!items || items.length < 1) {
-                  return Promise.reject(new Error("Добавьте хотя бы одну позицию"));
-                }
+          <Typography.Text strong style={{ display: "block", marginBottom: 8 }}>
+            Позиции
+          </Typography.Text>
+          <Form.List
+            name="items"
+            rules={[
+              {
+                validator: async (_, items) => {
+                  if (!items || items.length < 1) {
+                    return Promise.reject(new Error("Добавьте хотя бы одну позицию"));
+                  }
+                },
               },
-            },
-          ]}
-        >
-          {(fields, { add, remove }, { errors }) => (
-            <Space direction="vertical" style={{ width: "100%" }} size="middle">
-              {fields.map((field) => (
-                <Space
-                  key={field.key}
-                  align="start"
-                  style={{ width: "100%", display: "flex" }}
-                  wrap
+            ]}
+          >
+            {(fields, { add, remove }, { errors }) => (
+              <Space direction="vertical" style={{ width: "100%" }} size="small">
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: TABLE_COLUMNS,
+                    gap: 8,
+                    padding: "4px 0",
+                    color: "rgba(0,0,0,0.45)",
+                    fontSize: 12,
+                  }}
                 >
-                  <Form.Item
-                    {...field}
-                    name={[field.name, "part"]}
-                    label="Номенклатура"
-                    rules={[{ required: true, message: "Укажите номенклатуру" }]}
-                    style={{ minWidth: 220, flex: 1 }}
+                  <span>Номенклатура</span>
+                  <span>Кол-во</span>
+                  <span>Цена клиента</span>
+                  <span>Состояние</span>
+                  <span>Заметка</span>
+                  <span />
+                </div>
+                {fields.map((field) => (
+                  <div
+                    key={field.key}
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: TABLE_COLUMNS,
+                      gap: 8,
+                      alignItems: "start",
+                    }}
                   >
-                    <EntitySelect entity="part" />
-                  </Form.Item>
-                  <Form.Item
-                    {...field}
-                    name={[field.name, "quantity"]}
-                    label="Кол-во"
-                    rules={[{ required: true, message: "Укажите количество" }]}
-                    style={{ width: 120 }}
-                  >
-                    <Input />
-                  </Form.Item>
-                  <Form.Item
-                    {...field}
-                    name={[field.name, "client_unit_price"]}
-                    label="Цена клиента"
-                    style={{ width: 140 }}
-                  >
-                    <Input placeholder="0.00" />
-                  </Form.Item>
-                  <Form.Item
-                    {...field}
-                    name={[field.name, "condition"]}
-                    label="Состояние"
-                    style={{ width: 160 }}
-                  >
-                    <Select options={LOT_CONDITION_OPTIONS} />
-                  </Form.Item>
-                  <Form.Item
-                    {...field}
-                    name={[field.name, "note"]}
-                    label="Заметка"
-                    style={{ width: 160 }}
-                  >
-                    <Input />
-                  </Form.Item>
-                  {fields.length > 1 ? (
-                    <MinusCircleOutlined
-                      style={{ marginTop: 36 }}
+                    <Form.Item
+                      {...field}
+                      name={[field.name, "part"]}
+                      rules={[{ required: true, message: "Укажите" }]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <EntitySelect entity="part" placeholder="Номенклатура" />
+                    </Form.Item>
+                    <Form.Item
+                      {...field}
+                      name={[field.name, "quantity"]}
+                      rules={[{ required: true, message: "Кол-во" }]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <Input />
+                    </Form.Item>
+                    <Form.Item
+                      {...field}
+                      name={[field.name, "client_unit_price"]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <Input placeholder="0.00" />
+                    </Form.Item>
+                    <Form.Item
+                      {...field}
+                      name={[field.name, "condition"]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <Select options={LOT_CONDITION_OPTIONS} />
+                    </Form.Item>
+                    <Form.Item {...field} name={[field.name, "note"]} style={{ marginBottom: 0 }}>
+                      <Input placeholder="—" />
+                    </Form.Item>
+                    <Button
+                      type="text"
+                      danger
+                      icon={<DeleteOutlined />}
+                      disabled={fields.length <= 1}
                       onClick={() => remove(field.name)}
+                      aria-label="Удалить строку"
                     />
-                  ) : null}
-                </Space>
-              ))}
-              <Form.ErrorList errors={errors} />
-              <Button
-                type="dashed"
-                onClick={() => add({ quantity: "1", client_unit_price: "0.00", condition: "new" })}
-                block
-                icon={<PlusOutlined />}
-              >
-                Добавить позицию
-              </Button>
-            </Space>
-          )}
-        </Form.List>
+                  </div>
+                ))}
+                <Form.ErrorList errors={errors} />
+                <Button
+                  type="dashed"
+                  onClick={() =>
+                    add({ quantity: "1", client_unit_price: "0.00", condition: "new" })
+                  }
+                  block
+                  icon={<PlusOutlined />}
+                >
+                  Добавить строку
+                </Button>
+              </Space>
+            )}
+          </Form.List>
 
-        <Space style={{ marginTop: 24 }}>
-          <Button type="primary" htmlType="submit" loading={createReceipt.isPending}>
-            Провести приход
-          </Button>
-          <Button onClick={() => navigate(`/clients/${validId}`)}>Отмена</Button>
-        </Space>
-      </Form>
+          <Space style={{ marginTop: 24 }}>
+            <Button type="primary" htmlType="submit" loading={createReceipt.isPending}>
+              Провести приход
+            </Button>
+            <Button onClick={() => void navigate(`/clients/${validId}?tab=stock`)}>Отмена</Button>
+          </Space>
+        </Form>
+      </Card>
     </Space>
   );
 }

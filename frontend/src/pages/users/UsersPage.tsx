@@ -10,8 +10,8 @@ import {
   Table,
   Tag,
   Typography,
-  notification,
 } from "antd";
+import { notification } from "@/shared/feedback";
 import { PlusOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { getApiErrorDetail, getApiFieldErrors } from "@/api/errors";
@@ -110,7 +110,7 @@ export function UsersPage() {
         }}
         onOk={() => createForm.submit()}
         confirmLoading={createUser.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Создать"
         cancelText="Отмена"
       >
@@ -181,7 +181,7 @@ export function UsersPage() {
         }}
         onOk={() => editForm.submit()}
         confirmLoading={updateUser.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Сохранить"
         cancelText="Отмена"
       >

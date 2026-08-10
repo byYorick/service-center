@@ -1074,6 +1074,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/technicians/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Активные мастера для поля назначения и фильтра списка. */
+        get: operations["v1_orders_technicians_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/part-categories/": {
         parameters: {
             query?: never;
@@ -4135,6 +4152,8 @@ export interface components {
             readonly barcode: string;
             readonly is_overdue: boolean;
             readonly total: string;
+            readonly paid: string;
+            readonly debt: string;
         };
         /**
          * @description * `pending` - Открыта
@@ -4650,6 +4669,12 @@ export interface components {
         TeardownVoid: {
             /** @default  */
             reason: string;
+        };
+        /** @description Краткий список мастеров для приёмки / фильтра (не управление сотрудниками). */
+        TechnicianOption: {
+            id: number;
+            username: string;
+            full_name: string;
         };
         TechnicianOutputReport: {
             results: components["schemas"]["TechnicianOutputRow"][];
@@ -6676,6 +6701,7 @@ export interface operations {
                 /** @description A search term. */
                 search?: string;
                 status?: string;
+                status_group?: string;
                 technician?: number;
             };
             header?: never;
@@ -6834,6 +6860,7 @@ export interface operations {
                 /** @description A search term. */
                 search?: string;
                 status?: string;
+                status_group?: string;
                 technician?: number;
             };
             header?: never;
@@ -6871,6 +6898,7 @@ export interface operations {
                 /** @description A search term. */
                 search?: string;
                 status?: string;
+                status_group?: string;
                 technician?: number;
             };
             header?: never;
@@ -6964,6 +6992,7 @@ export interface operations {
                 /** @description A search term. */
                 search?: string;
                 status?: string;
+                status_group?: string;
                 technician?: number;
             };
             header?: never;
@@ -7001,6 +7030,7 @@ export interface operations {
                 /** @description A search term. */
                 search?: string;
                 status?: string;
+                status_group?: string;
                 technician?: number;
             };
             header?: never;
@@ -7066,6 +7096,7 @@ export interface operations {
                 /** @description A search term. */
                 search?: string;
                 status?: string;
+                status_group?: string;
                 technician?: number;
             };
             header?: never;
@@ -7187,6 +7218,7 @@ export interface operations {
                 /** @description A search term. */
                 search?: string;
                 status?: string;
+                status_group?: string;
                 technician?: number;
             };
             header?: never;
@@ -7273,6 +7305,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BoardResponse"];
+                };
+            };
+        };
+    };
+    v1_orders_technicians_list: {
+        parameters: {
+            query?: {
+                accepted_from?: string;
+                accepted_to?: string;
+                client?: number;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                overdue?: boolean;
+                /** @description A search term. */
+                search?: string;
+                status?: string;
+                status_group?: string;
+                technician?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TechnicianOption"][];
                 };
             };
         };

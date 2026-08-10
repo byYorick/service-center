@@ -9,15 +9,15 @@ import {
   Space,
   Table,
   Typography,
-  notification,
 } from "antd";
+import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
 import { useOrderPayments, usePayOrder, useRefundOrder } from "@/api/hooks/usePayments";
 import type { OrderPayment, PaymentKind, PaymentMethod, RepairOrder } from "@/api/types";
-import { RoleGate } from "@/components/RoleGate";
+import { useAuth } from "@/auth/useAuth";
 import { applyApiFieldErrors } from "@/shared/form";
 import {
   PAYMENT_KIND_LABELS,
@@ -26,7 +26,7 @@ import {
   PAYMENT_METHOD_OPTIONS,
 } from "@/shared/labels";
 import { formatMoney, isPositiveMoney } from "@/shared/money";
-import { PERM_CHANGE_REPAIR_ORDER } from "@/shared/permissions";
+import { canPayOrder } from "@/shared/permissions";
 
 type PayFormValues = {
   amount: string;
@@ -46,6 +46,7 @@ type Props = {
 };
 
 export function OrderPaymentsPanel({ order }: Props) {
+  const { role, permissions } = useAuth();
   const paymentsQuery = useOrderPayments(order.id);
   const payOrder = usePayOrder(order.id);
   const refundOrder = useRefundOrder(order.id);
@@ -56,8 +57,9 @@ export function OrderPaymentsPanel({ order }: Props) {
   const [refundForm] = Form.useForm<RefundFormValues>();
 
   const readonly = Boolean(order.is_readonly);
-  const canPay = !readonly && isPositiveMoney(order.debt);
-  const canRefund = !readonly && isPositiveMoney(order.paid);
+  const showPayActions = canPayOrder(role, permissions);
+  const canPay = showPayActions && !readonly && isPositiveMoney(order.debt);
+  const canRefund = showPayActions && !readonly && isPositiveMoney(order.paid);
 
   const columns: ColumnsType<OrderPayment> = [
     {
@@ -98,7 +100,7 @@ export function OrderPaymentsPanel({ order }: Props) {
         title="Оплаты"
         size="small"
         extra={
-          <RoleGate permission={PERM_CHANGE_REPAIR_ORDER}>
+          showPayActions ? (
             <Space>
               <Button
                 type="primary"
@@ -131,7 +133,7 @@ export function OrderPaymentsPanel({ order }: Props) {
                 Возврат
               </Button>
             </Space>
-          </RoleGate>
+          ) : null
         }
       >
         <Descriptions column={1} size="small" style={{ marginBottom: 12 }}>
@@ -171,7 +173,7 @@ export function OrderPaymentsPanel({ order }: Props) {
         }}
         onOk={() => payForm.submit()}
         confirmLoading={payOrder.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Принять"
         cancelText="Отмена"
       >
@@ -232,7 +234,7 @@ export function OrderPaymentsPanel({ order }: Props) {
         }}
         onOk={() => refundForm.submit()}
         confirmLoading={refundOrder.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Вернуть"
         cancelText="Отмена"
         okButtonProps={{ danger: true }}

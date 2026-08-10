@@ -8,6 +8,8 @@ import { LoginPage } from "@/pages/LoginPage";
 import { ClientDetailPage } from "@/pages/clients/ClientDetailPage";
 import { ClientsPage } from "@/pages/clients/ClientsPage";
 import { OrderDetailPage } from "@/pages/orders/OrderDetailPage";
+import { OrderCreatePage } from "@/pages/orders/OrderCreatePage";
+import { OrderIssuePage } from "@/pages/orders/OrderIssuePage";
 import { OrdersPage } from "@/pages/orders/OrdersPage";
 import { PartsPage } from "@/pages/parts/PartsPage";
 import { PurchaseDetailPage } from "@/pages/purchases/PurchaseDetailPage";
@@ -26,6 +28,7 @@ import { WorkTypesPage } from "@/pages/workTypes/WorkTypesPage";
 import {
   PERM_ADD_PURCHASE,
   PERM_ADD_SALE,
+  PERM_ADD_REPAIR_ORDER,
   PERM_VIEW_PURCHASE,
   PERM_VIEW_SALE,
   PERM_VIEW_USERS,
@@ -49,7 +52,12 @@ import { ReportViewPage } from "@/pages/reports/ReportViewPage";
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter
+      future={{
+        v7_startTransition: true,
+        v7_relativeSplatPath: true,
+      }}
+    >
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
@@ -85,6 +93,23 @@ export default function App() {
             <Route path="settings/company" element={<CompanySettingsPage />} />
             {/* Заказ-наряды (контракт 06): мастер — только свои на сервере (BR-40). */}
             <Route path="orders" element={<OrdersPage />} />
+            <Route
+              path="orders/intake"
+              element={
+                <ProtectedRoute permission={PERM_ADD_REPAIR_ORDER}>
+                  <OrderCreatePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="orders/new" element={<Navigate to="/orders/intake" replace />} />
+            <Route
+              path="orders/issue"
+              element={
+                <ProtectedRoute permission={PERM_ADD_REPAIR_ORDER}>
+                  <OrderIssuePage />
+                </ProtectedRoute>
+              }
+            />
             <Route path="orders/:id" element={<OrderDetailPage />} />
             {/* Закупки (контракт 05). */}
             <Route

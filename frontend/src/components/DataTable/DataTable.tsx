@@ -24,6 +24,7 @@ export type DataTableProps<T extends object> = {
   size?: TableProps<T>["size"];
   expandable?: TableProps<T>["expandable"];
   rowClassName?: TableProps<T>["rowClassName"];
+  rowSelection?: TableProps<T>["rowSelection"];
 };
 
 function orderingFromSorter<T>(sorter: SorterResult<T> | SorterResult<T>[]): string | undefined {
@@ -58,6 +59,7 @@ export function DataTable<T extends object>({
   size = "middle",
   expandable,
   rowClassName,
+  rowSelection,
 }: DataTableProps<T>) {
   const sortedColumns = withServerSort(columns, ordering);
 
@@ -108,6 +110,7 @@ export function DataTable<T extends object>({
         size={size}
         expandable={expandable}
         rowClassName={rowClassName}
+        rowSelection={rowSelection}
         locale={{
           emptyText: (
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText}>

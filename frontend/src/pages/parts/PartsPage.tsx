@@ -10,8 +10,8 @@ import {
   Tag,
   Tree,
   Typography,
-  notification,
 } from "antd";
+import { notification } from "@/shared/feedback";
 import type { MenuProps } from "antd";
 import type { DataNode } from "antd/es/tree";
 import { PlusOutlined } from "@ant-design/icons";
@@ -345,7 +345,7 @@ export function PartsPage() {
         onCancel={() => setPartCreateOpen(false)}
         onOk={() => partCreateForm.submit()}
         confirmLoading={createPart.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Создать"
         cancelText="Отмена"
       >
@@ -376,7 +376,7 @@ export function PartsPage() {
         onCancel={() => setEditPart(null)}
         onOk={() => partEditForm.submit()}
         confirmLoading={updatePart.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Сохранить"
         cancelText="Отмена"
       >
@@ -409,7 +409,7 @@ export function PartsPage() {
         onCancel={() => setCategoryModal(null)}
         onOk={() => categoryForm.submit()}
         confirmLoading={createCategory.isPending || updateCategory.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText={categoryModal === "create" ? "Создать" : "Сохранить"}
         cancelText="Отмена"
       >

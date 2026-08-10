@@ -13,8 +13,8 @@ import {
   Switch,
   Table,
   Typography,
-  notification,
 } from "antd";
+import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import Decimal from "decimal.js";

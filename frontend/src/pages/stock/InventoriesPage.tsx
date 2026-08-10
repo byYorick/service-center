@@ -1,4 +1,5 @@
-import { Button, Form, Input, Modal, Select, Space, Tag, Typography, notification } from "antd";
+import { Button, Form, Input, Modal, Select, Space, Tag, Typography } from "antd";
+import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { PlusOutlined } from "@ant-design/icons";
@@ -130,7 +131,7 @@ export function InventoriesPage() {
         }}
         onOk={() => form.submit()}
         confirmLoading={createInventory.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Создать"
       >
         <Form

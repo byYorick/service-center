@@ -83,6 +83,40 @@ def _create_order(**kwargs) -> RepairOrder:
 
 
 @pytest.mark.django_db
+def test_create_allows_empty_defect() -> None:
+    order = _create_order(defect_declared="   ")
+    assert order.defect_declared == ""
+
+
+@pytest.mark.django_db
+def test_create_many_atomic() -> None:
+    client = ClientFactory()
+    devices = [DeviceFactory(client=client) for _ in range(3)]
+    receptionist = make_receptionist()
+    created = orders_service.create_many(
+        client=client,
+        items=[{"device": device, "defect_declared": ""} for device in devices],
+        receptionist=receptionist,
+    )
+    assert len(created) == 3
+    assert len({row.number for row in created}) == 3
+
+
+@pytest.mark.django_db
+def test_create_many_rejects_duplicate_device() -> None:
+    client = ClientFactory()
+    device = DeviceFactory(client=client)
+    receptionist = make_receptionist()
+    with pytest.raises(BusinessRuleViolation) as exc:
+        orders_service.create_many(
+            client=client,
+            items=[{"device": device}, {"device": device}],
+            receptionist=receptionist,
+        )
+    assert exc.value.code == "duplicate_device"
+
+
+@pytest.mark.django_db
 def test_br13_order_number_format_and_unique() -> None:
     year = timezone.localdate().year
     first = _create_order()
@@ -596,3 +630,156 @@ def test_remove_work_blocked_when_closed() -> None:
 
     assert exc.value.code == "order_closed"
     assert order.works.filter(pk=line.pk).exists()
+
+
+@pytest.mark.django_db
+def test_add_works_bulk_success() -> None:
+    user = make_receptionist()
+    order = _create_order(receptionist=user)
+    wt1 = WorkTypeFactory(price="100.00")
+    wt2 = WorkTypeFactory(price="200.00")
+
+    created = works_service.add_works(
+        order=order,
+        user=user,
+        items=[
+            {"work_type": wt1, "quantity": "1"},
+            {"work_type": wt2, "quantity": "2", "discount": "50.00"},
+        ],
+    )
+
+    assert len(created) == 2
+    assert order.works.count() == 2
+    assert selectors.works_total(order=order) == Decimal("450.00")
+
+
+@pytest.mark.django_db
+def test_add_works_inactive_type_rolls_back() -> None:
+    user = make_receptionist()
+    order = _create_order(receptionist=user)
+    active = WorkTypeFactory(price="100.00", is_active=True)
+    inactive = WorkTypeFactory(price="50.00", is_active=False)
+
+    with pytest.raises(BusinessRuleViolation) as exc:
+        works_service.add_works(
+            order=order,
+            user=user,
+            items=[
+                {"work_type": active, "quantity": "1"},
+                {"work_type": inactive, "quantity": "1"},
+            ],
+        )
+
+    assert exc.value.code == "work_type_inactive"
+    assert order.works.count() == 0
+
+
+@pytest.mark.django_db
+def test_add_parts_bulk_insufficient_rolls_back_all() -> None:
+    user = make_receptionist()
+    order = _create_order(receptionist=user)
+    lot_ok = _receive_lot(quantity=Decimal("5"), user=user)
+    lot_short = _receive_lot(quantity=Decimal("1"), user=user)
+
+    with pytest.raises(InsufficientStock):
+        parts_service.add_parts(
+            order=order,
+            user=user,
+            items=[
+                {"lot": lot_ok, "quantity": Decimal("2")},
+                {"lot": lot_short, "quantity": Decimal("2")},
+            ],
+        )
+
+    assert order.parts.count() == 0
+    assert stock_selectors.lot_balance(lot_ok, warehouse=service_main_warehouse(), owner=None) == (
+        Decimal("5")
+    )
+    assert stock_selectors.lot_balance(
+        lot_short,
+        warehouse=service_main_warehouse(),
+        owner=None,
+    ) == Decimal("1")
+
+
+@pytest.mark.django_db
+def test_add_parts_bulk_foreign_consignment_rolls_back() -> None:
+    from apps.warehouse.services import consignment as consignment_service
+    from apps.warehouse.services.consignment import ForeignPartInOrder
+    from tests.factories import WarehouseFactory, consignment_zone_warehouse
+
+    user = make_receptionist()
+    owner = ClientFactory()
+    other = ClientFactory()
+    warehouse = WarehouseFactory(client=owner)
+    receipt = consignment_service.receive_from_client(
+        client=owner,
+        warehouse=warehouse,
+        user=user,
+        items=[{"part": PartFactory(), "quantity": Decimal("1"), "client_unit_price": "0"}],
+    )
+    consignment_lot = receipt.items.get().lot
+    owner_order = _create_order(client=owner, receptionist=user)
+    consignment_service.take_for_repair(
+        lot=consignment_lot,
+        quantity=Decimal("1"),
+        order=owner_order,
+        user=user,
+    )
+    foreign_order = _create_order(client=other, receptionist=user)
+    own_lot = _receive_lot(quantity=Decimal("3"), user=user)
+
+    with pytest.raises(ForeignPartInOrder) as exc:
+        parts_service.add_parts(
+            order=foreign_order,
+            user=user,
+            items=[
+                {"lot": own_lot, "quantity": Decimal("1")},
+                {"lot": consignment_lot, "quantity": Decimal("1")},
+            ],
+        )
+
+    assert exc.value.rule == "BR-10"
+    assert foreign_order.parts.count() == 0
+    assert stock_selectors.lot_balance(own_lot, warehouse=service_main_warehouse(), owner=None) == (
+        Decimal("3")
+    )
+    assert stock_selectors.lot_balance(
+        consignment_lot,
+        warehouse=consignment_zone_warehouse(),
+        owner=owner,
+    ) == Decimal("1")
+
+
+@pytest.mark.django_db
+def test_bulk_transition_partial_success_loaner_block() -> None:
+    from apps.loaners.services import issues as issues_service
+    from tests.factories.loaners import LoanerItemFactory
+
+    user = make_receptionist()
+    ok_order = RepairOrderFactory(status=OrderStatus.READY, closed_at=None)
+    blocked = RepairOrderFactory(status=OrderStatus.READY, closed_at=None)
+    item = LoanerItemFactory()
+    issues_service.issue(
+        order=blocked,
+        item=item,
+        deposit_amount="0.00",
+        due_date=(timezone.now() + timedelta(days=3)).date(),
+        user=user,
+    )
+
+    result = orders_service.bulk_transition(
+        order_ids=[ok_order.pk, blocked.pk],
+        to_status=OrderStatus.ISSUED,
+        user=user,
+    )
+
+    assert result["succeeded"] == [ok_order.pk]
+    assert len(result["failed"]) == 1
+    assert result["failed"][0]["id"] == blocked.pk
+    assert result["failed"][0]["code"] == "loaner_issue_pending"
+    assert result["failed"][0]["rule"] == "BR-16"
+    ok_order.refresh_from_db()
+    blocked.refresh_from_db()
+    assert ok_order.status == OrderStatus.ISSUED
+    assert blocked.status == OrderStatus.READY

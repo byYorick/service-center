@@ -161,6 +161,8 @@ class RepairOrderListSerializer(serializers.ModelSerializer):
     receptionist = serializers.IntegerField(source="receptionist_id", read_only=True)
     is_overdue = serializers.SerializerMethodField()
     total = serializers.SerializerMethodField()
+    paid = serializers.SerializerMethodField()
+    debt = serializers.SerializerMethodField()
 
     class Meta:
         model = RepairOrder
@@ -182,8 +184,31 @@ class RepairOrderListSerializer(serializers.ModelSerializer):
             "barcode",
             "is_overdue",
             "total",
+            "paid",
+            "debt",
         )
         read_only_fields = fields
+
+    def _list_total(self, obj: RepairOrder) -> Decimal:
+        works = getattr(obj, "_works_total", None)
+        parts = getattr(obj, "_parts_total", None)
+        if works is not None and parts is not None:
+            # TODO(слой 10): loaner_total в аннотации списка.
+            return Decimal(str(works)) + Decimal(str(parts)) - obj.discount
+        return selectors.order_totals(order=obj).total
+
+    def _list_paid(self, obj: RepairOrder) -> Decimal:
+        paid_in = getattr(obj, "_paid_in", None)
+        refunds = getattr(obj, "_refunds", None)
+        if paid_in is not None and refunds is not None:
+            return Decimal(str(paid_in)) - Decimal(str(refunds))
+        return selectors.order_paid(order=obj)
+
+    def _list_deposit(self, obj: RepairOrder) -> Decimal:
+        deposit = getattr(obj, "_deposit_applied", None)
+        if deposit is not None:
+            return Decimal(str(deposit))
+        return selectors.order_deposit_applied(order=obj)
 
     def get_device_label(self, obj: RepairOrder) -> str:
         return selectors.device_label(device=obj.device)
@@ -197,13 +222,15 @@ class RepairOrderListSerializer(serializers.ModelSerializer):
         return selectors.is_overdue(order=obj)
 
     def get_total(self, obj: RepairOrder) -> str:
-        works = getattr(obj, "_works_total", None)
-        parts = getattr(obj, "_parts_total", None)
-        if works is not None and parts is not None:
-            # TODO(слой 10): loaner_total в аннотации списка.
-            total = Decimal(str(works)) + Decimal(str(parts)) - obj.discount
-            return _money(total) or "0.00"
-        return _money(selectors.order_totals(order=obj).total) or "0.00"
+        return _money(self._list_total(obj)) or "0.00"
+
+    def get_paid(self, obj: RepairOrder) -> str:
+        return _money(self._list_paid(obj)) or "0.00"
+
+    def get_debt(self, obj: RepairOrder) -> str:
+        # BR-19: total − paid − deposit_applied (loaner в списке пока 0, слой 10).
+        debt = self._list_total(obj) - self._list_paid(obj) - self._list_deposit(obj)
+        return _money(debt) or "0.00"
 
 
 class RepairOrderDetailSerializer(serializers.ModelSerializer):
@@ -368,7 +395,7 @@ class RepairOrderDetailSerializer(serializers.ModelSerializer):
 class RepairOrderCreateSerializer(serializers.Serializer):
     client = serializers.IntegerField()
     device = serializers.IntegerField()
-    defect_declared = serializers.CharField()
+    defect_declared = serializers.CharField(required=False, allow_blank=True, default="")
     completeness = serializers.CharField(required=False, allow_blank=True, default="")
     appearance = serializers.CharField(required=False, allow_blank=True, default="")
     urgency = serializers.ChoiceField(
@@ -398,8 +425,49 @@ class RepairOrderCreateSerializer(serializers.Serializer):
     technician = serializers.IntegerField(required=False, allow_null=True, default=None)
 
 
+class RepairOrderCreateItemSerializer(serializers.Serializer):
+    device = serializers.IntegerField()
+    defect_declared = serializers.CharField(required=False, allow_blank=True, default="")
+    completeness = serializers.CharField(required=False, allow_blank=True, default="")
+    appearance = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class RepairOrderBulkCreateSerializer(serializers.Serializer):
+    client = serializers.IntegerField()
+    items = RepairOrderCreateItemSerializer(many=True)
+    urgency = serializers.ChoiceField(
+        choices=OrderUrgency.choices,
+        required=False,
+        default=OrderUrgency.NORMAL,
+    )
+    promised_at = serializers.DateTimeField(required=False, allow_null=True, default=None)
+    estimate = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        default=None,
+        coerce_to_string=True,
+    )
+    discount = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        default="0.00",
+        coerce_to_string=True,
+    )
+    warranty_days = serializers.IntegerField(required=False, min_value=0)
+    diagnosis = serializers.CharField(required=False, allow_blank=True, default="")
+    technician = serializers.IntegerField(required=False, allow_null=True, default=None)
+
+    def validate_items(self, value: list) -> list:
+        if not value:
+            raise serializers.ValidationError("Добавьте хотя бы одну позицию")
+        return value
+
+
 class OpenWarrantyReturnSerializer(serializers.Serializer):
-    defect_declared = serializers.CharField()
+    defect_declared = serializers.CharField(required=False, allow_blank=True, default="")
     completeness = serializers.CharField(required=False, allow_blank=True, default="")
     appearance = serializers.CharField(required=False, allow_blank=True, default="")
     urgency = serializers.ChoiceField(
@@ -505,6 +573,15 @@ class OrderWorkWriteSerializer(serializers.Serializer):
     performer = serializers.IntegerField(required=False, allow_null=True, default=None)
 
 
+class OrderWorkBulkWriteSerializer(serializers.Serializer):
+    items = OrderWorkWriteSerializer(many=True)
+
+    def validate_items(self, value: list) -> list:
+        if not value:
+            raise serializers.ValidationError("Добавьте хотя бы одну позицию")
+        return value
+
+
 class OrderPartWriteSerializer(serializers.Serializer):
     lot = serializers.IntegerField(required=False, allow_null=True, default=None)
     part = serializers.IntegerField(required=False, allow_null=True, default=None)
@@ -518,6 +595,70 @@ class OrderPartWriteSerializer(serializers.Serializer):
         default=None,
         coerce_to_string=True,
     )
+
+
+class OrderPartBulkWriteSerializer(serializers.Serializer):
+    items = OrderPartWriteSerializer(many=True)
+
+    def validate_items(self, value: list) -> list:
+        if not value:
+            raise serializers.ValidationError("Добавьте хотя бы одну позицию")
+        return value
+
+
+class BulkTransitionSerializer(serializers.Serializer):
+    order_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        allow_empty=False,
+    )
+    to_status = serializers.CharField()
+    comment = serializers.CharField(required=False, allow_blank=True, default="")
+    issued_with_debt = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs: dict) -> dict:
+        if attrs.get("issued_with_debt") and not str(attrs.get("comment", "")).strip():
+            raise serializers.ValidationError(
+                {"comment": ["При выдаче с долгом укажите комментарий"]},
+            )
+        # Уникальные id с сохранением порядка первого вхождения.
+        seen: set[int] = set()
+        unique_ids: list[int] = []
+        for order_id in attrs["order_ids"]:
+            if order_id not in seen:
+                seen.add(order_id)
+                unique_ids.append(order_id)
+        attrs["order_ids"] = unique_ids
+        return attrs
+
+
+class BulkTransitionFailureSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    detail = serializers.CharField()
+    code = serializers.CharField()
+    rule = serializers.CharField()
+
+
+class BulkTransitionResponseSerializer(serializers.Serializer):
+    succeeded = serializers.ListField(child=serializers.IntegerField())
+    failed = BulkTransitionFailureSerializer(many=True)
+
+
+class OrderLinesMoneySerializer(serializers.Serializer):
+    works_total = serializers.CharField()
+    parts_total = serializers.CharField()
+    total = serializers.CharField()
+    paid = serializers.CharField()
+    debt = serializers.CharField()
+
+
+class OrderWorksBulkResponseSerializer(serializers.Serializer):
+    items = OrderWorkSerializer(many=True)
+    order = OrderLinesMoneySerializer()
+
+
+class OrderPartsBulkResponseSerializer(serializers.Serializer):
+    items = OrderPartSerializer(many=True)
+    order = OrderLinesMoneySerializer()
 
 
 class BoardOrderSerializer(serializers.Serializer):
@@ -538,3 +679,11 @@ class BoardColumnSerializer(serializers.Serializer):
 
 class BoardResponseSerializer(serializers.Serializer):
     columns = BoardColumnSerializer(many=True)
+
+
+class TechnicianOptionSerializer(serializers.Serializer):
+    """Краткий список мастеров для приёмки / фильтра (не управление сотрудниками)."""
+
+    id = serializers.IntegerField()
+    username = serializers.CharField()
+    full_name = serializers.CharField()

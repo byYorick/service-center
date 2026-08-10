@@ -1,4 +1,5 @@
-import { Button, Form, Input, Select, Space, Typography, notification } from "antd";
+import { Button, Form, Input, Select, Space, Typography } from "antd";
+import { notification } from "@/shared/feedback";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";

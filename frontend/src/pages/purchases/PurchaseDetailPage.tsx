@@ -16,12 +16,12 @@ import {
   Table,
   Tag,
   Typography,
-  notification,
 } from "antd";
+import { notification, modal } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import {
   useCreatePurchase,
@@ -351,7 +351,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
   }, [purchase, headerForm]);
 
   const offerPrintLabels = () => {
-    Modal.confirm({
+    modal.confirm({
       title: "Напечатать этикетки всех партий?",
       content: "Будут напечатаны этикетки для каждой позиции проведённой закупки.",
       okText: "Печать",
@@ -750,7 +750,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
           confirmLoading={voidPurchase.isPending}
           okText="Отменить проведение"
           okButtonProps={{ danger: true }}
-          destroyOnClose
+          destroyOnHidden
         >
           <Typography.Paragraph>
             Будут созданы обратные складские движения и обратная кассовая операция. Если партия уже
@@ -770,8 +770,11 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
 
 export function PurchaseDetailPage() {
   const { id } = useParams();
+  const { pathname } = useLocation();
+  // Маршрут /purchases/new без :id — иначе useParams().id === undefined.
+  const isNew = id === "new" || /\/purchases\/new\/?$/.test(pathname);
 
-  if (id === "new") {
+  if (isNew) {
     return (
       <RoleGate
         permission={PERM_ADD_PURCHASE}

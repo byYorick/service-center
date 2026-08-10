@@ -9,6 +9,7 @@ from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.accounts import selectors as account_selectors
 from apps.accounts.models import User
 from apps.clients.models import Client, Device, Warehouse
 from apps.common.catalog import apply_catalog_active_filter, hard_or_soft_delete
@@ -48,16 +49,22 @@ from apps.orders.permissions import (
 from apps.orders.serializers import (
     AssignTechnicianSerializer,
     BoardResponseSerializer,
+    BulkTransitionResponseSerializer,
+    BulkTransitionSerializer,
     OpenWarrantyReturnSerializer,
+    OrderPartBulkWriteSerializer,
     OrderPartSerializer,
     OrderPartWriteSerializer,
+    OrderWorkBulkWriteSerializer,
     OrderWorkSerializer,
     OrderWorkWriteSerializer,
+    RepairOrderBulkCreateSerializer,
     RepairOrderCreateSerializer,
     RepairOrderDetailSerializer,
     RepairOrderListSerializer,
     RepairOrderUpdateSerializer,
     StatusChangeSerializer,
+    TechnicianOptionSerializer,
     TransitionResponseSerializer,
     TransitionSerializer,
     WorkTypeSerializer,
@@ -145,6 +152,7 @@ class WorkTypeViewSet(viewsets.ModelViewSet):
 
 class RepairOrderFilter(django_filters.FilterSet):
     status = django_filters.CharFilter()
+    status_group = django_filters.CharFilter(method="filter_status_group")
     technician = django_filters.NumberFilter(field_name="technician_id")
     client = django_filters.NumberFilter(field_name="client_id")
     overdue = django_filters.BooleanFilter(method="filter_overdue")
@@ -153,7 +161,21 @@ class RepairOrderFilter(django_filters.FilterSet):
 
     class Meta:
         model = RepairOrder
-        fields = ("status", "technician", "client", "overdue", "accepted_from", "accepted_to")
+        fields = (
+            "status",
+            "status_group",
+            "technician",
+            "client",
+            "overdue",
+            "accepted_from",
+            "accepted_to",
+        )
+
+    def filter_status_group(self, queryset, name, value):  # noqa: ANN001
+        # open — как плитка dashboard «Заказов в работе».
+        if value == "open":
+            return queryset.exclude(status__in=selectors.IN_PROGRESS_EXCLUDED_STATUSES)
+        return queryset
 
     def filter_overdue(self, queryset, name, value):  # noqa: ANN001
         now = timezone.now()
@@ -166,6 +188,49 @@ class RepairOrderFilter(django_filters.FilterSet):
 def _detail_response(order: RepairOrder, request: Request) -> Response:
     order = selectors.orders_detail_queryset(user=request.user).get(pk=order.pk)
     return Response(RepairOrderDetailSerializer(order, context={"request": request}).data)
+
+
+def _order_money_payload(*, order: RepairOrder) -> dict[str, str]:
+    totals = selectors.order_totals(order=order)
+    money = selectors.order_money(order=order)
+    return {
+        "works_total": f"{totals.works_total:.2f}",
+        "parts_total": f"{totals.parts_total:.2f}",
+        "total": f"{totals.total:.2f}",
+        "paid": f"{money.paid:.2f}",
+        "debt": f"{money.debt:.2f}",
+    }
+
+
+def _resolve_work_item(data: dict) -> dict:
+    work_type = get_object_or_404(WorkType, pk=data["work_type"])
+    performer = None
+    if data.get("performer") is not None:
+        performer = get_object_or_404(User, pk=data["performer"])
+    return {
+        "work_type": work_type,
+        "quantity": data.get("quantity", "1"),
+        "price": data.get("price"),
+        "discount": data.get("discount"),
+        "performer": performer,
+    }
+
+
+def _resolve_part_item(data: dict) -> dict:
+    lot = get_object_or_404(StockLot, pk=data["lot"]) if data.get("lot") is not None else None
+    part = get_object_or_404(Part, pk=data["part"]) if data.get("part") is not None else None
+    warehouse = (
+        get_object_or_404(Warehouse, pk=data["warehouse"])
+        if data.get("warehouse") is not None
+        else None
+    )
+    return {
+        "quantity": data["quantity"],
+        "lot": lot,
+        "part": part,
+        "warehouse": warehouse,
+        "price": data.get("price"),
+    }
 
 
 @extend_schema_view(
@@ -200,10 +265,13 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             return [CanCreateOrder()]
         if self.action == "open_warranty_return":
             return [CanCreateOrder()]
-        if self.action in ("partial_update", "update", "transition"):
+        if self.action in ("partial_update", "update", "transition", "bulk_transition"):
             return [CanUpdateOrder()]
         if self.action == "assign_technician":
             return [CanAssignTechnician()]
+        if self.action == "technicians":
+            # Список для назначения и фильтра: не полный CRUD сотрудников.
+            return [CanViewOrder()]
         if self.action == "payments":
             if self.request.method in ("GET", "HEAD", "OPTIONS"):
                 return [CanViewOrder()]
@@ -238,6 +306,49 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         return RepairOrderDetailSerializer
 
     def create(self, request: Request, *args, **kwargs) -> Response:
+        if isinstance(request.data, dict) and "items" in request.data:
+            serializer = RepairOrderBulkCreateSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            data = serializer.validated_data
+            client = get_object_or_404(Client, pk=data["client"])
+            technician = None
+            if data.get("technician") is not None:
+                technician = get_object_or_404(User, pk=data["technician"])
+            resolved = [
+                {
+                    "device": get_object_or_404(Device, pk=row["device"]),
+                    "defect_declared": row.get("defect_declared", ""),
+                    "completeness": row.get("completeness", ""),
+                    "appearance": row.get("appearance", ""),
+                }
+                for row in data["items"]
+            ]
+            created = orders_service.create_many(
+                client=client,
+                items=resolved,
+                receptionist=request.user,
+                urgency=data.get("urgency", "normal"),
+                promised_at=data.get("promised_at"),
+                estimate=data.get("estimate"),
+                discount=data.get("discount"),
+                warranty_days=data.get("warranty_days"),
+                diagnosis=data.get("diagnosis", ""),
+                technician=technician,
+            )
+            detail_qs = selectors.orders_detail_queryset(user=request.user)
+            by_id = {row.pk: row for row in detail_qs.filter(pk__in=[o.pk for o in created])}
+            ordered = [by_id[o.pk] for o in created]
+            return Response(
+                {
+                    "items": RepairOrderDetailSerializer(
+                        ordered,
+                        many=True,
+                        context={"request": request},
+                    ).data,
+                },
+                status=status.HTTP_201_CREATED,
+            )
+
         serializer = RepairOrderCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -249,7 +360,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         order = orders_service.create(
             client=client,
             device=device,
-            defect_declared=data["defect_declared"],
+            defect_declared=data.get("defect_declared", ""),
             receptionist=request.user,
             completeness=data.get("completeness", ""),
             appearance=data.get("appearance", ""),
@@ -311,7 +422,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         new_order = orders_service.open_warranty_return(
             order=order,
             user=request.user,
-            defect_declared=data["defect_declared"],
+            defect_declared=data.get("defect_declared", ""),
             completeness=data.get("completeness", ""),
             appearance=data.get("appearance", ""),
             urgency=data.get("urgency", "normal"),
@@ -366,6 +477,25 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
                 "status_change": StatusChangeSerializer(change).data if change else None,
             }
         )
+
+    @extend_schema(
+        request=BulkTransitionSerializer,
+        responses={200: BulkTransitionResponseSerializer},
+        tags=["orders"],
+    )
+    @action(detail=False, methods=["post"], url_path="bulk-transition")
+    def bulk_transition(self, request: Request) -> Response:
+        serializer = BulkTransitionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        result = orders_service.bulk_transition(
+            order_ids=data["order_ids"],
+            to_status=data["to_status"],
+            user=request.user,
+            comment=data.get("comment", ""),
+            issued_with_debt=data.get("issued_with_debt", False),
+        )
+        return Response(result)
 
     @extend_schema(
         methods=["GET"],
@@ -447,7 +577,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
     )
     @extend_schema(
         methods=["POST"],
-        request=OrderWorkWriteSerializer,
+        request=OrderWorkBulkWriteSerializer,
         responses={201: OrderWorkSerializer},
         tags=["orders"],
     )
@@ -459,21 +589,28 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             data = OrderWorkSerializer(items, many=True).data
             return Response({"count": len(data), "next": None, "previous": None, "results": data})
 
+        if isinstance(request.data, dict) and "items" in request.data:
+            serializer = OrderWorkBulkWriteSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            resolved = [_resolve_work_item(row) for row in serializer.validated_data["items"]]
+            created = works_service.add_works(order=order, items=resolved, user=request.user)
+            ids = [item.pk for item in created]
+            rows = OrderWork.objects.filter(pk__in=ids).select_related("work_type", "performer")
+            return Response(
+                {
+                    "items": OrderWorkSerializer(rows, many=True).data,
+                    "order": _order_money_payload(order=order),
+                },
+                status=status.HTTP_201_CREATED,
+            )
+
         serializer = OrderWorkWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        work_type = get_object_or_404(WorkType, pk=data["work_type"])
-        performer = None
-        if data.get("performer") is not None:
-            performer = get_object_or_404(User, pk=data["performer"])
         work = works_service.add_work(
             order=order,
-            work_type=work_type,
             user=request.user,
-            quantity=data.get("quantity", "1"),
-            price=data.get("price"),
-            discount=data.get("discount"),
-            performer=performer,
+            **_resolve_work_item(data),
         )
         work = OrderWork.objects.select_related("work_type", "performer").get(pk=work.pk)
         return Response(OrderWorkSerializer(work).data, status=status.HTTP_201_CREATED)
@@ -498,7 +635,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
     )
     @extend_schema(
         methods=["POST"],
-        request=OrderPartWriteSerializer,
+        request=OrderPartBulkWriteSerializer,
         responses={201: OrderPartSerializer(many=True)},
         tags=["orders"],
     )
@@ -510,24 +647,32 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             data = OrderPartSerializer(items, many=True, context={"request": request}).data
             return Response({"count": len(data), "next": None, "previous": None, "results": data})
 
+        if isinstance(request.data, dict) and "items" in request.data:
+            serializer = OrderPartBulkWriteSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            resolved = [_resolve_part_item(row) for row in serializer.validated_data["items"]]
+            created = parts_service.add_parts(order=order, items=resolved, user=request.user)
+            ids = [item.pk for item in created]
+            rows = OrderPart.objects.filter(pk__in=ids).select_related("lot__part", "warehouse")
+            return Response(
+                {
+                    "items": OrderPartSerializer(
+                        rows,
+                        many=True,
+                        context={"request": request},
+                    ).data,
+                    "order": _order_money_payload(order=order),
+                },
+                status=status.HTTP_201_CREATED,
+            )
+
         serializer = OrderPartWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        lot = get_object_or_404(StockLot, pk=data["lot"]) if data.get("lot") is not None else None
-        part = get_object_or_404(Part, pk=data["part"]) if data.get("part") is not None else None
-        warehouse = (
-            get_object_or_404(Warehouse, pk=data["warehouse"])
-            if data.get("warehouse") is not None
-            else None
-        )
         created = parts_service.add_part(
             order=order,
-            quantity=data["quantity"],
             user=request.user,
-            lot=lot,
-            part=part,
-            warehouse=warehouse,
-            price=data.get("price"),
+            **_resolve_part_item(data),
         )
         ids = [item.pk for item in created]
         items = OrderPart.objects.filter(pk__in=ids).select_related("lot__part", "warehouse")
@@ -613,3 +758,20 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             for value, label in OrderStatus.choices
         ]
         return Response({"columns": columns})
+
+    @extend_schema(
+        responses={200: TechnicianOptionSerializer(many=True)},
+        tags=["orders"],
+    )
+    @action(detail=False, methods=["get"], url_path="technicians", pagination_class=None)
+    def technicians(self, request: Request) -> Response:
+        """Активные мастера для поля назначения и фильтра списка."""
+        rows = [
+            {
+                "id": user.pk,
+                "username": user.username,
+                "full_name": user.full_name or user.username,
+            }
+            for user in account_selectors.list_active_technicians()
+        ]
+        return Response(rows)

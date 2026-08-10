@@ -11,8 +11,8 @@ import {
   Tabs,
   Tag,
   Typography,
-  notification,
 } from "antd";
+import { notification } from "@/shared/feedback";
 import { PlusOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -39,7 +39,6 @@ import type {
   Warehouse,
 } from "@/api/types";
 import { DataTable, useDataTableParams } from "@/components/DataTable";
-import { EntitySelect } from "@/components/EntitySelect";
 import { PrintLabelButton } from "@/components/PrintLabelButton";
 import { RoleGate } from "@/components/RoleGate";
 import { applyApiFieldErrors } from "@/shared/form";
@@ -54,6 +53,7 @@ import {
   PERM_DELETE_WAREHOUSE,
 } from "@/shared/permissions";
 import { ClientStockPanel } from "./ClientStockPanel";
+import { DeviceFormFields } from "./DeviceFormFields";
 
 function ClientMainTab({ clientId }: { clientId: number }) {
   const clientQuery = useClient(clientId);
@@ -285,7 +285,7 @@ function WarehousesTab({ clientId }: { clientId: number }) {
         onCancel={() => setCreateOpen(false)}
         onOk={() => createForm.submit()}
         confirmLoading={createWarehouse.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Создать"
         cancelText="Отмена"
       >
@@ -327,7 +327,7 @@ function WarehousesTab({ clientId }: { clientId: number }) {
         onCancel={() => setEditItem(null)}
         onOk={() => editForm.submit()}
         confirmLoading={updateWarehouse.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Сохранить"
         cancelText="Отмена"
       >
@@ -507,7 +507,7 @@ function DevicesTab({ clientId }: { clientId: number }) {
         onCancel={() => setCreateOpen(false)}
         onOk={() => createForm.submit()}
         confirmLoading={createDevice.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Создать"
         cancelText="Отмена"
       >
@@ -528,31 +528,7 @@ function DevicesTab({ clientId }: { clientId: number }) {
             }
           }}
         >
-          <Form.Item name="kind" label="Тип" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="brand" label="Бренд">
-            <Input />
-          </Form.Item>
-          <Form.Item name="model" label="Модель">
-            <Input />
-          </Form.Item>
-          <Form.Item name="serial_number" label="Серийный номер">
-            <Input />
-          </Form.Item>
-          <Form.Item name="site_id" label="Объект эксплуатации">
-            <EntitySelect
-              entity="warehouse"
-              params={{ client: clientId, kind: "client" }}
-              placeholder="Склад клиента"
-            />
-          </Form.Item>
-          <Form.Item name="note" label="Комментарий">
-            <Input.TextArea rows={2} />
-          </Form.Item>
-          <Form.Item name="is_active" label="Активен" valuePropName="checked">
-            <Switch />
-          </Form.Item>
+          <DeviceFormFields clientId={clientId} />
         </Form>
       </Modal>
 
@@ -562,7 +538,7 @@ function DevicesTab({ clientId }: { clientId: number }) {
         onCancel={() => setEditItem(null)}
         onOk={() => editForm.submit()}
         confirmLoading={updateDevice.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Сохранить"
         cancelText="Отмена"
       >
@@ -585,31 +561,7 @@ function DevicesTab({ clientId }: { clientId: number }) {
             }
           }}
         >
-          <Form.Item name="kind" label="Тип" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="brand" label="Бренд">
-            <Input />
-          </Form.Item>
-          <Form.Item name="model" label="Модель">
-            <Input />
-          </Form.Item>
-          <Form.Item name="serial_number" label="Серийный номер">
-            <Input />
-          </Form.Item>
-          <Form.Item name="site_id" label="Объект эксплуатации">
-            <EntitySelect
-              entity="warehouse"
-              params={{ client: clientId, kind: "client" }}
-              placeholder="Склад клиента"
-            />
-          </Form.Item>
-          <Form.Item name="note" label="Комментарий">
-            <Input.TextArea rows={2} />
-          </Form.Item>
-          <Form.Item name="is_active" label="Активен" valuePropName="checked">
-            <Switch />
-          </Form.Item>
+          <DeviceFormFields clientId={clientId} />
         </Form>
       </Modal>
     </Space>
@@ -636,7 +588,7 @@ export function ClientDetailPage() {
         {title}
       </Typography.Title>
       <Tabs
-        destroyInactiveTabPane
+        destroyOnHidden
         items={[
           { key: "main", label: "Карточка", children: <ClientMainTab clientId={clientId} /> },
           {
@@ -644,7 +596,7 @@ export function ClientDetailPage() {
             label: "Склады",
             children: (
               <Tabs
-                destroyInactiveTabPane
+                destroyOnHidden
                 items={[
                   {
                     key: "list",

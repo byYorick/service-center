@@ -1,15 +1,5 @@
-import {
-  Button,
-  Form,
-  Input,
-  InputNumber,
-  Modal,
-  Space,
-  Switch,
-  Tag,
-  Typography,
-  notification,
-} from "antd";
+import { Button, Form, Input, InputNumber, Modal, Space, Switch, Tag, Typography } from "antd";
+import { notification } from "@/shared/feedback";
 import { PlusOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
@@ -181,7 +171,7 @@ export function WorkTypesPage() {
         onCancel={() => setCreateOpen(false)}
         onOk={() => createForm.submit()}
         confirmLoading={createItem.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Создать"
         cancelText="Отмена"
       >
@@ -212,7 +202,7 @@ export function WorkTypesPage() {
         onCancel={() => setEditItem(null)}
         onOk={() => editForm.submit()}
         confirmLoading={updateItem.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Сохранить"
         cancelText="Отмена"
       >

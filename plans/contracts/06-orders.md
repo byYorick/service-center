@@ -1,7 +1,7 @@
 # Контракт слоя 06 — Заказ-наряды
 
-Уровень API ещё не реализован (кроме `work-types` из слоя 03). Контракт фиксирует форму
-эндпоинтов заказов для параллельной работы субагентов API и фронтенда.
+Уровень API реализован (work-types из слоя 03 + заказы). Контракт фиксирует форму
+эндпоинтов заказов.
 
 Базовый префикс: `/api/v1/`. Деньги и количества — `string(decimal)`. Списки:
 `page`, `page_size` (по умолчанию 25, максимум 200), `ordering`, `search`, фильтры.
@@ -53,9 +53,9 @@
 | total | works_total + parts_total + loaner_total − discount |
 | cost_total | Σ(quantity × unit_cost) по OrderPart |
 | margin | total − cost_total |
-| paid | **TODO(слой 08)** — пока `"0.00"` |
-| deposit_applied | **TODO(слой 08)** — пока `"0.00"` |
-| debt | **TODO(слой 08)**: total − paid − deposit_applied |
+| paid | Σ advance/final − refund |
+| deposit_applied | Σ deposit_applied |
+| debt | total − paid − deposit_applied (BR-19) |
 
 ---
 
@@ -91,6 +91,8 @@ Query: `page`, `page_size`, `ordering` (`accepted_at`, `-accepted_at`, `promised
 | barcode | string | |
 | is_overdue | bool | вычисляемое |
 | total | string(decimal) | BR-18 |
+| paid | string(decimal) | BR-19 |
+| debt | string(decimal) | BR-19 |
 
 ---
 
@@ -104,7 +106,7 @@ Query: `page`, `page_size`, `ordering` (`accepted_at`, `-accepted_at`, `promised
 | --- | --- | --- | --- |
 | client | int | да | |
 | device | int | да | оборудование этого клиента |
-| defect_declared | string | да | неисправность со слов клиента |
+| defect_declared | string | нет | неисправность со слов клиента (может быть пустой) |
 | completeness | string | нет | |
 | appearance | string | нет | |
 | urgency | string | нет | default `normal` |
@@ -115,14 +117,20 @@ Query: `page`, `page_size`, `ordering` (`accepted_at`, `-accepted_at`, `promised
 | diagnosis | string | нет | |
 | technician | int\|null | нет | назначить сразу |
 
-Ответ 201: полная карточка (как GET by id), статус `accepted`, номер и штрихкод выданы
-сервером. Пишется начальный `StatusChange` (from пустой → `accepted`).
+Массовый приём (тот же URL): тело `{ client, items: [{ device, defect_declared?,
+completeness?, appearance? }, ...], urgency?, promised_at?, estimate?, discount?,
+warranty_days?, diagnosis?, technician? }`. Ответ 201: `{ items: [карточка, ...] }`.
+Повторяющееся оборудование в `items` — `duplicate_device`. Пустой `items` —
+`items_required` / ошибка сериализатора.
+
+Ответ 201 (одиночный): полная карточка (как GET by id), статус `accepted`, номер и штрихкод
+выданы сервером. Пишется начальный `StatusChange` (from пустой → `accepted`).
 
 Ошибки:
 | HTTP | code | rule | Когда |
 | --- | --- | --- | --- |
 | 400 | device_client_mismatch | | device не принадлежит client |
-| 400 | defect_required | | пустая неисправность |
+| 400 | duplicate_device | | одно оборудование дважды в массовом приёме |
 | 400 | invalid_urgency | | неизвестная срочность |
 | 400 | negative_amount | | estimate/discount < 0 |
 
@@ -393,7 +401,7 @@ Query: те же фильтры, что у списка, кроме пагина
 | order_closed | BR-20 | 400 | прав / works / parts / assign |
 | insufficient_stock | BR-02 | 400 | parts |
 | device_client_mismatch | | 400 | create |
-| defect_required | | 400 | create |
+| defect_required | | 400 | create (устарело — неисправность необязательна) |
 | work_type_inactive | | 400 | works |
 | lot_or_part_required | | 400 | parts |
 | non_positive_quantity | | 400 | works / parts |

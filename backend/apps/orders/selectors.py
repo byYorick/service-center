@@ -29,6 +29,15 @@ if TYPE_CHECKING:
 _ZERO = Value(Decimal("0.00"), output_field=DecimalField(max_digits=12, decimal_places=2))
 _MONEY = DecimalField(max_digits=12, decimal_places=2)
 
+# Совпадает с dashboard «Заказов в работе» (reports/selectors/operational.py).
+IN_PROGRESS_EXCLUDED_STATUSES = frozenset(
+    {
+        OrderStatus.ISSUED,
+        OrderStatus.DECLINED,
+        OrderStatus.IRREPARABLE,
+    }
+)
+
 
 @dataclass(frozen=True, slots=True)
 class OrderTotals:
@@ -197,7 +206,7 @@ def order_money(*, order: RepairOrder) -> OrderMoney:
 
 
 def annotate_list_totals(qs: QuerySet[RepairOrder]) -> QuerySet[RepairOrder]:
-    """Аннотация total для списка (BR-18), без декартова произведения works×parts."""
+    """Аннотация total/paid/debt для списка (BR-18/19), без декартова произведения."""
     works_sq = (
         OrderWork.objects.filter(order_id=OuterRef("pk"))
         .annotate(
@@ -217,9 +226,33 @@ def annotate_list_totals(qs: QuerySet[RepairOrder]) -> QuerySet[RepairOrder]:
         .annotate(s=Coalesce(Sum("line_total"), _ZERO))
         .values("s")[:1]
     )
+    paid_in_sq = (
+        Payment.objects.filter(
+            order_id=OuterRef("pk"),
+            kind__in=(PaymentKind.ADVANCE, PaymentKind.FINAL),
+        )
+        .values("order_id")
+        .annotate(s=Coalesce(Sum("amount"), _ZERO))
+        .values("s")[:1]
+    )
+    refund_sq = (
+        Payment.objects.filter(order_id=OuterRef("pk"), kind=PaymentKind.REFUND)
+        .values("order_id")
+        .annotate(s=Coalesce(Sum("amount"), _ZERO))
+        .values("s")[:1]
+    )
+    deposit_sq = (
+        Payment.objects.filter(order_id=OuterRef("pk"), kind=PaymentKind.DEPOSIT_APPLIED)
+        .values("order_id")
+        .annotate(s=Coalesce(Sum("amount"), _ZERO))
+        .values("s")[:1]
+    )
     return qs.annotate(
         _works_total=Coalesce(Subquery(works_sq, output_field=_MONEY), _ZERO),
         _parts_total=Coalesce(Subquery(parts_sq, output_field=_MONEY), _ZERO),
+        _paid_in=Coalesce(Subquery(paid_in_sq, output_field=_MONEY), _ZERO),
+        _refunds=Coalesce(Subquery(refund_sq, output_field=_MONEY), _ZERO),
+        _deposit_applied=Coalesce(Subquery(deposit_sq, output_field=_MONEY), _ZERO),
     )
 
 

@@ -12,8 +12,8 @@ import {
   Table,
   Tag,
   Typography,
-  notification,
 } from "antd";
+import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import Decimal from "decimal.js";
@@ -376,7 +376,7 @@ export function OrderLoanersPanel({ order }: Props) {
         }}
         onOk={() => issueForm.submit()}
         confirmLoading={issueLoaner.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Выдать"
         cancelText="Отмена"
         width={560}
@@ -457,7 +457,7 @@ export function OrderLoanersPanel({ order }: Props) {
         }}
         onOk={() => returnForm.submit()}
         confirmLoading={returnIssue.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Принять возврат"
         cancelText="Отмена"
       >
@@ -554,7 +554,7 @@ export function OrderLoanersPanel({ order }: Props) {
           }
         }}
         confirmLoading={exchangeIssue.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Подтвердить обмен"
         okButtonProps={{ danger: true }}
         cancelText="Отмена"
@@ -589,7 +589,7 @@ export function OrderLoanersPanel({ order }: Props) {
         }}
         onOk={() => lostForm.submit()}
         confirmLoading={lostIssue.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Зафиксировать утрату"
         okButtonProps={{ danger: true }}
         cancelText="Отмена"

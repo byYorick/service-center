@@ -16,14 +16,14 @@ import {
   Table,
   Tag,
   Typography,
-  notification,
 } from "antd";
+import { notification } from "@/shared/feedback";
 import type { InputRef } from "antd/es/input";
 import type { ColumnsType } from "antd/es/table";
 import Decimal from "decimal.js";
 import dayjs from "dayjs";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { offerDocumentPrint, useOpenDocument } from "@/api/hooks/useDocuments";
 import { useLots } from "@/api/hooks/useLots";
@@ -252,7 +252,7 @@ function SaleReturnModal({
       }}
       confirmLoading={loading}
       okText="Оформить возврат"
-      destroyOnClose
+      destroyOnHidden
       width={720}
     >
       <Space direction="vertical" size="middle" style={{ width: "100%" }}>
@@ -935,7 +935,7 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
           confirmLoading={voidSale.isPending}
           okText="Отменить проведение"
           okButtonProps={{ danger: true }}
-          destroyOnClose
+          destroyOnHidden
         >
           <Typography.Paragraph>
             Будут созданы обратные складские движения и обратная кассовая операция. При наличии
@@ -979,11 +979,13 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
 
 export function SaleDetailPage() {
   const { id } = useParams();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
   const createSale = useCreateSale();
   const [creating, setCreating] = useState(false);
+  const isNew = id === "new" || /\/sales\/new\/?$/.test(pathname);
 
-  if (id === "new") {
+  if (isNew) {
     return (
       <RoleGate
         permission={PERM_ADD_SALE}

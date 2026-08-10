@@ -15,7 +15,9 @@ export function ProtectedRoute({ children, permission }: ProtectedRouteProps) {
   if (isBootstrapping || isLoadingMe) {
     return (
       <Flex align="center" justify="center" style={{ minHeight: "40vh" }}>
-        <Spin size="large" tip="Загрузка…" />
+        <Spin size="large" tip="Загрузка…">
+          <div style={{ padding: 48 }} />
+        </Spin>
       </Flex>
     );
   }

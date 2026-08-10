@@ -1,0 +1,2059 @@
+{
+  "source": "report-skladsaki@zipkkk-2026-08-10-10-02-41.xls",
+  "categories": [
+    "G-250",
+    "G-500",
+    "G-546",
+    "G-23",
+    "G-826",
+    "Jetinno",
+    "Kit",
+    "Платежные",
+    "Общие"
+  ],
+  "parts": [
+    {
+      "article": "89012533",
+      "name": "Дистрибьютор G-546",
+      "unit": "шт",
+      "category": "G-546",
+      "warehouse_code": "00079",
+      "manufacturer_article": "89012533",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005347",
+      "name": "кофемолка Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005347",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005338",
+      "name": "Брювер 300 Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005338",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "20000521",
+      "name": "Бойлер G-250\\546 (100)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "20000521",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "8901363",
+      "name": "Кофемолка в сборе G-500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00118",
+      "manufacturer_article": "8901363",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "89011181",
+      "name": "Бойлер в сборе G-250",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "00157",
+      "manufacturer_article": "89011181",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005241",
+      "name": "Основная плата G-250\\546 (400)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005241",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "20000523",
+      "name": "Бойлер G-546D (120)",
+      "unit": "шт",
+      "category": "G-546",
+      "warehouse_code": "20000523",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "89012153",
+      "name": "Бойлер в сборе G-250D",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "5060051",
+      "manufacturer_article": "89012153",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005358",
+      "name": "89014084 Комплект клапанов подачи воды к бойлеру G23",
+      "unit": "шт",
+      "category": "G-23",
+      "warehouse_code": "200005358",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "9050606",
+      "name": "Заварочная камера G250/G546",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060085",
+      "manufacturer_article": "9050606",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005256",
+      "name": "Монетник J2000 (800)",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "200005256",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "9050605",
+      "name": "УЗК250",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "00116",
+      "manufacturer_article": "9050605",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005259",
+      "name": "ВТ-11 (830)",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "200005259",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "20000520",
+      "name": "двигатель кофемолки",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "20000520",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "89011179",
+      "name": "Кофемолка в сборе G-250",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "00156",
+      "manufacturer_article": "89011179",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "20000522",
+      "name": "Бойлер G-500 (110)",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "20000522",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "8901986",
+      "name": "Бойлер в сборе G-500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00072",
+      "manufacturer_article": "8901986",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060103",
+      "name": "МОНЕТНИК",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "5060103",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005242",
+      "name": "Основная плата G-500 (410)",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "200005242",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "8902413",
+      "name": "Кнопочная панель G-500 без дисплея",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00019",
+      "manufacturer_article": "8902413",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005234",
+      "name": "УЗК G-250\\546 (200)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005234",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "8500176",
+      "name": "Основная плата G-500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00032",
+      "manufacturer_article": "8500176",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060107",
+      "name": "КУПЮРОПРИЕМНИК ВТ-11",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "5060107",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "89011330",
+      "name": "Верхний поршень УЗК G-250/546 в сборе",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00175",
+      "manufacturer_article": "89011330",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005348",
+      "name": "бойлер Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005348",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "8800376",
+      "name": "Мотор каретки сдач",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00036",
+      "manufacturer_article": "8800376",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060177",
+      "name": "Кнопочная панель 500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "5060177",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060164",
+      "name": "ВТ-10",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "5060164",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "89011192",
+      "name": "Узел выдачи стаканов (УВС) 65-67мм G250",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "00111",
+      "manufacturer_article": "89011192",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "8901389",
+      "name": "УЗК500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00105",
+      "manufacturer_article": "8901389",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005258",
+      "name": "ВТ-10 (820)",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "200005258",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "8901648",
+      "name": "Узел выдачи стаканов (УВС) 65-67 мм G500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00103",
+      "manufacturer_article": "8901648",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060105",
+      "name": "КУПЮРОПРИЕМНИК ВТ-10",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "5060105",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005235",
+      "name": "УЗК G-500 (210)",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "200005235",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "88003179",
+      "name": "Редуктор с моторчиком",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00034",
+      "manufacturer_article": "88003179",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005328",
+      "name": "Чаша миксера Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005328",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005355",
+      "name": "датчик наличия стакана в нише Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005355",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "89011660",
+      "name": "Блок распределительных клапанов G-546",
+      "unit": "шт",
+      "category": "G-546",
+      "warehouse_code": "00171",
+      "manufacturer_article": "89011660",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005316",
+      "name": "0 Комплект носика выдачи напитков G-23",
+      "unit": "шт",
+      "category": "G-23",
+      "warehouse_code": "200005316",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005257",
+      "name": "Валидатор (810)",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "200005257",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005253",
+      "name": "Блок распределительных клапанов G-546 (710)",
+      "unit": "шт",
+      "category": "G-546",
+      "warehouse_code": "200005253",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060141",
+      "name": "Корпус клапана (аналог)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060141",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060104",
+      "name": "СКАНЕР",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "5060104",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5900091",
+      "name": "Мотор миксера G500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00098",
+      "manufacturer_article": "5900091",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005345",
+      "name": "помпа забора воды 24в Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005345",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005343",
+      "name": "термодатчик бойлера Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005343",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "8901645",
+      "name": "Поворотная рука выдачи продукта в сборе G-500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00114",
+      "manufacturer_article": "8901645",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "8901692",
+      "name": "Узел выдачи размешивателей в сборе",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00031",
+      "manufacturer_article": "8901692",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005252",
+      "name": "Блок распределительных клапанов G-250 (700)",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "200005252",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060170",
+      "name": "Блок клапанов 250",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "5060170",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005303",
+      "name": "Блок распределительных клапанов 250",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "200005303",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005353",
+      "name": "датчик наличия стакана в тубе Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005353",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060172",
+      "name": "кассета кешкода",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "5060172",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "7040153",
+      "name": "Колесо кривошипа кофеварки",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00087",
+      "manufacturer_article": "7040153",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005346",
+      "name": "привод выдачи стаканов Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005346",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5900103",
+      "name": "Двигатель шнека с редуктором (сахар, ингредиенты) G-250",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "00041",
+      "manufacturer_article": "5900103",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5900068",
+      "name": "Двигатель управления УЗК",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00107",
+      "manufacturer_article": "5900068",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005351",
+      "name": "клапана на Джетино 24\\25",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005351",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060060/9050540",
+      "name": "Реле термостата бойлера",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00014",
+      "manufacturer_article": "5060060/9050540",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005337",
+      "name": "(911) Усиленная Антенна",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005337",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005302",
+      "name": "Лоток G500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "200005302",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "88001272",
+      "name": "Насос (помпа) ULKA",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00004",
+      "manufacturer_article": "88001272",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "89011180",
+      "name": "Мотор миксера для G-250/546",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00017",
+      "manufacturer_article": "89011180",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060132",
+      "name": "кабель для кэшкода",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "5060132",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5900059",
+      "name": "Двигатель вытяжки с улиткой",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00077",
+      "manufacturer_article": "5900059",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5402013",
+      "name": "Дисплей кнопочной панели G500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00021",
+      "manufacturer_article": "5402013",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005349",
+      "name": "мотор выдачи ингредиентов Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005349",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060078",
+      "name": "Антенна магнитная \"Триада-МА 993 SOTA\" разъём SMA",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060078",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060066",
+      "name": "Электросчётчик",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060066",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005299",
+      "name": "Мотор миксера Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005299",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5080000",
+      "name": "Счетчик расхода воды",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00013",
+      "manufacturer_article": "5080000",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060158",
+      "name": "стекло Kitpos Lite",
+      "unit": "шт",
+      "category": "Kit",
+      "warehouse_code": "5060158",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005356",
+      "name": "кабель Necta",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005356",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060087",
+      "name": "Стекло KitPos",
+      "unit": "шт",
+      "category": "Kit",
+      "warehouse_code": "5060087",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "7000365",
+      "name": "Воронка для пакета сбора отходов",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00033",
+      "manufacturer_article": "7000365",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005332",
+      "name": "Блок питания 12в12а",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005332",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5071012",
+      "name": "Вставка большого клапана",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00093",
+      "manufacturer_article": "5071012",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005240",
+      "name": "УВР (340)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005240",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005341",
+      "name": "счетчик воды Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005341",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "1930007",
+      "name": "Ситечко УЗК G-500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00109",
+      "manufacturer_article": "1930007",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005261",
+      "name": "Кассета ВТ-10 (850)",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "200005261",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "8590104",
+      "name": "Плата расширительного бачка",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00052",
+      "manufacturer_article": "8590104",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005354",
+      "name": "воронка миксера Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005354",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005281",
+      "name": "Воронка сдачи монет",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005281",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5403418",
+      "name": "Датчик температуры бойлера",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00022",
+      "manufacturer_article": "5403418",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "89011735",
+      "name": "Ситечко УЗК G250\\546",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00056",
+      "manufacturer_article": "89011735",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005344",
+      "name": "термореле бойлера Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005344",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "1405000",
+      "name": "Фертовое кольцо кофемолки",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060128",
+      "manufacturer_article": "1405000",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005327",
+      "name": "пенал для палочек",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005327",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005315",
+      "name": "Электронные компоненты",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005315",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005350",
+      "name": "комплект сальников для брювера 300 Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005350",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "7000514",
+      "name": "\"Рука\" подачи стакана 65-67мм G-250",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "00112",
+      "manufacturer_article": "7000514",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "1856017",
+      "name": "Латунный валик заварочной камеры",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00140",
+      "manufacturer_article": "1856017",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005342",
+      "name": "воздушный фильтр Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005342",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005361",
+      "name": "Флешка",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005361",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "7040088, 8710007",
+      "name": "Шестеренка привода каретки монетника",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "00040",
+      "manufacturer_article": "7040088, 8710007",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060071",
+      "name": "Блок питания 12В 35Вт",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060071",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005308",
+      "name": "ершик",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005308",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "REM9 ULKA",
+      "name": "Ремкомплект помпы Ulka с грибком",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00124",
+      "manufacturer_article": "REM9 ULKA",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "1010259",
+      "name": "Скоба-фиксатор",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00180",
+      "manufacturer_article": "1010259",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "2200022",
+      "name": "Бумага калибровочная",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00048",
+      "manufacturer_article": "2200022",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "7000500",
+      "name": "Сальник миксера G 250/546",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00085",
+      "manufacturer_article": "7000500",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "7000350",
+      "name": "Сальник миксера G 500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00076",
+      "manufacturer_article": "7000350",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "1402020",
+      "name": "Прокладка бойлера 83X3.5 mm",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00008",
+      "manufacturer_article": "1402020",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "1402003",
+      "name": "прокладка поршня УЗК 29.74X3.53 mm",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00009",
+      "manufacturer_article": "1402003",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060154",
+      "name": "чехол корпуса редуктора монетника",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "5060154",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "1402045",
+      "name": "Сальник миксера нового образца 4мм G-XXX",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00150",
+      "manufacturer_article": "1402045",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "1620067",
+      "name": "Пружина УЗК",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00062",
+      "manufacturer_article": "1620067",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "8901871",
+      "name": "Водозаборный фильтр",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00097",
+      "manufacturer_article": "8901871",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005340",
+      "name": "крыльчатка миксера Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005340",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005364",
+      "name": "Сим-карты (913)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005364",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060014",
+      "name": "Микропереключатель (5А)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00121",
+      "manufacturer_article": "5060014",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060052",
+      "name": "Ремкомплект вставки большой",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060052",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "7000387",
+      "name": "Балансир узла обнаружения стаканов",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00057",
+      "manufacturer_article": "7000387",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005339",
+      "name": "сальник миксера Джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005339",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "1402006",
+      "name": "Прокладка корпуса миксера 32.99 X 2.62 G-250/500/546",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "00011",
+      "manufacturer_article": "1402006",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "1402002",
+      "name": "Прокладка штока УЗК под пружину 6*2 mm G-500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00010",
+      "manufacturer_article": "1402002",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "1402032",
+      "name": "Прокладка штока УЗК 6,02x2,62 (546/250)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00102",
+      "manufacturer_article": "1402032",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "1402021",
+      "name": "Прокладка клапана эспрессо УЗК (вход) 3.63 х 2.62 MM",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00101",
+      "manufacturer_article": "1402021",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "1402011",
+      "name": "Прокладка под термодатчик/ТЭН 10*3",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00095",
+      "manufacturer_article": "1402011",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005305",
+      "name": "кнопочная панель 250",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "200005305",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060173",
+      "name": "кассета ВТ11",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "5060173",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5030007",
+      "name": "Катушка большого клапана 14VA",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00065",
+      "manufacturer_article": "5030007",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "00119",
+      "name": "Кассета КП ВТ-10",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "00119",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060124",
+      "name": "Кнопка для сиропной станции",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060124",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "7300019/7000496",
+      "name": "Крыльчатка миксера G-250/546",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00126",
+      "manufacturer_article": "7300019/7000496",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005268",
+      "name": "Kit Box Master(902)",
+      "unit": "шт",
+      "category": "Kit",
+      "warehouse_code": "200005268",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "1403006",
+      "name": "Обратный клапан",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00015",
+      "manufacturer_article": "1403006",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005244",
+      "name": "Дисплей G-250 (500)",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "200005244",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "88001556",
+      "name": "Двигатель шнека растворимых ингредиентов G500 (65 RPM)",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00074",
+      "manufacturer_article": "88001556",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "7030183",
+      "name": "Дозатор поршня УЗК",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00161",
+      "manufacturer_article": "7030183",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060148",
+      "name": "Дистрибьютор G-826 (2 на УЗК)",
+      "unit": "шт",
+      "category": "G-826",
+      "warehouse_code": "5060148",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060121",
+      "name": "Антенна SW-1012-8",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060121",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005236",
+      "name": "УВС G-250\\546 (300)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005236",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060157",
+      "name": "Экран kit box",
+      "unit": "шт",
+      "category": "Kit",
+      "warehouse_code": "5060157",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060125",
+      "name": "Мембранный насос для сиропной станции",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060125",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "7050057",
+      "name": "Накладка канала приёма монет",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00086",
+      "manufacturer_article": "7050057",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005270",
+      "name": "KitReader(904)",
+      "unit": "шт",
+      "category": "Kit",
+      "warehouse_code": "200005270",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "00120",
+      "name": "Кассета КП ВТ-11",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "00120",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060079",
+      "name": "KIT BOX с кабелем MDB + ридер KIT-POS",
+      "unit": "шт",
+      "category": "Kit",
+      "warehouse_code": "5060079",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "89011961",
+      "name": "Корпус УВР+шестерня",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00035",
+      "manufacturer_article": "89011961",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "1403022",
+      "name": "Входной штуцер бойлера G-500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00067",
+      "manufacturer_article": "1403022",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "7040094",
+      "name": "Накладки на кнопки G-500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00073",
+      "manufacturer_article": "7040094",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005245",
+      "name": "Дисплей G-500 (510)",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "200005245",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005239",
+      "name": "УВС G-250\\546 67-69 (330)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005239",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005298",
+      "name": "Основная плата 250\\546",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005298",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "7050051",
+      "name": "Накладка картридера",
+      "unit": "шт",
+      "category": "Kit",
+      "warehouse_code": "00024",
+      "manufacturer_article": "7050051",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005279",
+      "name": "Кабель KitPos Lite(906)",
+      "unit": "шт",
+      "category": "Kit",
+      "warehouse_code": "200005279",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060144",
+      "name": "нижняя воронка миксера",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060144",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005329",
+      "name": "Губка вытяжки Jetinno",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005329",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5071015",
+      "name": "Малый клапан бойлера для G-500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00016",
+      "manufacturer_article": "5071015",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "1402005",
+      "name": "Прокладка шнека тубы для G-250/500/546 18.72*2.62",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "00167",
+      "manufacturer_article": "1402005",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "1700010",
+      "name": "Плоская прокладка растворимой группы G250/546",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060099",
+      "manufacturer_article": "1700010",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5040004",
+      "name": "Предохранитель 5*20 10А 250v",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00049",
+      "manufacturer_article": "5040004",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005282",
+      "name": "Секция тубы ингридиентов",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005282",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005246",
+      "name": "Кнопочная панель G-250 (520)",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "200005246",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005273",
+      "name": "Кабель Kit Box Master(907)",
+      "unit": "шт",
+      "category": "Kit",
+      "warehouse_code": "200005273",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "1402017",
+      "name": "Прокладка регулировочной гайки кофемолки",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060102",
+      "manufacturer_article": "1402017",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060112",
+      "name": "Сиропная станция",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060112",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060057",
+      "name": "Передняя панель пластмассовая G-500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "5060057",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005274",
+      "name": "Кабель usb-a type-c(908)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005274",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "00172",
+      "name": "Микропереключатель двигателя шнека с редуктором G250/G546",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00172",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005283",
+      "name": "Секция тубы молока",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005283",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060156",
+      "name": "шланг миксера силиконовый",
+      "unit": "м",
+      "category": "Общие",
+      "warehouse_code": "5060156",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060086",
+      "name": "Ридер KitPos",
+      "unit": "шт",
+      "category": "Kit",
+      "warehouse_code": "5060086",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005276",
+      "name": "Двигатель управления УЗК(220)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005276",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005334",
+      "name": "Зерновая секция водораспределителя, G-250D",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "200005334",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005237",
+      "name": "УВС G-500 (310)",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "200005237",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060096",
+      "name": "Шестерня двигателя управления УЗК",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060096",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005254",
+      "name": "Дистрибьютор G-546 (720)",
+      "unit": "шт",
+      "category": "G-546",
+      "warehouse_code": "200005254",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "00176",
+      "name": "Двигатель шнека сахара G500 (45 RPM)",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00176",
+      "manufacturer_article": "88001556",
+      "article_source": "code_dup"
+    },
+    {
+      "article": "200005285",
+      "name": "Сиропная встраиваемая одиночная(740)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005285",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005280",
+      "name": "Антенна (910)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005280",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5418021",
+      "name": "Твердотельное реле",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00165",
+      "manufacturer_article": "5418021",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005277",
+      "name": "Поворотная рука выдачи продукта в сборе G-500(350)",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "200005277",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005248",
+      "name": "Кнопочная панель G-546 (540)",
+      "unit": "шт",
+      "category": "G-546",
+      "warehouse_code": "200005248",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5030008",
+      "name": "Катушка малого клапана 10VA",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00006",
+      "manufacturer_article": "5030008",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "7000290",
+      "name": "Крыльчатка миксера G-500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00038",
+      "manufacturer_article": "7000290",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060092",
+      "name": "Тепловентилятор 2кВт",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060092",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "7000357",
+      "name": "Корпус кофемолки",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00110",
+      "manufacturer_article": "7000357",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "1900065",
+      "name": "Замок STS с ключем",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00012",
+      "manufacturer_article": "1900065",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060174",
+      "name": "УВС250 67-69",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "5060174",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060180",
+      "name": "кассета ВТ10",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "5060180",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5402020",
+      "name": "Дисплей кнопочной панели G-250",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "00183",
+      "manufacturer_article": "5402020",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060081",
+      "name": "Kit Pos Master телеметрия+эквайринг",
+      "unit": "шт",
+      "category": "Kit",
+      "warehouse_code": "5060081",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060142",
+      "name": "Kitpos Lite в комплекте с кабелем MDB",
+      "unit": "шт",
+      "category": "Kit",
+      "warehouse_code": "5060142",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5040037",
+      "name": "Предохранитель 6,3*32 FU-F-GSA15",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00050",
+      "manufacturer_article": "5040037",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005260",
+      "name": "Кешкод (840)",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "200005260",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005286",
+      "name": "Кабель KitPos Master(905)",
+      "unit": "шт",
+      "category": "Kit",
+      "warehouse_code": "200005286",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005304",
+      "name": "кассета кешкод",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "200005304",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "6830000",
+      "name": "Станина крепления жерновов G500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00153",
+      "manufacturer_article": "6830000",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060117",
+      "name": "Камера видеонаблюдения",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060117",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005363",
+      "name": "Прокладка поршня УЗК увеличенная",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005363",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "7040222",
+      "name": "Накладка кнопки G-250/546",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060072",
+      "manufacturer_article": "7040222",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5081001",
+      "name": "ТЭН 1000w220B",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00039",
+      "manufacturer_article": "5081001",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "1403010",
+      "name": "муфта переходная G500",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "00051",
+      "manufacturer_article": "1403010",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005296",
+      "name": "Шестерня привода ингридиентов",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005296",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "1402022",
+      "name": "Прокладка под датчик температуры 9,25*1,78",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00106",
+      "manufacturer_article": "1402022",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060194",
+      "name": "туба 10р",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060194",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005294",
+      "name": "WiFI модуль (912)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005294",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "89012597",
+      "name": "Трубка Bluetec",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060075",
+      "manufacturer_article": "89012597",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "8901313",
+      "name": "Расширительный бачок",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00166",
+      "manufacturer_article": "8901313",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005249",
+      "name": "Кофемолка G-250 (600)",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "200005249",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "7030181",
+      "name": "Опора шатуна заварочной камеры",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00139",
+      "manufacturer_article": "7030181",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "1403004",
+      "name": "Штуцер бойлера G250",
+      "unit": "шт",
+      "category": "G-250",
+      "warehouse_code": "5060116",
+      "manufacturer_article": "1403004",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060169",
+      "name": "Кассета ВТ11",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "5060169",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "00170",
+      "name": "Основная плата G-250/G546 с дистрибьюторо",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "00170",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060183",
+      "name": "УВС826",
+      "unit": "шт",
+      "category": "G-826",
+      "warehouse_code": "5060183",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "00174",
+      "name": "Шланг силиконовый",
+      "unit": "м",
+      "category": "Общие",
+      "warehouse_code": "00174",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "89013349",
+      "name": "Узел выдачи стаканов (УВС) 80мм, G-826",
+      "unit": "шт",
+      "category": "G-826",
+      "warehouse_code": "5060083",
+      "manufacturer_article": "89013349",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "200005265",
+      "name": "KitPos Master(900)",
+      "unit": "шт",
+      "category": "Kit",
+      "warehouse_code": "200005265",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005262",
+      "name": "Кассета ВТ-11 (860)",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "200005262",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005243",
+      "name": "Основная плата G-250\\546D (420)",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005243",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "00152",
+      "name": "Кассета CashCode",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "00152",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005335",
+      "name": "рем комплект на руку выдачи  джетино",
+      "unit": "шт",
+      "category": "Jetinno",
+      "warehouse_code": "200005335",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "1402000",
+      "name": "Прокладка корпуса клапана",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060101",
+      "manufacturer_article": "1402000",
+      "article_source": "manufacturer"
+    },
+    {
+      "article": "5060176",
+      "name": "Кнопочная панель 546",
+      "unit": "шт",
+      "category": "G-546",
+      "warehouse_code": "5060176",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005266",
+      "name": "KitPos Lite(901)",
+      "unit": "шт",
+      "category": "Kit",
+      "warehouse_code": "200005266",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060160",
+      "name": "защита от дерганья стаканов",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060160",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060123",
+      "name": "Внешний блок питания 12v для сиропной станции",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "5060123",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060106",
+      "name": "КУПЮРОПРИЕМНИК КЭШ-КОД",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "5060106",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005250",
+      "name": "Кофемолка G-500 (610)",
+      "unit": "шт",
+      "category": "G-500",
+      "warehouse_code": "200005250",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005292",
+      "name": "рем комлект бойлера G23",
+      "unit": "шт",
+      "category": "G-23",
+      "warehouse_code": "200005292",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "5060163",
+      "name": "ВТ-11",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "5060163",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005289",
+      "name": "Датчик наличия стакана для Bluetec Jofemar",
+      "unit": "шт",
+      "category": "Общие",
+      "warehouse_code": "200005289",
+      "manufacturer_article": null,
+      "article_source": "code"
+    },
+    {
+      "article": "200005263",
+      "name": "Кассета кешкода (870)",
+      "unit": "шт",
+      "category": "Платежные",
+      "warehouse_code": "200005263",
+      "manufacturer_article": null,
+      "article_source": "code"
+    }
+  ]
+}

@@ -1,4 +1,5 @@
-import { Button, notification } from "antd";
+import { Button } from "antd";
+import { notification } from "@/shared/feedback";
 import { FilePdfOutlined } from "@ant-design/icons";
 import {
   DOCUMENT_TYPE_LABELS,

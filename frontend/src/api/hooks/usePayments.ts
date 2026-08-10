@@ -54,6 +54,23 @@ export function usePayOrder(orderId: number) {
   });
 }
 
+/** Оплата произвольного заказа (окно выдачи — несколько готовых). */
+export function usePayAnyOrder() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ orderId, ...payload }: OrderPaymentWrite & { orderId: number }) => {
+      const { data } = await apiClient.post<OrderPaymentMutationResult>(
+        `/orders/${orderId}/payments/`,
+        payload,
+      );
+      return data;
+    },
+    onSuccess: async (_data, variables) => {
+      await invalidateOrderPayments(queryClient, variables.orderId);
+    },
+  });
+}
+
 export function useRefundOrder(orderId: number) {
   const queryClient = useQueryClient();
   return useMutation({

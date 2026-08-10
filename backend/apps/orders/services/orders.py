@@ -166,13 +166,6 @@ def _validate_create_inputs(
             fields={"urgency": ["Выберите допустимое значение"]},
         )
     defect = defect_declared.strip()
-    if not defect:
-        raise BusinessRuleViolation(
-            "Укажите заявленную неисправность",
-            code="defect_required",
-            rule="",
-            fields={"defect_declared": ["Обязательное поле"]},
-        )
     if technician is not None and user_role(technician) != ROLE_TECHNICIAN:
         raise BusinessRuleViolation(
             "Назначить можно только пользователя с ролью мастера",
@@ -237,7 +230,7 @@ def create(
     *,
     client: Client,
     device: Device,
-    defect_declared: str,
+    defect_declared: str = "",
     receptionist: User,
     completeness: str = "",
     appearance: str = "",
@@ -275,6 +268,71 @@ def create(
     )
 
 
+@transaction.atomic
+def create_many(
+    *,
+    client: Client,
+    items: list[dict],
+    receptionist: User,
+    urgency: str = OrderUrgency.NORMAL,
+    promised_at: datetime | None = None,
+    estimate: Decimal | str | None = None,
+    discount: Decimal | str | None = None,
+    warranty_days: int | None = None,
+    diagnosis: str = "",
+    technician: User | None = None,
+) -> list[RepairOrder]:
+    """Массовый приём: один клиент, несколько аппаратов — атомарно."""
+    if not items:
+        raise BusinessRuleViolation(
+            "Добавьте хотя бы одно оборудование",
+            code="items_required",
+            rule="",
+            fields={"items": ["Добавьте хотя бы одну позицию"]},
+        )
+    device_ids = [item["device"].pk for item in items]
+    if len(device_ids) != len(set(device_ids)):
+        raise BusinessRuleViolation(
+            "Одно оборудование нельзя принять дважды в одном приёме",
+            code="duplicate_device",
+            rule="",
+            fields={"items": ["Уберите повторяющееся оборудование"]},
+        )
+    estimate_amount = _as_money(estimate, field="estimate")
+    discount_amount = _as_money(discount, field="discount") or Decimal("0.00")
+    warranty = _default_warranty_days() if warranty_days is None else warranty_days
+    created: list[RepairOrder] = []
+    for item in items:
+        device: Device = item["device"]
+        defect = _validate_create_inputs(
+            client=client,
+            device=device,
+            defect_declared=str(item.get("defect_declared", "")),
+            urgency=urgency,
+            technician=technician,
+        )
+        created.append(
+            _create_order_row(
+                client=client,
+                device=device,
+                defect=defect,
+                receptionist=receptionist,
+                completeness=str(item.get("completeness", "")),
+                appearance=str(item.get("appearance", "")),
+                urgency=urgency,
+                promised_at=promised_at,
+                estimate_amount=estimate_amount,
+                discount_amount=discount_amount,
+                warranty_days=warranty,
+                diagnosis=diagnosis,
+                technician=technician,
+                warranty_of=None,
+                status_comment="Приём оборудования",
+            )
+        )
+    return created
+
+
 def _assert_warranty_source_eligible(*, source: RepairOrder) -> None:
     if source.status != OrderStatus.ISSUED:
         logger.info("warranty_return not_issued order=%s status=%s", source.pk, source.status)
@@ -308,7 +366,7 @@ def open_warranty_return(
     *,
     order: RepairOrder,
     user: User,
-    defect_declared: str,
+    defect_declared: str = "",
     completeness: str = "",
     appearance: str = "",
     urgency: str = OrderUrgency.NORMAL,
@@ -460,3 +518,52 @@ def update(*, order: RepairOrder, **fields: object) -> RepairOrder:
 
     order.save()
     return order
+
+
+def bulk_transition(
+    *,
+    order_ids: list[int],
+    to_status: str,
+    user: User,
+    comment: str = "",
+    issued_with_debt: bool = False,
+) -> dict[str, list]:
+    """Переход статусов по списку id: каждый заказ отдельно (частичный успех ок)."""
+    from apps.orders import selectors
+
+    succeeded: list[int] = []
+    failed: list[dict[str, object]] = []
+    visible = {
+        order.pk: order for order in selectors.orders_visible_to(user=user).filter(pk__in=order_ids)
+    }
+    for order_id in order_ids:
+        order = visible.get(order_id)
+        if order is None:
+            failed.append(
+                {
+                    "id": order_id,
+                    "detail": "Заказ не найден или недоступен",
+                    "code": "not_found",
+                    "rule": "BR-40",
+                }
+            )
+            continue
+        try:
+            transition(
+                order=order,
+                to_status=to_status,
+                user=user,
+                comment=comment,
+                issued_with_debt=issued_with_debt,
+            )
+            succeeded.append(order_id)
+        except BusinessRuleViolation as exc:
+            failed.append(
+                {
+                    "id": order_id,
+                    "detail": exc.detail,
+                    "code": exc.code,
+                    "rule": exc.rule,
+                }
+            )
+    return {"succeeded": succeeded, "failed": failed}

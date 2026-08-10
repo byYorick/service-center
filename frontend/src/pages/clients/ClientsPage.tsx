@@ -1,15 +1,5 @@
-import {
-  Button,
-  Form,
-  Input,
-  Modal,
-  Select,
-  Space,
-  Switch,
-  Tag,
-  Typography,
-  notification,
-} from "antd";
+import { Button, Form, Input, Modal, Select, Space, Tag, Typography } from "antd";
+import { notification } from "@/shared/feedback";
 import { PlusOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -26,54 +16,11 @@ import { RoleGate } from "@/components/RoleGate";
 import { applyApiFieldErrors } from "@/shared/form";
 import { CLIENT_KIND_LABELS, CLIENT_KIND_OPTIONS } from "@/shared/labels";
 import { PERM_ADD_CLIENT, PERM_CHANGE_CLIENT, PERM_DELETE_CLIENT } from "@/shared/permissions";
+import { ClientFormFields } from "./ClientFormFields";
 
 const FILTER_KEYS = ["kind", "is_active"];
 
 type ClientFormValues = ClientWrite;
-
-function ClientFormFields({ kind }: { kind?: ClientKind }) {
-  const isOrganization = kind === "organization";
-  return (
-    <>
-      <Form.Item name="kind" label="Вид" rules={[{ required: true, message: "Укажите вид" }]}>
-        <Select options={CLIENT_KIND_OPTIONS} />
-      </Form.Item>
-      <Form.Item
-        name="name"
-        label={isOrganization ? "Наименование" : "ФИО"}
-        rules={[{ required: true, message: "Укажите название" }]}
-      >
-        <Input />
-      </Form.Item>
-      <Form.Item name="phone" label="Телефон">
-        <Input placeholder="+7…" />
-      </Form.Item>
-      <Form.Item name="email" label="Email">
-        <Input />
-      </Form.Item>
-      {isOrganization ? (
-        <>
-          <Form.Item
-            name="inn"
-            label="ИНН"
-            rules={[{ required: true, message: "Для организации укажите ИНН" }]}
-          >
-            <Input />
-          </Form.Item>
-          <Form.Item name="legal_address" label="Юридический адрес">
-            <Input.TextArea rows={2} />
-          </Form.Item>
-        </>
-      ) : null}
-      <Form.Item name="note" label="Комментарий">
-        <Input.TextArea rows={2} />
-      </Form.Item>
-      <Form.Item name="is_active" label="Активен" valuePropName="checked">
-        <Switch />
-      </Form.Item>
-    </>
-  );
-}
 
 export function ClientsPage() {
   const { params, apiParams, setPage, setOrdering, setSearch, setFilter } = useDataTableParams({
@@ -243,7 +190,7 @@ export function ClientsPage() {
         }}
         onOk={() => createForm.submit()}
         confirmLoading={createClient.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Создать"
         cancelText="Отмена"
       >
@@ -277,7 +224,7 @@ export function ClientsPage() {
         }}
         onOk={() => editForm.submit()}
         confirmLoading={updateClient.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Сохранить"
         cancelText="Отмена"
       >

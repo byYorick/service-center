@@ -1,4 +1,5 @@
-import { Alert, Button, Descriptions, Space, Typography, notification } from "antd";
+import { Alert, Button, Descriptions, Space, Typography } from "antd";
+import { notification } from "@/shared/feedback";
 import { ExperimentOutlined, ScanOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";

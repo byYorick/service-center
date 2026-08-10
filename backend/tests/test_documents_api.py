@@ -172,6 +172,21 @@ def test_acceptance_receipt_pdf_200(api: APIClient, documents_perms) -> None:
 
 
 @pytest.mark.django_db
+def test_acceptance_receipt_accepts_pdf_header(api: APIClient, documents_perms) -> None:
+    """Фронт шлёт Accept: application/pdf — не должно быть 406 Not Acceptable."""
+    user = make_receptionist()
+    order = _create_order(receptionist=user)
+    response = api.get(
+        f"/api/v1/documents/{DocumentType.ACCEPTANCE_RECEIPT}/{order.pk}.pdf",
+        HTTP_ACCEPT="application/pdf",
+        **_auth(user),
+    )
+    assert response.status_code == 200
+    assert response["Content-Type"] == "application/pdf"
+    assert response.content.startswith(b"%PDF-")
+
+
+@pytest.mark.django_db
 def test_foreign_order_404_for_technician(api: APIClient, documents_perms) -> None:
     tech_a = make_technician(username="tech-a-docs")
     tech_b = make_technician(username="tech-b-docs")

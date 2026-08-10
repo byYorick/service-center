@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from django.db import transaction
 
@@ -14,9 +14,19 @@ from apps.warehouse.services import stock as stock_service
 from apps.warehouse.services.consignment import ForeignPartInOrder, lot_owner_client
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from apps.accounts.models import User
     from apps.orders.models import RepairOrder
     from apps.warehouse.models import Part, StockLot
+
+
+class PartItemInput(TypedDict, total=False):
+    quantity: Decimal | str
+    lot: StockLot | None
+    part: Part | None
+    warehouse: Warehouse | None
+    price: Decimal | str | None
 
 
 def _as_money(value: Decimal | str, *, field: str) -> Decimal:
@@ -165,11 +175,13 @@ def add_part(
             fields={"lot": ["Укажите партию или номенклатуру"]},
         )
 
+    # Давальческие на consignment_zone — только партии владельца заказа (BR-10).
+    owner = order.client if wh.kind == WarehouseKind.CONSIGNMENT_ZONE else None
     allocations = stock_service.pick_lots_fifo(
         part=part,
         warehouse=wh,
         quantity=qty,
-        owner=None,
+        owner=owner,
     )
     created: list[OrderPart] = []
     for allocation in allocations:
@@ -181,6 +193,38 @@ def add_part(
                 warehouse=wh,
                 price=price,
                 user=user,
+            )
+        )
+    return created
+
+
+@transaction.atomic
+def add_parts(
+    *,
+    order: RepairOrder,
+    items: Sequence[PartItemInput],
+    user: User,
+) -> list[OrderPart]:
+    """Пакетное списание запчастей в одной транзакции (all-or-nothing)."""
+    if not items:
+        raise BusinessRuleViolation(
+            "Добавьте хотя бы одну позицию",
+            code="items_required",
+            rule="",
+            fields={"items": ["Добавьте хотя бы одну позицию"]},
+        )
+    ensure_order_editable(order)
+    created: list[OrderPart] = []
+    for item in items:
+        created.extend(
+            add_part(
+                order=order,
+                quantity=item["quantity"],
+                user=user,
+                lot=item.get("lot"),
+                part=item.get("part"),
+                warehouse=item.get("warehouse"),
+                price=item.get("price"),
             )
         )
     return created

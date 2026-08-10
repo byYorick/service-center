@@ -1,4 +1,4 @@
-import { Modal, notification } from "antd";
+import { notification, modal } from "@/shared/feedback";
 import { useMutation } from "@tanstack/react-query";
 import axios from "axios";
 import { getApiErrorDetail } from "../errors";
@@ -139,12 +139,22 @@ async function detailFromBlobError(error: unknown): Promise<string | null> {
 }
 
 /**
- * Скачивает PDF с Bearer-токеном и открывает blob URL в новой вкладке
- * (Content-Disposition: inline на API — просмотрщик браузера).
+ * Скачивает PDF с Bearer-токеном и открывает в новой вкладке.
+ * Вкладку открываем до await — иначе браузер блокирует как popup.
  */
 export function useOpenDocument() {
   return useMutation({
     mutationFn: async ({ type, id, query }: OpenDocumentArgs): Promise<string> => {
+      const preview = window.open("about:blank", "_blank");
+      if (preview) {
+        preview.opener = null;
+        try {
+          preview.document.title = "Загрузка документа…";
+        } catch {
+          // cross-origin / empty document — игнорируем
+        }
+      }
+
       try {
         const { data } = await apiClient.get<Blob>(documentPdfPath(type, id, query), {
           responseType: "blob",
@@ -155,14 +165,26 @@ export function useOpenDocument() {
           throw new Error(body.detail || "Не удалось открыть документ");
         }
         const url = URL.createObjectURL(data);
-        const opened = window.open(url, "_blank", "noopener,noreferrer");
-        if (!opened) {
-          URL.revokeObjectURL(url);
-          throw new Error("Браузер заблокировал открытие вкладки. Разрешите всплывающие окна.");
+
+        if (preview && !preview.closed) {
+          preview.location.replace(url);
+        } else {
+          // Popup всё же заблокирован — скачивание в текущей вкладке.
+          const anchor = document.createElement("a");
+          anchor.href = url;
+          anchor.download = `${type}-${id}.pdf`;
+          anchor.rel = "noopener";
+          document.body.appendChild(anchor);
+          anchor.click();
+          anchor.remove();
         }
+
         window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
         return url;
       } catch (error) {
+        if (preview && !preview.closed) {
+          preview.close();
+        }
         const fromBlob = await detailFromBlobError(error);
         if (fromBlob) {
           throw new Error(fromBlob);
@@ -182,7 +204,7 @@ export function offerDocumentPrint(
   target: OpenDocumentArgs,
 ): void {
   const title = DOCUMENT_TYPE_LABELS[target.type];
-  Modal.confirm({
+  modal.confirm({
     title: "Печать документа",
     content: `Открыть «${title}» для печати?`,
     okText: "Открыть PDF",

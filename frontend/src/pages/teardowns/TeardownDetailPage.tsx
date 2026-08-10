@@ -17,8 +17,8 @@ import {
   Table,
   Tag,
   Typography,
-  notification,
 } from "antd";
+import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import Decimal from "decimal.js";
 import dayjs from "dayjs";

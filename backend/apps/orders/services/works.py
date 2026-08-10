@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from django.db import transaction
 
@@ -10,8 +10,18 @@ from apps.orders.models import OrderWork
 from apps.orders.services.orders import ensure_order_editable
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from apps.accounts.models import User
     from apps.orders.models import RepairOrder, WorkType
+
+
+class WorkItemInput(TypedDict, total=False):
+    work_type: WorkType
+    quantity: Decimal | str
+    price: Decimal | str | None
+    discount: Decimal | str | None
+    performer: User | None
 
 
 def _as_money(value: Decimal | str, *, field: str) -> Decimal:
@@ -68,6 +78,38 @@ def add_work(
         discount=line_discount,
         performer=performer if performer is not None else order.technician,
     )
+
+
+@transaction.atomic
+def add_works(
+    *,
+    order: RepairOrder,
+    items: Sequence[WorkItemInput],
+    user: User,
+) -> list[OrderWork]:
+    """Пакетное добавление работ в одной транзакции (all-or-nothing)."""
+    if not items:
+        raise BusinessRuleViolation(
+            "Добавьте хотя бы одну позицию",
+            code="items_required",
+            rule="",
+            fields={"items": ["Добавьте хотя бы одну позицию"]},
+        )
+    ensure_order_editable(order)
+    created: list[OrderWork] = []
+    for item in items:
+        created.append(
+            add_work(
+                order=order,
+                work_type=item["work_type"],
+                user=user,
+                quantity=item.get("quantity", "1"),
+                price=item.get("price"),
+                discount=item.get("discount"),
+                performer=item.get("performer"),
+            )
+        )
+    return created
 
 
 @transaction.atomic

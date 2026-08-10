@@ -1,16 +1,5 @@
-import {
-  Alert,
-  Button,
-  Form,
-  Input,
-  Modal,
-  Select,
-  Space,
-  Switch,
-  Tag,
-  Typography,
-  notification,
-} from "antd";
+import { Alert, Button, Form, Input, Modal, Select, Space, Switch, Tag, Typography } from "antd";
+import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import { PlusOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -257,7 +246,7 @@ export function LoanersPage() {
         }}
         onOk={() => createForm.submit()}
         confirmLoading={createItem.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Поставить"
         cancelText="Отмена"
         width={560}

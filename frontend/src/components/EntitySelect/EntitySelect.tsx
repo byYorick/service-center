@@ -11,6 +11,8 @@ type EntitySelectProps = {
   disabled?: boolean;
   /** Доп. фильтры API (например client для складов). */
   params?: Record<string, string | number | boolean | undefined>;
+  /** Опции вне текущего поиска (например только что созданная сущность). */
+  extraOptions?: EntityOption[];
 };
 
 /**
@@ -24,10 +26,18 @@ export function EntitySelect({
   allowClear = true,
   disabled,
   params,
+  extraOptions,
 }: EntitySelectProps) {
   const [search, setSearch] = useState("");
   const query = useEntitySearch(entity, search, params);
-  const options = useMemo(() => query.data ?? [], [query.data]);
+  const options = useMemo(() => {
+    const fromSearch = query.data ?? [];
+    if (!extraOptions?.length) {
+      return fromSearch;
+    }
+    const seen = new Set(fromSearch.map((option) => option.value));
+    return [...extraOptions.filter((option) => !seen.has(option.value)), ...fromSearch];
+  }, [extraOptions, query.data]);
 
   const defaultPlaceholder =
     entity === "client"

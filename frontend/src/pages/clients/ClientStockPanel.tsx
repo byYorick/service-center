@@ -1,4 +1,5 @@
-import { Button, Form, Input, Modal, Select, Space, Tag, Typography, notification } from "antd";
+import { Button, Form, Input, Modal, Select, Space, Tag, Typography } from "antd";
+import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { PlusOutlined } from "@ant-design/icons";
@@ -241,7 +242,8 @@ export function ClientStockPanel({ clientId }: { clientId: number }) {
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
         <Typography.Text type="secondary">
-          Остатки давальческих по складам клиента и в зоне сервиса (BR-08…BR-12)
+          Остатки давальческих по складам клиента и в зоне сервиса (BR-08…BR-12). Несколько позиций
+          — одним приходом.
         </Typography.Text>
         <Space wrap>
           <Link to={`/clients/${clientId}/stock/reconciliation`}>Сверка остатков</Link>
@@ -254,7 +256,7 @@ export function ClientStockPanel({ clientId }: { clientId: number }) {
           {canManage ? (
             <Link to={`/clients/${clientId}/receipts/new`}>
               <Button type="primary" icon={<PlusOutlined />}>
-                Приход давальческих
+                Оформить приход
               </Button>
             </Link>
           ) : null}
@@ -296,9 +298,18 @@ export function ClientStockPanel({ clientId }: { clientId: number }) {
         }
       />
 
-      <Typography.Title level={5} style={{ margin: 0 }}>
-        Приходы
-      </Typography.Title>
+      <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
+        <Typography.Title level={5} style={{ margin: 0 }}>
+          Приходы
+        </Typography.Title>
+        {canManage ? (
+          <Link to={`/clients/${clientId}/receipts/new`}>
+            <Button size="small" icon={<PlusOutlined />}>
+              Новый приход (таблица)
+            </Button>
+          </Link>
+        ) : null}
+      </Space>
       <DataTable<ClientReceiptListItem>
         rowKey="id"
         columns={receiptColumns}
@@ -368,7 +379,7 @@ export function ClientStockPanel({ clientId }: { clientId: number }) {
         onCancel={() => setTakeRow(null)}
         onOk={() => takeForm.submit()}
         confirmLoading={takeForRepair.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Забрать"
         cancelText="Отмена"
       >
@@ -437,7 +448,7 @@ export function ClientStockPanel({ clientId }: { clientId: number }) {
         onCancel={() => setReturnRow(null)}
         onOk={() => returnForm.submit()}
         confirmLoading={returnStock.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Вернуть"
         cancelText="Отмена"
       >

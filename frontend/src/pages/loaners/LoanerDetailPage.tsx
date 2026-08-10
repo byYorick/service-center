@@ -11,8 +11,8 @@ import {
   Table,
   Tag,
   Typography,
-  notification,
 } from "antd";
+import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { useMemo, useState } from "react";
@@ -499,7 +499,7 @@ export function LoanerDetailPage() {
         }}
         onOk={() => partForm.submit()}
         confirmLoading={addPart.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Добавить"
         cancelText="Отмена"
       >
@@ -556,7 +556,7 @@ export function LoanerDetailPage() {
         }}
         onOk={() => workForm.submit()}
         confirmLoading={addWork.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Добавить"
         cancelText="Отмена"
       >
@@ -612,7 +612,7 @@ export function LoanerDetailPage() {
         }}
         onOk={() => writeOffForm.submit()}
         confirmLoading={writeOff.isPending}
-        destroyOnClose
+        destroyOnHidden
         okText="Списать"
         okButtonProps={{ danger: true }}
         cancelText="Отмена"

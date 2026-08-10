@@ -1,4 +1,4 @@
-import { notification } from "antd";
+import { notification } from "@/shared/feedback";
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";

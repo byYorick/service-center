@@ -3,19 +3,27 @@ import { apiClient } from "../client";
 import { keys } from "../keys";
 import { toSearchParams, type ListQueryParams } from "../listParams";
 import type {
+  BoardResponse,
+  BulkTransitionResult,
+  BulkTransitionWrite,
+  OrderBulkCreateResult,
+  OrderBulkCreateWrite,
   OrderCreateWrite,
   OrderPart,
   OrderPartWrite,
+  OrderPartsBulkResult,
   OrderStatusChange,
   OrderTransitionResult,
   OrderTransitionWrite,
   OrderUpdateWrite,
   OrderWork,
   OrderWorkWrite,
+  OrderWorksBulkResult,
   OpenWarrantyReturnWrite,
   PaginatedRepairOrderList,
   PaginatedStatusChangeList,
   RepairOrder,
+  TechnicianOption,
 } from "../types";
 
 async function invalidateOrder(queryClient: ReturnType<typeof useQueryClient>, id: number) {
@@ -27,13 +35,39 @@ async function invalidateOrder(queryClient: ReturnType<typeof useQueryClient>, i
   await queryClient.invalidateQueries({ queryKey: keys.lots.all });
 }
 
-export function useOrders(params?: ListQueryParams) {
+export function useOrders(params?: ListQueryParams, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: keys.orders.list(params),
+    enabled: options?.enabled ?? true,
     queryFn: async (): Promise<PaginatedRepairOrderList> => {
       const { data } = await apiClient.get<PaginatedRepairOrderList>("/orders/", {
         params: toSearchParams(params),
       });
+      return data;
+    },
+  });
+}
+
+export function useOrderBoard(params?: ListQueryParams, options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: keys.orders.board(params),
+    enabled: options?.enabled ?? true,
+    queryFn: async (): Promise<BoardResponse> => {
+      const { data } = await apiClient.get<BoardResponse>("/orders/board/", {
+        params: toSearchParams(params),
+      });
+      return data;
+    },
+  });
+}
+
+/** Активные мастера для назначения и фильтра (доступно приёмщику, не только admin). */
+export function useTechnicians(options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: keys.technicians.list,
+    enabled: options?.enabled ?? true,
+    queryFn: async (): Promise<TechnicianOption[]> => {
+      const { data } = await apiClient.get<TechnicianOption[]>("/orders/technicians/");
       return data;
     },
   });
@@ -71,6 +105,19 @@ export function useCreateOrder() {
   return useMutation({
     mutationFn: async (payload: OrderCreateWrite) => {
       const { data } = await apiClient.post<RepairOrder>("/orders/", payload);
+      return data;
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.orders.all });
+    },
+  });
+}
+
+export function useCreateOrdersBulk() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: OrderBulkCreateWrite) => {
+      const { data } = await apiClient.post<OrderBulkCreateResult>("/orders/", payload);
       return data;
     },
     onSuccess: async () => {
@@ -154,6 +201,21 @@ export function useAddOrderWork(orderId: number) {
   });
 }
 
+export function useAddOrderWorks(orderId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (items: OrderWorkWrite[]) => {
+      const { data } = await apiClient.post<OrderWorksBulkResult>(`/orders/${orderId}/works/`, {
+        items,
+      });
+      return data;
+    },
+    onSuccess: async () => {
+      await invalidateOrder(queryClient, orderId);
+    },
+  });
+}
+
 export function useRemoveOrderWork(orderId: number) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -182,6 +244,21 @@ export function useAddOrderPart(orderId: number) {
   });
 }
 
+export function useAddOrderParts(orderId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (items: OrderPartWrite[]) => {
+      const { data } = await apiClient.post<OrderPartsBulkResult>(`/orders/${orderId}/parts/`, {
+        items,
+      });
+      return data;
+    },
+    onSuccess: async () => {
+      await invalidateOrder(queryClient, orderId);
+    },
+  });
+}
+
 export function useRemoveOrderPart(orderId: number) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -190,6 +267,22 @@ export function useRemoveOrderPart(orderId: number) {
     },
     onSuccess: async () => {
       await invalidateOrder(queryClient, orderId);
+    },
+  });
+}
+
+export function useBulkTransitionOrders() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: BulkTransitionWrite) => {
+      const { data } = await apiClient.post<BulkTransitionResult>(
+        "/orders/bulk-transition/",
+        payload,
+      );
+      return data;
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.orders.all });
     },
   });
 }
