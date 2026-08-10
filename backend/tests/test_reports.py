@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from io import BytesIO
 
@@ -144,6 +144,41 @@ def test_avg_repair_time_by_device_kind() -> None:
     assert by_kind["Ноутбук"].orders_count == 2
     assert by_kind["Ноутбук"].avg_days == Decimal("5.00")
     assert by_kind["Телефон"].avg_days == Decimal("2.00")
+
+
+@pytest.mark.django_db
+def test_technician_output_period_uses_closed_at() -> None:
+    """Период technician-output — по closed_at, не accepted_at."""
+    tech = make_technician(username="tech-period")
+    wt = WorkTypeFactory(price="100.00")
+    in_period = timezone.now().replace(year=2026, month=3, day=15, hour=12)
+    out_period = timezone.now().replace(year=2026, month=1, day=10, hour=12)
+    order_in = RepairOrderFactory(
+        status=OrderStatus.IN_REPAIR,
+        technician=tech,
+        accepted_at=out_period,
+    )
+    order_out = RepairOrderFactory(
+        status=OrderStatus.IN_REPAIR,
+        technician=tech,
+        accepted_at=in_period,
+    )
+    works_service.add_work(order=order_in, work_type=wt, user=tech, performer=tech, quantity="2")
+    works_service.add_work(order=order_out, work_type=wt, user=tech, performer=tech, quantity="5")
+    type(order_in).objects.filter(pk=order_in.pk).update(
+        status=OrderStatus.ISSUED,
+        closed_at=in_period,
+    )
+    type(order_out).objects.filter(pk=order_out.pk).update(
+        status=OrderStatus.ISSUED,
+        closed_at=out_period,
+    )
+
+    period = ReportPeriod(date_from=date(2026, 3, 1), date_to=date(2026, 3, 31))
+    rows = {r.technician_id: r for r in reports.technician_output(period=period)}
+    assert tech.pk in rows
+    assert rows[tech.pk].works_total == Decimal("200.00")
+    assert rows[tech.pk].orders_count == 1
 
 
 @pytest.mark.django_db

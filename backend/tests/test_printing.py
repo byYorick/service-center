@@ -1,10 +1,12 @@
-"""Тесты этикеток и штрихкодов (BR-42, BR-43, BR-44)."""
+"""Тесты этикеток и штрихкодов (BR-42, BR-43, BR-44, BR-48)."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
+from django.db import IntegrityError, transaction
+from django.db.utils import IntegrityError as DjangoIntegrityError
 from django.utils import timezone
 from PIL import Image, ImageDraw
 
@@ -109,6 +111,22 @@ def test_br43_barcode_assigned_on_create_via_services() -> None:
     assert loaner.barcode.startswith("3")
     assert warehouse.barcode.startswith("4")
     assert barcode_service.assign_if_empty(order) == order.barcode
+
+
+@pytest.mark.django_db
+def test_br48_repair_order_barcode_unique_within_model() -> None:
+    """BR-48: barcode уникален в пределах RepairOrder (дубликат отклоняется)."""
+    RepairOrderFactory(barcode="1000000000099")
+    with pytest.raises((IntegrityError, DjangoIntegrityError)), transaction.atomic():
+        RepairOrderFactory(barcode="1000000000099")
+
+
+@pytest.mark.django_db
+def test_br48_stock_lot_barcode_unique_within_model() -> None:
+    """BR-48: barcode уникален в пределах StockLot (дубликат отклоняется)."""
+    StockLotFactory(barcode="2000000000099")
+    with pytest.raises((IntegrityError, DjangoIntegrityError)), transaction.atomic():
+        StockLotFactory(barcode="2000000000099")
 
 
 @pytest.mark.django_db

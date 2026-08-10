@@ -18,6 +18,7 @@ from apps.orders.models import ClosureType, OrderStatus
 from apps.orders.services import orders as orders_service
 from apps.orders.services import parts as parts_service
 from apps.orders.services import works as works_service
+from apps.reports import selectors as reports
 from apps.trade import selectors as trade_selectors
 from apps.trade.services import sales as sales_service
 from apps.trade.services import teardown as teardown_service
@@ -60,6 +61,12 @@ def test_scenario_ordinary_repair() -> None:
         defect_declared="Не включается",
         receptionist=receptionist,
     )
+    acceptance_pdf = render_document(
+        document_type=DocumentType.ACCEPTANCE_RECEIPT,
+        object_id=order.pk,
+    )
+    assert acceptance_pdf[:4] == b"%PDF"
+
     orders_service.assign_technician(order=order, user=receptionist, technician=technician)
 
     part = PartFactory(sale_price="200.00")
@@ -114,6 +121,17 @@ def test_scenario_ordinary_repair() -> None:
 
     pdf = render_document(document_type=DocumentType.WORK_ACT, object_id=order.pk)
     assert pdf[:4] == b"%PDF"
+
+    # После оплат: кассовая выручка и валовая прибыль согласованы с суммой заказа.
+    money = order_selectors.order_money(order=order)
+    revenue = reports.revenue()
+    margin = reports.gross_margin()
+    assert money.paid == Decimal("1200.00")
+    assert revenue.cash_revenue == Decimal("1200.00")
+    assert revenue.document_total == Decimal("1200.00")
+    assert margin.total_revenue == Decimal("1200.00")
+    assert margin.total_margin == Decimal("1150.00")  # 1200 − себестоимость партии 50
+    assert margin.total_margin == margin.total_revenue - margin.total_cost
 
 
 @pytest.mark.django_db

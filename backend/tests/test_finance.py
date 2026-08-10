@@ -532,3 +532,43 @@ def test_shift_report_matches_journal() -> None:
     assert report.expenses == Decimal("70.00")
     assert report.balance == cash_service.balance()
     assert report.balance == Decimal("480.00")
+
+
+@pytest.mark.django_db
+def test_br47_other_in_out_in_balance_not_in_revenue() -> None:
+    """BR-47 / BR-29: other_* входят в баланс кассы, но не в выручку смены."""
+    user = UserFactory()
+    cash_service.register(
+        direction=CashDirection.IN,
+        kind=CashKind.REPAIR_REVENUE,
+        amount="100.00",
+        method=PaymentMethod.CASH,
+        document_ref="order:br47",
+        user=user,
+    )
+    cash_service.register(
+        direction=CashDirection.IN,
+        kind=CashKind.OTHER_IN,
+        amount="40.00",
+        method=PaymentMethod.CASH,
+        document_ref="manual:br47-in",
+        user=user,
+        comment="Нашёл в кассе",
+    )
+    cash_service.register(
+        direction=CashDirection.OUT,
+        kind=CashKind.OTHER_OUT,
+        amount="15.00",
+        method=PaymentMethod.CASH,
+        document_ref="manual:br47-out",
+        user=user,
+        comment="Хознужды",
+    )
+
+    report = cash_service.shift_report()
+    assert report.revenue == Decimal("100.00")
+    assert report.other_in == Decimal("40.00")
+    assert report.expenses == Decimal("15.00")
+    assert cash_service.revenue() == Decimal("100.00")
+    assert cash_service.balance() == Decimal("125.00")
+    assert report.balance == Decimal("125.00")

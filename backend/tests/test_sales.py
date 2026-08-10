@@ -336,3 +336,44 @@ def test_posted_sale_immutable() -> None:
         sales_service.add_item(sale=posted, lot=lot, quantity=Decimal("1"))
     assert exc.value.code == "sale_not_draft"
     assert exc.value.rule == "AR-08"
+
+
+@pytest.mark.django_db
+def test_br45_sale_draft_post_void_semantics() -> None:
+    """BR-45: черновик без движений; post создаёт; void обратные; posted не редактируется."""
+    user = UserFactory()
+    main = service_main_warehouse()
+    lot = _receive_lot(quantity=Decimal("5"), unit_cost="40.00", sale_price="100.00", user=user)
+
+    draft = sales_service.create_draft(user=user)
+    sales_service.add_item(sale=draft, lot=lot, quantity=Decimal("2"), price="100.00")
+    assert draft.status == SaleStatus.DRAFT
+    assert StockMovement.objects.filter(document_ref=f"sale:{draft.pk}").count() == 0
+    assert Payment.objects.filter(sale=draft).count() == 0
+    assert stock_selectors.lot_balance(lot, warehouse=main, owner=None) == Decimal("5")
+
+    posted = sales_service.post(sale=draft, user=user)
+    assert posted.status == SaleStatus.POSTED
+    assert StockMovement.objects.filter(
+        kind=MovementKind.SALE_OUT,
+        document_ref=f"sale:{posted.pk}",
+    ).exists()
+    payment = Payment.objects.get(sale=posted)
+    assert payment.cash_transaction_id is not None
+    assert stock_selectors.lot_balance(lot, warehouse=main, owner=None) == Decimal("3")
+
+    with pytest.raises(BusinessRuleViolation) as exc:
+        sales_service.add_item(sale=posted, lot=lot, quantity=Decimal("1"))
+    assert exc.value.code == "sale_not_draft"
+    assert exc.value.rule == "AR-08"
+
+    original_txn_id = payment.cash_transaction_id
+    voided = sales_service.void(sale=posted, user=user, reason="ошибка кассира")
+    assert voided.status == SaleStatus.VOIDED
+    assert voided.voided_at is not None
+    assert StockMovement.objects.filter(
+        kind=MovementKind.SALE_RETURN,
+        document_ref=f"sale:{posted.pk}",
+    ).exists()
+    assert CashTransaction.objects.filter(reverses_id=original_txn_id).exists()
+    assert stock_selectors.lot_balance(lot, warehouse=main, owner=None) == Decimal("5")

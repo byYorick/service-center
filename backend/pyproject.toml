@@ -67,11 +67,18 @@ line-ending = "auto"
 DJANGO_SETTINGS_MODULE = "config.settings.test"
 python_files = ["test_*.py"]
 pythonpath = ["."]
-addopts = "-q --cov=apps --cov-report=term-missing --cov-fail-under=0"
+# Общий порог по apps (management-команды в omit): текущее ~90%, цель docs/08 —
+# 85% на services+selectors. 85 на всём apps с omit management — разумный anti-regression
+# gate без падений из‑за низкого покрытия CLI.
+addopts = "-q --cov=apps --cov-report=term-missing --cov-fail-under=85"
 markers = [
     "scenario: end-to-end scenario tests",
 ]
 
 [tool.coverage.run]
 source = ["apps"]
-omit = ["*/migrations/*", "*/tests/*"]
+omit = [
+    "*/migrations/*",
+    "*/tests/*",
+    "*/management/*",
+]

@@ -375,6 +375,79 @@ def test_cash_manual_and_reverse(api: APIClient, finance_perms) -> None:
 
 
 @pytest.mark.django_db
+def test_br47_other_in_out_only_admin_comment_required(api: APIClient, finance_perms) -> None:
+    """BR-47: other_in/other_out создаёт только admin; комментарий обязателен."""
+    admin = make_admin(username="adm-br47")
+    receptionist = make_receptionist(username="rec-br47")
+
+    forbidden = api.post(
+        "/api/v1/cash/manual/",
+        {
+            "direction": "out",
+            "kind": "other_out",
+            "amount": "20.00",
+            "method": "cash",
+            "comment": "Хознужды",
+        },
+        format="json",
+        **_auth(receptionist),
+    )
+    assert forbidden.status_code == 403
+
+    missing_comment = api.post(
+        "/api/v1/cash/manual/",
+        {
+            "direction": "in",
+            "kind": "other_in",
+            "amount": "10.00",
+            "method": "cash",
+            "comment": "   ",
+        },
+        format="json",
+        **_auth(admin),
+    )
+    assert missing_comment.status_code == 400
+    assert missing_comment.data["code"] == "validation_error"
+    assert "comment" in missing_comment.data.get("fields", {})
+
+    created_in = api.post(
+        "/api/v1/cash/manual/",
+        {
+            "direction": "in",
+            "kind": "other_in",
+            "amount": "30.00",
+            "method": "cash",
+            "comment": "Нашёл в кассе",
+        },
+        format="json",
+        **_auth(admin),
+    )
+    assert created_in.status_code == 201, created_in.data
+    assert created_in.data["kind"] == "other_in"
+
+    created_out = api.post(
+        "/api/v1/cash/manual/",
+        {
+            "direction": "out",
+            "kind": "other_out",
+            "amount": "5.00",
+            "method": "cash",
+            "comment": "Хознужды",
+        },
+        format="json",
+        **_auth(admin),
+    )
+    assert created_out.status_code == 201, created_out.data
+    assert created_out.data["kind"] == "other_out"
+
+    shift = api.get("/api/v1/reports/cash-shift/", **_auth(admin))
+    assert shift.status_code == 200
+    assert shift.data["revenue"] == "0.00"
+    assert shift.data["other_in"] == "30.00"
+    assert Decimal(shift.data["balance"]) == Decimal("25.00")
+
+
+@pytest.mark.django_db
 def test_issue_without_debt_when_paid(api: APIClient, finance_perms) -> None:
     user, order = _order_with_work(price="200.00")
     api.post(

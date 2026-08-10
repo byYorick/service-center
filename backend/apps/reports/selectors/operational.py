@@ -21,19 +21,14 @@ from django.utils import timezone
 
 from apps.loaners.models import LoanerIssue, LoanerResolution
 from apps.orders.models import OrderPart, OrderStatus, OrderWork, RepairOrder
+from apps.orders.selectors import IN_PROGRESS_EXCLUDED_STATUSES
 from apps.reports.selectors.common import ZERO_MONEY, ReportPeriod, filter_created_at, money
 
 _MONEY = DecimalField(max_digits=12, decimal_places=2)
 _ZERO = Value(Decimal("0.00"), output_field=_MONEY)
 
 # Статусы, после которых заказ считается закрытым для «в работе» / просрочки.
-_CLOSED_STATUSES = frozenset(
-    {
-        OrderStatus.ISSUED,
-        OrderStatus.DECLINED,
-        OrderStatus.IRREPARABLE,
-    }
-)
+_CLOSED_STATUSES = IN_PROGRESS_EXCLUDED_STATUSES
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,10 +217,11 @@ def avg_repair_time(*, period: ReportPeriod | None = None) -> list[AvgRepairTime
 
 def technician_output(*, period: ReportPeriod | None = None) -> list[TechnicianOutputRow]:
     """Выработка мастеров: заказы, сумма работ, доля в выручке по работам."""
+    # Период — по closed_at заказа (как финансовые отчёты по ремонтам, контракт 14).
     works = OrderWork.objects.filter(performer__isnull=False)
     if period is not None:
-        # Работы в заказах, закрытых/принятых в периоде — по accepted_at заказа.
-        works = filter_created_at(works, period=period, field="order__accepted_at")
+        works = works.filter(order__closed_at__isnull=False)
+        works = filter_created_at(works, period=period, field="order__closed_at")
 
     line = ExpressionWrapper(
         F("quantity") * F("price") - F("discount"),
