@@ -36,7 +36,8 @@
 `order_urgency`: `normal`, `urgent`
 
 Переходы статусов — только из `workflow.TRANSITIONS` (BR-14). Иной переход —
-`invalid_transition`.
+`invalid_transition`. Диагностику и согласование можно пропустить:
+`accepted → in_repair`, `diagnostics → in_repair`.
 
 ---
 

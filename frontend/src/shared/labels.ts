@@ -98,6 +98,18 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   irreparable: "Неремонтопригоден",
 };
 
+/** Подписи кнопок перехода (CTA), а не названия статусов. */
+export const ORDER_TRANSITION_ACTION_LABELS: Partial<Record<OrderStatus, string>> = {
+  diagnostics: "Диагностика",
+  approval: "Согласование",
+  awaiting_parts: "Ожидание запчастей",
+  in_repair: "Ремонт",
+  ready: "Готов к выдаче",
+  issued: "Выдать",
+  declined: "Отказ клиента",
+  irreparable: "Неремонтопригоден",
+};
+
 export const ORDER_STATUS_OPTIONS = (
   Object.entries(ORDER_STATUS_LABELS) as [OrderStatus, string][]
 ).map(([value, label]) => ({ value, label }));

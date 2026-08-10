@@ -58,7 +58,12 @@ import { EntitySelect } from "@/components/EntitySelect";
 import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { PrintLabelButton } from "@/components/PrintLabelButton";
 import { applyApiFieldErrors } from "@/shared/form";
-import { ORDER_STATUS_LABELS, ORDER_URGENCY_LABELS, ORDER_URGENCY_OPTIONS } from "@/shared/labels";
+import {
+  ORDER_STATUS_LABELS,
+  ORDER_TRANSITION_ACTION_LABELS,
+  ORDER_URGENCY_LABELS,
+  ORDER_URGENCY_OPTIONS,
+} from "@/shared/labels";
 import { formatMoney, isPositiveMoney } from "@/shared/money";
 import { PERM_CLOSE_ORDER_WITH_DEBT, PERM_VIEW_COST, canIssueOrders } from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
@@ -420,14 +425,16 @@ export function OrderDetailPage() {
           {transitions.map((toStatus) => (
             <Button
               key={toStatus}
-              type="primary"
+              type={toStatus === "in_repair" || toStatus === "issued" ? "primary" : "default"}
               onClick={() => {
                 setTransitionTarget(toStatus);
                 setTransitionComment("");
                 setIssuedWithDebt(false);
               }}
             >
-              {ORDER_STATUS_LABELS[toStatus] ?? toStatus}
+              {ORDER_TRANSITION_ACTION_LABELS[toStatus] ??
+                ORDER_STATUS_LABELS[toStatus] ??
+                toStatus}
             </Button>
           ))}
         </Space>

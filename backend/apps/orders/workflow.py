@@ -16,8 +16,17 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 TRANSITIONS: dict[str, list[str]] = {
-    OrderStatus.ACCEPTED: [OrderStatus.DIAGNOSTICS, OrderStatus.DECLINED],
-    OrderStatus.DIAGNOSTICS: [OrderStatus.APPROVAL, OrderStatus.IRREPARABLE],
+    # Диагностику и согласование можно пропустить: сразу в ремонт (BR-14).
+    OrderStatus.ACCEPTED: [
+        OrderStatus.IN_REPAIR,
+        OrderStatus.DIAGNOSTICS,
+        OrderStatus.DECLINED,
+    ],
+    OrderStatus.DIAGNOSTICS: [
+        OrderStatus.IN_REPAIR,
+        OrderStatus.APPROVAL,
+        OrderStatus.IRREPARABLE,
+    ],
     OrderStatus.APPROVAL: [
         OrderStatus.AWAITING_PARTS,
         OrderStatus.IN_REPAIR,
