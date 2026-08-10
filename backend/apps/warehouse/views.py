@@ -51,6 +51,8 @@ from apps.warehouse.serializers import (
     PartWriteSerializer,
     PickPreviewSerializer,
     StockMovementSerializer,
+    StockOpeningResultSerializer,
+    StockOpeningSerializer,
     StockRowSerializer,
     StockTransferResponseSerializer,
     StockTransferSerializer,
@@ -478,7 +480,7 @@ class StockViewSet(viewsets.ViewSet):
     pagination_class = StockPagination
 
     def get_permissions(self):
-        if self.action in ("transfers", "write_offs"):
+        if self.action in ("transfers", "write_offs", "openings"):
             return [CanOperateStock()]
         return [CanViewStockLot()]
 
@@ -607,6 +609,44 @@ class StockViewSet(viewsets.ViewSet):
         )
         return Response(
             StockMovementSerializer(movement).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    @extend_schema(
+        request=StockOpeningSerializer,
+        responses={201: StockOpeningResultSerializer},
+    )
+    @action(detail=False, methods=["post"], url_path="openings")
+    def openings(self, request: Request) -> Response:
+        """Ввод уже имеющихся остатков без закупки и кассы."""
+        serializer = StockOpeningSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        part = get_object_or_404(Part, pk=data["part"])
+        warehouse = get_object_or_404(Warehouse, pk=data["warehouse"])
+
+        document_ref = f"opening:{uuid.uuid4().hex[:12]}"
+        lot, movement = stock_service.receive_opening(
+            part=part,
+            warehouse=warehouse,
+            quantity=data["quantity"],
+            unit_cost=data["unit_cost"],
+            document_ref=document_ref,
+            user=request.user,
+            condition=data.get("condition") or "new",
+            sale_price=data.get("sale_price"),
+            note=data.get("note") or "",
+            comment=data.get("comment") or "",
+        )
+        # BR-39: unit_cost не отдаём отдельным полем; партия видна в /lots/{id}/.
+        payload = {
+            "document_ref": document_ref,
+            "lot_id": lot.pk,
+            "lot_barcode": lot.barcode,
+            "movement": movement,
+        }
+        return Response(
+            StockOpeningResultSerializer(payload).data,
             status=status.HTTP_201_CREATED,
         )
 

@@ -387,6 +387,66 @@ def write_off(
     )
 
 
+@transaction.atomic
+def receive_opening(
+    *,
+    part: Part,
+    warehouse: Warehouse,
+    quantity: Decimal | str,
+    unit_cost: Decimal | str,
+    document_ref: str,
+    user: User | None,
+    condition: str = LotCondition.NEW,
+    sale_price: Decimal | str | None = None,
+    note: str = "",
+    comment: str = "",
+) -> tuple[StockLot, StockMovement]:
+    """
+    Ввод уже имеющихся остатков на склад сервиса.
+
+    Создаёт партию source=opening и движение opening_in без кассы и без закупки.
+    """
+    from apps.clients.models import WarehouseKind
+
+    if warehouse.kind == WarehouseKind.CLIENT:
+        raise BusinessRuleViolation(
+            "Ввод остатков сервиса нельзя оформлять на склад клиента",
+            code="opening_client_warehouse",
+            rule="",
+            fields={"warehouse": ["Выберите склад сервиса"]},
+        )
+
+    ref = document_ref.strip()
+    if not ref:
+        raise BusinessRuleViolation(
+            "Нужна ссылка на документ-основание",
+            code="document_ref_required",
+            rule="AR-26",
+            fields={"document_ref": ["Обязательно"]},
+        )
+
+    lot = create_lot(
+        part=part,
+        condition=condition,
+        unit_cost=unit_cost,
+        source=LotSource.OPENING,
+        source_ref=ref,
+        sale_price=sale_price,
+        note=note,
+    )
+    movement = receive(
+        lot=lot,
+        warehouse=warehouse,
+        quantity=quantity,
+        kind=MovementKind.OPENING_IN,
+        document_ref=ref,
+        user=user,
+        owner=None,
+        comment=(comment.strip() or "Ввод остатков"),
+    )
+    return lot, movement
+
+
 def pick_lots_fifo(
     *,
     part: Part,

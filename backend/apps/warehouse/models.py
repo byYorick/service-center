@@ -21,6 +21,7 @@ class LotSource(models.TextChoices):
     EXCHANGE = "exchange", "Обмен"
     LOANER = "loaner", "Подменный фонд"
     CLIENT = "client", "Клиент"
+    OPENING = "opening", "Ввод остатков"
 
 
 class MovementKind(models.TextChoices):
@@ -37,6 +38,7 @@ class MovementKind(models.TextChoices):
     INVENTORY_ADJUST = "inventory_adjust", "Корректировка инвентаризации"
     CLIENT_IN = "client_in", "Приход давальческой / смена владельца +"
     CLIENT_OUT = "client_out", "Расход давальческой / смена владельца −"
+    OPENING_IN = "opening_in", "Ввод остатков"
 
 
 class InventoryStatus(models.TextChoices):

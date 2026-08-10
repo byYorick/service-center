@@ -398,3 +398,35 @@ def test_stock_owner_filter_service(api: APIClient, warehouse_perms) -> None:
         **_auth(user),
     )
     assert owned.data["results"][0]["quantity"] == "2.000"
+
+
+@pytest.mark.django_db
+def test_opening_stock_api(api: APIClient, warehouse_perms) -> None:
+    """POST /stock/openings/ создаёт остаток без кассы."""
+    from apps.finance.models import CashTransaction
+    from apps.warehouse.models import LotSource, MovementKind, StockLot
+
+    part = PartFactory()
+    main = service_main_warehouse()
+    storekeeper = make_storekeeper(username="sk-open")
+    before = CashTransaction.objects.count()
+
+    response = api.post(
+        "/api/v1/stock/openings/",
+        {
+            "part": part.pk,
+            "warehouse": main.pk,
+            "quantity": "4",
+            "unit_cost": "80.00",
+            "condition": "new",
+            "comment": "Уже купленные",
+        },
+        format="json",
+        **_auth(storekeeper),
+    )
+    assert response.status_code == 201, response.data
+    assert response.data["lot_id"]
+    assert response.data["movement"]["kind"] == MovementKind.OPENING_IN
+    lot = StockLot.objects.get(pk=response.data["lot_id"])
+    assert lot.source == LotSource.OPENING
+    assert CashTransaction.objects.count() == before

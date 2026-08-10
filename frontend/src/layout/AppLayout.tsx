@@ -215,6 +215,9 @@ function breadcrumbsFor(pathname: string): { title: string }[] {
   if (pathname.startsWith("/stock/lots/")) {
     return [{ title: "Главная" }, { title: "Остатки" }, { title: "Партия" }];
   }
+  if (pathname.startsWith("/stock/openings")) {
+    return [{ title: "Главная" }, { title: "Склад" }, { title: "Ввод остатков" }];
+  }
   if (pathname.startsWith("/stock/transfers")) {
     return [{ title: "Главная" }, { title: "Остатки" }, { title: "Перемещение" }];
   }

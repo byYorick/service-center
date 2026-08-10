@@ -714,3 +714,58 @@ def test_br04_fifo_skips_empty_lots_and_stops_when_filled() -> None:
     assert empty.pk not in {a.lot.pk for a in allocations}
     assert [a.lot.pk for a in allocations] == [first.pk, second.pk]
     assert sum(a.quantity for a in allocations) == Decimal("4")
+
+
+@pytest.mark.django_db
+def test_opening_receive_creates_lot_without_cash() -> None:
+    """Ввод остатков: партия opening + opening_in, без закупки и кассы."""
+    from apps.finance.models import CashTransaction
+
+    user = UserFactory()
+    part = PartFactory()
+    main = service_main_warehouse()
+    before = CashTransaction.objects.count()
+
+    lot, movement = stock_service.receive_opening(
+        part=part,
+        warehouse=main,
+        quantity=Decimal("3"),
+        unit_cost=Decimal("150.00"),
+        document_ref="opening:test1",
+        user=user,
+        comment="Начальные остатки",
+    )
+
+    assert lot.source == LotSource.OPENING
+    assert lot.unit_cost == Decimal("150.00")
+    assert movement.kind == MovementKind.OPENING_IN
+    assert movement.quantity == Decimal("3")
+    assert stock_selectors.lot_balance(lot, warehouse=main) == Decimal("3")
+    assert CashTransaction.objects.count() == before
+
+
+@pytest.mark.django_db
+def test_opening_receive_rejects_client_warehouse() -> None:
+    from apps.clients.models import Warehouse, WarehouseKind
+
+    user = UserFactory()
+    part = PartFactory()
+    client = ClientFactory()
+    client_wh = Warehouse.objects.create(
+        kind=WarehouseKind.CLIENT,
+        client=client,
+        name="Склад клиента тест",
+        code=f"CL-{client.pk}",
+    )
+
+    with pytest.raises(BusinessRuleViolation) as exc:
+        stock_service.receive_opening(
+            part=part,
+            warehouse=client_wh,
+            quantity=Decimal("1"),
+            unit_cost=Decimal("0.00"),
+            document_ref="opening:bad",
+            user=user,
+        )
+
+    assert exc.value.code == "opening_client_warehouse"

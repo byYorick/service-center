@@ -95,6 +95,28 @@ export type StockTransferWrite = components["schemas"]["StockTransfer"];
 export type StockTransferResult = components["schemas"]["StockTransferResponse"];
 export type StockWriteOffWrite = components["schemas"]["StockWriteOff"];
 
+/**
+ * Ввод уже имеющихся остатков (без закупки/кассы).
+ * TODO(api-types): заменить на components["schemas"] после make api-types.
+ */
+export type StockOpeningWrite = {
+  part: number;
+  warehouse: number;
+  quantity: string;
+  unit_cost?: string;
+  condition?: LotCondition;
+  sale_price?: string | null;
+  note?: string;
+  comment?: string;
+};
+
+export type StockOpeningResult = {
+  document_ref: string;
+  lot_id: number;
+  lot_barcode: string;
+  movement: StockMovement;
+};
+
 export type Inventory = components["schemas"]["InventoryList"];
 export type InventoryDetail = components["schemas"]["Inventory"];
 export type InventoryWrite = components["schemas"]["InventoryCreate"];

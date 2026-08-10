@@ -21,6 +21,7 @@ import { LotDetailPage } from "@/pages/stock/LotDetailPage";
 import { StockPage } from "@/pages/stock/StockPage";
 import { TransferPage } from "@/pages/stock/TransferPage";
 import { WarehouseOpsRoute } from "@/pages/stock/WarehouseOpsRoute";
+import { OpeningStockPage } from "@/pages/stock/OpeningStockPage";
 import { WriteOffPage } from "@/pages/stock/WriteOffPage";
 import { SuppliersPage } from "@/pages/suppliers/SuppliersPage";
 import { UsersPage } from "@/pages/users/UsersPage";
@@ -144,6 +145,14 @@ export default function App() {
               element={
                 <WarehouseOpsRoute>
                   <TransferPage />
+                </WarehouseOpsRoute>
+              }
+            />
+            <Route
+              path="stock/openings"
+              element={
+                <WarehouseOpsRoute>
+                  <OpeningStockPage />
                 </WarehouseOpsRoute>
               }
             />

@@ -104,7 +104,7 @@ erDiagram
 - `condition` — `new`, `used`, `refurbished`
 - `unit_cost` — себестоимость единицы, для давальческих и обменных равна нулю
 - `sale_price` — индивидуальная цена продажи, необязательно; если пусто, берётся `part.sale_price`
-- `source` — `purchase`, `teardown`, `exchange`, `loaner`, `client`
+- `source` — `purchase`, `opening`, `teardown`, `exchange`, `loaner`, `client`
 - `source_ref` — ссылка на документ-основание в формате `kind:id` (AR-26)
 - `barcode` — цифровой код с префиксом `2`, уникален в пределах модели (BR-48)
 - `received_at`
@@ -120,7 +120,7 @@ erDiagram
 - `warehouse` — куда или откуда
 - `owner` — клиент-владелец или пусто для собственности сервиса
 - `quantity` — со знаком: приход положительный, расход отрицательный
-- `kind` — `purchase_in`, `transfer_out`, `transfer_in`, `order_out`, `order_return`,
+- `kind` — `purchase_in`, `opening_in`, `transfer_out`, `transfer_in`, `order_out`, `order_return`,
   `sale_out`, `sale_return`, `teardown_in`, `teardown_out`, `write_off`, `inventory_adjust`,
   `client_in`, `client_out`
 - `document_ref` — ссылка на документ-основание в формате `kind:id` (AR-26)

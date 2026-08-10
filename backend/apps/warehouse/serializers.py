@@ -8,6 +8,7 @@ from apps.warehouse.models import (
     ClientReceiptItem,
     Inventory,
     InventoryItem,
+    LotCondition,
     LotSource,
     Part,
     PartCategory,
@@ -350,6 +351,42 @@ class StockWriteOffSerializer(serializers.Serializer):
     quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
     reason = serializers.CharField(allow_blank=True)
     owner = serializers.IntegerField(required=False, allow_null=True, default=None)
+
+
+class StockOpeningSerializer(serializers.Serializer):
+    """Ввод уже имеющихся остатков: без закупки и без кассы."""
+
+    part = serializers.IntegerField()
+    warehouse = serializers.IntegerField()
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
+    unit_cost = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        coerce_to_string=True,
+        default="0.00",
+    )
+    condition = serializers.ChoiceField(
+        choices=LotCondition.choices,
+        required=False,
+        default=LotCondition.NEW,
+    )
+    sale_price = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        coerce_to_string=True,
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+    note = serializers.CharField(required=False, allow_blank=True, default="")
+    comment = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class StockOpeningResultSerializer(serializers.Serializer):
+    document_ref = serializers.CharField()
+    lot_id = serializers.IntegerField()
+    lot_barcode = serializers.CharField()
+    movement = StockMovementSerializer()
 
 
 class InventoryItemSerializer(serializers.ModelSerializer):

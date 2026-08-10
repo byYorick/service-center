@@ -11,6 +11,8 @@ import type {
   StockTransferResult,
   StockTransferWrite,
   StockWriteOffWrite,
+  StockOpeningResult,
+  StockOpeningWrite,
 } from "../types";
 
 export function useLots(params?: ListQueryParams, enabled = true) {
@@ -97,6 +99,20 @@ export function useCreateWriteOff() {
   return useMutation({
     mutationFn: async (payload: StockWriteOffWrite) => {
       const { data } = await apiClient.post<StockMovement>("/stock/write-offs/", payload);
+      return data;
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.stock.all });
+      await queryClient.invalidateQueries({ queryKey: keys.lots.all });
+    },
+  });
+}
+
+export function useCreateOpeningStock() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: StockOpeningWrite) => {
+      const { data } = await apiClient.post<StockOpeningResult>("/stock/openings/", payload);
       return data;
     },
     onSuccess: async () => {

@@ -152,6 +152,7 @@ export function StockPage() {
         </Typography.Title>
         {canOperate ? (
           <Space wrap>
+            <Link to="/stock/openings">Ввод остатков</Link>
             <Link to="/stock/transfers">Перемещение</Link>
             <Link to="/stock/write-offs">Списание</Link>
             <Link to="/stock/inventories">Инвентаризации</Link>
