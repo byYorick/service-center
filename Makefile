@@ -1,4 +1,4 @@
-.PHONY: up up-dev down build migrate makemigrations superuser shell lint test api-types backup restore install-dev
+.PHONY: up up-dev down build migrate makemigrations superuser shell lint test api-types backup restore backup-smoke install-dev
 
 COMPOSE = docker compose
 COMPOSE_DEV = docker compose -f docker-compose.dev.yml
@@ -56,6 +56,9 @@ backup:
 	$(COMPOSE) exec -T db pg_dump -U $${POSTGRES_USER:-service_center} $${POSTGRES_DB:-service_center} \
 		> $(BACKUP_DIR)/backup_$$(date +%Y%m%d_%H%M%S).sql
 	@echo "Backup saved to $(BACKUP_DIR)/"
+
+backup-smoke:
+	./scripts/smoke_backup_restore.sh
 
 restore:
 	@test -n "$(FILE)" || (echo "Usage: make restore FILE=backups/backup_YYYYMMDD_HHMMSS.sql" && exit 1)

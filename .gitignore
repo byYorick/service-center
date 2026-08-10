@@ -58,3 +58,7 @@ staticfiles/
 *.sqlite3
 .env.local
 .env.*.local
+
+# Случайные выгрузки/отчёты со склада (не коммитить)
+report-*.xls
+report-*.xlsx

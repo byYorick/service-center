@@ -1,0 +1,14 @@
+# Пример crontab для ежедневного бэкапа Service Center.
+# Подставьте абсолютный путь к клону репозитория вместо /opt/service-center.
+#
+# Установка:
+#   crontab -e
+#   # вставить строку ниже (без ведущего # у расписания)
+#
+# Логи: перенаправьте вывод в файл или syslog по желанию оператора.
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Каждый день в 03:15 — дамп + ротация backup_*.sql старше 30 дней.
+15 3 * * * cd /opt/service-center && ./scripts/backup.sh >> /var/log/service-center-backup.log 2>&1
