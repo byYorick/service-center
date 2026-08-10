@@ -1,6 +1,10 @@
 import { Select, Spin } from "antd";
 import { useMemo, useState } from "react";
-import { useEntitySearch, type EntitySearchKind } from "@/api/hooks/useEntitySearch";
+import {
+  useEntitySearch,
+  type EntityOption,
+  type EntitySearchKind,
+} from "@/api/hooks/useEntitySearch";
 
 type EntitySelectProps = {
   entity: EntitySearchKind;

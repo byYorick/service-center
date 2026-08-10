@@ -1,4 +1,5 @@
 import { Breadcrumb, Button, Flex, Layout, Menu, Typography, theme } from "antd";
+import type { MenuProps } from "antd";
 import {
   AppstoreOutlined,
   BarChartOutlined,
@@ -337,14 +338,8 @@ export function AppLayout() {
 
   const menuLeaves = useMemo(() => menuGroups.flatMap((group) => group.items), [menuGroups]);
 
-  const items = useMemo(() => {
-    const result: {
-      key: string;
-      type?: "group";
-      label?: ReactNode;
-      icon?: ReactNode;
-      children?: { key: string; icon: ReactNode; label: ReactNode }[];
-    }[] = [];
+  const items = useMemo((): MenuProps["items"] => {
+    const result: NonNullable<MenuProps["items"]> = [];
 
     for (const group of menuGroups) {
       const children = group.items

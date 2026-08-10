@@ -1,10 +1,6 @@
-import {
-  App,
-  Modal as StaticModal,
-  notification as staticNotification,
-  type NotificationInstance,
-} from "antd";
+import { App, Modal as StaticModal, notification as staticNotification } from "antd";
 import type { ModalStaticFunctions } from "antd/es/modal/confirm";
+import type { NotificationInstance } from "antd/es/notification/interface";
 
 type ModalApi = Omit<ModalStaticFunctions, "warn">;
 
