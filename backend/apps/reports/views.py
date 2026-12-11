@@ -11,6 +11,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.models import User
 from apps.clients.models import Client, Device, Warehouse
 from apps.common.exceptions import BusinessRuleViolation
 from apps.reports.permissions import CanViewReports
@@ -176,19 +177,20 @@ def _run_selector(
     warehouse: Warehouse | None,
     days: int,
     overdue: bool | None,
-    device_id: int | None,
+    device: Device | None,
     site_id: int | None,
+    user: User,
 ) -> Any:
     if name == "orders-by-status":
         return orders_by_status(period=period)
     if name == "overdue-orders":
-        return overdue_orders()
+        return overdue_orders(user=user)
     if name == "avg-repair-time":
         return avg_repair_time(period=period)
     if name == "technician-output":
         return technician_output(period=period)
     if name == "loaners-on-hand":
-        return loaners_on_hand(overdue_only=overdue)
+        return loaners_on_hand(overdue_only=overdue, user=user)
     if name == "revenue":
         return revenue(period=period)
     if name == "gross-margin":
@@ -210,8 +212,7 @@ def _run_selector(
         return client_stock(client=client, warehouse=warehouse)
     if name == "client-repair-history":
         assert client is not None
-        device = get_object_or_404(Device, pk=device_id) if device_id is not None else None
-        return client_repair_history(client=client, device=device, site_id=site_id)
+        return client_repair_history(client=client, device=device, site_id=site_id, user=user)
     if name == "client-consignment":
         assert client is not None
         return client_consignment_statement(client=client, period=period, warehouse=warehouse)
@@ -298,6 +299,9 @@ class NamedReportView(APIView):
         days = int(validated.get("days") or 90)
         overdue = validated.get("overdue")
         device_id = validated.get("device")
+        device = None
+        if name == "client-repair-history" and device_id is not None:
+            device = get_object_or_404(Device, pk=device_id, client=client)
         site_id = validated.get("site")
         fmt = validated.get("format") or "json"
 
@@ -309,6 +313,9 @@ class NamedReportView(APIView):
                 warehouse=warehouse,
                 days=days,
                 overdue_only=overdue,
+                device=device,
+                site_id=site_id,
+                user=request.user,
             )
             return _xlsx_response(name=name, content=content)
 
@@ -319,7 +326,8 @@ class NamedReportView(APIView):
             warehouse=warehouse,
             days=days,
             overdue=overdue,
-            device_id=device_id,
+            device=device,
             site_id=site_id,
+            user=request.user,
         )
         return Response(_serialize_report(name, data))

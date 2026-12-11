@@ -56,8 +56,7 @@ def purchase_total(*, purchase: Purchase) -> Decimal:
     total = purchase.items.annotate(line_total=line).aggregate(
         total=Coalesce(Sum("line_total"), _ZERO)
     )["total"]
-    amount = total if isinstance(total, Decimal) else Decimal(str(total))
-    return amount.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+    return total if isinstance(total, Decimal) else Decimal(str(total))
 
 
 def search_purchases(
@@ -95,6 +94,11 @@ def pending_for_order(*, order: RepairOrder) -> QuerySet[PurchaseItem]:
 
 def sale_items_total(*, sale: Sale) -> Decimal:
     """Σ(quantity × price) по позициям продажи."""
+    return sale_items_gross(sale=sale).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+
+
+def sale_items_gross(*, sale: Sale) -> Decimal:
+    """Стоимость позиций до округления, для пропорционального возврата."""
     line = ExpressionWrapper(F("quantity") * F("price"), output_field=_MONEY)
     total = (
         SaleItem.objects.filter(sale=sale)

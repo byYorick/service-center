@@ -142,7 +142,7 @@ export function CashPage() {
       key: "actions",
       width: 120,
       render: (_, row) =>
-        canReverse && !row.reverses_id ? (
+        canReverse && (row.kind === "other_in" || row.kind === "other_out") && !row.reverses_id ? (
           <Button type="link" size="small" danger onClick={() => setReverseId(row.id)}>
             Сторно
           </Button>

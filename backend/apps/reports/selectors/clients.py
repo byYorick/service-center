@@ -9,11 +9,13 @@ from typing import TYPE_CHECKING
 from django.db.models import QuerySet
 
 from apps.orders.models import RepairOrder
+from apps.orders.selectors import orders_visible_to
 from apps.reports.selectors.common import ReportPeriod, as_aware_bounds
 from apps.warehouse import selectors as warehouse_selectors
 from apps.warehouse.models import StockMovement
 
 if TYPE_CHECKING:
+    from apps.accounts.models import User
     from apps.clients.models import Client, Device, Warehouse
 
 
@@ -69,10 +71,12 @@ def client_repair_history(
     client: Client,
     device: Device | None = None,
     site_id: int | None = None,
+    user: User | None = None,
 ) -> list[ClientRepairHistoryRow]:
     """История ремонтов оборудования клиента (по объектам/устройствам)."""
+    orders = RepairOrder.objects.all() if user is None else orders_visible_to(user=user)
     qs = (
-        RepairOrder.objects.filter(client=client)
+        orders.filter(client=client)
         .select_related("device", "device__site")
         .order_by("-accepted_at", "-id")
     )

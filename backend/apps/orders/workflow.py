@@ -78,10 +78,17 @@ def check_no_outstanding_debt(
     from apps.orders import selectors as order_selectors
 
     debt = order_selectors.order_debt(order=order)
+    allow_with_debt = bool(context.get("issued_with_debt"))
     if debt <= 0:
+        if allow_with_debt and not user.has_perm("orders.close_order_with_debt"):
+            raise BusinessRuleViolation(
+                "Выдача с долгом доступна только администратору",
+                code="close_order_with_debt_forbidden",
+                rule="BR-17",
+                status_code=403,
+            )
         return
 
-    allow_with_debt = bool(context.get("issued_with_debt"))
     if allow_with_debt and user.has_perm("orders.close_order_with_debt"):
         return
 

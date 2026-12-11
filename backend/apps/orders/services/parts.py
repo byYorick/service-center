@@ -8,7 +8,7 @@ from django.db import transaction
 from apps.clients.models import Warehouse, WarehouseKind
 from apps.common.exceptions import BusinessRuleViolation
 from apps.orders.models import OrderPart
-from apps.orders.services.orders import ensure_order_editable
+from apps.orders.services.orders import lock_editable_order
 from apps.warehouse.models import LotSource, MovementKind
 from apps.warehouse.services import stock as stock_service
 from apps.warehouse.services.consignment import ForeignPartInOrder, lot_owner_client
@@ -138,7 +138,7 @@ def add_part(
     price: Decimal | str | None = None,
 ) -> list[OrderPart]:
     """Списание запчасти в заказ через stock.issue (AR-02). Без lot — FIFO по номенклатуре."""
-    ensure_order_editable(order)
+    order = lock_editable_order(order=order, user=user)
     qty = _as_positive_quantity(quantity)
 
     if lot is not None and _is_consignment_lot(lot):
@@ -182,6 +182,7 @@ def add_part(
         warehouse=wh,
         quantity=qty,
         owner=owner,
+        for_update=True,
     )
     created: list[OrderPart] = []
     for allocation in allocations:
@@ -213,7 +214,6 @@ def add_parts(
             rule="",
             fields={"items": ["Добавьте хотя бы одну позицию"]},
         )
-    ensure_order_editable(order)
     created: list[OrderPart] = []
     for item in items:
         created.extend(
@@ -232,7 +232,11 @@ def add_parts(
 
 @transaction.atomic
 def remove_part(*, order_part: OrderPart, user: User) -> None:
-    ensure_order_editable(order_part.order)
+    lock_editable_order(order=order_part.order, user=user)
+    current = OrderPart.objects.filter(pk=order_part.pk).first()
+    if current is None:
+        return
+    order_part = current
     owner = order_part.order.client if order_part.is_consignment else None
     stock_service.receive(
         lot=order_part.lot,

@@ -9,7 +9,6 @@ import django_filters
 from django.apps import apps
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
-from django.utils.dateparse import parse_datetime
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -18,6 +17,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.clients.models import Client, Warehouse
+from apps.common.dates import parse_query_boundary
 from apps.common.pagination import StandardPagination
 from apps.warehouse import selectors
 from apps.warehouse.models import ClientReceipt, Part, StockLot
@@ -49,19 +49,6 @@ def _get_repair_order(*, pk: int, client: Client):
     """Загрузка заказа без статического импорта apps.orders (AR-03)."""
     repair_order = apps.get_model("orders", "RepairOrder")
     return get_object_or_404(repair_order, pk=pk, client=client)
-
-
-def _parse_optional_datetime(raw: str | None) -> datetime | None:
-    if not raw:
-        return None
-    value = parse_datetime(raw)
-    if value is None:
-        # date-only → начало/конец дня не уточняем: parse как midnight UTC-naive
-        try:
-            return datetime.fromisoformat(raw)
-        except ValueError:
-            return None
-    return value
 
 
 class ClientReceiptFilter(django_filters.FilterSet):
@@ -223,8 +210,10 @@ class ClientStockViewSet(viewsets.ViewSet):
         client = self._client()
         warehouse_id = request.query_params.get("warehouse")
         warehouse = get_object_or_404(Warehouse, pk=int(warehouse_id)) if warehouse_id else None
-        date_from = _parse_optional_datetime(request.query_params.get("date_from"))
-        date_to = _parse_optional_datetime(request.query_params.get("date_to"))
+        date_from = parse_query_boundary(request.query_params.get("date_from"), field="date_from")
+        date_to = parse_query_boundary(
+            request.query_params.get("date_to"), field="date_to", end_of_day=True
+        )
         period = None
         if date_from is not None or date_to is not None:
             start = date_from or datetime(1970, 1, 1, tzinfo=UTC)
@@ -368,8 +357,10 @@ class ClientConsignmentReportView(APIView):
         client = get_object_or_404(Client, pk=int(client_raw))
         warehouse_id = request.query_params.get("warehouse")
         warehouse = get_object_or_404(Warehouse, pk=int(warehouse_id)) if warehouse_id else None
-        date_from = _parse_optional_datetime(request.query_params.get("date_from"))
-        date_to = _parse_optional_datetime(request.query_params.get("date_to"))
+        date_from = parse_query_boundary(request.query_params.get("date_from"), field="date_from")
+        date_to = parse_query_boundary(
+            request.query_params.get("date_to"), field="date_to", end_of_day=True
+        )
 
         report = selectors.client_consignment_report(
             client=client,

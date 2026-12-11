@@ -325,6 +325,7 @@ def post(*, purchase: Purchase, user: User) -> Purchase:
 def void(*, purchase: Purchase, user: User, reason: str = "") -> Purchase:
     purchase = Purchase.objects.select_for_update().get(pk=purchase.pk)
     _ensure_posted(purchase)
+    stock_service.lock_lots(purchase.items.values_list("lot_id", flat=True))
     _assert_lots_fully_available(purchase)
     _reverse_stock(purchase=purchase, user=user)
 

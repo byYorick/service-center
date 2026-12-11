@@ -572,3 +572,17 @@ def test_br47_other_in_out_in_balance_not_in_revenue() -> None:
     assert cash_service.revenue() == Decimal("100.00")
     assert cash_service.balance() == Decimal("125.00")
     assert report.balance == Decimal("125.00")
+
+
+@pytest.mark.django_db
+def test_order_accepts_payment_of_rounded_total() -> None:
+    from tests.factories.orders import OrderWorkFactory, RepairOrderFactory
+
+    user = UserFactory()
+    order = RepairOrderFactory()
+    OrderWorkFactory(order=order, quantity=Decimal("0.500"), price=Decimal("0.01"))
+    payment = payments_service.pay_order(
+        order=order, amount="0.01", method=PaymentMethod.CASH, kind=PaymentKind.FINAL, user=user
+    )
+    assert payment.amount == Decimal("0.01")
+    assert order_selectors.order_debt(order=order) == Decimal("0.00")

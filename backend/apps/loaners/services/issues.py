@@ -22,7 +22,7 @@ from apps.loaners.models import (
     LoanerResolution,
 )
 from apps.orders.models import ClosureType
-from apps.orders.services.orders import ensure_order_editable
+from apps.orders.services.orders import lock_editable_order
 from apps.warehouse.models import LotCondition, LotSource, MovementKind
 from apps.warehouse.services import stock as stock_service
 
@@ -48,10 +48,10 @@ def _as_deposit(amount: Decimal | str) -> Decimal:
     return value
 
 
-def _lock_pending_issue(issue: LoanerIssue) -> LoanerIssue:
-    locked = (
-        LoanerIssue.objects.select_for_update().select_related("item", "order").get(pk=issue.pk)
-    )
+def _lock_pending_issue(*, issue: LoanerIssue, user: User) -> LoanerIssue:
+    order = lock_editable_order(order=issue.order, user=user)
+    locked = LoanerIssue.objects.select_for_update().get(pk=issue.pk)
+    locked.order = order
     # BR-23: исход pending меняется ровно один раз.
     if locked.resolution != LoanerResolution.PENDING:
         logger.info(
@@ -163,7 +163,7 @@ def issue(
     method: str = PaymentMethod.CASH,
 ) -> LoanerIssue:
     """Выдача единицы из фонда под залог (BR-21, BR-22)."""
-    ensure_order_editable(order)
+    order = lock_editable_order(order=order, user=user)
     deposit = _as_deposit(deposit_amount)
     locked_item = LoanerItem.objects.select_for_update().get(pk=item.pk)
     # BR-21: выдать можно только единицу in_fund.
@@ -219,8 +219,7 @@ def resolve_return(
     comment: str = "",
 ) -> LoanerIssue:
     """Исход returned: единица в фонд (или repairing), залог — возврат или зачёт (BR-24)."""
-    locked = _lock_pending_issue(issue)
-    ensure_order_editable(locked.order)
+    locked = _lock_pending_issue(issue=issue, user=user)
     if condition_on_return not in LotCondition.values:
         raise BusinessRuleViolation(
             "Неизвестное состояние при возврате",
@@ -276,8 +275,7 @@ def resolve_return(
 @transaction.atomic
 def resolve_exchange(*, issue: LoanerIssue, user: User, comment: str = "") -> LoanerIssue:
     """Исход exchanged: строка обмена, зачёт залога, sold, партия в обменный фонд (BR-25)."""
-    locked = _lock_pending_issue(issue)
-    ensure_order_editable(locked.order)
+    locked = _lock_pending_issue(issue=issue, user=user)
     item = LoanerItem.objects.select_for_update().get(pk=locked.item_id)
 
     # Сначала фиксируем исход: loaner_total учитывает exchanged (BR-18) до зачёта залога.
@@ -309,8 +307,7 @@ def resolve_exchange(*, issue: LoanerIssue, user: User, comment: str = "") -> Lo
 @transaction.atomic
 def resolve_lost(*, issue: LoanerIssue, comment: str, user: User) -> LoanerIssue:
     """Исход lost: залог удерживается, единица written_off (BR-26)."""
-    locked = _lock_pending_issue(issue)
-    ensure_order_editable(locked.order)
+    locked = _lock_pending_issue(issue=issue, user=user)
     reason = comment.strip()
     if not reason:
         raise BusinessRuleViolation(

@@ -95,7 +95,7 @@ export function usePostPurchase() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      const { data } = await apiClient.post<Purchase>(`/purchases/${id}/post`, {});
+      const { data } = await apiClient.post<Purchase>(`/purchases/${id}/post/`, {});
       return data;
     },
     onSuccess: async (_data, id) => {
@@ -112,7 +112,7 @@ export function useVoidPurchase() {
   return useMutation({
     mutationFn: async ({ id, reason }: { id: number; reason?: string }) => {
       const body: PurchaseVoidWrite = { reason: reason ?? "" };
-      const { data } = await apiClient.post<Purchase>(`/purchases/${id}/void`, body);
+      const { data } = await apiClient.post<Purchase>(`/purchases/${id}/void/`, body);
       return data;
     },
     onSuccess: async (_data, { id }) => {

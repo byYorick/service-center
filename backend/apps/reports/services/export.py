@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from decimal import Decimal
 from io import BytesIO
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from openpyxl import Workbook
 
@@ -29,6 +29,10 @@ from apps.reports.selectors import (
 )
 from apps.reports.selectors.common import ReportPeriod
 
+if TYPE_CHECKING:
+    from apps.accounts.models import User
+    from apps.clients.models import Client, Device, Warehouse
+
 
 def _cell(value: Any) -> Any:
     if isinstance(value, Decimal):
@@ -40,9 +44,14 @@ def workbook_bytes(*, title: str, headers: Sequence[str], rows: Iterable[Sequenc
     wb = Workbook()
     ws = wb.active
     ws.title = title[:31] or "report"
-    ws.append(list(headers))
-    for row in rows:
-        ws.append([_cell(v) for v in row])
+    for column, header in enumerate(headers, start=1):
+        ws.cell(1, column, header).data_type = "s"
+    for row_no, row in enumerate(rows, start=2):
+        for column, value in enumerate(row, start=1):
+            cell_value = _cell(value)
+            cell = ws.cell(row_no, column, cell_value)
+            if isinstance(cell_value, str):
+                cell.data_type = "s"
     buffer = BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
@@ -52,10 +61,13 @@ def export_report_xlsx(
     *,
     name: str,
     period: ReportPeriod | None = None,
-    client=None,
-    warehouse=None,
+    client: Client | None = None,
+    warehouse: Warehouse | None = None,
     days: int = 90,
     overdue_only: bool | None = None,
+    device: Device | None = None,
+    site_id: int | None = None,
+    user: User | None = None,
 ) -> bytes:
     """Строит xlsx с той же структурой строк, что и JSON-селектор."""
     if name == "orders-by-status":
@@ -69,7 +81,7 @@ def export_report_xlsx(
             ],
         )
     if name == "overdue-orders":
-        data = overdue_orders()
+        data = overdue_orders(user=user)
         return workbook_bytes(
             title="overdue-orders",
             headers=[
@@ -124,7 +136,7 @@ def export_report_xlsx(
             ],
         )
     if name == "loaners-on-hand":
-        data = loaners_on_hand(overdue_only=overdue_only)
+        data = loaners_on_hand(overdue_only=overdue_only, user=user)
         return workbook_bytes(
             title="loaners-on-hand",
             headers=[
@@ -277,7 +289,7 @@ def export_report_xlsx(
     if name == "client-repair-history":
         if client is None:
             raise ValueError("client обязателен для client-repair-history")
-        data = client_repair_history(client=client)
+        data = client_repair_history(client=client, device=device, site_id=site_id, user=user)
         return workbook_bytes(
             title="client-repair-history",
             headers=["order_id", "number", "status", "device_label", "accepted_at"],

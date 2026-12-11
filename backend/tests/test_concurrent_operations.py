@@ -1,0 +1,128 @@
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from queue import Queue
+from time import monotonic, sleep
+
+import pytest
+from django.db import connection, transaction
+
+from apps.orders.models import OrderStatus
+from apps.orders.services import orders, parts, works
+from apps.orders.services.orders import OrderClosed
+from apps.warehouse import selectors
+from apps.warehouse.models import LotCondition, LotSource, MovementKind
+from apps.warehouse.services import inventory, stock
+from tests.factories import (
+    PartFactory,
+    RepairOrderFactory,
+    UserFactory,
+    WorkTypeFactory,
+    service_main_warehouse,
+)
+
+
+def _run_with_own_connection(operation: Callable[[], object], pids: Queue[int]) -> object:
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_backend_pid()")
+            pids.put(cursor.fetchone()[0])
+        return operation()
+    finally:
+        connection.close()
+
+
+def _wait_for_lock(pid: int) -> None:
+    deadline = monotonic() + 8
+    while monotonic() < deadline:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT cardinality(pg_blocking_pids(%s))", [pid])
+            if cursor.fetchone()[0]:
+                return
+        sleep(0.02)
+    pytest.fail("Параллельная операция не дождалась блокировки PostgreSQL")
+
+
+@pytest.fixture
+def postgres(db) -> None:
+    if connection.vendor != "postgresql":
+        pytest.skip("Требуются блокировки строк PostgreSQL")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_br20_order_close_serializes_with_work_creation(postgres: None) -> None:
+    user = UserFactory()
+    order = RepairOrderFactory(status=OrderStatus.READY)
+    work_type = WorkTypeFactory()
+    pids: Queue[int] = Queue()
+
+    def add_work():
+        return works.add_work(order=order, work_type=work_type, user=user)
+
+    with ThreadPoolExecutor(max_workers=1) as pool, transaction.atomic():
+        orders.transition(order=order, to_status=OrderStatus.ISSUED, user=user)
+        future = pool.submit(_run_with_own_connection, add_work, pids)
+        _wait_for_lock(pids.get(timeout=8))
+    with pytest.raises(OrderClosed):
+        future.result(timeout=8)
+    assert not order.works.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_br02_inventory_reads_balance_after_locking_lot(postgres: None) -> None:
+    user = UserFactory()
+    warehouse = service_main_warehouse()
+    lot = stock.create_lot(
+        part=PartFactory(), condition=LotCondition.NEW, unit_cost="1.00", source=LotSource.PURCHASE
+    )
+    stock.receive(
+        lot=lot,
+        warehouse=warehouse,
+        quantity="5",
+        kind=MovementKind.PURCHASE_IN,
+        document_ref="purchase:test",
+        user=user,
+    )
+    draft = inventory.create_draft(warehouse=warehouse, user=user)
+    inventory.set_item(inventory=draft, lot=lot, actual_quantity="4")
+    pids: Queue[int] = Queue()
+
+    def apply():
+        return inventory.apply(inventory=draft, user=user)
+
+    with ThreadPoolExecutor(max_workers=1) as pool, transaction.atomic():
+        stock.issue(
+            lot=lot,
+            warehouse=warehouse,
+            quantity="2",
+            kind=MovementKind.WRITE_OFF,
+            document_ref="write_off:test",
+            user=user,
+        )
+        future = pool.submit(_run_with_own_connection, apply, pids)
+        _wait_for_lock(pids.get(timeout=8))
+    future.result(timeout=8)
+    assert draft.items.get().expected_quantity == 3
+    assert selectors.lot_balance(lot, warehouse=warehouse, owner=None) == 4
+
+
+@pytest.mark.django_db
+def test_br02_removing_same_order_part_twice_restores_stock_once() -> None:
+    user = UserFactory()
+    warehouse = service_main_warehouse()
+    lot = stock.create_lot(
+        part=PartFactory(), condition=LotCondition.NEW, unit_cost="1.00", source=LotSource.PURCHASE
+    )
+    stock.receive(
+        lot=lot,
+        warehouse=warehouse,
+        quantity="1",
+        kind=MovementKind.PURCHASE_IN,
+        document_ref="purchase:test",
+        user=user,
+    )
+    (order_part,) = parts.add_part(order=RepairOrderFactory(), lot=lot, quantity="1", user=user)
+    stale = type(order_part).objects.get(pk=order_part.pk)
+    parts.remove_part(order_part=order_part, user=user)
+    parts.remove_part(order_part=stale, user=user)
+
+    assert selectors.lot_balance(lot, warehouse=warehouse, owner=None) == 1

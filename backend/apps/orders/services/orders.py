@@ -5,7 +5,7 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.roles import ROLE_TECHNICIAN
@@ -73,14 +73,7 @@ def _default_warranty_days() -> int:
 
 def _allocate_number(*, year: int) -> str:
     # Блокируем строку счётчика, а не max(number)+1: иначе гонка даст дубликат (BR-13).
-    try:
-        counter = OrderNumberCounter.objects.select_for_update().get(year=year)
-    except OrderNumberCounter.DoesNotExist:
-        try:
-            OrderNumberCounter.objects.create(year=year, last_value=0)
-        except IntegrityError:
-            pass
-        counter = OrderNumberCounter.objects.select_for_update().get(year=year)
+    counter, _ = OrderNumberCounter.objects.select_for_update().get_or_create(year=year)
     counter.last_value += 1
     counter.save(update_fields=["last_value"])
     return f"{year}-{counter.last_value:05d}"
@@ -90,13 +83,25 @@ def _assign_barcode(order: RepairOrder) -> None:
     barcode_service.assign_if_empty(order)
 
 
-def ensure_order_editable(order: RepairOrder) -> None:
-    """BR-20: после закрытия — только чтение; гарантия — через open_warranty_return."""
-    # related order на OrderWork/OrderPart может быть устаревшим после transition.
-    order.refresh_from_db(fields=["closed_at"])
+def _lock_visible_order(*, order: RepairOrder, user: User) -> RepairOrder:
+    queryset = RepairOrder.objects.select_for_update()
+    if user_role(user) == ROLE_TECHNICIAN:
+        queryset = queryset.filter(technician=user)
+    try:
+        return queryset.get(pk=order.pk)
+    except RepairOrder.DoesNotExist as exc:
+        raise BusinessRuleViolation(
+            "Заказ не найден", code="order_not_found", rule="BR-40", status_code=404
+        ) from exc
+
+
+def lock_editable_order(*, order: RepairOrder, user: User) -> RepairOrder:
+    """Сериализует изменение заказа с выдачей (BR-20) и назначением мастера (BR-40)."""
+    order = _lock_visible_order(order=order, user=user)
     if order.closed_at is not None:
         logger.info("order_closed_edit blocked order=%s", order.pk)
         raise OrderClosed()
+    return order
 
 
 def _record_status_change(
@@ -140,7 +145,9 @@ def _apply_issue_side_effects(
         order.closure_type = _CLOSURE_BY_FROM_STATUS.get(from_status, "")
     # Флаг из context после успешного check_no_outstanding_debt (BR-17).
     if context.get("issued_with_debt"):
-        order.issued_with_debt = True
+        from apps.orders.selectors import order_debt
+
+        order.issued_with_debt = order_debt(order=order) > 0
 
 
 def _validate_create_inputs(
@@ -417,7 +424,7 @@ def transition(
     comment: str = "",
     **context: object,
 ) -> RepairOrder:
-    order = RepairOrder.objects.select_for_update().get(pk=order.pk)
+    order = _lock_visible_order(order=order, user=user)
     allowed = TRANSITIONS.get(order.status, [])
     if to_status not in allowed:
         logger.info(
@@ -471,8 +478,7 @@ def available_transitions(
 
 @transaction.atomic
 def assign_technician(*, order: RepairOrder, user: User, technician: User) -> RepairOrder:
-    order = RepairOrder.objects.select_for_update().get(pk=order.pk)
-    ensure_order_editable(order)
+    order = lock_editable_order(order=order, user=user)
     if user_role(technician) != ROLE_TECHNICIAN:
         raise BusinessRuleViolation(
             "Назначить можно только пользователя с ролью мастера",
@@ -486,10 +492,9 @@ def assign_technician(*, order: RepairOrder, user: User, technician: User) -> Re
 
 
 @transaction.atomic
-def update(*, order: RepairOrder, **fields: object) -> RepairOrder:
+def update(*, order: RepairOrder, user: User, **fields: object) -> RepairOrder:
     """Правка незакрытых полей карточки (диагноз, срок, скидка и т.п.)."""
-    order = RepairOrder.objects.select_for_update().get(pk=order.pk)
-    ensure_order_editable(order)
+    order = lock_editable_order(order=order, user=user)
 
     if "diagnosis" in fields:
         order.diagnosis = str(fields["diagnosis"] or "").strip()

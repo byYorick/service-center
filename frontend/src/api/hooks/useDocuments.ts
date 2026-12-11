@@ -3,6 +3,8 @@ import { useMutation } from "@tanstack/react-query";
 import axios from "axios";
 import { getApiErrorDetail } from "../errors";
 import { apiClient } from "../client";
+import { fetchOrderLoaners } from "./useLoaners";
+import { fetchOrder } from "./useOrders";
 
 /**
  * Типы печатных форм PDF (контракт слоя 13).
@@ -103,6 +105,15 @@ export function resolveClosureDocumentTarget(args: {
     return { type, id: issue.id };
   }
   return null;
+}
+
+export async function fetchClosureDocumentTarget(
+  orderId: number,
+): Promise<OpenDocumentArgs | null> {
+  const order = await fetchOrder(orderId);
+  const loanerIssues =
+    order.closure_type === "exchange" ? await fetchOrderLoaners(orderId) : undefined;
+  return resolveClosureDocumentTarget({ orderId, closureType: order.closure_type, loanerIssues });
 }
 
 /** Относительный URL PDF (base `/api/v1`). Для отладки / будущего cookie-auth. */

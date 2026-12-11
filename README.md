@@ -40,7 +40,7 @@ make up-dev   # Vite (:5173) + runserver (:8000)
 ```bash
 make backup                          # дамп в backups/backup_YYYYMMDD_HHMMSS.sql
 ./scripts/backup.sh                  # то же + ротация старше 30 дней
-make restore FILE=backups/….sql      # пересоздаёт БД из дампа (затирает текущие данные)
+make restore FILE=backups/….sql RESTORE_DB=service_center_restored
 make backup-smoke                    # проверка: дамп создаётся и похож на pg_dump
 ```
 

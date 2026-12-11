@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.common.exceptions import BusinessRuleViolation
@@ -86,6 +87,16 @@ def _slice_balance(
 
 def _lock_lot(lot: StockLot) -> StockLot:
     return StockLot.objects.select_for_update().get(pk=lot.pk)
+
+
+def lock_lots(lot_ids: Iterable[int]) -> list[int]:
+    """Блокирует партии в одном порядке до чтения остатков или записи движений (AR-05)."""
+    return list(
+        StockLot.objects.filter(pk__in=lot_ids)
+        .order_by("pk")
+        .select_for_update()
+        .values_list("pk", flat=True)
+    )
 
 
 def _create_movement(
@@ -454,6 +465,7 @@ def pick_lots_fifo(
     quantity: Decimal | str,
     condition: str | None = None,
     owner: Client | None = None,
+    for_update: bool = False,
 ) -> list[LotAllocation]:
     """Подбор партий по FIFO среди нужного состояния (BR-04). Без записи."""
     qty_needed = _as_positive_quantity(quantity)
@@ -469,20 +481,20 @@ def pick_lots_fifo(
     if condition is not None:
         lots = lots.filter(condition=condition)
 
-    owner_id = owner.pk if owner is not None else None
+    if for_update:
+        locked_ids = lock_lots(lots.order_by().values_list("pk", flat=True))
+        lots = lots.filter(pk__in=locked_ids)
+    stock_slice = Q(movements__warehouse=warehouse, movements__owner=owner)
+    available_lots = lots.annotate(
+        slice_balance=Sum("movements__quantity", filter=stock_slice)
+    ).filter(slice_balance__gt=0)
     remaining = qty_needed
     allocations: list[LotAllocation] = []
 
-    for lot in lots:
+    for lot in available_lots:
         if remaining <= Decimal("0"):
             break
-        balance = _slice_balance(
-            lot_id=lot.pk,
-            warehouse_id=warehouse.pk,
-            owner_id=owner_id,
-        )
-        if balance <= Decimal("0"):
-            continue
+        balance = lot.slice_balance
         take = min(balance, remaining)
         allocations.append(LotAllocation(lot=lot, quantity=take))
         remaining -= take

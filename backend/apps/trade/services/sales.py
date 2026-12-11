@@ -8,8 +8,8 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
-from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db import transaction
+from django.db.models import F, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -85,14 +85,7 @@ def _service_main() -> Warehouse:
 
 def _allocate_number(*, year: int) -> str:
     # Тот же атомарный счётчик, что и у заказ-нарядов (план 09 / BR-13).
-    try:
-        counter = OrderNumberCounter.objects.select_for_update().get(year=year)
-    except OrderNumberCounter.DoesNotExist:
-        try:
-            OrderNumberCounter.objects.create(year=year, last_value=0)
-        except IntegrityError:
-            pass
-        counter = OrderNumberCounter.objects.select_for_update().get(year=year)
+    counter, _ = OrderNumberCounter.objects.select_for_update().get_or_create(year=year)
     counter.last_value += 1
     counter.save(update_fields=["last_value"])
     return f"{year}-{counter.last_value:05d}"
@@ -267,7 +260,8 @@ def remove_item(*, sale_item: SaleItem) -> None:
 def _issue_items(*, sale: Sale, user: User) -> None:
     warehouse = _service_main()
     ref = _document_ref(sale)
-    for item in sale.items.select_related("lot").select_for_update():
+    stock_service.lock_lots(sale.items.values_list("lot_id", flat=True))
+    for item in sale.items.select_related("lot"):
         assert_lot_sellable(lot=item.lot)
         # BR-35: снимок себестоимости на момент проведения.
         item.unit_cost = item.lot.unit_cost
@@ -286,6 +280,7 @@ def _issue_items(*, sale: Sale, user: User) -> None:
 
 def _restore_stock(*, sale: Sale, user: User, document_ref: str, comment: str) -> None:
     warehouse = _service_main()
+    stock_service.lock_lots(sale.items.values_list("lot_id", flat=True))
     for item in sale.items.select_related("lot"):
         stock_service.receive(
             lot=item.lot,
@@ -393,6 +388,22 @@ def void(*, sale: Sale, user: User, reason: str = "") -> Sale:
     return sale
 
 
+def _refund_due(*, sale: Sale) -> Decimal:
+    totals = sale_selectors.sale_totals(sale=sale)
+    gross = sale_selectors.sale_items_gross(sale=sale)
+    if not gross:
+        return ZERO_MONEY
+
+    returned = SaleReturnItem.objects.filter(sale_return__sale=sale).aggregate(
+        amount=Sum(F("quantity") * F("sale_item__price"), default=ZERO_MONEY),
+    )["amount"]
+    target = (totals.total * returned / gross).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+    refunded = Payment.objects.filter(sale=sale, kind=PaymentKind.REFUND).aggregate(
+        amount=Sum("amount", default=ZERO_MONEY),
+    )["amount"]
+    return target - refunded
+
+
 @transaction.atomic
 def create_return(
     *,
@@ -415,6 +426,7 @@ def create_return(
         )
 
     normalized: list[tuple[SaleItem, Decimal]] = []
+    quantities: dict[int, Decimal] = {}
     for raw in items:
         if isinstance(raw, SaleReturnLineInput):
             sale_item_ref = raw.sale_item
@@ -423,21 +435,18 @@ def create_return(
             sale_item_ref = raw["sale_item"]
             qty_raw = raw["quantity"]
         qty = _as_positive_quantity(qty_raw)
-        sale_item = (
-            SaleItem.objects.select_for_update()
-            .select_related("lot")
-            .get(
-                pk=sale_item_ref.pk if hasattr(sale_item_ref, "pk") else sale_item_ref,
-            )
-        )
-        if sale_item.sale_id != sale.pk:
+        item_id = sale_item_ref.pk if isinstance(sale_item_ref, SaleItem) else sale_item_ref
+        sale_item = SaleItem.objects.filter(pk=item_id, sale=sale).select_related("lot").first()
+        if sale_item is None:
             raise BusinessRuleViolation(
                 "Позиция не принадлежит этой продаже",
                 code="sale_item_mismatch",
                 rule="",
                 fields={"items": ["Выберите позиции этой продажи"]},
             )
-        already = _returned_quantity(sale_item=sale_item)
+        if sale_item.pk not in quantities:
+            quantities[sale_item.pk] = _returned_quantity(sale_item=sale_item)
+        already = quantities[sale_item.pk]
         if already + qty > sale_item.quantity:
             raise BusinessRuleViolation(
                 "Количество возврата превышает проданное",
@@ -455,8 +464,10 @@ def create_return(
                 code="sale_item_cost_missing",
                 rule="BR-35",
             )
+        quantities[sale_item.pk] += qty
         normalized.append((sale_item, qty))
 
+    stock_service.lock_lots(item.lot_id for item, _ in normalized)
     sale_return = SaleReturn.objects.create(
         sale=sale,
         created_by=user,
@@ -465,7 +476,6 @@ def create_return(
     )
     ref = _return_document_ref(sale_return)
     warehouse = _service_main()
-    refund_amount = ZERO_MONEY
 
     for sale_item, qty in normalized:
         unit_cost = sale_item.unit_cost
@@ -486,15 +496,8 @@ def create_return(
             owner=None,
             comment=f"Возврат продажи {sale.number}",
         )
-        line = (qty * sale_item.price).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
-        refund_amount += line
-
-    # Пропорциональная доля скидки документа на возвращаемую выручку.
-    totals = sale_selectors.sale_totals(sale=sale)
-    if totals.items_total > ZERO_MONEY and totals.discount > ZERO_MONEY:
-        share = (refund_amount / totals.items_total) * totals.discount
-        refund_amount = (refund_amount - share).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
-
+    # Считаем накопленный возврат, чтобы дробные количества и скидки сошлись до копейки.
+    refund_amount = _refund_due(sale=sale)
     if refund_amount > ZERO_MONEY:
         payments_service.refund_sale(
             sale=sale,

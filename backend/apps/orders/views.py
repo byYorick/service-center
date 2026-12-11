@@ -384,7 +384,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         order = self.get_object()
         serializer = RepairOrderUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        updated = orders_service.update(order=order, **serializer.validated_data)
+        updated = orders_service.update(order=order, user=request.user, **serializer.validated_data)
         return _detail_response(updated, request)
 
     @extend_schema(

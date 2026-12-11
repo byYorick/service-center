@@ -262,3 +262,44 @@ def test_period_filters_accepted(api: APIClient, report_perms) -> None:
     )
     assert response.status_code == 200
     assert response.data["cash_revenue"] == "0.00" or Decimal(response.data["cash_revenue"]) >= 0
+
+
+@pytest.mark.django_db
+def test_br40_reports_scope_technician_orders_in_json_and_xlsx(api: APIClient) -> None:
+    from datetime import timedelta
+
+    from tests.factories import DeviceFactory, make_technician
+
+    technician = make_technician()
+    client = ClientFactory()
+    device = DeviceFactory(client=client)
+    promised = timezone.now() - timedelta(days=1)
+    own = RepairOrderFactory(
+        client=client, device=device, technician=technician, promised_at=promised
+    )
+    RepairOrderFactory(client=client, device=device, promised_at=promised)
+    RepairOrderFactory(client=client, technician=technician)
+
+    url = "/api/v1/reports/client-repair-history/"
+    params = {"client": client.pk, "device": device.pk}
+    response = api.get(url, params, **_auth(technician))
+    assert response.status_code == 200
+    assert [row["order_id"] for row in response.data["results"]] == [own.pk]
+    xlsx = api.get(url, {**params, "format": "xlsx"}, **_auth(technician))
+    assert xlsx.status_code == 200
+    sheet = load_workbook(BytesIO(xlsx.content)).active
+    assert sheet.max_row == 2
+    assert sheet["A2"].value == own.pk
+
+    overdue = api.get("/api/v1/reports/overdue-orders/", **_auth(technician))
+    assert overdue.status_code == 200
+    assert [row["order_id"] for row in overdue.data["results"]] == [own.pk]
+
+
+def test_xlsx_exports_strings_as_text() -> None:
+    from apps.reports.services.export import workbook_bytes
+
+    xlsx = workbook_bytes(title="Отчёт", headers=["Клиент"], rows=[["=1+1"]])
+    cell = load_workbook(BytesIO(xlsx)).active["A2"]
+    assert cell.value == "=1+1"
+    assert cell.data_type == "s"

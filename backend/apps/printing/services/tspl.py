@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
+import select
+import time
 from pathlib import Path
 
 from django.conf import settings
@@ -89,27 +92,30 @@ def send(payload: bytes) -> str | None:
         return reason
 
     timeout = _timeout_sec()
+    if timeout <= 0 or not math.isfinite(timeout):
+        return "Некорректный таймаут записи на принтер этикеток"
+    deadline = time.monotonic() + timeout
     try:
-        fd = os.open(device, os.O_WRONLY)
+        fd = os.open(device, os.O_WRONLY | os.O_NONBLOCK)
     except OSError as exc:
         logger.info("label_printer_open_failed device=%s err=%s", device, exc)
         return f"Не удалось открыть принтер: {exc}"
 
     try:
-        # select/poll не везде доступны для lp; ограничиваем ожидание через таймер записи.
-        written = 0
-        view = memoryview(payload)
-        while written < len(payload):
-            try:
-                n = os.write(fd, view[written:])
-            except BlockingIOError:
+        poller = select.poll()
+        poller.register(fd, select.POLLOUT)
+        pending = memoryview(payload)
+        while pending:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not poller.poll(math.ceil(remaining * 1000)):
                 return "Таймаут записи на принтер этикеток"
-            if n <= 0:
+            try:
+                written = os.write(fd, pending)
+            except BlockingIOError:
+                continue
+            if written <= 0:
                 return "Принтер этикеток закрыл соединение"
-            written += n
-        # Таймаут как страховка на «зависшую» запись целиком (файлы/заглушки быстрые).
-        if timeout <= 0:
-            return "Таймаут записи на принтер этикеток"
+            pending = pending[written:]
     except OSError as exc:
         logger.info("label_printer_write_failed device=%s err=%s", device, exc)
         return f"Ошибка записи на принтер: {exc}"

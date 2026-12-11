@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.models import User
@@ -20,6 +21,7 @@ def login(*, username: str, password: str) -> AuthTokens:
     try:
         user = User.objects.get(username=username)
     except User.DoesNotExist as exc:
+        User().set_password(password)
         raise BusinessRuleViolation(
             "Неверный логин или пароль",
             code="invalid_credentials",
@@ -50,6 +52,11 @@ def login(*, username: str, password: str) -> AuthTokens:
 def refresh_access(*, refresh_token: str) -> AuthTokens:
     try:
         refresh = RefreshToken(refresh_token)
+        user_id = refresh.get(api_settings.USER_ID_CLAIM)
+        if not User.objects.filter(
+            **{api_settings.USER_ID_FIELD: user_id}, is_active=True
+        ).exists():
+            raise TokenError("Inactive or missing user")
     except TokenError as exc:
         raise BusinessRuleViolation(
             "Токен обновления недействителен или истёк",
@@ -65,10 +72,6 @@ def logout(*, refresh_token: str) -> None:
     try:
         token = RefreshToken(refresh_token)
         token.blacklist()
-    except TokenError as exc:
-        raise BusinessRuleViolation(
-            "Токен обновления недействителен или уже отозван",
-            code="invalid_refresh",
-            rule="",
-            status_code=401,
-        ) from exc
+    except TokenError:
+        # Просроченный или уже отозванный токен не мешает браузеру удалить cookie.
+        return
