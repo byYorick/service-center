@@ -46,7 +46,7 @@ jobs:
       - name: Install PDF test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core poppler-utils
+          sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core poppler-utils
       - name: Install backend
         run: |
           python -m venv backend/.venv
@@ -63,11 +63,24 @@ jobs:
         run: npm run build --prefix frontend
       - name: Check upgrade from the 2.0 baseline
         run: make upgrade-smoke
+      - name: Audit locked dependencies
+        run: |
+          npm audit --prefix frontend --audit-level=moderate
+          python -m venv "$RUNNER_TEMP/dependency-audit"
+          "$RUNNER_TEMP/dependency-audit/bin/pip" install pip-audit==2.10.0
+          "$RUNNER_TEMP/dependency-audit/bin/pip-audit" --disable-pip --no-deps -r backend/constraints.txt
 
   compose:
     runs-on: ubuntu-latest
+    env:
+      POSTGRES_DB: sc_browser_ci
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - name: Validate Compose files
         run: |
           cp .env.example .env
@@ -79,6 +92,14 @@ jobs:
           docker compose exec -T api python manage.py migrate --noinput
           curl --fail --retry 10 --retry-connrefused http://localhost/api/v1/health/
           curl --fail --retry 10 --retry-connrefused http://localhost/orders/issue --output /dev/null
+      - name: Browser repair workflow
+        run: |
+          export BROWSER_FIXTURE="$RUNNER_TEMP/repair-fixture.json"
+          docker compose exec -T api python manage.py shell --verbosity 0 < scripts/browser_fixture.py > "$BROWSER_FIXTURE"
+          cd frontend
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+          npm run test:browser
       - name: Check backup and isolated restore
         run: |
           make backup-smoke
@@ -93,11 +114,15 @@ jobs:
             exit 1
           fi
           docker compose stop api
+          started="$(date +%s)"
           bundle="$(make --no-print-directory backup-full)"
+          echo "Бэкап на стенде занял $(($(date +%s) - started)) с."
           restored="$(mktemp -d)"
+          started="$(date +%s)"
           make restore-full FILE="$bundle" RESTORE_DB=ci_restore_full RESTORE_MEDIA_DIR="$restored/media"
           printf 'media-smoke\n' | cmp - "$restored/media/smoke/check.txt"
           docker compose exec -T db sh -ec 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d ci_restore_full -c "SELECT app FROM django_migrations LIMIT 1"'
+          echo "Восстановление БД и медиа на стенде заняло $(($(date +%s) - started)) с."
           cp -a "$bundle" "$restored/damaged"
           printf 'damaged' >> "$restored/damaged/media.tar"
           if make restore-full FILE="$restored/damaged" RESTORE_DB=ci_restore_damaged RESTORE_MEDIA_DIR="$restored/rejected"; then
@@ -123,6 +148,8 @@ jobs:
           headers="$(mktemp)"
           curl --fail --silent --show-error --cacert "$TLS_CERT_DIR/fullchain.pem" --dump-header "$headers" --output /dev/null -H 'Content-Type: application/json' -H 'Origin: https://localhost' -H 'X-Requested-With: XMLHttpRequest' --data '{"username":"ci_admin","password":"ci-only-test-password"}' https://localhost/api/v1/auth/login/
           grep -qiE '^set-cookie: refresh_token=.*; Secure' "$headers"
+          docker compose restart api nginx
+          curl --fail --retry 10 --retry-connrefused --cacert "$TLS_CERT_DIR/fullchain.pem" https://localhost/api/v1/health/
       - name: Print Compose logs on failure
         if: failure()
         run: docker compose logs --no-color

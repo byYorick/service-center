@@ -1,0 +1,45 @@
+"""Готовит синтетические данные браузерной проверки на отдельной базе."""
+
+import json
+import sys
+from pathlib import Path
+
+from django.db import connection
+from tests.factories import (
+    ClientFactory,
+    DeviceFactory,
+    PartFactory,
+    WorkTypeFactory,
+    make_admin,
+    service_main_warehouse,
+)
+
+from apps.warehouse.models import LotCondition, LotSource, MovementKind
+from apps.warehouse.services import stock
+
+database = Path(connection.settings_dict["NAME"]).name
+if not database.startswith("sc_browser_"):
+    raise SystemExit("Браузерная проверка требует отдельную базу с префиксом sc_browser_.")
+
+user = make_admin(username="browser_ci", password="browser-ci-test-password")
+client = ClientFactory(name="Клиент проверки ремонта")
+device = DeviceFactory(client=client, serial_number="SC-BROWSER-TEST")
+work_type = WorkTypeFactory(price="100.00")
+part = PartFactory(sale_price="50.00")
+lot = stock.create_lot(
+    part=part, condition=LotCondition.NEW, unit_cost="20.00", source=LotSource.PURCHASE
+)
+stock.receive(
+    lot=lot,
+    warehouse=service_main_warehouse(),
+    quantity="2",
+    kind=MovementKind.PURCHASE_IN,
+    document_ref="purchase:browser-test",
+    user=user,
+)
+
+json.dump(
+    {"client": client.name, "device": device.serial_number, "work": work_type.pk, "lot": lot.pk},
+    sys.stdout,
+    ensure_ascii=False,
+)

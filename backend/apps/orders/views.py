@@ -13,6 +13,7 @@ from apps.accounts import selectors as account_selectors
 from apps.accounts.models import User
 from apps.clients.models import Client, Device, Warehouse
 from apps.common.catalog import apply_catalog_active_filter, hard_or_soft_delete
+from apps.common.idempotency import replayable
 from apps.finance.models import Payment
 from apps.finance.serializers import (
     PaymentActionResponseSerializer,
@@ -305,6 +306,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             return RepairOrderListSerializer
         return RepairOrderDetailSerializer
 
+    @replayable()
     def create(self, request: Request, *args, **kwargs) -> Response:
         if isinstance(request.data, dict) and "items" in request.data:
             serializer = RepairOrderBulkCreateSerializer(data=request.data)
@@ -448,6 +450,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         tags=["orders"],
     )
     @action(detail=True, methods=["post"], url_path="transition")
+    @replayable(access="get_object")
     def transition(self, request: Request, pk: str | None = None) -> Response:
         order = self.get_object()
         serializer = TransitionSerializer(data=request.data)
@@ -509,6 +512,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         tags=["orders"],
     )
     @action(detail=True, methods=["get", "post"], url_path="payments")
+    @replayable(access="get_object")
     def payments(self, request: Request, pk: str | None = None) -> Response:
         order = self.get_object()
         if request.method == "GET":
@@ -516,7 +520,6 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             data = PaymentSerializer(items, many=True).data
             return Response({"count": len(data), "next": None, "previous": None, "results": data})
 
-        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
         serializer = PaymentCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -540,8 +543,8 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         tags=["orders"],
     )
     @action(detail=True, methods=["post"], url_path="refund")
+    @replayable(access="get_object")
     def refund(self, request: Request, pk: str | None = None) -> Response:
-        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
         order = self.get_object()
         serializer = RefundSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -582,6 +585,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         tags=["orders"],
     )
     @action(detail=True, methods=["get", "post"], url_path="works")
+    @replayable(access="get_object")
     def works(self, request: Request, pk: str | None = None) -> Response:
         order = self.get_object()
         if request.method == "GET":
@@ -617,6 +621,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
 
     @extend_schema(responses={204: None}, tags=["orders"])
     @action(detail=True, methods=["delete"], url_path=r"works/(?P<work_id>[^/.]+)")
+    @replayable(access="get_object")
     def destroy_work(
         self,
         request: Request,
@@ -640,6 +645,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         tags=["orders"],
     )
     @action(detail=True, methods=["get", "post"], url_path="parts")
+    @replayable(access="get_object")
     def parts(self, request: Request, pk: str | None = None) -> Response:
         order = self.get_object()
         if request.method == "GET":
@@ -683,6 +689,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
 
     @extend_schema(responses={204: None}, tags=["orders"])
     @action(detail=True, methods=["delete"], url_path=r"parts/(?P<part_id>[^/.]+)")
+    @replayable(access="get_object")
     def destroy_part(
         self,
         request: Request,
@@ -706,6 +713,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         tags=["orders"],
     )
     @action(detail=True, methods=["get", "post"], url_path="loaners")
+    @replayable(access="get_object")
     def loaners(self, request: Request, pk: str | None = None) -> Response:
         order = self.get_object()
         if request.method == "GET":
@@ -713,7 +721,6 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             data = LoanerIssueSerializer(items, many=True).data
             return Response({"count": len(data), "results": data})
 
-        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
         serializer = LoanerIssueCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data

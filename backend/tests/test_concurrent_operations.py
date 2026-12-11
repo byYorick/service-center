@@ -6,6 +6,9 @@ from time import monotonic, sleep
 import pytest
 from django.db import connection, transaction
 
+from apps.common.services.request_replay import OperationResult, perform_once
+from apps.finance.models import CashTransaction, Payment, PaymentKind, PaymentMethod
+from apps.finance.services.payments import pay_order
 from apps.orders.models import OrderStatus
 from apps.orders.services import orders, parts, works
 from apps.orders.services.orders import OrderClosed
@@ -97,6 +100,68 @@ def test_br20_order_close_serializes_with_part_issue(postgres: None) -> None:
         future.result(timeout=8)
     assert not order.parts.exists()
     assert selectors.lot_balance(lot, warehouse=warehouse, owner=None) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_br17_order_close_waits_for_final_payment(postgres: None) -> None:
+    user = UserFactory()
+    order = RepairOrderFactory(status=OrderStatus.READY)
+    works.add_work(order=order, work_type=WorkTypeFactory(price="100.00"), user=user)
+    pids: Queue[int] = Queue()
+
+    def close():
+        return orders.transition(order=order, to_status=OrderStatus.ISSUED, user=user)
+
+    with ThreadPoolExecutor(max_workers=1) as pool, transaction.atomic():
+        pay_order(
+            order=order,
+            amount="100.00",
+            method=PaymentMethod.CASH,
+            kind=PaymentKind.FINAL,
+            user=user,
+        )
+        future = pool.submit(_run_with_own_connection, close, pids)
+        _wait_for_lock(pids.get(timeout=8))
+
+    assert future.result(timeout=8).status == OrderStatus.ISSUED
+    assert Payment.objects.filter(order=order).count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_br30_concurrent_payment_replay_creates_one_cash_entry(postgres: None) -> None:
+    user = UserFactory()
+    order = RepairOrderFactory(status=OrderStatus.READY)
+    works.add_work(order=order, work_type=WorkTypeFactory(price="100.00"), user=user)
+    pids: Queue[int] = Queue()
+
+    def charge() -> OperationResult:
+        payment = pay_order(
+            order=order,
+            amount="50.00",
+            method=PaymentMethod.CASH,
+            kind=PaymentKind.ADVANCE,
+            user=user,
+        )
+        return OperationResult(201, {"id": payment.pk})
+
+    def attempt():
+        return perform_once(
+            user_id=user.pk,
+            key_digest="payment-key",
+            request_digest="request",
+            access_digest="access",
+            execute=charge,
+            check_access=lambda: None,
+        )
+
+    with ThreadPoolExecutor(max_workers=1) as pool, transaction.atomic():
+        result = attempt()
+        future = pool.submit(_run_with_own_connection, attempt, pids)
+        _wait_for_lock(pids.get(timeout=8))
+
+    assert future.result(timeout=8) == result
+    assert Payment.objects.filter(order=order).count() == 1
+    assert CashTransaction.objects.filter(document_ref=f"order:{order.pk}").count() == 1
 
 
 @pytest.mark.django_db(transaction=True)
