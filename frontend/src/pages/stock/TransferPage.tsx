@@ -6,12 +6,15 @@ import { getApiErrorDetail } from "@/api/errors";
 import { useCreateTransfer } from "@/api/hooks/useLots";
 import { EntitySelect } from "@/components/EntitySelect";
 import { LotPicker, type LotAllocation } from "@/components/LotPicker";
+import { StorageLocationSelect } from "./StorageLocationSelect";
 import { applyApiFieldErrors } from "@/shared/form";
 
 type TransferFormValues = {
   part_id: number;
   from_warehouse: number;
   to_warehouse: number;
+  from_location?: number;
+  to_location?: number;
   quantity: string;
   owner?: number | null;
   comment?: string;
@@ -25,6 +28,8 @@ export function TransferPage() {
 
   const partId = Form.useWatch("part_id", form) as number | undefined;
   const fromWarehouse = Form.useWatch("from_warehouse", form) as number | undefined;
+  const toWarehouse = Form.useWatch("to_warehouse", form);
+  const fromLocation = Form.useWatch("from_location", form);
   const quantity = Form.useWatch("quantity", form) as string | undefined;
   const owner = Form.useWatch("owner", form) as number | null | undefined;
 
@@ -34,16 +39,15 @@ export function TransferPage() {
       return;
     }
     try {
-      for (const row of allocations) {
-        await createTransfer.mutateAsync({
-          lot: row.lot_id,
-          from_warehouse: values.from_warehouse,
-          to_warehouse: values.to_warehouse,
-          quantity: row.quantity,
-          owner: values.owner ?? null,
-          comment: values.comment ?? "",
-        });
-      }
+      await createTransfer.mutateAsync({
+        allocations: allocations.map((row) => ({ lot: row.lot_id, quantity: row.quantity })),
+        from_warehouse: values.from_warehouse,
+        to_warehouse: values.to_warehouse,
+        from_location: values.from_location,
+        to_location: values.to_location,
+        owner: values.owner ?? null,
+        comment: values.comment ?? "",
+      });
       notification.success({ message: "Перемещение выполнено" });
       navigate("/stock");
     } catch (error) {
@@ -83,15 +87,34 @@ export function TransferPage() {
           label="Со склада"
           rules={[{ required: true, message: "Укажите склад-источник" }]}
         >
-          <EntitySelect entity="warehouse" />
+          <EntitySelect
+            entity="warehouse"
+            onChange={() => form.setFieldValue("from_location", undefined)}
+          />
         </Form.Item>
         <Form.Item
           name="to_warehouse"
           label="На склад"
           rules={[{ required: true, message: "Укажите склад-приёмник" }]}
         >
-          <EntitySelect entity="warehouse" />
+          <EntitySelect
+            entity="warehouse"
+            onChange={() => form.setFieldValue("to_location", undefined)}
+          />
         </Form.Item>
+        {fromWarehouse && (
+          <Form.Item name="from_location" label="С адреса">
+            <StorageLocationSelect
+              warehouse={fromWarehouse}
+              placeholder="Допущенные остатки склада"
+            />
+          </Form.Item>
+        )}
+        {toWarehouse && (
+          <Form.Item name="to_location" label="На адрес">
+            <StorageLocationSelect warehouse={toWarehouse} />
+          </Form.Item>
+        )}
         <Form.Item name="owner" label="Владелец (пусто — сервис)">
           <EntitySelect entity="client" placeholder="Сервис" />
         </Form.Item>
@@ -106,6 +129,8 @@ export function TransferPage() {
           <LotPicker
             partId={partId ?? null}
             warehouseId={fromWarehouse ?? null}
+            locationId={fromLocation}
+            availableOnly={!fromLocation}
             quantity={quantity ?? ""}
             ownerId={owner === undefined ? null : owner}
             onChange={setAllocations}

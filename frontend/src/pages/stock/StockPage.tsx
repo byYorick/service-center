@@ -19,24 +19,28 @@ import { LOT_CONDITION_LABELS, LOT_CONDITION_OPTIONS, OWNER_SERVICE_FILTER } fro
 import { formatMoney } from "@/shared/money";
 import { canOperateWarehouse, PERM_VIEW_COST } from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
+import { StorageLocationSelect } from "./StorageLocationSelect";
 
-const FILTER_KEYS = ["warehouse", "owner", "condition", "category", "only_below_min"];
+const FILTER_KEYS = ["warehouse", "location", "owner", "condition", "category", "only_below_min"];
 
 function PartLotsExpand({
   partId,
   warehouse,
+  location,
   owner,
   condition,
   canViewCost,
 }: {
   partId: number;
   warehouse?: string;
+  location?: string;
   owner?: string;
   condition?: string;
   canViewCost: boolean;
 }) {
   const lotsQuery = usePartLots(partId, {
     warehouse,
+    location,
     owner,
     condition,
     only_positive: true,
@@ -103,9 +107,10 @@ export function StockPage() {
   const canViewCost = hasPermission(PERM_VIEW_COST);
   const canOperate = canOperateWarehouse(role, permissions);
 
-  const { params, apiParams, setPage, setOrdering, setSearch, setFilter } = useDataTableParams({
-    filterKeys: FILTER_KEYS,
-  });
+  const { params, apiParams, setPage, setOrdering, setSearch, setFilter, patchParams } =
+    useDataTableParams({
+      filterKeys: FILTER_KEYS,
+    });
 
   const stockQuery = useStock(apiParams);
   const warehousesQuery = useWarehouses({ page_size: 200, is_active: true });
@@ -118,6 +123,12 @@ export function StockPage() {
       title: "Остаток",
       dataIndex: "quantity",
       key: "quantity",
+      render: (v: string) => formatQuantity(v),
+    },
+    {
+      title: "Доступно",
+      dataIndex: "available_quantity",
+      key: "available_quantity",
       render: (v: string) => formatQuantity(v),
     },
     {
@@ -150,14 +161,17 @@ export function StockPage() {
         <Typography.Title level={3} style={{ margin: 0 }}>
           Остатки
         </Typography.Title>
-        {canOperate ? (
-          <Space wrap>
-            <Link to="/stock/openings">Ввод остатков</Link>
-            <Link to="/stock/transfers">Перемещение</Link>
-            <Link to="/stock/write-offs">Списание</Link>
-            <Link to="/stock/inventories">Инвентаризации</Link>
-          </Space>
-        ) : null}
+        <Space wrap>
+          <Link to="/stock/locations">Места хранения</Link>
+          {canOperate && (
+            <Space wrap>
+              <Link to="/stock/openings">Ввод остатков</Link>
+              <Link to="/stock/transfers">Перемещение</Link>
+              <Link to="/stock/write-offs">Списание</Link>
+              <Link to="/stock/inventories">Инвентаризации</Link>
+            </Space>
+          )}
+        </Space>
       </Space>
 
       {canViewCost && stockValueOf(stockQuery.data) != null ? (
@@ -185,6 +199,7 @@ export function StockPage() {
             <PartLotsExpand
               partId={row.part}
               warehouse={params.filters.warehouse}
+              location={params.filters.location}
               owner={params.filters.owner}
               condition={params.filters.condition}
               canViewCost={canViewCost}
@@ -209,7 +224,19 @@ export function StockPage() {
                 value: w.id,
                 label: w.name,
               }))}
-              onChange={(v) => setFilter("warehouse", v != null ? String(v) : null)}
+              onChange={(v) =>
+                patchParams({
+                  page: 1,
+                  filters: { warehouse: v != null ? String(v) : null, location: null },
+                })
+              }
+            />
+            <StorageLocationSelect
+              label="Место хранения"
+              warehouse={params.filters.warehouse ? Number(params.filters.warehouse) : undefined}
+              placeholder="Все места хранения"
+              value={params.filters.location ? Number(params.filters.location) : undefined}
+              onChange={(v) => setFilter("location", v != null ? String(v) : null)}
             />
             <Select
               allowClear

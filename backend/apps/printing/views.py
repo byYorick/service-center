@@ -48,7 +48,7 @@ from apps.printing.services import barcode as barcode_service
 from apps.printing.services import jobs as jobs_service
 from apps.printing.services import labels as label_service
 from apps.printing.services import tspl as tspl_service
-from apps.warehouse.models import StockLot
+from apps.warehouse.models import StockLot, StorageLocation
 
 
 class PrintJobFilter(django_filters.FilterSet):
@@ -127,6 +127,9 @@ def scan_title_and_url(*, obj: Any, object_type: str) -> tuple[str, str]:
         assert isinstance(obj, Warehouse)
         title = obj.code or obj.name
         return title, f"/stock?warehouse={obj.pk}"
+    if object_type == LabelTemplate.LOCATION:
+        assert isinstance(obj, StorageLocation)
+        return f"{obj.warehouse.code} / {obj.code}", f"/stock/locations/{obj.pk}"
     raise BusinessRuleViolation(
         "Неизвестный тип объекта сканирования",
         code="unknown_barcode",

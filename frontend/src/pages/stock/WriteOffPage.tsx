@@ -7,12 +7,14 @@ import { useCreateWriteOff } from "@/api/hooks/useLots";
 import type { LotCondition } from "@/api/types";
 import { EntitySelect } from "@/components/EntitySelect";
 import { LotPicker, type LotAllocation } from "@/components/LotPicker";
+import { StorageLocationSelect } from "./StorageLocationSelect";
 import { applyApiFieldErrors } from "@/shared/form";
 import { LOT_CONDITION_OPTIONS } from "@/shared/labels";
 
 type WriteOffFormValues = {
   part_id: number;
   warehouse: number;
+  location?: number;
   quantity: string;
   reason: string;
   condition?: LotCondition;
@@ -27,6 +29,7 @@ export function WriteOffPage() {
 
   const partId = Form.useWatch("part_id", form) as number | undefined;
   const warehouse = Form.useWatch("warehouse", form) as number | undefined;
+  const location = Form.useWatch("location", form);
   const quantity = Form.useWatch("quantity", form) as string | undefined;
   const condition = Form.useWatch("condition", form) as LotCondition | undefined;
   const owner = Form.useWatch("owner", form) as number | null | undefined;
@@ -37,15 +40,13 @@ export function WriteOffPage() {
       return;
     }
     try {
-      for (const row of allocations) {
-        await createWriteOff.mutateAsync({
-          lot: row.lot_id,
-          warehouse: values.warehouse,
-          quantity: row.quantity,
-          reason: values.reason,
-          owner: values.owner ?? null,
-        });
-      }
+      await createWriteOff.mutateAsync({
+        allocations: allocations.map((row) => ({ lot: row.lot_id, quantity: row.quantity })),
+        warehouse: values.warehouse,
+        location: values.location,
+        reason: values.reason,
+        owner: values.owner ?? null,
+      });
       notification.success({ message: "Списание выполнено" });
       navigate("/stock");
     } catch (error) {
@@ -85,8 +86,16 @@ export function WriteOffPage() {
           label="Склад"
           rules={[{ required: true, message: "Укажите склад" }]}
         >
-          <EntitySelect entity="warehouse" />
+          <EntitySelect
+            entity="warehouse"
+            onChange={() => form.setFieldValue("location", undefined)}
+          />
         </Form.Item>
+        {warehouse && (
+          <Form.Item name="location" label="Адрес списания">
+            <StorageLocationSelect warehouse={warehouse} placeholder="Выбрать по остатку партии" />
+          </Form.Item>
+        )}
         <Form.Item name="owner" label="Владелец (пусто — сервис)">
           <EntitySelect entity="client" placeholder="Сервис" />
         </Form.Item>
@@ -111,6 +120,8 @@ export function WriteOffPage() {
           <LotPicker
             partId={partId ?? null}
             warehouseId={warehouse ?? null}
+            locationId={location}
+            availableOnly={false}
             quantity={quantity ?? ""}
             condition={condition}
             ownerId={owner === undefined ? null : owner}

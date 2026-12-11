@@ -138,6 +138,7 @@ class LotPlacementSerializer(serializers.Serializer):
 
 
 class StockMovementSerializer(serializers.ModelSerializer):
+    location_code = serializers.CharField(source="location.code", read_only=True)
     warehouse_name = serializers.CharField(source="warehouse.name", read_only=True)
     quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
 
@@ -146,6 +147,8 @@ class StockMovementSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "warehouse",
+            "location",
+            "location_code",
             "warehouse_name",
             "owner",
             "quantity",
@@ -336,17 +339,47 @@ class StockRowSerializer(serializers.Serializer):
     unit = serializers.CharField()
     quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
     min_stock = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
+    available_quantity = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        coerce_to_string=True,
+    )
     below_min = serializers.BooleanField()
     unit_cost_avg = serializers.CharField(required=False, allow_null=True)
 
 
-class StockTransferSerializer(serializers.Serializer):
-    lot = serializers.IntegerField()
-    from_warehouse = serializers.IntegerField()
-    to_warehouse = serializers.IntegerField()
+class TransferAllocationSerializer(serializers.Serializer):
+    lot = serializers.IntegerField(min_value=1)
     quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
-    owner = serializers.IntegerField(required=False, allow_null=True, default=None)
-    comment = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class StockTransferSerializer(serializers.Serializer):
+    lot = serializers.IntegerField(required=False, min_value=1)
+    from_warehouse = serializers.IntegerField(min_value=1)
+    to_warehouse = serializers.IntegerField(min_value=1)
+    from_location = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    to_location = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    quantity = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        coerce_to_string=True,
+        required=False,
+    )
+    allocations = TransferAllocationSerializer(
+        many=True, required=False, allow_empty=False, max_length=100
+    )
+    owner = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=1)
+    comment = serializers.CharField(required=False, allow_blank=True, default="", max_length=1000)
+
+    def validate(self, data):
+        if "allocations" in data:
+            if "lot" in data or "quantity" in data:
+                raise serializers.ValidationError(
+                    "Укажите список партий или одну партию и количество."
+                )
+        elif "lot" not in data or "quantity" not in data:
+            raise serializers.ValidationError("Укажите партию и количество.")
+        return data
 
 
 class StockTransferResponseSerializer(serializers.Serializer):
@@ -357,9 +390,22 @@ class StockTransferResponseSerializer(serializers.Serializer):
 class StockWriteOffSerializer(serializers.Serializer):
     lot = serializers.IntegerField()
     warehouse = serializers.IntegerField()
+    location = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
     reason = serializers.CharField(allow_blank=True)
     owner = serializers.IntegerField(required=False, allow_null=True, default=None)
+
+
+class StockWriteOffBatchSerializer(serializers.Serializer):
+    allocations = TransferAllocationSerializer(
+        many=True,
+        allow_empty=False,
+        max_length=100,
+    )
+    warehouse = serializers.IntegerField(min_value=1)
+    location = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    reason = serializers.CharField(max_length=1000)
+    owner = serializers.IntegerField(required=False, allow_null=True, min_value=1)
 
 
 class StockOpeningSerializer(serializers.Serializer):
@@ -367,6 +413,7 @@ class StockOpeningSerializer(serializers.Serializer):
 
     part = serializers.IntegerField()
     warehouse = serializers.IntegerField()
+    location = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
     unit_cost = serializers.DecimalField(
         max_digits=12,
@@ -399,6 +446,7 @@ class StockOpeningResultSerializer(serializers.Serializer):
 
 
 class InventoryItemSerializer(serializers.ModelSerializer):
+    location_code = serializers.CharField(source="location.code", read_only=True)
     lot_barcode = serializers.CharField(source="lot.barcode", read_only=True)
     part_article = serializers.CharField(source="lot.part.article", read_only=True)
     expected_quantity = serializers.DecimalField(
@@ -426,6 +474,8 @@ class InventoryItemSerializer(serializers.ModelSerializer):
             "lot_barcode",
             "part_article",
             "owner",
+            "location",
+            "location_code",
             "expected_quantity",
             "actual_quantity",
             "difference",
@@ -477,7 +527,9 @@ class InventoryCreateSerializer(serializers.Serializer):
 
 class InventoryLineWriteSerializer(serializers.Serializer):
     lot = serializers.IntegerField()
+    recount = serializers.BooleanField(required=False, default=False)
     owner = serializers.IntegerField(required=False, allow_null=True, default=None)
+    location = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     actual_quantity = serializers.DecimalField(
         max_digits=12,
         decimal_places=3,
@@ -602,6 +654,8 @@ class ClientStockMovementSerializer(StockMovementSerializer):
             "id",
             "lot",
             "warehouse",
+            "location",
+            "location_code",
             "warehouse_name",
             "owner",
             "quantity",

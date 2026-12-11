@@ -9,7 +9,15 @@ from typing import TYPE_CHECKING
 from django.db.models import Q, QuerySet, Sum, Value
 from django.db.models.functions import Coalesce
 
-from apps.warehouse.models import LotSource, MovementKind, Part, StockLot, StockMovement
+from apps.warehouse.models import (
+    LotSource,
+    MovementKind,
+    Part,
+    StockLot,
+    StockMovement,
+    StorageLocation,
+    StorageLocationKind,
+)
 
 if TYPE_CHECKING:
     from apps.clients.models import Client, Warehouse
@@ -28,6 +36,7 @@ class PartStockRow:
     part: Part
     quantity: Decimal
     min_stock: Decimal
+    available_quantity: Decimal
     unit_cost_avg: Decimal | None = None
 
 
@@ -64,6 +73,8 @@ def lot_balance(
     *,
     warehouse: Warehouse | None = None,
     owner: Client | None | object = _OWNER_ANY,
+    location: StorageLocation | None = None,
+    available_only: bool = False,
 ) -> Decimal:
     """
     Сумма движений по партии.
@@ -79,6 +90,10 @@ def lot_balance(
             qs = qs.filter(owner__isnull=True)
         else:
             qs = qs.filter(owner=owner)
+    if location is not None:
+        qs = qs.filter(location=location)
+    if available_only:
+        qs = qs.exclude(location__kind=StorageLocationKind.QUARANTINE)
     total = qs.aggregate(total=Sum("quantity"))["total"]
     return total if total is not None else Decimal("0")
 
@@ -89,6 +104,8 @@ def lot_placements(
     warehouse: Warehouse | None = None,
     owner: Client | None | object = _OWNER_ANY,
     only_positive: bool = True,
+    location: StorageLocation | None = None,
+    available_only: bool = False,
 ) -> list[LotPlacement]:
     """Размещение партии по складам и владельцам (агрегация движений)."""
     qs = StockMovement.objects.filter(lot=lot).select_related("warehouse", "owner")
@@ -99,6 +116,12 @@ def lot_placements(
             qs = qs.filter(owner__isnull=True)
         else:
             qs = qs.filter(owner=owner)
+
+    if location is not None:
+        qs = qs.filter(location=location)
+
+    if available_only:
+        qs = qs.exclude(location__kind=StorageLocationKind.QUARANTINE)
 
     rows = (
         qs.values("warehouse_id", "warehouse__name", "owner_id", "owner__name")
@@ -133,6 +156,8 @@ def filter_lots(
     source: str | None = None,
     search: str = "",
     only_positive: bool = False,
+    location: StorageLocation | None = None,
+    available_only: bool = False,
 ) -> QuerySet[StockLot]:
     """Queryset партий с фильтрами для API списков."""
     qs = StockLot.objects.select_related("part").all()
@@ -151,7 +176,13 @@ def filter_lots(
             | Q(part__name__icontains=term)
         )
 
-    if warehouse is not None or owner is not _OWNER_ANY or only_positive:
+    if (
+        warehouse is not None
+        or owner is not _OWNER_ANY
+        or only_positive
+        or location
+        or available_only
+    ):
         movement_qs = StockMovement.objects.all()
         if warehouse is not None:
             movement_qs = movement_qs.filter(warehouse=warehouse)
@@ -160,6 +191,11 @@ def filter_lots(
                 movement_qs = movement_qs.filter(owner__isnull=True)
             else:
                 movement_qs = movement_qs.filter(owner=owner)
+
+        if location is not None:
+            movement_qs = movement_qs.filter(location=location)
+        if available_only:
+            movement_qs = movement_qs.exclude(location__kind=StorageLocationKind.QUARANTINE)
 
         if only_positive:
             lot_ids = (
@@ -185,6 +221,7 @@ def stock_by_part(
     category_id: int | None = None,
     search: str = "",
     with_cost_avg: bool = False,
+    location: StorageLocation | None = None,
 ) -> list[PartStockRow]:
     """Остатки, свёрнутые по номенклатуре."""
     qs = StockMovement.objects.all()
@@ -195,6 +232,8 @@ def stock_by_part(
             qs = qs.filter(owner__isnull=True)
         else:
             qs = qs.filter(owner=owner)
+    if location is not None:
+        qs = qs.filter(location=location)
     if condition is not None:
         qs = qs.filter(lot__condition=condition)
     if category_id is not None:
@@ -206,7 +245,19 @@ def stock_by_part(
 
     rows = (
         qs.values("lot__part_id")
-        .annotate(quantity=Coalesce(Sum("quantity"), Value(Decimal("0"))))
+        .annotate(
+            physical=Coalesce(Sum("quantity"), Value(Decimal("0"))),
+            available=Coalesce(
+                Sum(
+                    "quantity",
+                    filter=Q(owner__isnull=True)
+                    & ~Q(
+                        location__kind=StorageLocationKind.QUARANTINE,
+                    ),
+                ),
+                Value(Decimal("0")),
+            ),
+        )
         .order_by("lot__part_id")
     )
     part_ids = [row["lot__part_id"] for row in rows]
@@ -233,7 +284,7 @@ def stock_by_part(
     result: list[PartStockRow] = []
     for row in rows:
         part = parts[row["lot__part_id"]]
-        qty = row["quantity"]
+        qty = row["physical"]
         if only_below_min and qty >= part.min_stock:
             continue
         result.append(
@@ -241,13 +292,18 @@ def stock_by_part(
                 part=part,
                 quantity=qty,
                 min_stock=part.min_stock,
+                available_quantity=row["available"],
                 unit_cost_avg=cost_avg_by_part.get(part.pk) if with_cost_avg else None,
             )
         )
     return result
 
 
-def stock_value(*, warehouse: Warehouse | None = None) -> Decimal:
+def stock_value(
+    *,
+    warehouse: Warehouse | None = None,
+    location: StorageLocation | None = None,
+) -> Decimal:
     """
     Стоимость запаса сервиса: сумма (остаток × unit_cost).
     Давальческие (owner IS NOT NULL) исключены (BR-12).
@@ -255,6 +311,9 @@ def stock_value(*, warehouse: Warehouse | None = None) -> Decimal:
     qs = StockMovement.objects.filter(owner__isnull=True)
     if warehouse is not None:
         qs = qs.filter(warehouse=warehouse)
+
+    if location is not None:
+        qs = qs.filter(location=location)
 
     # Агрегация в БД: остаток по партии × себестоимость (AR-11).
     per_lot = (
@@ -278,6 +337,7 @@ def movement_history(
         "lot",
         "lot__part",
         "warehouse",
+        "location",
         "owner",
         "created_by",
     )
@@ -365,8 +425,14 @@ def client_movements(
 
 
 def lot_is_sellable(*, lot: StockLot) -> bool:
-    """BR-09: давальческие партии не продаются. Для сериализатора партии."""
-    return lot.source != LotSource.CLIENT
+    if lot.source == LotSource.CLIENT:
+        return False
+    quarantine = Q(location__kind=StorageLocationKind.QUARANTINE)
+    totals = lot.movements.filter(owner__isnull=True).aggregate(
+        held=Sum("quantity", filter=quarantine, default=0),
+        released=Sum("quantity", filter=~quarantine, default=0),
+    )
+    return totals["held"] == 0 or totals["released"] > 0
 
 
 @dataclass(frozen=True, slots=True)

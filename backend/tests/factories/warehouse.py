@@ -12,6 +12,7 @@ from apps.warehouse.models import (
     LotSource,
     StockLot,
 )
+from apps.warehouse.services.storage_locations import system_location
 from tests.factories.catalogs import PartFactory
 from tests.factories.users import UserFactory
 
@@ -101,6 +102,7 @@ class InventoryItemFactory(factory.django.DjangoModelFactory):
 
     inventory = factory.SubFactory(InventoryFactory)
     lot = factory.SubFactory(StockLotFactory)
+    location = factory.LazyAttribute(lambda item: system_location(item.inventory.warehouse))
     owner = None
     expected_quantity = Decimal("0")
     actual_quantity = Decimal("0")
