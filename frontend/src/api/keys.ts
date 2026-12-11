@@ -32,6 +32,7 @@ export const keys = {
     list: (params?: Record<string, unknown>) => ["orders", "list", params] as const,
     detail: (id: number) => ["orders", "detail", id] as const,
     history: (id: number) => ["orders", id, "history"] as const,
+    requirements: (id: number) => ["orders", id, "part-requirements"] as const,
     /** Префикс для списка оплат и инвалидации. */
     paymentsAll: (id: number) => ["orders", id, "payments"] as const,
     payments: (id: number, params?: Record<string, unknown>) =>

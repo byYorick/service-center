@@ -344,6 +344,15 @@ class StockRowSerializer(serializers.Serializer):
         decimal_places=3,
         coerce_to_string=True,
     )
+    reserved_quantity = serializers.DecimalField(
+        max_digits=12, decimal_places=3, coerce_to_string=True
+    )
+    issued_quantity = serializers.DecimalField(
+        max_digits=12, decimal_places=3, coerce_to_string=True
+    )
+    quarantine_quantity = serializers.DecimalField(
+        max_digits=12, decimal_places=3, coerce_to_string=True
+    )
     below_min = serializers.BooleanField()
     unit_cost_avg = serializers.CharField(required=False, allow_null=True)
 

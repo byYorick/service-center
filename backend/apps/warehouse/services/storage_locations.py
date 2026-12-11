@@ -18,7 +18,7 @@ PARENTS = {
     Kind.BIN: {None, Kind.CABINET, Kind.SHELF},
     Kind.CELL: {None, Kind.CABINET, Kind.SHELF, Kind.BIN},
 }
-STORAGE_KINDS = {Kind.CELL, *SYSTEM_LOCATIONS}
+STORAGE_KINDS = {Kind.CELL, Kind.REPAIR, *SYSTEM_LOCATIONS}
 
 
 def invalid_location(detail: str, field: str = "location") -> BusinessRuleViolation:
@@ -102,8 +102,28 @@ def ensure_released_location(location: StorageLocation) -> None:
 
 
 def rename_location(location: StorageLocation, name: str) -> StorageLocation:
-    if location.kind in SYSTEM_LOCATIONS:
+    if location.kind in SYSTEM_LOCATIONS or location.kind == Kind.REPAIR:
         raise invalid_location("Системный адрес нельзя переименовать.", "name")
     location.name = name.strip()
     location.save(update_fields=["name", "updated_at"])
     return location
+
+
+def ensure_regular_location(location: StorageLocation) -> None:
+    if location.kind == Kind.REPAIR:
+        raise invalid_location("Используйте операции выдачи и возврата в заказ-наряде.")
+
+
+@transaction.atomic
+def repair_location(warehouse: Warehouse, *, reference: str, label: str) -> StorageLocation:
+    code = f"REPAIR:{warehouse.pk}:{reference}"
+    result, created = StorageLocation.objects.get_or_create(
+        warehouse=warehouse,
+        code=code,
+        defaults={"name": label, "kind": Kind.REPAIR},
+    )
+    if result.kind != Kind.REPAIR:
+        raise invalid_location("Код зоны ремонта занят. Проверьте справочник мест хранения.")
+    if created:
+        barcode.assign_if_empty(result)
+    return result

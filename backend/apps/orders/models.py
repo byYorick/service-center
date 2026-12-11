@@ -249,6 +249,34 @@ class OrderWork(TimeStampedModel):
         return f"{self.order_id}: {self.work_type_id}"
 
 
+class RepairPartRequirement(TimeStampedModel):
+    order = models.ForeignKey(
+        RepairOrder, on_delete=models.PROTECT, related_name="part_requirements"
+    )
+    part = models.ForeignKey(
+        "warehouse.Part", on_delete=models.PROTECT, related_name="repair_requirements"
+    )
+    quantity = models.DecimalField("Требуется", max_digits=12, decimal_places=3)
+    comment = models.CharField("Комментарий", max_length=1000, blank=True, default="")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="cancelled_part_requirements",
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        ordering = ("id",)
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity__gt=0), name="repair_requirement_positive"
+            ),
+        ]
+
+
 class OrderPart(TimeStampedModel):
     order = models.ForeignKey(
         RepairOrder,
@@ -261,6 +289,13 @@ class OrderPart(TimeStampedModel):
         on_delete=models.PROTECT,
         related_name="order_parts",
         verbose_name="Партия",
+    )
+    reservation = models.ForeignKey(
+        "warehouse.StockReservation",
+        on_delete=models.PROTECT,
+        related_name="order_parts",
+        null=True,
+        blank=True,
     )
     quantity = models.DecimalField("Количество", max_digits=12, decimal_places=3)
     price = models.DecimalField("Цена", max_digits=12, decimal_places=2)

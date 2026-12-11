@@ -39,7 +39,15 @@ stock.receive(
 )
 
 json.dump(
-    {"client": client.name, "device": device.serial_number, "work": work_type.pk, "lot": lot.pk},
+    {
+        "client": client.name,
+        "client_id": client.pk,
+        "device": device.serial_number,
+        "device_id": device.pk,
+        "work": work_type.pk,
+        "lot": lot.pk,
+        "part": part.pk,
+    },
     sys.stdout,
     ensure_ascii=False,
 )

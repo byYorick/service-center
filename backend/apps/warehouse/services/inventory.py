@@ -19,7 +19,11 @@ from apps.warehouse.models import (
     StorageLocation,
 )
 from apps.warehouse.services import stock as stock_service
-from apps.warehouse.services.storage_locations import system_location, validate_location
+from apps.warehouse.services.storage_locations import (
+    ensure_regular_location,
+    system_location,
+    validate_location,
+)
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -82,6 +86,7 @@ def set_item(
 
     location = location or system_location(inventory.warehouse)
     validate_location(inventory.warehouse, location)
+    ensure_regular_location(location)
     stock_service.lock_lots([lot.pk])
     actual = _as_non_negative_quantity(actual_quantity)
     expected = stock_selectors.lot_balance(
@@ -195,6 +200,7 @@ def seed_client_reconciliation(*, inventory: Inventory) -> list[InventoryItem]:
             warehouse_id=warehouse.pk,
             owner_id=warehouse.client_id,
         )
+        balances = balances.exclude(location__kind="repair")
         locations = StorageLocation.objects.in_bulk(balance["location_id"] for balance in balances)
         for balance in balances:
             items.append(

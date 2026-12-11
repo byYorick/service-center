@@ -7,6 +7,7 @@ export const LOCATION_NAMES: Record<StorageLocation["kind"], string> = {
   cell: "Ячейка",
   unplaced: "Без размещения",
   quarantine: "Карантин",
+  repair: "Зона ремонта",
 };
 
 export const LOCATION_CONTAINER_KINDS: StorageLocation["kind"][] = ["cabinet", "shelf", "bin"];

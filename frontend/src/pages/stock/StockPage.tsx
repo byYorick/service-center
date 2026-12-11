@@ -132,6 +132,21 @@ export function StockPage() {
       render: (v: string) => formatQuantity(v),
     },
     {
+      title: "В резерве",
+      dataIndex: "reserved_quantity",
+      render: (v: string) => formatQuantity(v),
+    },
+    {
+      title: "Выдано",
+      dataIndex: "issued_quantity",
+      render: (v: string) => formatQuantity(v),
+    },
+    {
+      title: "Карантин",
+      dataIndex: "quarantine_quantity",
+      render: (v: string) => formatQuantity(v),
+    },
+    {
       title: "Мин.",
       dataIndex: "min_stock",
       key: "min_stock",
@@ -233,6 +248,7 @@ export function StockPage() {
             />
             <StorageLocationSelect
               label="Место хранения"
+              allowedKinds={["cell", "unplaced", "quarantine", "repair"]}
               warehouse={params.filters.warehouse ? Number(params.filters.warehouse) : undefined}
               placeholder="Все места хранения"
               value={params.filters.location ? Number(params.filters.location) : undefined}

@@ -898,6 +898,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{order_id}/part-requirements/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_part_requirements_list"];
+        put?: never;
+        post: operations["v1_orders_part_requirements_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/part-requirements/{requirement_id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_orders_part_requirements_cancel_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/part-requirements/{requirement_id}/reservations/{reservation_id}/{operation}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_orders_part_requirements_reservations_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/part-requirements/{requirement_id}/reserve/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_orders_part_requirements_reserve_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/part-requirements/{requirement_id}/reserve-and-use/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_orders_part_requirements_reserve_and_use_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{id}/": {
         parameters: {
             query?: never;
@@ -2833,16 +2913,6 @@ export interface components {
             readonly created_at: string;
         };
         /**
-         * @description * `cabinet` - Шкаф
-         *     * `shelf` - Полка
-         *     * `bin` - Кассетница
-         *     * `cell` - Ячейка
-         *     * `unplaced` - Без размещения
-         *     * `quarantine` - Карантин
-         * @enum {string}
-         */
-        Kind0bdEnum: "cabinet" | "shelf" | "bin" | "cell" | "unplaced" | "quarantine";
-        /**
          * @description * `purchase_in` - Приход от поставщика
          *     * `transfer_out` - Перемещение: расход
          *     * `transfer_in` - Перемещение: приход
@@ -2868,6 +2938,17 @@ export interface components {
          * @enum {string}
          */
         Kind210Enum: "advance" | "final" | "deposit_applied" | "refund";
+        /**
+         * @description * `cabinet` - Шкаф
+         *     * `shelf` - Полка
+         *     * `bin` - Кассетница
+         *     * `cell` - Ячейка
+         *     * `unplaced` - Без размещения
+         *     * `quarantine` - Карантин
+         *     * `repair` - Зона ремонта
+         * @enum {string}
+         */
+        KindA78Enum: "cabinet" | "shelf" | "bin" | "cell" | "unplaced" | "quarantine" | "repair";
         /**
          * @description * `person` - Частное лицо
          *     * `organization` - Организация
@@ -3183,9 +3264,10 @@ export interface components {
          *     * `cell` - Ячейка
          *     * `unplaced` - Без размещения
          *     * `quarantine` - Карантин
+         *     * `repair` - Зона ремонта
          * @enum {string}
          */
-        LocationKindEnum: "cabinet" | "shelf" | "bin" | "cell" | "unplaced" | "quarantine";
+        LocationKindEnum: "cabinet" | "shelf" | "bin" | "cell" | "unplaced" | "quarantine" | "repair";
         Login: {
             /** Логин */
             username: string;
@@ -3361,6 +3443,7 @@ export interface components {
             /** Давальческая */
             readonly is_consignment: boolean;
             readonly warehouse: number;
+            readonly reservation: number | null;
             readonly line_total: string;
         };
         OrderPartBulkWrite: {
@@ -4545,6 +4628,16 @@ export interface components {
             quantity: string;
             comment: string;
         };
+        QuickConsume: {
+            lot?: number;
+            warehouse?: number;
+            location?: number;
+            condition?: components["schemas"]["ConditionEnum"];
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            price?: string | null;
+        };
         ReceiveRemoved: {
             order: number;
             part: number;
@@ -4702,6 +4795,56 @@ export interface components {
             readonly total: string;
             readonly paid: string;
             readonly debt: string;
+        };
+        Requirement: {
+            readonly id: number;
+            readonly part: number;
+            readonly part_name: string;
+            readonly part_article: string;
+            /**
+             * Требуется
+             * Format: decimal
+             */
+            readonly quantity: string;
+            /** Комментарий */
+            readonly comment: string;
+            readonly reservations: components["schemas"]["StockReservation"][];
+            /** Format: decimal */
+            readonly outstanding: string;
+            readonly created_by: number;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly cancelled_at: string | null;
+            readonly cancelled_by: number | null;
+        };
+        RequirementWrite: {
+            part: number;
+            /** Format: decimal */
+            quantity: string;
+            comment?: string;
+        };
+        ReservationAction: {
+            /** Format: decimal */
+            quantity: string;
+            reason?: string;
+            /** Format: decimal */
+            price?: string | null;
+        };
+        ReservationActionResult: {
+            reservation: components["schemas"]["StockReservation"];
+            part?: components["schemas"]["OrderPart"];
+        };
+        ReserveForRequirement: {
+            lot?: number;
+            warehouse?: number;
+            location?: number;
+            condition?: components["schemas"]["ConditionEnum"];
+            /** Format: decimal */
+            quantity: string;
         };
         /**
          * @description * `pending` - Открыта
@@ -5063,6 +5206,37 @@ export interface components {
             lot_barcode: string;
             movement: components["schemas"]["StockMovement"];
         };
+        StockReservation: {
+            readonly id: number;
+            readonly lot: number;
+            readonly lot_barcode: string;
+            readonly location: number;
+            readonly location_code: string;
+            readonly warehouse_name: string;
+            readonly owner: number | null;
+            readonly repair_location: number | null;
+            readonly repair_code: string | null;
+            /** Format: decimal */
+            readonly quantity: string;
+            /** Format: decimal */
+            readonly reserved: string;
+            /** Format: decimal */
+            readonly issued: string;
+            /** Format: decimal */
+            readonly used: string;
+            /** Format: decimal */
+            readonly returned: string;
+            /** Format: decimal */
+            readonly scrapped: string;
+            /** Format: decimal */
+            readonly released: string;
+            readonly created_by: number;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+        };
         StockRow: {
             part: number;
             article: string;
@@ -5074,6 +5248,12 @@ export interface components {
             min_stock: string;
             /** Format: decimal */
             available_quantity: string;
+            /** Format: decimal */
+            reserved_quantity: string;
+            /** Format: decimal */
+            issued_quantity: string;
+            /** Format: decimal */
+            quarantine_quantity: string;
             below_min: boolean;
             unit_cost_avg?: string | null;
         };
@@ -5116,7 +5296,7 @@ export interface components {
             readonly warehouse_name: string;
             readonly parent: number | null;
             readonly parent_code: string | null;
-            readonly kind: components["schemas"]["Kind0bdEnum"];
+            readonly kind: components["schemas"]["KindA78Enum"];
             readonly code: string;
             readonly name: string;
             readonly barcode: string | null;
@@ -7492,6 +7672,162 @@ export interface operations {
             };
         };
     };
+    v1_orders_part_requirements_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requirement"][];
+                };
+            };
+        };
+    };
+    v1_orders_part_requirements_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequirementWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["RequirementWrite"];
+                "multipart/form-data": components["schemas"]["RequirementWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requirement"];
+                };
+            };
+        };
+    };
+    v1_orders_part_requirements_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+                requirement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requirement"];
+                };
+            };
+        };
+    };
+    v1_orders_part_requirements_reservations_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operation: "issue" | "quarantine" | "release" | "return" | "scrap" | "use";
+                order_id: number;
+                requirement_id: number;
+                reservation_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReservationAction"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReservationAction"];
+                "multipart/form-data": components["schemas"]["ReservationAction"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReservationActionResult"];
+                };
+            };
+        };
+    };
+    v1_orders_part_requirements_reserve_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+                requirement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReserveForRequirement"];
+                "application/x-www-form-urlencoded": components["schemas"]["ReserveForRequirement"];
+                "multipart/form-data": components["schemas"]["ReserveForRequirement"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockReservation"][];
+                };
+            };
+        };
+    };
+    v1_orders_part_requirements_reserve_and_use_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+                requirement_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuickConsume"];
+                "application/x-www-form-urlencoded": components["schemas"]["QuickConsume"];
+                "multipart/form-data": components["schemas"]["QuickConsume"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPart"][];
+                };
+            };
+        };
+    };
     v1_orders_retrieve: {
         parameters: {
             query?: never;
@@ -9576,8 +9912,9 @@ export interface operations {
                  *     * `cell` - Ячейка
                  *     * `unplaced` - Без размещения
                  *     * `quarantine` - Карантин
+                 *     * `repair` - Зона ремонта
                  */
-                kind?: "bin" | "cabinet" | "cell" | "quarantine" | "shelf" | "unplaced";
+                kind?: "bin" | "cabinet" | "cell" | "quarantine" | "repair" | "shelf" | "unplaced";
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /** @description A page number within the paginated result set. */
@@ -9689,8 +10026,9 @@ export interface operations {
                  *     * `cell` - Ячейка
                  *     * `unplaced` - Без размещения
                  *     * `quarantine` - Карантин
+                 *     * `repair` - Зона ремонта
                  */
-                kind?: "bin" | "cabinet" | "cell" | "quarantine" | "shelf" | "unplaced";
+                kind?: "bin" | "cabinet" | "cell" | "quarantine" | "repair" | "shelf" | "unplaced";
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /** @description A page number within the paginated result set. */

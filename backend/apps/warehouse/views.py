@@ -625,6 +625,9 @@ class StockViewSet(viewsets.ViewSet):
                 "unit": row.part.unit,
                 "quantity": row.quantity,
                 "available_quantity": row.available_quantity,
+                "reserved_quantity": row.reserved_quantity,
+                "issued_quantity": row.issued_quantity,
+                "quarantine_quantity": row.quarantine_quantity,
                 "min_stock": row.min_stock,
                 "below_min": row.quantity < row.min_stock,
                 "unit_cost_avg": (

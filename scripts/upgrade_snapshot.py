@@ -83,4 +83,11 @@ if any(field.name == "location" for field in StockMovement._meta.fields):
     )
     for row in data["addressed_balances"]:
         row["warehouse_id"] = row.pop("location__warehouse_id")
+if any(field.name == "reservation" for field in OrderPart._meta.fields):
+    from apps.orders.models import RepairPartRequirement
+    from apps.warehouse.models import StockReservation
+
+    data["reservation_records"] = StockReservation.objects.count()
+    data["requirement_records"] = RepairPartRequirement.objects.count()
+    data["rewritten_order_parts"] = OrderPart.objects.filter(reservation__isnull=False).count()
 json.dump(data, sys.stdout, cls=DjangoJSONEncoder)

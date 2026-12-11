@@ -143,10 +143,10 @@ def _create_item(
     physical = stock_selectors.lot_balance(lot, warehouse=warehouse, owner=None)
     if available < quantity and physical > available:
         raise BusinessRuleViolation(
-            "Для продажи этой партии недостаточно остатка с подтверждённым допуском.",
-            code="stock_in_quarantine",
-            rule="D11",
-            fields={"lot": ["Проверьте карантин"]},
+            "Для продажи этой партии недостаточно свободного остатка с подтверждённым допуском.",
+            code="stock_unavailable",
+            rule="D02",
+            fields={"lot": ["Проверьте резервы, выдачу и карантин"]},
         )
     line_price = _resolve_price(lot=lot, price=price)
     return SaleItem.objects.create(

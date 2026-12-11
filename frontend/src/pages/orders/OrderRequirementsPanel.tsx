@@ -1,0 +1,445 @@
+import {
+  Alert,
+  Button,
+  Card,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+} from "antd";
+import Decimal from "decimal.js";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { useAuth } from "@/auth/useAuth";
+import { getApiErrorDetail } from "@/api/errors";
+import {
+  useOrderRequirements,
+  useRequirementMutation,
+  type QuickConsume,
+  type Requirement,
+  type RequirementWrite,
+  type Reservation,
+  type ReservationAction,
+  type ReservationOperation,
+} from "@/api/hooks/useOrderRequirements";
+import { usePartLots } from "@/api/hooks/useStock";
+import type { RepairOrder } from "@/api/types";
+import { EntitySelect } from "@/components/EntitySelect";
+import { StorageLocationSelect } from "@/pages/stock/StorageLocationSelect";
+import { notification } from "@/shared/feedback";
+import { LOT_CONDITION_OPTIONS } from "@/shared/labels";
+import { canOperateWarehouse } from "@/shared/permissions";
+import { formatQuantity } from "@/shared/quantity";
+
+import { hasActivePartsWorkflow } from "./orderPartsWorkflow";
+const OPERATION_LABELS: Record<ReservationOperation, string> = {
+  issue: "Выдать в ремонт",
+  use: "Списать в заказ",
+  release: "Снять резерв",
+  return: "Вернуть на склад",
+  scrap: "Списать брак",
+  quarantine: "В карантин",
+};
+
+function positive(quantity: string) {
+  return new Decimal(quantity).greaterThan(0);
+}
+
+function ReservationActionForm({
+  operation,
+  reservation,
+  onSave,
+  onClose,
+  saving,
+}: {
+  operation: ReservationOperation;
+  reservation: Reservation;
+  onSave: (data: ReservationAction) => Promise<void>;
+  onClose: () => void;
+  saving: boolean;
+}) {
+  const [form] = Form.useForm<ReservationAction>();
+  const max = ["issue", "release"].includes(operation) ? reservation.reserved : reservation.issued;
+  return (
+    <Modal
+      open
+      title={OPERATION_LABELS[operation]}
+      onCancel={onClose}
+      onOk={() => form.submit()}
+      okText={OPERATION_LABELS[operation]}
+      cancelText="Отмена"
+      confirmLoading={saving}
+    >
+      <Form form={form} layout="vertical" initialValues={{ quantity: max }} onFinish={onSave}>
+        <Form.Item
+          name="quantity"
+          label="Количество"
+          extra={`Доступно для операции ${formatQuantity(max)}`}
+          rules={[{ required: true }]}
+        >
+          <Input inputMode="decimal" />
+        </Form.Item>
+        {operation === "use" && (
+          <Form.Item name="price" label="Цена за единицу">
+            <Input inputMode="decimal" placeholder="Цена партии" />
+          </Form.Item>
+        )}
+        {(operation === "scrap" || operation === "quarantine") && (
+          <Form.Item
+            name="reason"
+            label="Причина брака"
+            rules={[{ required: true, whitespace: true }]}
+          >
+            <Input.TextArea rows={2} maxLength={1000} />
+          </Form.Item>
+        )}
+      </Form>
+    </Modal>
+  );
+}
+
+function ReserveForm({
+  requirement,
+  quick,
+  onSave,
+  onClose,
+  saving,
+}: {
+  requirement: Requirement;
+  quick: boolean;
+  onSave: (data: QuickConsume) => Promise<void>;
+  onClose: () => void;
+  saving: boolean;
+}) {
+  const [form] = Form.useForm<QuickConsume>();
+  const warehouse = Form.useWatch("warehouse", form);
+  const condition = Form.useWatch("condition", form);
+  const lots = usePartLots(requirement.part, {
+    warehouse,
+    condition,
+    available_only: true,
+    only_positive: true,
+    page_size: 100,
+  });
+  return (
+    <Modal
+      open
+      title={quick ? "Списать сразу" : "Зарезервировать"}
+      onCancel={onClose}
+      onOk={() => form.submit()}
+      okText={quick ? "Списать сразу" : "Зарезервировать"}
+      cancelText="Отмена"
+      confirmLoading={saving}
+    >
+      <Form
+        form={form}
+        layout="vertical"
+        initialValues={{ quantity: requirement.outstanding }}
+        onFinish={onSave}
+      >
+        <Typography.Paragraph>
+          {requirement.part_article} · {requirement.part_name}
+        </Typography.Paragraph>
+        <Form.Item name="warehouse" label="Склад">
+          <EntitySelect
+            entity="warehouse"
+            placeholder="Основной или склад партии"
+            onChange={() => form.setFieldsValue({ location: undefined, lot: undefined })}
+          />
+        </Form.Item>
+        <Form.Item name="location" label="Адрес источника">
+          <StorageLocationSelect
+            warehouse={warehouse}
+            allowedKinds={["cell", "unplaced"]}
+            placeholder="Все допущенные ячейки"
+          />
+        </Form.Item>
+        <Form.Item name="condition" label="Состояние">
+          <Select
+            allowClear
+            placeholder="Любое"
+            options={LOT_CONDITION_OPTIONS}
+            onChange={() => form.setFieldValue("lot", undefined)}
+          />
+        </Form.Item>
+        <Form.Item name="lot" label="Партия">
+          <Select
+            showSearch
+            optionFilterProp="label"
+            allowClear
+            placeholder="Автоматически по FIFO"
+            loading={lots.isFetching}
+            options={lots.data?.results.map((lot) => ({
+              value: lot.id,
+              label: `${lot.barcode} · ${formatQuantity(lot.balance)}`,
+            }))}
+          />
+        </Form.Item>
+        <Form.Item name="quantity" label="Количество" rules={[{ required: true }]}>
+          <Input inputMode="decimal" />
+        </Form.Item>
+        {quick && (
+          <Form.Item name="price" label="Цена за единицу">
+            <Input inputMode="decimal" placeholder="Цена партии" />
+          </Form.Item>
+        )}
+      </Form>
+    </Modal>
+  );
+}
+
+function CreateRequirementForm({
+  onSave,
+  onClose,
+  saving,
+}: {
+  onSave: (data: RequirementWrite) => Promise<void>;
+  onClose: () => void;
+  saving: boolean;
+}) {
+  const [form] = Form.useForm<RequirementWrite>();
+  return (
+    <Modal
+      open
+      title="Новая потребность в запчасти"
+      onCancel={onClose}
+      onOk={() => form.submit()}
+      okText="Добавить потребность"
+      cancelText="Отмена"
+      confirmLoading={saving}
+    >
+      <Form form={form} layout="vertical" initialValues={{ quantity: "1" }} onFinish={onSave}>
+        <Form.Item name="part" label="Номенклатура" rules={[{ required: true }]}>
+          <EntitySelect entity="part" />
+        </Form.Item>
+        <Form.Item name="quantity" label="Количество" rules={[{ required: true }]}>
+          <Input inputMode="decimal" />
+        </Form.Item>
+        <Form.Item name="comment" label="Комментарий">
+          <Input.TextArea rows={2} maxLength={1000} />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}
+
+function reservationState(row: Reservation): string {
+  const quantities = [
+    [row.reserved, "В резерве"],
+    [row.issued, "Выдано"],
+    [row.used, "Списано"],
+    [row.returned, "Возвращено"],
+    [row.scrapped, "Брак"],
+    [row.released, "Резерв снят"],
+  ];
+  return quantities
+    .filter(([quantity]) => positive(quantity))
+    .map(([quantity, label]) => `${label} ${formatQuantity(quantity)}`)
+    .join(" · ");
+}
+
+export function OrderRequirementsPanel({ order }: { order: RepairOrder }) {
+  const { hasPermission, permissions, role } = useAuth();
+  const query = useOrderRequirements(order.id);
+  const mutation = useRequirementMutation(order.id);
+  const [creating, setCreating] = useState(false);
+  const [reserving, setReserving] = useState<{ requirement: Requirement; quick: boolean }>();
+  const [acting, setActing] = useState<{
+    requirement: Requirement;
+    reservation: Reservation;
+    operation: ReservationOperation;
+  }>();
+  const active = hasActivePartsWorkflow(order);
+  const canEdit = active && hasPermission("orders.add_orderpart");
+  const canReserve =
+    canEdit && (role === "technician" || role === "storekeeper" || role === "admin");
+  const canDepot = active && canOperateWarehouse(role, permissions);
+
+  async function save(request: Parameters<typeof mutation.mutateAsync>[0], onSaved: () => void) {
+    try {
+      await mutation.mutateAsync(request);
+      onSaved();
+    } catch (error) {
+      notification.error({ message: getApiErrorDetail(error, "Не удалось изменить потребность") });
+    }
+  }
+
+  function renderReservations(need: Requirement) {
+    return (
+      <Space direction="vertical" size="small">
+        {need.reservations.map((row) => {
+          const actions: ReservationOperation[] = [];
+          if (!need.cancelled_at && positive(row.reserved)) {
+            if (canDepot) actions.push("issue");
+            if (canReserve) actions.push("release");
+          }
+          if (!need.cancelled_at && positive(row.issued)) {
+            if (canEdit) actions.push("use");
+            if (canDepot) actions.push("return", "scrap", "quarantine");
+          }
+          return (
+            <Space direction="vertical" size={0} key={row.id}>
+              <Space wrap>
+                <Link to={`/stock/lots/${row.lot}`}>{row.lot_barcode}</Link>
+                <Link to={`/stock/locations/${row.location}`}>
+                  {row.warehouse_name} / {row.location_code}
+                </Link>
+                {positive(row.issued) && row.repair_location && (
+                  <Link to={`/stock/locations/${row.repair_location}`}>Зона ремонта</Link>
+                )}
+              </Space>
+              <Typography.Text>{reservationState(row)}</Typography.Text>
+              <Space wrap>
+                {actions.map((operation) => (
+                  <Button
+                    key={operation}
+                    size="small"
+                    danger={operation === "scrap"}
+                    onClick={() => setActing({ requirement: need, reservation: row, operation })}
+                  >
+                    {OPERATION_LABELS[operation]}
+                  </Button>
+                ))}
+              </Space>
+            </Space>
+          );
+        })}
+      </Space>
+    );
+  }
+
+  return (
+    <Card
+      title="Потребности и резервы"
+      size="small"
+      extra={
+        canEdit && (
+          <Button type="link" onClick={() => setCreating(true)}>
+            Добавить потребность
+          </Button>
+        )
+      }
+    >
+      {query.isError && (
+        <Alert
+          type="error"
+          message={getApiErrorDetail(query.error, "Не удалось загрузить потребности")}
+        />
+      )}
+      <Table<Requirement>
+        rowKey="id"
+        size="small"
+        loading={query.isLoading}
+        dataSource={query.data}
+        pagination={false}
+        locale={{ emptyText: "Потребностей нет" }}
+        columns={[
+          {
+            title: "Номенклатура",
+            render: (_, need) => (
+              <Space direction="vertical" size={0}>
+                <Typography.Text>
+                  {need.part_article} · {need.part_name}
+                </Typography.Text>
+                {need.comment && <Typography.Text type="secondary">{need.comment}</Typography.Text>}
+                {need.cancelled_at && <Tag>Отменена</Tag>}
+              </Space>
+            ),
+          },
+          { title: "Требуется", render: (_, need) => formatQuantity(need.quantity) },
+          { title: "Не обеспечено", render: (_, need) => formatQuantity(need.outstanding) },
+          {
+            title: "Распределение",
+            render: (_, need) => (need.reservations.length ? renderReservations(need) : "—"),
+          },
+          {
+            title: "",
+            render: (_, need) =>
+              !need.cancelled_at && (
+                <Space wrap>
+                  {canReserve && positive(need.outstanding) && (
+                    <>
+                      <Button
+                        size="small"
+                        onClick={() => setReserving({ requirement: need, quick: false })}
+                      >
+                        Резерв
+                      </Button>
+                      <Button
+                        size="small"
+                        onClick={() => setReserving({ requirement: need, quick: true })}
+                      >
+                        Списать сразу
+                      </Button>
+                    </>
+                  )}
+                  {canEdit && !need.reservations.some((row) => positive(row.issued)) && (
+                    <Popconfirm
+                      title="Отменить потребность и освободить остаток резерва?"
+                      okText="Подтвердить"
+                      cancelText="Назад"
+                      onConfirm={() =>
+                        save({ action: "cancel", requirement: need.id }, () => undefined)
+                      }
+                    >
+                      <Button size="small" type="link">
+                        Отменить потребность
+                      </Button>
+                    </Popconfirm>
+                  )}
+                </Space>
+              ),
+          },
+        ]}
+      />
+      {creating && (
+        <CreateRequirementForm
+          onClose={() => setCreating(false)}
+          saving={mutation.isPending}
+          onSave={(payload) => save({ action: "create", payload }, () => setCreating(false))}
+        />
+      )}
+      {reserving && (
+        <ReserveForm
+          {...reserving}
+          onClose={() => setReserving(undefined)}
+          saving={mutation.isPending}
+          onSave={(payload) =>
+            save(
+              {
+                action: reserving.quick ? "reserve-and-use" : "reserve",
+                requirement: reserving.requirement.id,
+                payload: { ...payload, price: payload.price || undefined },
+              },
+              () => setReserving(undefined),
+            )
+          }
+        />
+      )}
+      {acting && (
+        <ReservationActionForm
+          {...acting}
+          onClose={() => setActing(undefined)}
+          saving={mutation.isPending}
+          onSave={(payload) =>
+            save(
+              {
+                action: "reservation",
+                requirement: acting.requirement.id,
+                reservation: acting.reservation.id,
+                operation: acting.operation,
+                payload: { ...payload, price: payload.price || undefined },
+              },
+              () => setActing(undefined),
+            )
+          }
+        />
+      )}
+    </Card>
+  );
+}

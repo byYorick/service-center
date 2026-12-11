@@ -107,12 +107,28 @@ def check_no_outstanding_debt(
     )
 
 
+def check_order_reservations(order: RepairOrder, user: User, **context: object) -> None:
+    from apps.orders.services.requirements import check_no_unresolved_parts
+
+    check_no_unresolved_parts(order, user, **context)
+
+
+def check_order_parts_returned(order: RepairOrder, user: User, **context: object) -> None:
+    from apps.orders.services.requirements import check_no_issued_parts
+
+    check_no_issued_parts(order, user, **context)
+
+
 # Список расширяется слоями 08 и 10 без переписывания transition().
 ISSUED_PRECONDITIONS: list[TransitionPrecondition] = [
     check_no_pending_loaner,
     check_no_outstanding_debt,
+    check_order_reservations,
 ]
 
 PRECONDITIONS_BY_TARGET: dict[str, list[TransitionPrecondition]] = {
     OrderStatus.ISSUED: ISSUED_PRECONDITIONS,
+    OrderStatus.READY: [check_order_reservations],
+    OrderStatus.DECLINED: [check_order_parts_returned],
+    OrderStatus.IRREPARABLE: [check_order_parts_returned],
 }
