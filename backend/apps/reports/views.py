@@ -74,11 +74,11 @@ from apps.reports.serializers import (
     serialize_technician_output,
 )
 from apps.reports.services.export import export_report_xlsx
+from apps.reports.xlsx import XlsxReportMixin, xlsx_response
 from apps.warehouse.permissions import user_can_view_cost
 from apps.warehouse.serializers import ClientConsignmentReportSerializer
 
 _CLIENT_REPORTS = frozenset({"client-stock", "client-repair-history", "client-consignment"})
-_XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 _REPORT_NAME_CHOICES = sorted(REPORT_NAMES)
 
@@ -245,12 +245,6 @@ def _serialize_report(name: str, data: Any) -> dict[str, Any]:
     return serializers_map[name](data)
 
 
-def _xlsx_response(*, name: str, content: bytes) -> HttpResponse:
-    response = HttpResponse(content, content_type=_XLSX_CONTENT_TYPE)
-    response["Content-Disposition"] = f'attachment; filename="{name}.xlsx"'
-    return response
-
-
 @extend_schema(
     responses={200: DashboardReportSerializer},
     tags=["reports"],
@@ -270,18 +264,10 @@ class DashboardReportView(APIView):
     responses={200: _NAMED_REPORT_RESPONSE},
     tags=["reports"],
 )
-class NamedReportView(APIView):
+class NamedReportView(XlsxReportMixin, APIView):
     """Табличный / сводный отчёт по имени; format=xlsx → Excel."""
 
     permission_classes = [CanViewReports]
-
-    def perform_content_negotiation(self, request: Request, force: bool = False):
-        # DRF по умолчанию трактует ?format= как выбор renderer → 404 на xlsx.
-        # Здесь format=xlsx отдаём файлом во view (контракт слоя 14).
-        if request.query_params.get("format") == "xlsx":
-            renderer = self.get_renderers()[0]
-            return renderer, renderer.media_type
-        return super().perform_content_negotiation(request, force=force)
 
     def get(self, request: Request, name: str) -> Response | HttpResponse:
         if name not in REPORT_NAMES:
@@ -317,7 +303,7 @@ class NamedReportView(APIView):
                 site_id=site_id,
                 user=request.user,
             )
-            return _xlsx_response(name=name, content=content)
+            return xlsx_response(name=name, content=content)
 
         data = _run_selector(
             name=name,

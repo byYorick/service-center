@@ -5,10 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
-from django.db.models import DecimalField, ExpressionWrapper, F, Sum, Value
+from django.db.models import DecimalField, ExpressionWrapper, F, QuerySet, Sum, Value
 from django.db.models.functions import Coalesce
 
-from apps.finance.models import CashDirection, CashKind, CashTransaction
+from apps.finance.models import CashDirection, CashKind, CashTransaction, Payment, PaymentKind
 from apps.finance.services import cash as cash_service
 from apps.loaners.models import LoanerIssue, LoanerResolution
 from apps.orders.models import OrderPart, OrderStatus, OrderWork, RepairOrder
@@ -20,7 +20,8 @@ from apps.reports.selectors.common import (
     filter_date_field,
     money,
 )
-from apps.trade.models import Purchase, PurchaseStatus, Sale, SaleItem, SaleStatus
+from apps.trade import selectors as trade_selectors
+from apps.trade.models import Purchase, PurchaseStatus, Sale, SaleItem, SaleReturnItem, SaleStatus
 from apps.warehouse.models import LotCondition
 
 _MONEY = DecimalField(max_digits=12, decimal_places=2)
@@ -35,6 +36,7 @@ class RevenueBreakdown:
     parts: Decimal
     exchange: Decimal
     sales: Decimal
+    order_discounts: Decimal
     document_total: Decimal
     cash_revenue: Decimal  # только repair_revenue + sale_revenue (BR-29)
     cash_repair: Decimal
@@ -117,6 +119,45 @@ def _sum_signed_cash(*, kind: str, period: ReportPeriod | None) -> Decimal:
     return money(Decimal(str(incoming)) - Decimal(str(outgoing)))
 
 
+def _order_discounts(orders: QuerySet[RepairOrder]) -> Decimal:
+    return money(orders.aggregate(total=Sum("discount", default=ZERO_MONEY))["total"])
+
+
+def _net_sales_revenue(*, period: ReportPeriod | None) -> Decimal:
+    sales = _posted_sales_qs(period=period)
+    net = trade_selectors.annotate_sale_totals(sales).aggregate(
+        total=Sum("listed_total", default=ZERO_MONEY)
+    )["total"]
+    # Сумма возврата проведена в Payment с точностью до копейки. Учитываем её в дату возврата.
+    refunds = filter_created_at(
+        Payment.objects.filter(sale__status=SaleStatus.POSTED, kind=PaymentKind.REFUND),
+        period=period,
+    ).aggregate(total=Sum("amount", default=ZERO_MONEY))["total"]
+    return money(net - refunds)
+
+
+def _net_sales_cost(*, period: ReportPeriod | None) -> Decimal:
+    sales_cost = SaleItem.objects.filter(
+        sale_id__in=_posted_sales_qs(period=period).values("pk"),
+    ).aggregate(
+        total=Sum(
+            ExpressionWrapper(F("quantity") * F("unit_cost"), output_field=_MONEY),
+            default=ZERO_MONEY,
+        )
+    )["total"]
+    returned_cost = filter_date_field(
+        SaleReturnItem.objects.filter(sale_return__sale__status=SaleStatus.POSTED),
+        period=period,
+        field="sale_return__date",
+    ).aggregate(
+        total=Sum(
+            ExpressionWrapper(F("quantity") * F("unit_cost"), output_field=_MONEY),
+            default=ZERO_MONEY,
+        )
+    )["total"]
+    return money(sales_cost - returned_cost)
+
+
 def revenue(*, period: ReportPeriod | None = None) -> RevenueBreakdown:
     """Выручка: документная разбивка + кассовая (без залогов, BR-29)."""
     orders = _issued_orders_qs(period=period)
@@ -148,17 +189,8 @@ def revenue(*, period: ReportPeriod | None = None) -> RevenueBreakdown:
         exchange_qs = filter_created_at(exchange_qs, period=period, field="resolved_at")
     exchange = exchange_qs.aggregate(total=Coalesce(Sum("item__exchange_price"), _ZERO))["total"]
 
-    sales_qs = SaleItem.objects.filter(sale_id__in=_posted_sales_qs(period=period).values("pk"))
-    sales = sales_qs.aggregate(
-        total=Coalesce(
-            Sum(ExpressionWrapper(F("quantity") * F("price"), output_field=_MONEY)),
-            _ZERO,
-        )
-    )["total"]
-    sales_discount = _posted_sales_qs(period=period).aggregate(
-        total=Coalesce(Sum("discount"), _ZERO)
-    )["total"]
-    sales_net = money(Decimal(str(sales)) - Decimal(str(sales_discount)))
+    sales_net = _net_sales_revenue(period=period)
+    discounts = _order_discounts(orders)
 
     cash_period = _cash_period(period)
     cash_rev = money(cash_service.revenue(period=cash_period))
@@ -173,7 +205,8 @@ def revenue(*, period: ReportPeriod | None = None) -> RevenueBreakdown:
         parts=parts_m,
         exchange=exchange_m,
         sales=sales_net,
-        document_total=money(works_m + parts_m + exchange_m + sales_net),
+        order_discounts=discounts,
+        document_total=money(works_m + parts_m + exchange_m + sales_net - discounts),
         cash_revenue=cash_rev,
         cash_repair=cash_repair,
         cash_sale=cash_sale,
@@ -232,32 +265,9 @@ def gross_margin(*, period: ReportPeriod | None = None) -> GrossMarginReport:
     exchange_rev = money(exchange_agg["revenue"])
     exchange_cost = money(exchange_agg["cost"])
 
-    sales_items = SaleItem.objects.filter(
-        sale_id__in=_posted_sales_qs(period=period).values("pk"),
-    )
-    sales_rev_gross = sales_items.aggregate(
-        total=Coalesce(
-            Sum(ExpressionWrapper(F("quantity") * F("price"), output_field=_MONEY)),
-            _ZERO,
-        )
-    )["total"]
-    sales_discount = _posted_sales_qs(period=period).aggregate(
-        total=Coalesce(Sum("discount"), _ZERO)
-    )["total"]
-    sales_rev = money(Decimal(str(sales_rev_gross)) - Decimal(str(sales_discount)))
-    sales_cost = money(
-        sales_items.aggregate(
-            total=Coalesce(
-                Sum(
-                    ExpressionWrapper(
-                        F("quantity") * Coalesce(F("unit_cost"), Value(Decimal("0.00"))),
-                        output_field=_MONEY,
-                    )
-                ),
-                _ZERO,
-            )
-        )["total"]
-    )
+    sales_rev = _net_sales_revenue(period=period)
+    sales_cost = _net_sales_cost(period=period)
+    discounts = _order_discounts(orders)
 
     directions = [
         MarginDirectionRow(
@@ -291,6 +301,16 @@ def gross_margin(*, period: ReportPeriod | None = None) -> GrossMarginReport:
             margin=money(sales_rev - sales_cost),
         ),
     ]
+    if discounts:
+        # Общая скидка заказа показана отдельным направлением без перераспределения строк.
+        directions.append(
+            MarginDirectionRow(
+                direction="order_discounts",
+                revenue=-discounts,
+                cost=ZERO_MONEY,
+                margin=-discounts,
+            )
+        )
     total_revenue = money(sum((d.revenue for d in directions), ZERO_MONEY))
     total_cost = money(sum((d.cost for d in directions), ZERO_MONEY))
     total_margin = money(sum((d.margin for d in directions), ZERO_MONEY))

@@ -448,6 +448,13 @@ def transition(
             from_status=from_status,
             context=context,
         )
+        if order.issued_with_debt and not comment.strip():
+            raise BusinessRuleViolation(
+                "При выдаче с долгом укажите комментарий",
+                code="debt_issue_comment_required",
+                rule="BR-17",
+                fields={"comment": ["Обязательное поле"]},
+            )
 
     order.save()
     _record_status_change(

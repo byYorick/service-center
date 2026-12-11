@@ -563,6 +563,7 @@ def test_revenue_document_breakdown() -> None:
     closed_at = timezone.now()
     order = RepairOrderFactory(
         status=OrderStatus.ISSUED,
+        discount="25.00",
         closed_at=closed_at,
         accepted_at=closed_at - timedelta(days=1),
     )
@@ -587,4 +588,40 @@ def test_revenue_document_breakdown() -> None:
     breakdown = reports.revenue(period=period)
     assert breakdown.works == Decimal("400.00")
     assert breakdown.parts == Decimal("80.00")
-    assert breakdown.document_total == Decimal("480.00")
+    assert breakdown.order_discounts == Decimal("25.00")
+    assert breakdown.document_total == Decimal("455.00")
+    margin = reports.gross_margin(period=period)
+    assert margin.total_revenue == breakdown.document_total
+    assert margin.total_margin == Decimal("425.00")
+
+
+@pytest.mark.django_db
+def test_sale_returns_reduce_document_revenue_and_cost_in_return_period() -> None:
+    user = make_receptionist()
+    today = timezone.localdate()
+    yesterday = today - timedelta(days=1)
+    lot = _receive_lot(unit_cost="40.00", user=user)
+    sale = sales_service.create_draft(user=user, date_value=yesterday, discount="20.00")
+    [item] = sales_service.add_item(sale=sale, lot=lot, quantity="2", price="100.00")
+    sale = sales_service.post(sale=sale, user=user, method=PaymentMethod.CASH)
+    sale_period = ReportPeriod(date_from=yesterday, date_to=yesterday)
+    refund_period = ReportPeriod(date_from=today, date_to=today)
+
+    sales_service.create_return(
+        sale=sale, items=[{"sale_item": item.pk, "quantity": "1"}], user=user
+    )
+
+    assert reports.revenue(period=sale_period).document_total == Decimal("180.00")
+    assert reports.revenue(period=refund_period).document_total == Decimal("-90.00")
+    refund_margin = reports.gross_margin(period=refund_period)
+    assert refund_margin.total_cost == Decimal("-40.00")
+    assert refund_margin.total_margin == Decimal("-50.00")
+    assert reports.gross_margin().total_margin == Decimal("50.00")
+
+    sales_service.create_return(
+        sale=sale, items=[{"sale_item": item.pk, "quantity": "1"}], user=user
+    )
+    assert reports.revenue().document_total == Decimal("0.00")
+    margin = reports.gross_margin()
+    assert margin.total_cost == Decimal("0.00")
+    assert margin.total_margin == Decimal("0.00")

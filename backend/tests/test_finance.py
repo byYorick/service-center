@@ -374,6 +374,19 @@ def test_br17_admin_can_issue_with_debt_flag() -> None:
         user=admin,
     )
 
+    with pytest.raises(BusinessRuleViolation) as exc:
+        orders_service.transition(
+            order=order,
+            to_status=OrderStatus.ISSUED,
+            user=admin,
+            issued_with_debt=True,
+            comment=" ",
+        )
+    assert exc.value.code == "debt_issue_comment_required"
+    order.refresh_from_db()
+    assert order.status == OrderStatus.READY
+    assert order.closed_at is None
+
     updated = orders_service.transition(
         order=order,
         to_status=OrderStatus.ISSUED,

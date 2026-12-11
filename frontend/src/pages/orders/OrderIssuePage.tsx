@@ -58,6 +58,7 @@ export function OrderIssuePage() {
   const clientId = clientParam ? Number.parseInt(clientParam, 10) : null;
   const search = searchParams.get("search") ?? "";
 
+  const [page, setPage] = useState(1);
   const [selectedKeys, setSelectedKeys] = useState<Key[]>([]);
   const [comment, setComment] = useState("");
   const [issuedWithDebt, setIssuedWithDebt] = useState(false);
@@ -66,8 +67,9 @@ export function OrderIssuePage() {
 
   const listQuery = useOrders({
     status: "ready",
-    page_size: 200,
-    ordering: "promised_at",
+    page,
+    page_size: 50,
+    ordering: "promised_at,number",
     search: search || undefined,
     client: clientId && Number.isFinite(clientId) ? clientId : undefined,
   });
@@ -101,6 +103,7 @@ export function OrderIssuePage() {
 
   const setClient = (value: number | null) => {
     setSelectedKeys([]);
+    setPage(1);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -117,6 +120,7 @@ export function OrderIssuePage() {
 
   const setSearch = (value: string) => {
     setSelectedKeys([]);
+    setPage(1);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -169,6 +173,7 @@ export function OrderIssuePage() {
         });
       }
       setSelectedKeys([]);
+      setPage(1);
       setComment("");
       setIssuedWithDebt(false);
       const documents = await Promise.allSettled(result.succeeded.map(fetchClosureDocumentTarget));
@@ -266,7 +271,16 @@ export function OrderIssuePage() {
             size="small"
             loading={listQuery.isLoading || listQuery.isFetching}
             dataSource={rows}
-            pagination={false}
+            pagination={{
+              current: page,
+              pageSize: 50,
+              total: listQuery.data?.count ?? 0,
+              showSizeChanger: false,
+              onChange: (nextPage) => {
+                setSelectedKeys([]);
+                setPage(nextPage);
+              },
+            }}
             locale={{
               emptyText: clientId
                 ? "У клиента нет готовых заказов"

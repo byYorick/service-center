@@ -58,6 +58,9 @@ Query: `page`, `page_size`, `ordering` (`date`, `-date`, `id`, `-id`),
 `search` (номер документа поставщика, имя поставщика), `supplier`, `status`,
 `date_from`, `date_to`
 
+Ответ 200 включает `period_total`, сумму всех закупок с учётом фильтров до
+пагинации. Без права `warehouse.view_cost` значение равно `null`.
+
 Ответ 200 — элемент `results`:
 | Поле | Тип | Описание |
 | --- | --- | --- |

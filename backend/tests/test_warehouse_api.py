@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import json
 from decimal import Decimal
 
 import pytest
 from django.contrib.auth.models import Group, Permission
+from django.core.management import call_command
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.warehouse.models import LotCondition, LotSource, MovementKind
+from apps.warehouse.models import LotCondition, LotSource, MovementKind, Part
 from apps.warehouse.services import stock as stock_service
 from tests.factories import (
     ClientFactory,
@@ -27,6 +29,35 @@ def api() -> APIClient:
 def _auth(user) -> dict[str, str]:
     access = str(RefreshToken.for_user(user).access_token)
     return {"HTTP_AUTHORIZATION": f"Bearer {access}"}
+
+
+@pytest.mark.django_db
+def test_zip_catalog_update_keeps_configured_price_and_minimum_stock(tmp_path) -> None:
+    existing = PartFactory(article="ZIP-1", sale_price="123.45", min_stock="5.000")
+    fixture = tmp_path / "zip.json"
+    fixture.write_text(
+        json.dumps(
+            {
+                "categories": ["ZIP"],
+                "parts": [
+                    {"article": "ZIP-1", "name": "Обновлённая позиция", "category": "ZIP"},
+                    {"article": "ZIP-2", "name": "Новая позиция", "category": "ZIP"},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    call_command("import_zip_catalog", "--fixture", str(fixture), "--update")
+
+    existing.refresh_from_db()
+    assert existing.name == "Обновлённая позиция"
+    assert existing.category.name == "ZIP"
+    assert existing.sale_price == Decimal("123.45")
+    assert existing.min_stock == Decimal("5.000")
+    created = Part.objects.get(article="ZIP-2")
+    assert created.sale_price == Decimal("0.00")
+    assert created.min_stock == Decimal("0.000")
 
 
 def _grant_warehouse_api_perms() -> None:

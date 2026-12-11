@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from apps.clients.models import Warehouse, WarehouseKind
 from apps.common.exceptions import BusinessRuleViolation
-from apps.finance.models import ZERO_MONEY, CashDirection, CashKind, PaymentMethod
+from apps.finance.models import ZERO_MONEY, CashDirection, CashKind, CashTransaction, PaymentMethod
 from apps.finance.services import cash as cash_service
 from apps.finance.services import payments as payments_service
 from apps.loaners.models import (
@@ -22,6 +22,7 @@ from apps.loaners.models import (
     LoanerResolution,
 )
 from apps.orders.models import ClosureType
+from apps.orders.selectors import order_debt
 from apps.orders.services.orders import lock_editable_order
 from apps.warehouse.models import LotCondition, LotSource, MovementKind
 from apps.warehouse.services import stock as stock_service
@@ -107,15 +108,25 @@ def _deposit_in(*, issue: LoanerIssue, user: User, method: str) -> None:
     )
 
 
-def _deposit_out(*, issue: LoanerIssue, user: User) -> None:
-    if issue.deposit_amount <= ZERO_MONEY:
+def _deposit_out(*, issue: LoanerIssue, amount: Decimal, user: User) -> None:
+    if amount <= ZERO_MONEY:
         return
+    document_ref = f"loanerissue:{issue.pk}"
+    original_method = (
+        CashTransaction.objects.filter(
+            document_ref=document_ref,
+            kind=CashKind.DEPOSIT_IN,
+            direction=CashDirection.IN,
+        )
+        .values_list("method", flat=True)
+        .first()
+    )
     cash_service.register(
         direction=CashDirection.OUT,
         kind=CashKind.DEPOSIT_OUT,
-        amount=issue.deposit_amount,
-        method=PaymentMethod.CASH,
-        document_ref=f"loanerissue:{issue.pk}",
+        amount=amount,
+        method=original_method or PaymentMethod.CASH,
+        document_ref=document_ref,
         user=user,
         comment=f"Возврат залога по подмене, заказ {issue.order.number}",
     )
@@ -258,7 +269,7 @@ def resolve_return(
         )
 
     if deposit_action == DepositAction.REFUND:
-        _deposit_out(issue=locked, user=user)
+        _deposit_out(issue=locked, amount=locked.deposit_amount, user=user)
     else:
         _apply_deposit_if_any(issue=locked, user=user)
 
@@ -293,7 +304,13 @@ def resolve_exchange(*, issue: LoanerIssue, user: User, comment: str = "") -> Lo
     order.closure_type = ClosureType.EXCHANGE
     order.save(update_fields=["closure_type", "updated_at"])
 
-    _apply_deposit_if_any(issue=locked, user=user)
+    if locked.deposit_amount > ZERO_MONEY:
+        applied = min(
+            locked.deposit_amount, item.exchange_price, max(order_debt(order=order), ZERO_MONEY)
+        )
+        if applied > ZERO_MONEY:
+            payments_service.apply_deposit(issue=locked, order=order, user=user, amount=applied)
+        _deposit_out(issue=locked, amount=locked.deposit_amount - applied, user=user)
     logger.info(
         "loaner.resolve_exchange issue=%s item=%s order=%s user=%s",
         locked.pk,

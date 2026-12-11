@@ -130,7 +130,7 @@ export function usePrintPurchaseLabels() {
   return useMutation({
     mutationFn: async (id: number) => {
       const { data } = await apiClient.post<LabelPrintBatchResult | PrintJob[]>(
-        `/purchases/${id}/print-labels`,
+        `/purchases/${id}/print-labels/`,
         {},
       );
       return data;

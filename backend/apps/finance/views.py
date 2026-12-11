@@ -26,6 +26,7 @@ from apps.finance.services import cash as cash_service
 
 
 class CashTransactionFilter(django_filters.FilterSet):
+    id = django_filters.NumberFilter()
     kind = django_filters.CharFilter()
     method = django_filters.CharFilter()
     direction = django_filters.CharFilter()
@@ -35,7 +36,7 @@ class CashTransactionFilter(django_filters.FilterSet):
 
     class Meta:
         model = CashTransaction
-        fields = ("kind", "method", "direction", "date_from", "date_to", "document_ref")
+        fields = ("id", "kind", "method", "direction", "date_from", "date_to", "document_ref")
 
     def filter_date_from(
         self,

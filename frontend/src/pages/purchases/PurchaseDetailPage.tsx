@@ -6,7 +6,6 @@ import {
   Descriptions,
   Form,
   Input,
-  InputNumber,
   Modal,
   Popconfirm,
   Row,
@@ -98,8 +97,9 @@ function TotalsPanel({ purchase, canViewCost }: { purchase: Purchase; canViewCos
         )}
         {purchase.cash_transaction_id != null ? (
           <Descriptions.Item label="Касса">
-            #{purchase.cash_transaction_id}
-            {/* TODO(слой 08): ссылка на кассовую операцию */}
+            <Link to={`/cash?id=${purchase.cash_transaction_id}`}>
+              #{purchase.cash_transaction_id}
+            </Link>
           </Descriptions.Item>
         ) : null}
       </Descriptions>
@@ -282,8 +282,12 @@ function NewPurchasePage() {
         <Form.Item name="sale_price">
           <Input placeholder="Цена продажи" style={{ width: 120 }} />
         </Form.Item>
-        <Form.Item name="reserved_for_order">
-          <InputNumber placeholder="Заказ ID" min={1} style={{ width: 110 }} />
+        <Form.Item name="reserved_for_order" style={{ width: 240 }}>
+          <EntitySelect
+            entity="order"
+            placeholder="Заказ-наряд"
+            params={{ status_group: "open" }}
+          />
         </Form.Item>
         <Form.Item>
           <Button type="dashed" htmlType="submit">
@@ -727,9 +731,12 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
             <Form.Item name="sale_price">
               <Input placeholder="Цена продажи" style={{ width: 120 }} />
             </Form.Item>
-            <Form.Item name="reserved_for_order">
-              {/* TODO(слой 06): EntitySelect по заказ-нарядам вместо id */}
-              <InputNumber placeholder="Заказ ID" min={1} style={{ width: 110 }} />
+            <Form.Item name="reserved_for_order" style={{ width: 240 }}>
+              <EntitySelect
+                entity="order"
+                placeholder="Заказ-наряд"
+                params={{ status_group: "open" }}
+              />
             </Form.Item>
             <Form.Item>
               <Button type="dashed" htmlType="submit">

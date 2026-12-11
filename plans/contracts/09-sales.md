@@ -82,6 +82,11 @@ Query: `page`, `page_size`, `ordering` (`date`, `-date`, `number`, `-number`, `i
 `search` (номер, имя/телефон клиента), `client`, `created_by` (сотрудник),
 `status`, `date_from`, `date_to`
 
+Ответ 200 включает `period_total` и `period_margin`, суммы по документам,
+подходящим под фильтры, до пагинации. Без права `warehouse.view_cost`
+`period_margin` равна `null`. Маржу после возвратов показывает отчёт
+`gross-margin`.
+
 Ответ 200 — элемент `results`:
 | Поле | Тип | Описание |
 | --- | --- | --- |
@@ -286,11 +291,10 @@ Payment `refund` + `sale_revenue` / out (доля скидки документ�
 
 ---
 
-### GET /api/v1/sales/{id}/receipt.pdf
+### GET /api/v1/sales/{id}/receipt.pdf/
 
-Назначение: товарный чек PDF  
-Право: `trade.view_sale`  
-Статус: заглушка `501` / `TODO(слой 13)`.
+Ссылка на товарный чек PDF для клиентов старого API. Требуется право
+`trade.view_sale`. Ответ `302` ведёт на `/api/v1/documents/sale_receipt/{id}.pdf`.
 
 ---
 

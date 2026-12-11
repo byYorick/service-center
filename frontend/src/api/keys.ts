@@ -141,7 +141,7 @@ export const keys = {
     detail: (id: number) => ["sales", "detail", id] as const,
   },
   entitySelect: (
-    kind: "client" | "part" | "warehouse" | "supplier",
+    kind: "client" | "part" | "warehouse" | "supplier" | "order",
     search: string,
     params?: Record<string, unknown>,
   ) => ["entity-select", kind, search, params] as const,

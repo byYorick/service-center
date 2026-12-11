@@ -8,6 +8,7 @@ from typing import Any
 import django_filters
 from django.apps import apps
 from django.db.models import Count
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
@@ -19,6 +20,9 @@ from rest_framework.views import APIView
 from apps.clients.models import Client, Warehouse
 from apps.common.dates import parse_query_boundary
 from apps.common.pagination import StandardPagination
+from apps.reports.serializers import serialize_client_consignment
+from apps.reports.services.export import export_client_consignment
+from apps.reports.xlsx import XlsxReportMixin, xlsx_response
 from apps.warehouse import selectors
 from apps.warehouse.models import ClientReceipt, Part, StockLot
 from apps.warehouse.permissions import (
@@ -335,14 +339,15 @@ class ClientStockViewSet(viewsets.ViewSet):
         OpenApiParameter("date_from", str, required=False),
         OpenApiParameter("date_to", str, required=False),
         OpenApiParameter("warehouse", int, required=False),
+        OpenApiParameter("format", str, enum=["json", "xlsx"], required=False),
     ],
     responses={200: ClientConsignmentReportSerializer},
     tags=["reports"],
 )
-class ClientConsignmentReportView(APIView):
+class ClientConsignmentReportView(XlsxReportMixin, APIView):
     permission_classes = [CanViewClientConsignmentReport]
 
-    def get(self, request: Request) -> Response:
+    def get(self, request: Request) -> Response | HttpResponse:
         client_raw = request.query_params.get("client")
         if not client_raw:
             return Response(
@@ -367,33 +372,8 @@ class ClientConsignmentReportView(APIView):
             period=(date_from, date_to),
             warehouse=warehouse,
         )
-        payload = {
-            "client": report.client,
-            "period": {
-                "from": date_from.isoformat() if date_from else None,
-                "to": date_to.isoformat() if date_to else None,
-            },
-            "opening_balance": report.opening_balance,
-            "receipts": report.receipts,
-            "taken_for_repair": report.taken_for_repair,
-            "issued_to_orders": report.issued_to_orders,
-            "returned": report.returned,
-            "closing_balance": report.closing_balance,
-            "lines": [
-                {
-                    "lot": line.lot,
-                    "part": line.part,
-                    "part_article": line.part_article,
-                    "part_name": line.part_name,
-                    "opening": line.opening,
-                    "receipts": line.receipts,
-                    "taken_for_repair": line.taken_for_repair,
-                    "issued_to_orders": line.issued_to_orders,
-                    "returned": line.returned,
-                    "closing": line.closing,
-                }
-                for line in report.lines
-            ],
-            "movements_sum": report.movements_sum,
-        }
-        return Response(ClientConsignmentReportSerializer(payload).data)
+        if request.query_params.get("format") == "xlsx":
+            return xlsx_response(
+                name="client-consignment", content=export_client_consignment(report)
+            )
+        return Response(serialize_client_consignment(report))

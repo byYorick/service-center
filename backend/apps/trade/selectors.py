@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
-from django.db.models import DecimalField, ExpressionWrapper, F, Q, QuerySet, Sum, Value
-from django.db.models.functions import Coalesce
+from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, QuerySet, Sum, Value
+from django.db.models.functions import Coalesce, Round
 
 from apps.trade.models import (
     Purchase,
@@ -57,6 +57,24 @@ def purchase_total(*, purchase: Purchase) -> Decimal:
         total=Coalesce(Sum("line_total"), _ZERO)
     )["total"]
     return total if isinstance(total, Decimal) else Decimal(str(total))
+
+
+def annotate_purchase_totals(qs: QuerySet[Purchase]) -> QuerySet[Purchase]:
+    line = ExpressionWrapper(F("items__quantity") * F("items__unit_cost"), output_field=_MONEY)
+    return qs.annotate(
+        items_count=Count("items"),
+        listed_total=Round(Sum(line, default=_ZERO), precision=2),
+    )
+
+
+def annotate_sale_totals(qs: QuerySet[Sale]) -> QuerySet[Sale]:
+    price = ExpressionWrapper(F("items__quantity") * F("items__price"), output_field=_MONEY)
+    cost = ExpressionWrapper(F("items__quantity") * F("items__unit_cost"), output_field=_MONEY)
+    return qs.annotate(
+        items_count=Count("items"),
+        listed_total=Round(Sum(price, default=_ZERO), precision=2) - F("discount"),
+        listed_cost=Round(Sum(cost, default=_ZERO), precision=2),
+    )
 
 
 def search_purchases(

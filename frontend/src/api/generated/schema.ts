@@ -1074,6 +1074,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/bulk-transition/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_orders_bulk_transition_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/technicians/": {
         parameters: {
             query?: never;
@@ -1590,6 +1606,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock/openings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Ввод уже имеющихся остатков без закупки и кассы. */
+        post: operations["v1_stock_openings_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock/transfers/": {
         parameters: {
             query?: never;
@@ -1916,6 +1949,24 @@ export interface components {
         BoardResponse: {
             columns: components["schemas"]["BoardColumn"][];
         };
+        BulkTransition: {
+            order_ids: number[];
+            to_status: string;
+            /** @default  */
+            comment: string;
+            /** @default false */
+            issued_with_debt: boolean;
+        };
+        BulkTransitionFailure: {
+            id: number;
+            detail: string;
+            code: string;
+            rule: string;
+        };
+        BulkTransitionResponse: {
+            succeeded: number[];
+            failed: components["schemas"]["BulkTransitionFailure"][];
+        };
         CashManual: {
             direction: string;
             kind: string;
@@ -2201,7 +2252,7 @@ export interface components {
             /** Format: decimal */
             quantity: string;
             /** Вид движения */
-            readonly kind: components["schemas"]["Kind90aEnum"];
+            readonly kind: components["schemas"]["Kind0f2Enum"];
             /**
              * Документ-основание
              * @description имя_модели:id
@@ -2288,7 +2339,10 @@ export interface components {
             address?: string;
             /** Условия хранения оборудования */
             storage_terms?: string;
-            /** Срок гарантии по умолчанию, дней */
+            /**
+             * Срок гарантии по умолчанию, дней
+             * Format: int64
+             */
             default_warranty_days?: number;
             /** Обязательства при выдаче подмены */
             loaner_obligations_text?: string;
@@ -2484,14 +2538,6 @@ export interface components {
             readonly created_at: string;
         };
         /**
-         * @description * `advance` - Аванс
-         *     * `final` - Доплата
-         *     * `deposit_applied` - Зачёт залога
-         *     * `refund` - Возврат
-         * @enum {string}
-         */
-        Kind210Enum: "advance" | "final" | "deposit_applied" | "refund";
-        /**
          * @description * `purchase_in` - Приход от поставщика
          *     * `transfer_out` - Перемещение: расход
          *     * `transfer_in` - Перемещение: приход
@@ -2505,9 +2551,18 @@ export interface components {
          *     * `inventory_adjust` - Корректировка инвентаризации
          *     * `client_in` - Приход давальческой / смена владельца +
          *     * `client_out` - Расход давальческой / смена владельца −
+         *     * `opening_in` - Ввод остатков
          * @enum {string}
          */
-        Kind90aEnum: "purchase_in" | "transfer_out" | "transfer_in" | "order_out" | "order_return" | "sale_out" | "sale_return" | "teardown_in" | "teardown_out" | "write_off" | "inventory_adjust" | "client_in" | "client_out";
+        Kind0f2Enum: "purchase_in" | "transfer_out" | "transfer_in" | "order_out" | "order_return" | "sale_out" | "sale_return" | "teardown_in" | "teardown_out" | "write_off" | "inventory_adjust" | "client_in" | "client_out" | "opening_in";
+        /**
+         * @description * `advance` - Аванс
+         *     * `final` - Доплата
+         *     * `deposit_applied` - Зачёт залога
+         *     * `refund` - Возврат
+         * @enum {string}
+         */
+        Kind210Enum: "advance" | "final" | "deposit_applied" | "refund";
         /**
          * @description * `person` - Частное лицо
          *     * `organization` - Организация
@@ -2924,6 +2979,7 @@ export interface components {
         /** @enum {unknown} */
         NullEnum: null;
         OpenWarrantyReturn: {
+            /** @default  */
             defect_declared: string;
             /** @default  */
             completeness: string;
@@ -2963,6 +3019,9 @@ export interface components {
             readonly warehouse: number;
             readonly line_total: string;
         };
+        OrderPartBulkWrite: {
+            items: components["schemas"]["OrderPartWrite"][];
+        };
         OrderPartWrite: {
             lot?: number | null;
             part?: number | null;
@@ -2984,6 +3043,9 @@ export interface components {
             discount: string;
             readonly performer: number | null;
             readonly line_total: string;
+        };
+        OrderWorkBulkWrite: {
+            items: components["schemas"]["OrderWorkWrite"][];
         };
         OrderWorkWrite: {
             work_type: number;
@@ -3331,6 +3393,8 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["PendingPurchaseItem"][];
+            /** Format: decimal */
+            period_total?: string | null;
         };
         PaginatedPrintJobList: {
             /** @example 123 */
@@ -3361,6 +3425,8 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["PurchaseList"][];
+            /** Format: decimal */
+            period_total?: string | null;
         };
         PaginatedRepairOrderListList: {
             /** @example 123 */
@@ -3391,6 +3457,10 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["SaleList"][];
+            /** Format: decimal */
+            period_total?: string;
+            /** Format: decimal */
+            period_margin?: string | null;
         };
         PaginatedStatusChangeList: {
             /** @example 123 */
@@ -4027,6 +4097,7 @@ export interface components {
         RepairOrderCreate: {
             client: number;
             device: number;
+            /** @default  */
             defect_declared: string;
             /** @default  */
             completeness: string;
@@ -4175,6 +4246,7 @@ export interface components {
             parts: string;
             exchange: string;
             sales: string;
+            order_discounts: string;
             document_total: string;
             cash_revenue: string;
             cash_repair: string;
@@ -4360,9 +4432,10 @@ export interface components {
          *     * `exchange` - Обмен
          *     * `loaner` - Подменный фонд
          *     * `client` - Клиент
+         *     * `opening` - Ввод остатков
          * @enum {string}
          */
-        SourceEnum: "purchase" | "teardown" | "exchange" | "loaner" | "client";
+        SourceEnum: "purchase" | "teardown" | "exchange" | "loaner" | "client" | "opening";
         StaleLotRow: {
             lot_id: number;
             part_id: number;
@@ -4468,7 +4541,7 @@ export interface components {
             /** Format: decimal */
             quantity: string;
             /** Вид движения */
-            readonly kind: components["schemas"]["Kind90aEnum"];
+            readonly kind: components["schemas"]["Kind0f2Enum"];
             /**
              * Документ-основание
              * @description имя_модели:id
@@ -4483,6 +4556,32 @@ export interface components {
             readonly created_at: string;
             /** Автор */
             readonly created_by: number | null;
+        };
+        /** @description Ввод уже имеющихся остатков: без закупки и без кассы. */
+        StockOpening: {
+            part: number;
+            warehouse: number;
+            /** Format: decimal */
+            quantity: string;
+            /**
+             * Format: decimal
+             * @default 0.00
+             */
+            unit_cost: string;
+            /** @default new */
+            condition: components["schemas"]["ConditionEnum"];
+            /** Format: decimal */
+            sale_price?: string | null;
+            /** @default  */
+            note: string;
+            /** @default  */
+            comment: string;
+        };
+        StockOpeningResult: {
+            document_ref: string;
+            lot_id: number;
+            lot_barcode: string;
+            movement: components["schemas"]["StockMovement"];
         };
         StockRow: {
             part: number;
@@ -4942,6 +5041,7 @@ export interface operations {
                 date_to?: string;
                 direction?: string;
                 document_ref?: string;
+                id?: number;
                 kind?: string;
                 method?: string;
                 /** @description Which field to use when ordering the results. */
@@ -6958,7 +7058,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["OpenWarrantyReturn"];
                 "application/x-www-form-urlencoded": components["schemas"]["OpenWarrantyReturn"];
@@ -7042,9 +7142,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OrderPartWrite"];
-                "application/x-www-form-urlencoded": components["schemas"]["OrderPartWrite"];
-                "multipart/form-data": components["schemas"]["OrderPartWrite"];
+                "application/json": components["schemas"]["OrderPartBulkWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["OrderPartBulkWrite"];
+                "multipart/form-data": components["schemas"]["OrderPartBulkWrite"];
             };
         };
         responses: {
@@ -7252,9 +7352,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OrderWorkWrite"];
-                "application/x-www-form-urlencoded": components["schemas"]["OrderWorkWrite"];
-                "multipart/form-data": components["schemas"]["OrderWorkWrite"];
+                "application/json": components["schemas"]["OrderWorkBulkWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["OrderWorkBulkWrite"];
+                "multipart/form-data": components["schemas"]["OrderWorkBulkWrite"];
             };
         };
         responses: {
@@ -7305,6 +7405,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BoardResponse"];
+                };
+            };
+        };
+    };
+    v1_orders_bulk_transition_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkTransition"];
+                "application/x-www-form-urlencoded": components["schemas"]["BulkTransition"];
+                "multipart/form-data": components["schemas"]["BulkTransition"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkTransitionResponse"];
                 };
             };
         };
@@ -8042,6 +8167,7 @@ export interface operations {
                 client: number;
                 date_from?: string;
                 date_to?: string;
+                format?: "json" | "xlsx";
                 warehouse?: number;
             };
             header?: never;
@@ -8083,6 +8209,7 @@ export interface operations {
         parameters: {
             query?: {
                 client?: number;
+                format?: "json" | "xlsx";
                 overdue?: boolean;
                 page?: number;
                 page_size?: number;
@@ -8322,18 +8449,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            501: {
+            /** @description No response body */
+            302: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": {
-                        detail?: string;
-                        code?: string;
-                        rule?: string;
-                        fields?: Record<string, never>;
-                    };
-                };
+                content?: never;
             };
         };
     };
@@ -8438,6 +8559,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedStockRowList"];
+                };
+            };
+        };
+    };
+    v1_stock_openings_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockOpening"];
+                "application/x-www-form-urlencoded": components["schemas"]["StockOpening"];
+                "multipart/form-data": components["schemas"]["StockOpening"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockOpeningResult"];
                 };
             };
         };

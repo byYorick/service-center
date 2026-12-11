@@ -454,6 +454,9 @@ function RevenueBody({ data }: { data: RevenueReport }) {
             <Descriptions.Item label="Запчасти">{formatMoney(data.parts)}</Descriptions.Item>
             <Descriptions.Item label="Обмен">{formatMoney(data.exchange)}</Descriptions.Item>
             <Descriptions.Item label="Продажи">{formatMoney(data.sales)}</Descriptions.Item>
+            <Descriptions.Item label="Скидки по заказам">
+              {formatMoney(data.order_discounts)}
+            </Descriptions.Item>
             <Descriptions.Item label="Итого по документам">
               <Typography.Text strong>{formatMoney(data.document_total)}</Typography.Text>
             </Descriptions.Item>
