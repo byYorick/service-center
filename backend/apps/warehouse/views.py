@@ -16,7 +16,8 @@ from apps.clients.models import Client, Warehouse, WarehouseKind
 from apps.common.catalog import apply_catalog_active_filter, hard_or_soft_delete
 from apps.common.idempotency import replayable
 from apps.common.pagination import StandardPagination
-from apps.warehouse import selectors
+from apps.warehouse import component_selectors, selectors
+from apps.warehouse.component_serializers import ComponentFilterSerializer
 from apps.warehouse.models import Inventory, Part, PartCategory, StockLot
 from apps.warehouse.permissions import (
     CanAddInventory,
@@ -117,12 +118,19 @@ class PartCategoryFilter(django_filters.FilterSet):
 
 
 class PartFilter(django_filters.FilterSet):
+    manufacturer = django_filters.NumberFilter(field_name="manufacturer_id")
+    package = django_filters.CharFilter(lookup_expr="iexact", max_length=80)
+    identifier = django_filters.CharFilter(method="filter_identifier", max_length=128)
+
+    def filter_identifier(self, queryset, name, value):
+        return component_selectors.filter_identifier(queryset, value)
+
     category = django_filters.NumberFilter(field_name="category_id")
     is_active = django_filters.BooleanFilter()
 
     class Meta:
         model = Part
-        fields = ("category", "is_active")
+        fields = ("category", "is_active", "manufacturer", "package", "identifier")
 
 
 class InventoryFilter(django_filters.FilterSet):
@@ -230,7 +238,11 @@ class PartCategoryViewSet(viewsets.ModelViewSet):
 
 
 @extend_schema_view(
-    list=extend_schema(responses={200: PartSerializer}, tags=["parts"]),
+    list=extend_schema(
+        parameters=[ComponentFilterSerializer],
+        responses={200: PartSerializer},
+        tags=["parts"],
+    ),
     retrieve=extend_schema(responses={200: PartSerializer}, tags=["parts"]),
     create=extend_schema(
         request=PartWriteSerializer,
@@ -245,11 +257,11 @@ class PartCategoryViewSet(viewsets.ModelViewSet):
     destroy=extend_schema(responses={204: None}, tags=["parts"]),
 )
 class PartViewSet(viewsets.ModelViewSet):
-    queryset = Part.objects.select_related("category").all()
+    queryset = Part.objects.select_related("category", "manufacturer").all()
     serializer_class = PartSerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     filterset_class = PartFilter
-    search_fields = ("article", "name")
+    search_fields = ("article", "sku", "name", "mpn", "markings__key", "manufacturer__name")
     ordering_fields = ("article", "name", "sale_price", "created_at")
     ordering = ("article",)
 
@@ -263,8 +275,12 @@ class PartViewSet(viewsets.ModelViewSet):
         return [CanViewPart()]
 
     def filter_queryset(self, queryset):
-        qs = super().filter_queryset(queryset)
-        return apply_catalog_active_filter(qs, self.request)
+        filtered = super().filter_queryset(queryset)
+        if self.action == "list":
+            filters = ComponentFilterSerializer(data=self.request.query_params)
+            filters.is_valid(raise_exception=True)
+            filtered = component_selectors.filter_parameter(filtered, filters.validated_data)
+        return apply_catalog_active_filter(filtered, self.request)
 
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = PartWriteSerializer(data=request.data)

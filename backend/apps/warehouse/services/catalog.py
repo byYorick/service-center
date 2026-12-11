@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from apps.common.exceptions import BusinessRuleViolation
 from apps.warehouse.models import Part, PartCategory
+from apps.warehouse.services.component_parameters import category_tree, invalid
 
 
 def _as_money(value: Decimal | str) -> Decimal:
@@ -62,6 +63,8 @@ def update_part_category(
     is_active: bool | None = None,
 ) -> PartCategory:
     if set_parent:
+        tree = category_tree(lock=True)
+        category.refresh_from_db()
         if parent is not None and parent.pk == category.pk:
             raise BusinessRuleViolation(
                 "Категория не может быть родителем самой себя",
@@ -69,12 +72,21 @@ def update_part_category(
                 rule="",
                 fields={"parent": ["Выберите другую категорию"]},
             )
+        if parent is not None and category.pk in tree.ancestors(parent.pk):
+            raise invalid("parent_id", "Нельзя переместить категорию в её подкатегорию.")
         category.parent = parent
     if name is not None:
         category.name = name.strip()
     if is_active is not None:
         category.is_active = is_active
-    category.save()
+    fields = ["updated_at"]
+    if set_parent:
+        fields.append("parent")
+    if name is not None:
+        fields.append("name")
+    if is_active is not None:
+        fields.append("is_active")
+    category.save(update_fields=fields)
     return category
 
 
@@ -97,15 +109,19 @@ def create_part(
     is_active: bool = True,
 ) -> Part:
     article_clean = article.strip()
-    if Part.objects.filter(article=article_clean).exists():
+    if (
+        Part.objects.filter(article=article_clean).exists()
+        or Part.objects.filter(sku=article_clean).exists()
+    ):
         raise BusinessRuleViolation(
             "Номенклатура с таким артикулом уже существует",
             code="article_taken",
             rule="",
             fields={"article": ["Артикул должен быть уникальным"]},
         )
-    return Part.objects.create(
+    return _create_part(
         article=article_clean,
+        sku=article_clean,
         name=name.strip(),
         category=category,
         unit=unit.strip() or "шт",
@@ -113,6 +129,19 @@ def create_part(
         min_stock=_as_quantity(min_stock),
         is_active=is_active,
     )
+
+
+def _create_part(**fields) -> Part:
+    try:
+        with transaction.atomic():
+            return Part.objects.create(**fields)
+    except IntegrityError as exc:
+        if (
+            Part.objects.filter(sku=fields["sku"]).exists()
+            or Part.objects.filter(article=fields["article"]).exists()
+        ):
+            raise invalid("article", "Этот артикул или SKU уже используется.") from exc
+        raise
 
 
 @transaction.atomic
@@ -128,6 +157,7 @@ def update_part(
     min_stock: Decimal | str | None = None,
     is_active: bool | None = None,
 ) -> Part:
+    part = Part.objects.select_for_update().get(pk=part.pk)
     fields = ["updated_at"]
     if article is not None:
         article_clean = article.strip()

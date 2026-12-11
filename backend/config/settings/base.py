@@ -179,6 +179,7 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
     "ENUM_NAME_OVERRIDES": {
         "RoleEnum": "apps.accounts.roles.RoleName",
+        "ComponentParameterKindEnum": "apps.warehouse.component_models.ParameterKind",
     },
 }
 

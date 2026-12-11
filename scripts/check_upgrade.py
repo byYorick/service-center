@@ -52,6 +52,7 @@ def check_upgrade(old: Path, db_url: str) -> None:
     current = ROOT / "backend"
     run_manage(old, db_url, "migrate", "--noinput")
     run_manage(old, db_url, "seed_demo", "--clients", "5", "--orders", "15")
+    run_manage(old, db_url, "import_zip_catalog")
     before = snapshot(old, db_url)
     empty = [section for section, rows in before.items() if not rows]
     if empty:
@@ -60,6 +61,11 @@ def check_upgrade(old: Path, db_url: str) -> None:
     run_manage(current, db_url, "migrate", "--noinput")
     run_manage(current, db_url, "migrate", "--check")
     after = snapshot(current, db_url)
+    expected_skus = [[part[0], part[1]] for part in before["parts"]]
+    if after.get("component_skus") != expected_skus:
+        raise SystemExit("SKU после миграции не совпадают с артикулами исходного каталога.")
+    if len(after.get("zip_skus", [])) != 227:
+        raise SystemExit("После миграции ожидались все 227 позиций справочника ZIP.")
     changed = [section for section in before if before[section] != after.get(section)]
     if changed:
         raise SystemExit(f"После обновления изменились данные: {', '.join(changed)}")
