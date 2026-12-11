@@ -93,12 +93,15 @@ jobs:
           curl --fail --retry 10 --retry-connrefused http://localhost/api/v1/health/
           curl --fail --retry 10 --retry-connrefused http://localhost/orders/issue --output /dev/null
       - name: Browser repair workflow
+        timeout-minutes: 3
         run: |
           export BROWSER_FIXTURE="$RUNNER_TEMP/repair-fixture.json"
+          CHROMIUM_EXECUTABLE="$(command -v chromium || command -v google-chrome)"
+          export CHROMIUM_EXECUTABLE
+          "$CHROMIUM_EXECUTABLE" --version
           docker compose exec -T api python manage.py shell --verbosity 0 < scripts/browser_fixture.py > "$BROWSER_FIXTURE"
           cd frontend
           npm ci
-          npx playwright install --with-deps --only-shell chromium
           npm run test:browser
       - name: Check backup and isolated restore
         run: |
