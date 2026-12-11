@@ -6,7 +6,7 @@
 ## Сеть и HTTPS
 
 Развёртывание рассчитано на **локальную сеть сервис-центра** (один сервер, до 5 рабочих мест).
-Nginx слушает только **HTTP :80** — это осознанное решение для LAN:
+Основной файл Compose запускает Nginx на **HTTP :80** для изолированной LAN:
 
 - cookies сессии с `Secure=false` допустимы в закрытой сети
   ([docs/05-api-conventions.md](05-api-conventions.md));
@@ -15,10 +15,21 @@ Nginx слушает только **HTTP :80** — это осознанное �
 **Когда HTTP в LAN достаточно:** сервер и клиенты только внутри офисной сети, без проброса
 портов наружу, без удалённого доступа через интернет.
 
-**Когда нужен HTTPS (или VPN):** доступ извне, гости Wi‑Fi без изоляции, требования ИБ.
-В объёме текущего проекта HTTPS/внешний доступ **не настроены** ([plans/15-hardening.md](../plans/15-hardening.md),
-«Вне объёма»). Оператор добавляет TLS-терминацию (отдельный reverse proxy / сертификаты)
-или закрывает доступ VPN — без смены доменной модели приложения.
+Для HTTPS добавьте `docker-compose.https.yml`. Поместите сертификат с цепочкой
+`fullchain.pem` и ключ `privkey.pem` в закрытый каталог на сервере. Добавьте
+имя из сертификата в `ALLOWED_HOSTS` в `.env`.
+
+```bash
+export TLS_CERT_DIR=/opt/service-center-tls
+export COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml
+docker compose config --quiet
+docker compose up -d --build
+make migrate
+```
+
+Nginx перенаправляет HTTP на HTTPS. Refresh-cookie получает флаг `Secure`.
+После обновления сертификата выполните `docker compose exec nginx nginx -s reload`.
+Сохраняйте переменные `COMPOSE_FILE` и `TLS_CERT_DIR` для последующих команд этого стека.
 
 Мониторинг (Prometheus, Sentry и т.п.) также вне объёма: достаточно логов Docker и регулярных
 бэкапов.
@@ -85,6 +96,43 @@ make restore FILE=backups/backup_YYYYMMDD_HHMMSS_NNNNNNNNN.sql RESTORE_DB=servic
 выполните `docker compose up -d --force-recreate db api nginx` с существующим томом PostgreSQL.
 Так приложение и следующая резервная копия будут использовать восстановленную базу.
 Smoke-проверка проверяет создание и заголовок дампа.
+
+### Комплект PostgreSQL и медиа
+
+В окно обслуживания остановите все операции записи. Для команд комплекта нужен Python 3.12+.
+
+```bash
+docker compose stop api
+make backup-full
+docker compose start api
+```
+
+Скопируйте каталог `backups/full_…` целиком на отдельный носитель с ограниченным доступом.
+Внутри находятся `database.sql`, `media.tar` и `manifest.json` с контрольными суммами SHA-256.
+Команда публикует каталог после создания и проверки архива медиа. Бэкапы `full_…` обслуживаются
+отдельно от ротации SQL-дампов.
+
+Для проверки восстановления выберите новую БД и новый каталог медиа в существующем родительском
+каталоге. Используйте только доверенный комплект. Восстановление проверяет SHA-256 обоих файлов
+перед импортом. База и медиа остаются в отдельных местах до проверки и ручного переключения.
+
+```bash
+make restore-full FILE=backups/full_… RESTORE_DB=service_center_restored RESTORE_MEDIA_DIR=/srv/service-center/media-restored
+```
+
+После проверки настройте доступ пользователя контейнера к каталогу медиа и подключите его
+через Compose в отдельное окно обслуживания. Запишите время создания копии и восстановления.
+
+### Проверка обновления
+
+`make upgrade-smoke` использует тестовый PostgreSQL, доступный через `UPGRADE_DATABASE_URL`
+или `TEST_DATABASE_URL`. У роли должно быть право создавать базы. Команда создаёт собственную
+временную базу, наполняет её данными базовой ревизии 2.0 и после сравнения удаляет только эту
+синтетическую базу. Для проверки нужна история Git, содержащая `0e8971a`.
+
+При разработке `make install-dev` устанавливает Python-пакеты с `backend/constraints.txt`
+и frontend из `frontend/package-lock.json`. Те же файлы используют CI и Dockerfile.
+Для PDF-тестов на хосте нужен `pdftotext` из `poppler-utils`.
 
 ## Запуск с нуля
 

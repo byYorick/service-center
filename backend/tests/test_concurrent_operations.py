@@ -68,6 +68,38 @@ def test_br20_order_close_serializes_with_work_creation(postgres: None) -> None:
 
 
 @pytest.mark.django_db(transaction=True)
+def test_br20_order_close_serializes_with_part_issue(postgres: None) -> None:
+    user = UserFactory()
+    order = RepairOrderFactory(status=OrderStatus.READY)
+    warehouse = service_main_warehouse()
+    lot = stock.create_lot(
+        part=PartFactory(), condition=LotCondition.NEW, unit_cost="40.00", source=LotSource.PURCHASE
+    )
+    stock.receive(
+        lot=lot,
+        warehouse=warehouse,
+        quantity="1",
+        kind=MovementKind.PURCHASE_IN,
+        document_ref="purchase:test",
+        user=user,
+    )
+    pids: Queue[int] = Queue()
+
+    def add_part():
+        return parts.add_part(order=order, lot=lot, quantity="1", user=user)
+
+    with ThreadPoolExecutor(max_workers=1) as pool, transaction.atomic():
+        orders.transition(order=order, to_status=OrderStatus.ISSUED, user=user)
+        future = pool.submit(_run_with_own_connection, add_part, pids)
+        _wait_for_lock(pids.get(timeout=8))
+
+    with pytest.raises(OrderClosed):
+        future.result(timeout=8)
+    assert not order.parts.exists()
+    assert selectors.lot_balance(lot, warehouse=warehouse, owner=None) == 1
+
+
+@pytest.mark.django_db(transaction=True)
 def test_br02_inventory_reads_balance_after_locking_lot(postgres: None) -> None:
     user = UserFactory()
     warehouse = service_main_warehouse()

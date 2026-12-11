@@ -46,6 +46,7 @@ services:
       - "80:80"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/locations.conf:/etc/nginx/service-center-locations.conf:ro
       - frontend_static:/usr/share/nginx/html:ro
       - media_data:/app/media:ro
     depends_on:
