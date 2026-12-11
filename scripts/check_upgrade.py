@@ -1,0 +1,93 @@
+"""Проверка обновления приложения на синтетической базе, созданной из ревизии 2.0."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
+
+import psycopg
+from psycopg import sql
+
+ROOT = Path(__file__).resolve().parents[1]
+BASELINE = "0e8971a7ccead8369c5c358dfcbd8c53c1bb89a5"
+SNAPSHOT = ROOT / "scripts" / "upgrade_snapshot.py"
+
+
+def run_manage(backend: Path, db_url: str, *args: str, capture: bool = False) -> str:
+    result = subprocess.run(
+        [sys.executable, "manage.py", *args, "--settings=config.settings.prod"],
+        cwd=backend,
+        env={
+            **os.environ,
+            "DATABASE_URL": db_url,
+            "SECRET_KEY": "django-insecure-upgrade-smoke-test-only-secret",
+        },
+        check=True,
+        text=True,
+        stdout=subprocess.PIPE if capture else None,
+    )
+    return result.stdout
+
+
+def snapshot(backend: Path, db_url: str) -> dict:
+    return json.loads(
+        run_manage(
+            backend,
+            db_url,
+            "shell",
+            "--verbosity",
+            "0",
+            "--command",
+            f"import runpy; runpy.run_path({str(SNAPSHOT)!r}, run_name='__main__')",
+            capture=True,
+        )
+    )
+
+
+def check_upgrade(old: Path, db_url: str) -> None:
+    current = ROOT / "backend"
+    run_manage(old, db_url, "migrate", "--noinput")
+    run_manage(old, db_url, "seed_demo", "--clients", "5", "--orders", "15")
+    before = snapshot(old, db_url)
+    empty = [section for section, rows in before.items() if not rows]
+    if empty:
+        raise SystemExit(f"Недостаточно данных для сравнения: {', '.join(empty)}")
+
+    run_manage(current, db_url, "migrate", "--noinput")
+    run_manage(current, db_url, "migrate", "--check")
+    after = snapshot(current, db_url)
+    changed = [section for section in before if before[section] != after.get(section)]
+    if changed:
+        raise SystemExit(f"После обновления изменились данные: {', '.join(changed)}")
+
+    sys.stdout.write(f"Обновление с {BASELINE[:7]} проверено, совпали разделы: {len(before)}.\n")
+
+
+def main() -> None:
+    connection_url = os.environ.get("UPGRADE_DATABASE_URL") or os.environ.get("TEST_DATABASE_URL")
+    if not connection_url:
+        raise SystemExit("Укажите UPGRADE_DATABASE_URL для тестового сервера PostgreSQL.")
+    parsed = urlsplit(connection_url)
+    if parsed.scheme not in {"postgres", "postgresql"} or "dbname" in parse_qs(parsed.query):
+        raise SystemExit("Нужен URL PostgreSQL, где имя базы указано в пути.")
+
+    database = f"sc_upgrade_{uuid4().hex}"
+    target = parsed._replace(path=f"/{database}").geturl()
+    archive = subprocess.check_output(["git", "archive", BASELINE, "backend"], cwd=ROOT)
+    with TemporaryDirectory(prefix="sc-upgrade-") as directory:
+        subprocess.run(["tar", "-xf", "-", "-C", directory], input=archive, check=True)
+        with psycopg.connect(connection_url, autocommit=True) as connection:
+            name = sql.Identifier(database)
+            connection.execute(sql.SQL("CREATE DATABASE {}").format(name))
+            try:
+                check_upgrade(Path(directory) / "backend", target)
+            finally:
+                connection.execute(sql.SQL("DROP DATABASE {}").format(name))
+
+
+if __name__ == "__main__":
+    main()

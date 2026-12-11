@@ -1,0 +1,67 @@
+"""Читает сравнимые данные на обеих ревизиях. Запускается через Django shell."""
+
+import json
+import sys
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db.models import Sum
+
+from apps.clients.models import Device, Warehouse
+from apps.finance.models import CashTransaction, Payment
+from apps.loaners.models import LoanerIssue
+from apps.orders.models import OrderPart, RepairOrder, StatusChange
+from apps.orders.selectors import order_money
+from apps.trade.models import Purchase, Sale
+from apps.warehouse.models import Part, StockLot, StockMovement
+
+
+def rows(model, *columns):
+    return list(model.objects.order_by("pk").values_list("pk", *columns))
+
+
+def order_amounts(order):
+    money = order_money(order=order)
+    # До аудита итог мог содержать доли копейки. Сравниваем расчёты по CS-14.
+    total = money.total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return (
+        order.pk,
+        total,
+        money.paid,
+        money.deposit_applied,
+        total - money.paid - money.deposit_applied,
+    )
+
+
+data = {
+    "parts": rows(Part, "article", "category_id", "sale_price", "min_stock"),
+    "devices": rows(Device, "client_id", "serial_number"),
+    "warehouses": rows(Warehouse, "code", "client_id", "kind"),
+    "lots": rows(StockLot, "part_id", "barcode", "condition", "unit_cost", "source_ref"),
+    "stock_balances": list(
+        StockMovement.objects.values("lot_id", "warehouse_id", "owner_id")
+        .annotate(quantity=Sum("quantity"))
+        .order_by("lot_id", "warehouse_id", "owner_id")
+    ),
+    "stock_movements": rows(
+        StockMovement,
+        "lot_id",
+        "warehouse_id",
+        "owner_id",
+        "kind",
+        "quantity",
+        "document_ref",
+    ),
+    "orders": rows(
+        RepairOrder, "number", "barcode", "client_id", "device_id", "status", "discount"
+    ),
+    "order_money": [order_amounts(order) for order in RepairOrder.objects.order_by("pk")],
+    "order_parts": rows(OrderPart, "order_id", "lot_id", "quantity", "price", "unit_cost"),
+    "order_history": rows(StatusChange, "order_id", "from_status", "to_status", "created_at"),
+    "payments": rows(Payment, "order_id", "sale_id", "cash_transaction_id", "amount", "kind"),
+    "cash": rows(CashTransaction, "direction", "kind", "amount", "method", "document_ref"),
+    "purchases": rows(Purchase, "document_number", "status", "cash_transaction_id"),
+    "sales": rows(Sale, "number", "status", "discount"),
+    "loaners": rows(LoanerIssue, "order_id", "item_id", "resolution", "deposit_amount"),
+}
+json.dump(data, sys.stdout, cls=DjangoJSONEncoder)

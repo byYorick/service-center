@@ -14,6 +14,7 @@ from rest_framework.response import Response
 
 from apps.clients.models import Client, Warehouse, WarehouseKind
 from apps.common.catalog import apply_catalog_active_filter, hard_or_soft_delete
+from apps.common.idempotency import replayable
 from apps.common.pagination import StandardPagination
 from apps.warehouse import selectors
 from apps.warehouse.models import Inventory, Part, PartCategory, StockLot
@@ -551,6 +552,7 @@ class StockViewSet(viewsets.ViewSet):
         responses={201: StockTransferResponseSerializer},
     )
     @action(detail=False, methods=["post"], url_path="transfers")
+    @replayable()
     def transfers(self, request: Request) -> Response:
         serializer = StockTransferSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -587,6 +589,7 @@ class StockViewSet(viewsets.ViewSet):
         responses={201: StockMovementSerializer},
     )
     @action(detail=False, methods=["post"], url_path="write-offs")
+    @replayable()
     def write_offs(self, request: Request) -> Response:
         serializer = StockWriteOffSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -617,6 +620,7 @@ class StockViewSet(viewsets.ViewSet):
         responses={201: StockOpeningResultSerializer},
     )
     @action(detail=False, methods=["post"], url_path="openings")
+    @replayable()
     def openings(self, request: Request) -> Response:
         """Ввод уже имеющихся остатков без закупки и кассы."""
         serializer = StockOpeningSerializer(data=request.data)
@@ -772,6 +776,7 @@ class InventoryViewSet(viewsets.ModelViewSet):
         tags=["inventories"],
     )
     @action(detail=True, methods=["post"], url_path="apply")
+    @replayable(access="get_object")
     def apply(self, request: Request, pk: str | None = None) -> Response:
         inventory = self.get_object()
         posted = inventory_service.apply(inventory=inventory, user=request.user)

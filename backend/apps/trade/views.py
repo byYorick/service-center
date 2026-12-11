@@ -13,6 +13,7 @@ from rest_framework.response import Response
 
 from apps.clients.models import Client
 from apps.common.catalog import apply_catalog_active_filter, hard_or_soft_delete
+from apps.common.idempotency import replayable
 from apps.documents.models import DocumentType
 from apps.loaners.models import LoanerItem
 from apps.orders import selectors as order_selectors
@@ -299,8 +300,8 @@ class PurchaseViewSet(viewsets.ModelViewSet):
         tags=["purchases"],
     )
     @action(detail=True, methods=["post"], url_path="post")
+    @replayable(access="get_object")
     def post_document(self, request: Request, pk: str | None = None) -> Response:
-        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
         purchase = self.get_object()
         posted = purchases_service.post(purchase=purchase, user=request.user)
         return _purchase_detail(posted, request)
@@ -311,8 +312,8 @@ class PurchaseViewSet(viewsets.ModelViewSet):
         tags=["purchases"],
     )
     @action(detail=True, methods=["post"], url_path="void")
+    @replayable(access="get_object")
     def void(self, request: Request, pk: str | None = None) -> Response:
-        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
         purchase = self.get_object()
         serializer = PurchaseVoidSerializer(data=request.data or {})
         serializer.is_valid(raise_exception=True)
@@ -573,8 +574,8 @@ class SaleViewSet(viewsets.ModelViewSet):
         tags=["sales"],
     )
     @action(detail=True, methods=["post"], url_path="post")
+    @replayable(access="get_object")
     def post_document(self, request: Request, pk: str | None = None) -> Response:
-        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
         sale = self.get_object()
         serializer = SalePostSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -591,8 +592,8 @@ class SaleViewSet(viewsets.ModelViewSet):
         tags=["sales"],
     )
     @action(detail=True, methods=["post"], url_path="void")
+    @replayable(access="get_object")
     def void(self, request: Request, pk: str | None = None) -> Response:
-        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
         sale = self.get_object()
         serializer = SaleVoidSerializer(data=request.data or {})
         serializer.is_valid(raise_exception=True)
@@ -609,8 +610,8 @@ class SaleViewSet(viewsets.ModelViewSet):
         tags=["sales"],
     )
     @action(detail=True, methods=["post"], url_path="returns")
+    @replayable(access="get_object")
     def returns(self, request: Request, pk: str | None = None) -> Response:
-        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
         sale = self.get_object()
         serializer = SaleReturnCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -876,8 +877,8 @@ class TeardownViewSet(viewsets.ModelViewSet):
         tags=["teardowns"],
     )
     @action(detail=True, methods=["post"], url_path="post")
+    @replayable(access="get_object")
     def post_document(self, request: Request, pk: str | None = None) -> Response:
-        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
         teardown = self.get_object()
         posted = teardown_service.post(teardown=teardown, user=request.user)
         return _teardown_detail(posted, request)
@@ -888,8 +889,8 @@ class TeardownViewSet(viewsets.ModelViewSet):
         tags=["teardowns"],
     )
     @action(detail=True, methods=["post"], url_path="void")
+    @replayable(access="get_object")
     def void(self, request: Request, pk: str | None = None) -> Response:
-        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
         teardown = self.get_object()
         serializer = TeardownVoidSerializer(data=request.data or {})
         serializer.is_valid(raise_exception=True)

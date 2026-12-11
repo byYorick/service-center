@@ -1,9 +1,9 @@
-.PHONY: up up-dev down build migrate makemigrations superuser shell lint test api-types backup restore backup-smoke install-dev
+.PHONY: up up-dev down build migrate makemigrations superuser shell lint test api-types backup restore backup-smoke backup-full restore-full install-dev upgrade-smoke
 
 COMPOSE = docker compose
 COMPOSE_DEV = docker compose -f docker-compose.dev.yml
 BACKUP_DIR ?= backups
-export BACKUP_DIR FILE RESTORE_DB
+export BACKUP_DIR FILE RESTORE_DB RESTORE_MEDIA_DIR
 BACKEND_VENV = backend/.venv
 BACKEND_PIP = $(BACKEND_VENV)/bin/pip
 BACKEND_RUFF = $(BACKEND_VENV)/bin/ruff
@@ -36,18 +36,23 @@ shell:
 
 install-dev:
 	python3 -m venv $(BACKEND_VENV)
-	$(BACKEND_PIP) install -U pip
-	$(BACKEND_PIP) install -e "./backend[dev]"
-	cd frontend && npm install
+	$(BACKEND_PIP) install -c backend/constraints.txt -e "./backend[dev]"
+	$(BACKEND_PIP) check
+	cd frontend && npm ci
 
 lint:
 	@test -x $(BACKEND_RUFF) || (echo "Нет backend/.venv. Выполните: make install-dev" && exit 1)
 	cd backend && .venv/bin/ruff check . && .venv/bin/ruff format --check .
+	$(BACKEND_RUFF) check --config backend/pyproject.toml scripts
+	$(BACKEND_RUFF) format --check --config backend/pyproject.toml scripts
 	cd frontend && npm run lint
 
 test:
 	@test -x $(BACKEND_PYTEST) || (echo "Нет backend/.venv. Выполните: make install-dev" && exit 1)
 	cd backend && .venv/bin/pytest $(ARGS)
+
+upgrade-smoke:
+	$(BACKEND_VENV)/bin/python scripts/check_upgrade.py
 
 api-types:
 	cd frontend && npm run api-types
@@ -65,6 +70,12 @@ backup:
 
 backup-smoke:
 	./scripts/smoke_backup_restore.sh
+
+backup-full:
+	@python3 scripts/full_backup.py backup
+
+restore-full:
+	@python3 scripts/full_backup.py restore
 
 restore:
 	@test -r "$$FILE" && test -s "$$FILE" || (echo "Укажите читаемый дамп в FILE=" >&2 && exit 1)
