@@ -14,7 +14,7 @@ from apps.common.exceptions import BusinessRuleViolation
 from apps.loaners.models import LoanerItem
 from apps.orders.models import RepairOrder
 from apps.printing.models import LabelTemplate
-from apps.warehouse.models import StockLot
+from apps.warehouse.models import StockLot, StorageLocation
 
 # Префикс → тип объекта (BR-43). Неизвестный префикс — ошибка (BR-44).
 _PREFIX_TO_TYPE: dict[str, str] = {
@@ -22,6 +22,7 @@ _PREFIX_TO_TYPE: dict[str, str] = {
     "2": LabelTemplate.LOT,
     "3": LabelTemplate.LOANER_ITEM,
     "4": LabelTemplate.WAREHOUSE,
+    "5": LabelTemplate.LOCATION,
 }
 
 _TYPE_TO_PREFIX: dict[str, str] = {v: k for k, v in _PREFIX_TO_TYPE.items()}
@@ -31,6 +32,7 @@ _MODEL_TO_TYPE: dict[type[models.Model], str] = {
     StockLot: LabelTemplate.LOT,
     LoanerItem: LabelTemplate.LOANER_ITEM,
     Warehouse: LabelTemplate.WAREHOUSE,
+    StorageLocation: LabelTemplate.LOCATION,
 }
 
 _TYPE_TO_MODEL: dict[str, type[models.Model]] = {
@@ -38,6 +40,7 @@ _TYPE_TO_MODEL: dict[str, type[models.Model]] = {
     LabelTemplate.LOT: StockLot,
     LabelTemplate.LOANER_ITEM: LoanerItem,
     LabelTemplate.WAREHOUSE: Warehouse,
+    LabelTemplate.LOCATION: StorageLocation,
 }
 
 # Фиксированная ширина хвоста id: чётная длина кода для Code128-C.
@@ -78,7 +81,7 @@ def encode(obj: models.Model) -> str:
 def decode(code: str) -> DecodedBarcode:
     """Разбор кода в тип и id. Неизвестный префикс — ошибка (BR-44)."""
     normalized = (code or "").strip()
-    if not normalized or not normalized.isdigit():
+    if not normalized.isascii() or not normalized.isdecimal() or len(normalized) > 20:
         raise BusinessRuleViolation(
             "Штрихкод должен содержать только цифры",
             code="unknown_barcode",
@@ -97,9 +100,9 @@ def decode(code: str) -> DecodedBarcode:
             status_code=status.HTTP_404_NOT_FOUND,
         )
     body = normalized[1:]
-    if not body:
+    if not body or int(body) > 2**63 - 1:
         raise BusinessRuleViolation(
-            "В штрихкоде нет идентификатора",
+            "В штрихкоде нет допустимого идентификатора",
             code="unknown_barcode",
             rule="BR-44",
             fields={"code": ["Некорректный код"]},

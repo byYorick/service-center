@@ -9,7 +9,6 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.db.models import Sum
 from django.utils import timezone
 
 from apps.clients.models import Warehouse, WarehouseKind
@@ -569,10 +568,11 @@ def _reverse_result_lots(*, teardown: Teardown, user: User) -> None:
     for item in teardown.items.select_related("lot"):
         if item.estimated_value == ZERO_MONEY:
             # Возврат неликвида: отмена write_off, затем снятие teardown_in.
-            stock_service.receive(
+            stock_service.restore_issued(
                 lot=item.lot,
                 warehouse=warehouse,
-                quantity=item.quantity,
+                original_ref=ref,
+                original_kind=MovementKind.WRITE_OFF,
                 kind=MovementKind.WRITE_OFF,
                 document_ref=ref,
                 user=user,
@@ -595,25 +595,17 @@ def _restore_donor(*, teardown: Teardown, user: User) -> None:
     ref = _document_ref(teardown)
     warehouse = _service_main()
     if teardown.source_lot_id is not None:
-        # Сколько списали teardown_out — столько возвращаем.
-        out_qty = StockMovement.objects.filter(
-            lot_id=teardown.source_lot_id,
-            document_ref=ref,
+        stock_service.restore_issued(
+            lot=teardown.source_lot,
+            warehouse=warehouse,
+            owner=None,
+            original_ref=ref,
+            original_kind=MovementKind.TEARDOWN_OUT,
             kind=MovementKind.TEARDOWN_OUT,
-        ).aggregate(total=Sum("quantity"))["total"] or Decimal("0")
-        # quantity в teardown_out отрицательное.
-        restore_qty = abs(out_qty)
-        if restore_qty > Decimal("0"):
-            stock_service.receive(
-                lot=teardown.source_lot,
-                warehouse=warehouse,
-                quantity=restore_qty,
-                kind=MovementKind.TEARDOWN_OUT,
-                document_ref=ref,
-                user=user,
-                owner=None,
-                comment=f"Отмена разборки #{teardown.pk}",
-            )
+            document_ref=ref,
+            user=user,
+            comment=f"Отмена разборки #{teardown.pk}",
+        )
         return
 
     assert teardown.source_loaner_item_id is not None

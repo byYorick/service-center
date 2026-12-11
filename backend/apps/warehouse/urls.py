@@ -16,6 +16,11 @@ from apps.warehouse.component_views import (
     ParameterDefinitionViewSet,
     PartComponentView,
 )
+from apps.warehouse.location_views import (
+    LotLocationsView,
+    QuarantineReleaseView,
+    StorageLocationViewSet,
+)
 from apps.warehouse.views import (
     InventoryViewSet,
     LotViewSet,
@@ -32,6 +37,7 @@ router.register(
 router.register("part-categories", PartCategoryViewSet, basename="part-category")
 router.register("parts", PartViewSet, basename="part")
 router.register("lots", LotViewSet, basename="lot")
+router.register("storage-locations", StorageLocationViewSet, basename="storage-location")
 router.register("stock", StockViewSet, basename="stock")
 router.register("inventories", InventoryViewSet, basename="inventory")
 router.register("client-receipts", ClientReceiptViewSet, basename="client-receipt")
@@ -43,6 +49,8 @@ client_stock_return = ClientStockViewSet.as_view({"post": "return_to_client"})
 client_stock_receive_removed = ClientStockViewSet.as_view({"post": "receive_removed"})
 
 urlpatterns = [
+    path("lots/<int:lot_id>/locations/", LotLocationsView.as_view(), name="lot-locations"),
+    path("stock/quarantine-releases/", QuarantineReleaseView.as_view(), name="quarantine-release"),
     path("parts/<int:part_id>/component/", PartComponentView.as_view(), name="part-component"),
     path(
         "parts/<int:part_id>/attachments/",

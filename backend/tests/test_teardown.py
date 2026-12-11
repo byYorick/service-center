@@ -14,8 +14,16 @@ from apps.trade.services.purchases import PurchaseItemInput
 from apps.trade.services.purchases import create_draft as create_purchase
 from apps.trade.services.purchases import post as post_purchase
 from apps.warehouse import selectors as stock_selectors
-from apps.warehouse.models import LotCondition, LotSource, MovementKind, StockLot, StockMovement
+from apps.warehouse.models import (
+    LotCondition,
+    LotSource,
+    MovementKind,
+    StockLot,
+    StockMovement,
+    StorageLocationKind,
+)
 from apps.warehouse.services import stock as stock_service
+from apps.warehouse.services.storage_locations import system_location
 from tests.factories import (
     LoanerItemFactory,
     PartFactory,
@@ -197,6 +205,17 @@ def test_void_forbidden_when_harvested_lot_consumed() -> None:
     teardown_service.post(teardown=teardown, user=user)
     item.refresh_from_db()
 
+    warehouse = service_main_warehouse()
+    stock_service.release_quarantine(
+        lot=item.lot,
+        location=system_location(warehouse, StorageLocationKind.QUARANTINE),
+        target=system_location(warehouse),
+        quantity="1",
+        owner=None,
+        user=user,
+        document_ref="quarantine_release:test",
+        comment="Подтверждён допуск",
+    )
     sale = sales_service.create_draft(user=user)
     sales_service.add_item(sale=sale, lot=item.lot, quantity=Decimal("1"), price="120.00")
     sales_service.post(sale=sale, user=user)
@@ -255,6 +274,17 @@ def test_end_to_end_purchase_teardown_sale_margin() -> None:
     assert item.lot.unit_cost == Decimal("100.00")
     assert item.lot.source_ref == f"teardown:{teardown.pk}"
 
+    warehouse = service_main_warehouse()
+    stock_service.release_quarantine(
+        lot=item.lot,
+        location=system_location(warehouse, StorageLocationKind.QUARANTINE),
+        target=system_location(warehouse),
+        quantity="1",
+        owner=None,
+        user=user,
+        document_ref="quarantine_release:test",
+        comment="Подтверждён допуск",
+    )
     sale = sales_service.create_draft(user=user)
     sales_service.add_item(sale=sale, lot=item.lot, quantity=Decimal("1"), price="200.00")
     posted_sale = sales_service.post(sale=sale, user=user)

@@ -191,7 +191,7 @@ def add_part(
         )
     # Предпроверка остатка на основном складе (фактическое списание — при post).
     warehouse = _service_main()
-    balance = stock_selectors.lot_balance(lot, warehouse=warehouse, owner=None)
+    balance = stock_selectors.lot_balance(lot, warehouse=warehouse, owner=None, available_only=True)
     if balance < qty:
         raise stock_service.InsufficientStock(
             f"На складе «{warehouse.name}» доступно {balance}, требуется {qty}",
@@ -270,6 +270,7 @@ def _write_off_parts(*, repair: LoanerRepair, user: User) -> Decimal:
             warehouse=warehouse,
             quantity=part.quantity,
             reason=f"Ремонт подмены #{repair.pk}",
+            available_only=True,
             document_ref=ref,
             user=user,
             owner=None,
@@ -285,11 +286,12 @@ def _reverse_parts(*, repair: LoanerRepair, user: User) -> None:
     ref = _document_ref(repair)
     parts = list(repair.parts.select_related("lot"))
     stock_service.lock_lots(part.lot_id for part in parts)
-    for part in parts:
-        stock_service.receive(
-            lot=part.lot,
+    for lot in {part.lot for part in parts}:
+        stock_service.restore_issued(
+            lot=lot,
             warehouse=warehouse,
-            quantity=part.quantity,
+            original_ref=ref,
+            original_kind=MovementKind.WRITE_OFF,
             kind=MovementKind.WRITE_OFF,
             document_ref=ref,
             user=user,

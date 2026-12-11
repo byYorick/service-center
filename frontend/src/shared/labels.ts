@@ -245,6 +245,7 @@ export const LABEL_TEMPLATE_LABELS: Record<LabelTemplate, string> = {
   lot: "Партия",
   loaner_item: "Подменная единица",
   warehouse: "Склад",
+  location: "Место хранения",
 };
 
 export const LABEL_TEMPLATE_OPTIONS = (

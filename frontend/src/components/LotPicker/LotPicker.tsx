@@ -27,6 +27,8 @@ export type LotPickerProps = {
   warehouseId: number | null;
   /** Требуемое количество (decimal-строка). */
   quantity: string;
+  locationId?: number;
+  availableOnly?: boolean;
   /** Фильтр состояния для FIFO и списка. */
   condition?: LotCondition | null;
   /**
@@ -77,6 +79,8 @@ export function LotPicker({
   onChange,
   disabled,
   defaultMode = "fifo",
+  locationId,
+  availableOnly = true,
 }: LotPickerProps) {
   const { hasPermission } = useAuth();
   const canViewCost = hasPermission(PERM_VIEW_COST);
@@ -88,6 +92,8 @@ export function LotPicker({
     partId && warehouseId
       ? {
           warehouse: warehouseId,
+          location: locationId,
+          available_only: availableOnly,
           condition: condition ?? undefined,
           owner: ownerId === null ? "service" : ownerId !== undefined ? ownerId : undefined,
           only_positive: true,
@@ -106,6 +112,8 @@ export function LotPicker({
       ? {
           quantity,
           warehouse: warehouseId,
+          location: locationId,
+          available_only: availableOnly,
           condition: condition ?? undefined,
           owner: ownerId === undefined ? undefined : ownerId === null ? "service" : ownerId,
         }

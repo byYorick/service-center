@@ -818,6 +818,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lots/{lot_id}/locations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_lots_locations_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lots/{id}/": {
         parameters: {
             query?: never;
@@ -1751,6 +1767,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stock/quarantine-releases/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_stock_quarantine_releases_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stock/transfers/": {
         parameters: {
             query?: never;
@@ -1777,6 +1809,70 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["v1_stock_write_offs_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stock/write-offs/batch/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_stock_write_offs_batch_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/storage-locations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_storage_locations_list"];
+        put?: never;
+        post: operations["v1_storage_locations_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/storage-locations/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_storage_locations_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["v1_storage_locations_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/storage-locations/{id}/contents/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_storage_locations_contents_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2394,6 +2490,8 @@ export interface components {
             readonly lot: number;
             /** Склад */
             readonly warehouse: number;
+            readonly location: number;
+            readonly location_code: string;
             readonly warehouse_name: string;
             /**
              * Владелец
@@ -2689,6 +2787,8 @@ export interface components {
             readonly part_article: string;
             /** Владелец */
             readonly owner: number | null;
+            readonly location: number;
+            readonly location_code: string;
             /** Format: decimal */
             expected_quantity: string;
             /** Format: decimal */
@@ -2698,7 +2798,10 @@ export interface components {
         };
         InventoryLineWrite: {
             lot: number;
+            /** @default false */
+            recount: boolean;
             owner?: number | null;
+            location?: number | null;
             /** Format: decimal */
             actual_quantity: string;
         };
@@ -2729,6 +2832,16 @@ export interface components {
              */
             readonly created_at: string;
         };
+        /**
+         * @description * `cabinet` - Шкаф
+         *     * `shelf` - Полка
+         *     * `bin` - Кассетница
+         *     * `cell` - Ячейка
+         *     * `unplaced` - Без размещения
+         *     * `quarantine` - Карантин
+         * @enum {string}
+         */
+        Kind0bdEnum: "cabinet" | "shelf" | "bin" | "cell" | "unplaced" | "quarantine";
         /**
          * @description * `purchase_in` - Приход от поставщика
          *     * `transfer_out` - Перемещение: расход
@@ -3053,6 +3166,26 @@ export interface components {
             deposit_amount: string;
             overdue: boolean;
         };
+        LocationContents: {
+            lot_id: number;
+            barcode: string;
+            article: string;
+            name: string;
+            owner_id: number | null;
+            owner_name: string | null;
+            /** Format: decimal */
+            quantity: string;
+        };
+        /**
+         * @description * `cabinet` - Шкаф
+         *     * `shelf` - Полка
+         *     * `bin` - Кассетница
+         *     * `cell` - Ячейка
+         *     * `unplaced` - Без размещения
+         *     * `quarantine` - Карантин
+         * @enum {string}
+         */
+        LocationKindEnum: "cabinet" | "shelf" | "bin" | "cell" | "unplaced" | "quarantine";
         Login: {
             /** Логин */
             username: string;
@@ -3126,6 +3259,17 @@ export interface components {
             /** Format: decimal */
             readonly balance: string;
             readonly placements: components["schemas"]["LotPlacement"][];
+        };
+        LotLocation: {
+            location_id: number;
+            location_code: string;
+            location_kind: components["schemas"]["LocationKindEnum"];
+            warehouse_id: number;
+            warehouse_name: string;
+            owner_id: number | null;
+            owner_name: string | null;
+            /** Format: decimal */
+            quantity: string;
         };
         LotPlacement: {
             warehouse_id: number;
@@ -3474,6 +3618,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["LoanerRepairList"][];
         };
+        PaginatedLocationContentsList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["LocationContents"][];
+        };
         PaginatedLotListList: {
             /** @example 123 */
             count: number;
@@ -3721,6 +3880,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["StockRow"][];
+        };
+        PaginatedStorageLocationList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["StorageLocation"][];
         };
         PaginatedSupplierList: {
             /** @example 123 */
@@ -4084,6 +4258,9 @@ export interface components {
             address?: string;
             is_active?: boolean;
         };
+        PatchedStorageLocationRename: {
+            name?: string;
+        };
         PatchedSupplierUpdate: {
             name?: string;
             phone?: string;
@@ -4358,6 +4535,15 @@ export interface components {
         PurchaseVoid: {
             /** @default  */
             reason: string;
+        };
+        QuarantineRelease: {
+            lot: number;
+            from_location: number;
+            to_location: number;
+            owner?: number | null;
+            /** Format: decimal */
+            quantity: string;
+            comment: string;
         };
         ReceiveRemoved: {
             order: number;
@@ -4823,6 +5009,8 @@ export interface components {
             readonly id: number;
             /** Склад */
             readonly warehouse: number;
+            readonly location: number;
+            readonly location_code: string;
             readonly warehouse_name: string;
             /**
              * Владелец
@@ -4852,6 +5040,7 @@ export interface components {
         StockOpening: {
             part: number;
             warehouse: number;
+            location?: number | null;
             /** Format: decimal */
             quantity: string;
             /**
@@ -4883,15 +5072,20 @@ export interface components {
             quantity: string;
             /** Format: decimal */
             min_stock: string;
+            /** Format: decimal */
+            available_quantity: string;
             below_min: boolean;
             unit_cost_avg?: string | null;
         };
         StockTransfer: {
-            lot: number;
+            lot?: number;
             from_warehouse: number;
             to_warehouse: number;
+            from_location?: number | null;
+            to_location?: number | null;
             /** Format: decimal */
-            quantity: string;
+            quantity?: string;
+            allocations?: components["schemas"]["TransferAllocation"][];
             owner?: number | null;
             /** @default  */
             comment: string;
@@ -4903,11 +5097,45 @@ export interface components {
         StockWriteOff: {
             lot: number;
             warehouse: number;
+            location?: number | null;
             /** Format: decimal */
             quantity: string;
             reason: string;
             owner?: number | null;
         };
+        StockWriteOffBatch: {
+            allocations: components["schemas"]["TransferAllocation"][];
+            warehouse: number;
+            location?: number | null;
+            reason: string;
+            owner?: number | null;
+        };
+        StorageLocation: {
+            readonly id: number;
+            readonly warehouse: number;
+            readonly warehouse_name: string;
+            readonly parent: number | null;
+            readonly parent_code: string | null;
+            readonly kind: components["schemas"]["Kind0bdEnum"];
+            readonly code: string;
+            readonly name: string;
+            readonly barcode: string | null;
+        };
+        StorageLocationWrite: {
+            warehouse: number;
+            parent?: number | null;
+            kind: components["schemas"]["StorageLocationWriteKindEnum"];
+            code: string;
+            name: string;
+        };
+        /**
+         * @description * `cabinet` - Шкаф
+         *     * `shelf` - Полка
+         *     * `bin` - Кассетница
+         *     * `cell` - Ячейка
+         * @enum {string}
+         */
+        StorageLocationWriteKindEnum: "cabinet" | "shelf" | "bin" | "cell";
         SuggestedDocument: {
             document_type: string | null;
         };
@@ -5081,9 +5309,10 @@ export interface components {
          *     * `lot` - Партия
          *     * `loaner_item` - Подменная единица
          *     * `warehouse` - Склад
+         *     * `location` - Место хранения
          * @enum {string}
          */
-        TemplateEnum: "order" | "lot" | "loaner_item" | "warehouse";
+        TemplateEnum: "order" | "lot" | "loaner_item" | "warehouse" | "location";
         /**
          * @description * `accepted` - Принят
          *     * `diagnostics` - Диагностика
@@ -5097,6 +5326,11 @@ export interface components {
          * @enum {string}
          */
         ToStatusEnum: "accepted" | "diagnostics" | "approval" | "awaiting_parts" | "in_repair" | "ready" | "issued" | "declined" | "irreparable";
+        TransferAllocation: {
+            lot: number;
+            /** Format: decimal */
+            quantity: string;
+        };
         Transition: {
             to_status: string;
             /** @default  */
@@ -5119,9 +5353,10 @@ export interface components {
          *     * `lot` - Партия
          *     * `loaner_item` - Подменная единица
          *     * `warehouse` - Склад
+         *     * `location` - Место хранения
          * @enum {string}
          */
-        TypeEnum: "order" | "lot" | "loaner_item" | "warehouse";
+        TypeEnum: "order" | "lot" | "loaner_item" | "warehouse" | "location";
         /**
          * @description * `` -
          *     * `V` - V
@@ -7072,6 +7307,27 @@ export interface operations {
             };
         };
     };
+    v1_lots_locations_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lot_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LotLocation"][];
+                };
+            };
+        };
+    };
     v1_lots_retrieve: {
         parameters: {
             query?: never;
@@ -7097,7 +7353,9 @@ export interface operations {
     v1_lots_pick_preview_retrieve: {
         parameters: {
             query: {
+                available_only?: boolean;
                 condition?: string;
+                location?: number;
                 owner?: string;
                 quantity: string;
                 warehouse: number;
@@ -8335,10 +8593,12 @@ export interface operations {
     v1_parts_lots_list: {
         parameters: {
             query?: {
+                available_only?: boolean;
                 category?: number;
                 condition?: string;
                 identifier?: string;
                 is_active?: boolean;
+                location?: number;
                 manufacturer?: number;
                 only_positive?: boolean;
                 /** @description Which field to use when ordering the results. */
@@ -9157,6 +9417,7 @@ export interface operations {
             query?: {
                 category?: number;
                 condition?: string;
+                location?: number;
                 only_below_min?: boolean;
                 owner?: string;
                 page?: number;
@@ -9201,6 +9462,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockOpeningResult"];
+                };
+            };
+        };
+    };
+    v1_stock_quarantine_releases_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuarantineRelease"];
+                "application/x-www-form-urlencoded": components["schemas"]["QuarantineRelease"];
+                "multipart/form-data": components["schemas"]["QuarantineRelease"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferResponse"];
                 };
             };
         };
@@ -9251,6 +9537,185 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StockMovement"];
+                };
+            };
+        };
+    };
+    v1_stock_write_offs_batch_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockWriteOffBatch"];
+                "application/x-www-form-urlencoded": components["schemas"]["StockWriteOffBatch"];
+                "multipart/form-data": components["schemas"]["StockWriteOffBatch"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockTransferResponse"];
+                };
+            };
+        };
+    };
+    v1_storage_locations_list: {
+        parameters: {
+            query?: {
+                /**
+                 * @description * `cabinet` - Шкаф
+                 *     * `shelf` - Полка
+                 *     * `bin` - Кассетница
+                 *     * `cell` - Ячейка
+                 *     * `unplaced` - Без размещения
+                 *     * `quarantine` - Карантин
+                 */
+                kind?: "bin" | "cabinet" | "cell" | "quarantine" | "shelf" | "unplaced";
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                warehouse?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedStorageLocationList"];
+                };
+            };
+        };
+    };
+    v1_storage_locations_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageLocationWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["StorageLocationWrite"];
+                "multipart/form-data": components["schemas"]["StorageLocationWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageLocation"];
+                };
+            };
+        };
+    };
+    v1_storage_locations_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this storage location. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageLocation"];
+                };
+            };
+        };
+    };
+    v1_storage_locations_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this storage location. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedStorageLocationRename"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedStorageLocationRename"];
+                "multipart/form-data": components["schemas"]["PatchedStorageLocationRename"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageLocation"];
+                };
+            };
+        };
+    };
+    v1_storage_locations_contents_list: {
+        parameters: {
+            query?: {
+                /**
+                 * @description * `cabinet` - Шкаф
+                 *     * `shelf` - Полка
+                 *     * `bin` - Кассетница
+                 *     * `cell` - Ячейка
+                 *     * `unplaced` - Без размещения
+                 *     * `quarantine` - Карантин
+                 */
+                kind?: "bin" | "cabinet" | "cell" | "quarantine" | "shelf" | "unplaced";
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+                warehouse?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this storage location. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedLocationContentsList"];
                 };
             };
         };

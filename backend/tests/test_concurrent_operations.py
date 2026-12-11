@@ -6,6 +6,7 @@ from time import monotonic, sleep
 import pytest
 from django.db import connection, transaction
 
+from apps.common.exceptions import BusinessRuleViolation
 from apps.common.services.request_replay import OperationResult, perform_once
 from apps.finance.models import CashTransaction, Payment, PaymentKind, PaymentMethod
 from apps.finance.services.payments import pay_order
@@ -197,9 +198,11 @@ def test_br02_inventory_reads_balance_after_locking_lot(postgres: None) -> None:
         )
         future = pool.submit(_run_with_own_connection, apply, pids)
         _wait_for_lock(pids.get(timeout=8))
-    future.result(timeout=8)
-    assert draft.items.get().expected_quantity == 3
-    assert selectors.lot_balance(lot, warehouse=warehouse, owner=None) == 4
+    with pytest.raises(BusinessRuleViolation) as conflict:
+        future.result(timeout=8)
+    assert conflict.value.code == "inventory_stock_changed"
+    assert draft.items.get().expected_quantity == 5
+    assert selectors.lot_balance(lot, warehouse=warehouse, owner=None) == 3
 
 
 @pytest.mark.django_db

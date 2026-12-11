@@ -9,14 +9,17 @@ from django.utils import timezone
 
 from apps.clients.models import WarehouseKind
 from apps.common.exceptions import BusinessRuleViolation
+from apps.warehouse import location_selectors
 from apps.warehouse import selectors as stock_selectors
 from apps.warehouse.models import (
     Inventory,
     InventoryItem,
     InventoryStatus,
     MovementKind,
+    StorageLocation,
 )
 from apps.warehouse.services import stock as stock_service
+from apps.warehouse.services.storage_locations import system_location, validate_location
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -70,26 +73,32 @@ def set_item(
     lot: StockLot,
     actual_quantity: Decimal | str,
     owner: Client | None = None,
+    location: StorageLocation | None = None,
+    recount: bool = False,
 ) -> InventoryItem:
     """Заполняет фактическое количество; учётное берётся из текущего остатка."""
     inventory = Inventory.objects.select_for_update().get(pk=inventory.pk)
     _ensure_draft(inventory)
 
+    location = location or system_location(inventory.warehouse)
+    validate_location(inventory.warehouse, location)
+    stock_service.lock_lots([lot.pk])
     actual = _as_non_negative_quantity(actual_quantity)
     expected = stock_selectors.lot_balance(
         lot,
         warehouse=inventory.warehouse,
         owner=owner,
+        location=location,
     )
 
+    counted = {"expected_quantity": expected, "actual_quantity": actual}
     item, _created = InventoryItem.objects.update_or_create(
         inventory=inventory,
         lot=lot,
         owner=owner,
-        defaults={
-            "expected_quantity": expected,
-            "actual_quantity": actual,
-        },
+        location=location,
+        defaults=counted if recount else {"actual_quantity": actual},
+        create_defaults=counted,
     )
     return item
 
@@ -100,7 +109,7 @@ def apply(*, inventory: Inventory, user: User) -> Inventory:
     inventory = Inventory.objects.select_for_update().get(pk=inventory.pk)
     _ensure_draft(inventory)
 
-    items = list(inventory.items.select_related("lot", "owner"))
+    items = list(inventory.items.select_related("lot", "owner", "location"))
     if not items:
         raise BusinessRuleViolation(
             "Нельзя провести инвентаризацию без строк",
@@ -112,15 +121,21 @@ def apply(*, inventory: Inventory, user: User) -> Inventory:
     stock_service.lock_lots(item.lot_id for item in items)
     document_ref = f"inventory:{inventory.pk}"
     for item in items:
-        # Остаток на момент проведения — источник правды для корректировки.
         book = stock_selectors.lot_balance(
             item.lot,
             warehouse=inventory.warehouse,
             owner=item.owner,
+            location=item.location,
         )
-        item.expected_quantity = book
+        if book != item.expected_quantity:
+            raise BusinessRuleViolation(
+                "Остаток изменился после подсчёта. Пересчитайте строку инвентаризации.",
+                code="inventory_stock_changed",
+                rule="BR-02",
+                status_code=409,
+                fields={"items": [f"Строка {item.pk}, адрес {item.location.code}"]},
+            )
         delta = item.actual_quantity - book
-        item.save(update_fields=["expected_quantity", "updated_at"])
         if delta == Decimal("0"):
             continue
         if delta > Decimal("0"):
@@ -132,6 +147,7 @@ def apply(*, inventory: Inventory, user: User) -> Inventory:
                 document_ref=document_ref,
                 user=user,
                 owner=item.owner,
+                location=item.location,
                 comment=f"Инвентаризация #{inventory.pk}",
             )
         else:
@@ -143,6 +159,7 @@ def apply(*, inventory: Inventory, user: User) -> Inventory:
                 document_ref=document_ref,
                 user=user,
                 owner=item.owner,
+                location=item.location,
                 comment=f"Инвентаризация #{inventory.pk}",
             )
 
@@ -172,13 +189,21 @@ def seed_client_reconciliation(*, inventory: Inventory) -> list[InventoryItem]:
 
     rows = stock_selectors.client_reconciliation_rows(warehouse=warehouse)
     items: list[InventoryItem] = []
+    stock_service.lock_lots(row.lot.pk for row in rows)
     for row in rows:
-        items.append(
-            set_item(
-                inventory=inventory,
-                lot=row.lot,
-                actual_quantity=row.expected_quantity,
-                owner=warehouse.client,
-            )
+        balances = location_selectors.lot_locations(row.lot).filter(
+            warehouse_id=warehouse.pk,
+            owner_id=warehouse.client_id,
         )
+        locations = StorageLocation.objects.in_bulk(balance["location_id"] for balance in balances)
+        for balance in balances:
+            items.append(
+                set_item(
+                    inventory=inventory,
+                    lot=row.lot,
+                    actual_quantity=balance["quantity"],
+                    owner=warehouse.client,
+                    location=locations[balance["location_id"]],
+                )
+            )
     return items

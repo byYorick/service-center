@@ -27,6 +27,7 @@ from apps.trade.models import (
     SaleReturnItem,
     SaleStatus,
 )
+from apps.warehouse import selectors as stock_selectors
 from apps.warehouse.models import MovementKind
 from apps.warehouse.services import stock as stock_service
 from apps.warehouse.services.consignment import assert_lot_sellable
@@ -34,7 +35,8 @@ from apps.warehouse.services.consignment import assert_lot_sellable
 if TYPE_CHECKING:
     from apps.accounts.models import User
     from apps.clients.models import Client
-    from apps.warehouse.models import Part, StockLot
+    from apps.warehouse import selectors as stock_selectors
+from apps.warehouse.models import Part, StockLot
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +136,18 @@ def _create_item(
     price: Decimal | str | None,
 ) -> SaleItem:
     assert_lot_sellable(lot=lot)
+    warehouse = _service_main()
+    available = stock_selectors.lot_balance(
+        lot, warehouse=warehouse, owner=None, available_only=True
+    )
+    physical = stock_selectors.lot_balance(lot, warehouse=warehouse, owner=None)
+    if available < quantity and physical > available:
+        raise BusinessRuleViolation(
+            "Для продажи этой партии недостаточно остатка с подтверждённым допуском.",
+            code="stock_in_quarantine",
+            rule="D11",
+            fields={"lot": ["Проверьте карантин"]},
+        )
     line_price = _resolve_price(lot=lot, price=price)
     return SaleItem.objects.create(
         sale=sale,
@@ -281,11 +295,13 @@ def _issue_items(*, sale: Sale, user: User) -> None:
 def _restore_stock(*, sale: Sale, user: User, document_ref: str, comment: str) -> None:
     warehouse = _service_main()
     stock_service.lock_lots(sale.items.values_list("lot_id", flat=True))
-    for item in sale.items.select_related("lot"):
-        stock_service.receive(
-            lot=item.lot,
+    lots = StockLot.objects.filter(pk__in=sale.items.values("lot_id"))
+    for lot in lots:
+        stock_service.restore_issued(
+            lot=lot,
             warehouse=warehouse,
-            quantity=item.quantity,
+            original_kind=MovementKind.SALE_OUT,
+            original_ref=_document_ref(sale),
             kind=MovementKind.SALE_RETURN,
             document_ref=document_ref,
             user=user,
