@@ -10,6 +10,7 @@ from typing import Any
 
 from barcode.codex import Code128
 from barcode.writer import SVGWriter
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.clients.models import Client, Warehouse
@@ -243,6 +244,12 @@ def exchange_act_context(*, issue: LoanerIssue) -> dict[str, Any]:
     money = order_selectors.order_money(order=order)
     exchange_price = issue.item.exchange_price
     deposit = issue.deposit_amount
+    deposit_operations = CashTransaction.objects.filter(
+        document_ref=f"loanerissue:{issue.pk}",
+    ).aggregate(
+        applied=Sum("amount", filter=Q(kind=CashKind.DEPOSIT_APPLIED), default=_ZERO),
+        refunded=Sum("amount", filter=Q(kind=CashKind.DEPOSIT_OUT), default=_ZERO),
+    )
 
     ctx = _base_context(
         title="Акт обмена",
@@ -258,15 +265,13 @@ def exchange_act_context(*, issue: LoanerIssue) -> dict[str, Any]:
             "device_label": order_selectors.device_label(device=order.device),
             "exchange_price": exchange_price,
             "deposit_amount": deposit,
-            "deposit_applied": money.deposit_applied,
+            "deposit_applied": deposit_operations["applied"],
+            "deposit_refunded": deposit_operations["refunded"],
             "loaner_total": totals.loaner_total,
             "order_total": totals.total,
             "paid": money.paid,
             "debt": money.debt,
-            # Зачёт залога в расчёт: цена обмена − залог (если залог зачтён).
-            "settlement": (
-                exchange_price - deposit if money.deposit_applied > _ZERO else exchange_price
-            ),
+            "settlement": exchange_price - deposit_operations["applied"],
             "resolved_at": issue.resolved_at,
         }
     )

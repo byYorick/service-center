@@ -16,6 +16,9 @@ export const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use((config) => {
+  if (config.method && ["post", "put", "patch", "delete"].includes(config.method)) {
+    config.headers.set("X-Requested-With", "XMLHttpRequest");
+  }
   const token = getAccessToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -49,9 +52,7 @@ function isAuthPath(url: string | undefined): boolean {
   if (!url) {
     return false;
   }
-  return (
-    url.includes("/auth/login") || url.includes("/auth/refresh") || url.includes("/auth/logout")
-  );
+  return url.includes("/auth/login") || url.includes("/auth/refresh");
 }
 
 apiClient.interceptors.response.use(

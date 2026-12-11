@@ -47,7 +47,7 @@ import {
 import { formatMoney } from "@/shared/money";
 import { PERM_VOID_DOCUMENT } from "@/shared/permissions";
 
-const FILTER_KEYS = ["kind", "method", "direction", "date_from", "date_to"];
+const FILTER_KEYS = ["id", "kind", "method", "direction", "date_from", "date_to"];
 
 function todayIso(): string {
   return dayjs().format("YYYY-MM-DD");
@@ -142,7 +142,7 @@ export function CashPage() {
       key: "actions",
       width: 120,
       render: (_, row) =>
-        canReverse && !row.reverses_id ? (
+        canReverse && (row.kind === "other_in" || row.kind === "other_out") && !row.reverses_id ? (
           <Button type="link" size="small" danger onClick={() => setReverseId(row.id)}>
             Сторно
           </Button>
@@ -222,6 +222,11 @@ export function CashPage() {
         emptyText="Нет кассовых операций"
         toolbar={
           <Space wrap style={{ marginBottom: 16 }}>
+            {params.filters.id ? (
+              <Tag closable onClose={() => setFilter("id", null)}>
+                Операция №{params.filters.id}
+              </Tag>
+            ) : null}
             <Select
               allowClear
               placeholder="Вид"

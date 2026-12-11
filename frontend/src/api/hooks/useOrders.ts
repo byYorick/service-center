@@ -73,14 +73,16 @@ export function useTechnicians(options?: { enabled?: boolean }) {
   });
 }
 
+export async function fetchOrder(id: number): Promise<RepairOrder> {
+  const { data } = await apiClient.get<RepairOrder>(`/orders/${id}/`);
+  return data;
+}
+
 export function useOrder(id: number | undefined) {
   return useQuery({
     queryKey: keys.orders.detail(id ?? 0),
     enabled: Boolean(id),
-    queryFn: async (): Promise<RepairOrder> => {
-      const { data } = await apiClient.get<RepairOrder>(`/orders/${id}/`);
-      return data;
-    },
+    queryFn: () => fetchOrder(id!),
   });
 }
 

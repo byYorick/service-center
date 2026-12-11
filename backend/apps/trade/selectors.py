@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
-from django.db.models import DecimalField, ExpressionWrapper, F, Q, QuerySet, Sum, Value
-from django.db.models.functions import Coalesce
+from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, QuerySet, Sum, Value
+from django.db.models.functions import Coalesce, Round
 
 from apps.trade.models import (
     Purchase,
@@ -56,8 +56,25 @@ def purchase_total(*, purchase: Purchase) -> Decimal:
     total = purchase.items.annotate(line_total=line).aggregate(
         total=Coalesce(Sum("line_total"), _ZERO)
     )["total"]
-    amount = total if isinstance(total, Decimal) else Decimal(str(total))
-    return amount.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+    return total if isinstance(total, Decimal) else Decimal(str(total))
+
+
+def annotate_purchase_totals(qs: QuerySet[Purchase]) -> QuerySet[Purchase]:
+    line = ExpressionWrapper(F("items__quantity") * F("items__unit_cost"), output_field=_MONEY)
+    return qs.annotate(
+        items_count=Count("items"),
+        listed_total=Round(Sum(line, default=_ZERO), precision=2),
+    )
+
+
+def annotate_sale_totals(qs: QuerySet[Sale]) -> QuerySet[Sale]:
+    price = ExpressionWrapper(F("items__quantity") * F("items__price"), output_field=_MONEY)
+    cost = ExpressionWrapper(F("items__quantity") * F("items__unit_cost"), output_field=_MONEY)
+    return qs.annotate(
+        items_count=Count("items"),
+        listed_total=Round(Sum(price, default=_ZERO), precision=2) - F("discount"),
+        listed_cost=Round(Sum(cost, default=_ZERO), precision=2),
+    )
 
 
 def search_purchases(
@@ -95,6 +112,11 @@ def pending_for_order(*, order: RepairOrder) -> QuerySet[PurchaseItem]:
 
 def sale_items_total(*, sale: Sale) -> Decimal:
     """Σ(quantity × price) по позициям продажи."""
+    return sale_items_gross(sale=sale).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+
+
+def sale_items_gross(*, sale: Sale) -> Decimal:
+    """Стоимость позиций до округления, для пропорционального возврата."""
     line = ExpressionWrapper(F("quantity") * F("price"), output_field=_MONEY)
     total = (
         SaleItem.objects.filter(sale=sale)

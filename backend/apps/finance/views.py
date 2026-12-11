@@ -1,17 +1,18 @@
 from __future__ import annotations
 
 from datetime import datetime, time
+from uuid import uuid4
 
 import django_filters
 from django.db.models import QuerySet
 from django.utils import timezone
-from django.utils.dateparse import parse_date, parse_datetime
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.common.dates import parse_query_boundary
 from apps.finance.models import CashTransaction
 from apps.finance.permissions import CanManualCash, CanReverseCash, CanViewCash
 from apps.finance.serializers import (
@@ -24,22 +25,8 @@ from apps.finance.serializers import (
 from apps.finance.services import cash as cash_service
 
 
-def _parse_boundary(raw: str | None, *, end_of_day: bool) -> datetime | None:
-    if raw is None or raw == "":
-        return None
-    dt = parse_datetime(raw)
-    if dt is not None:
-        if timezone.is_naive(dt):
-            return timezone.make_aware(dt, timezone.get_current_timezone())
-        return dt
-    day = parse_date(raw)
-    if day is None:
-        return None
-    clock = time.max if end_of_day else time.min
-    return timezone.make_aware(datetime.combine(day, clock), timezone.get_current_timezone())
-
-
 class CashTransactionFilter(django_filters.FilterSet):
+    id = django_filters.NumberFilter()
     kind = django_filters.CharFilter()
     method = django_filters.CharFilter()
     direction = django_filters.CharFilter()
@@ -49,7 +36,7 @@ class CashTransactionFilter(django_filters.FilterSet):
 
     class Meta:
         model = CashTransaction
-        fields = ("kind", "method", "direction", "date_from", "date_to", "document_ref")
+        fields = ("id", "kind", "method", "direction", "date_from", "date_to", "document_ref")
 
     def filter_date_from(
         self,
@@ -57,7 +44,7 @@ class CashTransactionFilter(django_filters.FilterSet):
         name: str,  # noqa: ARG002
         value: str,
     ) -> QuerySet[CashTransaction]:
-        boundary = _parse_boundary(value, end_of_day=False)
+        boundary = parse_query_boundary(value, field="date_from")
         if boundary is None:
             return queryset
         return queryset.filter(created_at__gte=boundary)
@@ -68,7 +55,7 @@ class CashTransactionFilter(django_filters.FilterSet):
         name: str,  # noqa: ARG002
         value: str,
     ) -> QuerySet[CashTransaction]:
-        boundary = _parse_boundary(value, end_of_day=True)
+        boundary = parse_query_boundary(value, field="date_to", end_of_day=True)
         if boundary is None:
             return queryset
         return queryset.filter(created_at__lte=boundary)
@@ -81,8 +68,8 @@ def period_from_query(request: Request) -> cash_service.CashPeriod:
     today = timezone.localdate()
     tz = timezone.get_current_timezone()
 
-    start = _parse_boundary(raw_from, end_of_day=False)
-    end = _parse_boundary(raw_to, end_of_day=True)
+    start = parse_query_boundary(raw_from, field="date_from")
+    end = parse_query_boundary(raw_to, field="date_to", end_of_day=True)
     if start is None and end is None:
         start = timezone.make_aware(datetime.combine(today, time.min), tz)
         end = timezone.make_aware(datetime.combine(today, time.max), tz)
@@ -139,7 +126,7 @@ class CashTransactionViewSet(viewsets.ReadOnlyModelViewSet):
         serializer = CashManualSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        document_ref = (data.get("document_ref") or "").strip() or "manual"
+        document_ref = (data.get("document_ref") or "").strip() or f"manual:{uuid4()}"
         txn = cash_service.register(
             direction=data["direction"],
             kind=data["kind"],
@@ -149,8 +136,6 @@ class CashTransactionViewSet(viewsets.ReadOnlyModelViewSet):
             user=request.user,
             comment=data["comment"],
         )
-        if document_ref == "manual":
-            CashTransaction.objects.filter(pk=txn.pk).update(document_ref=f"manual:{txn.pk}")
         txn = CashTransaction.objects.select_related("user", "payment").get(pk=txn.pk)
         return Response(
             CashTransactionSerializer(txn).data,
@@ -168,7 +153,7 @@ class CashTransactionViewSet(viewsets.ReadOnlyModelViewSet):
         original = self.get_object()
         serializer = CashReverseSerializer(data=request.data or {})
         serializer.is_valid(raise_exception=True)
-        txn = cash_service.reverse(
+        txn = cash_service.reverse_manual(
             transaction=original,
             user=request.user,
             reason=serializer.validated_data.get("reason", ""),

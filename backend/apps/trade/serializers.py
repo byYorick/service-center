@@ -159,7 +159,8 @@ class PurchaseListSerializer(serializers.ModelSerializer):
     def get_total(self, obj: Purchase) -> str | None:
         if not user_can_view_cost(_request_user(self)):
             return None
-        return _money(purchase_total(purchase=obj))
+        total = getattr(obj, "listed_total", None)
+        return _money(purchase_total(purchase=obj) if total is None else total)
 
     def get_items_count(self, obj: Purchase) -> int:
         annotated = getattr(obj, "items_count", None)
@@ -428,17 +429,22 @@ class SaleListSerializer(serializers.ModelSerializer):
         return obj.client.name
 
     def get_total(self, obj: Sale) -> str:
-        return _money(self._totals(obj).total) or "0.00"
+        total = getattr(obj, "listed_total", None)
+        return _money(self._totals(obj).total if total is None else total) or "0.00"
 
     def get_cost_total(self, obj: Sale) -> str | None:
         if not user_can_view_cost(_request_user(self)):
             return None
-        return _money(self._totals(obj).cost_total)
+        cost = getattr(obj, "listed_cost", None)
+        return _money(self._totals(obj).cost_total if cost is None else cost)
 
     def get_margin(self, obj: Sale) -> str | None:
         if not user_can_view_cost(_request_user(self)):
             return None
-        return _money(self._totals(obj).margin)
+        total = getattr(obj, "listed_total", None)
+        if total is None:
+            return _money(self._totals(obj).margin)
+        return _money(total - obj.listed_cost)
 
     def get_items_count(self, obj: Sale) -> int:
         annotated = getattr(obj, "items_count", None)

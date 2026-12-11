@@ -58,10 +58,12 @@ export const LOT_SOURCE_LABELS: Record<LotSource, string> = {
   exchange: "Обмен",
   loaner: "Подменный фонд",
   client: "Клиент",
+  opening: "Начальный остаток",
 };
 
 export const MOVEMENT_KIND_LABELS: Record<MovementKind, string> = {
   purchase_in: "Приход от поставщика",
+  opening_in: "Ввод начального остатка",
   transfer_out: "Перемещение: расход",
   transfer_in: "Перемещение: приход",
   order_out: "Списание в заказ",

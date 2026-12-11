@@ -377,3 +377,47 @@ def test_br45_sale_draft_post_void_semantics() -> None:
     ).exists()
     assert CashTransaction.objects.filter(reverses_id=original_txn_id).exists()
     assert stock_selectors.lot_balance(lot, warehouse=main, owner=None) == Decimal("5")
+
+
+@pytest.mark.django_db
+def test_br36_repeated_lines_cannot_return_more_than_sold() -> None:
+    user = UserFactory()
+    lot = _receive_lot(quantity=Decimal("3"), user=user)
+    sale = sales_service.create_draft(user=user)
+    (item,) = sales_service.add_item(sale=sale, lot=lot, quantity="1", price="0.00")
+    sale = sales_service.post(sale=sale, user=user)
+
+    with pytest.raises(BusinessRuleViolation, match="Количество возврата превышает проданное"):
+        sales_service.create_return(
+            sale=sale,
+            items=[{"sale_item": item, "quantity": "0.600"}] * 2,
+            user=user,
+        )
+
+    assert not sale.returns.exists()
+    assert stock_selectors.lot_balance(lot, warehouse=service_main_warehouse()) == Decimal("2")
+
+
+@pytest.mark.django_db
+def test_br36_partial_returns_reconcile_to_discounted_total() -> None:
+    user = UserFactory()
+    lot = _receive_lot(quantity=Decimal("3"), user=user)
+    sale = sales_service.create_draft(user=user, discount="0.01")
+    (item,) = sales_service.add_item(sale=sale, lot=lot, quantity="3", price="0.02")
+    sale = sales_service.post(sale=sale, user=user)
+
+    for _ in range(3):
+        sales_service.create_return(
+            sale=sale,
+            items=[{"sale_item": item, "quantity": "1"}],
+            user=user,
+        )
+
+    assert sale.returns.count() == 3
+    assert cash_service.balance() == Decimal("0.00")
+    assert sorted(
+        Payment.objects.filter(sale=sale, kind=PaymentKind.REFUND).values_list(
+            "amount",
+            flat=True,
+        )
+    ) == [Decimal("0.01"), Decimal("0.02"), Decimal("0.02")]

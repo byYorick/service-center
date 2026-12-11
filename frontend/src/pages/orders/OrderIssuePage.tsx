@@ -19,7 +19,11 @@ import Decimal from "decimal.js";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
-import { DOCUMENT_TYPE_LABELS, useOpenDocument } from "@/api/hooks/useDocuments";
+import {
+  fetchClosureDocumentTarget,
+  offerDocumentPrint,
+  useOpenDocument,
+} from "@/api/hooks/useDocuments";
 import { useBulkTransitionOrders, useOrders } from "@/api/hooks/useOrders";
 import { usePayAnyOrder } from "@/api/hooks/usePayments";
 import type { OrderListItem, PaymentMethod } from "@/api/types";
@@ -54,6 +58,7 @@ export function OrderIssuePage() {
   const clientId = clientParam ? Number.parseInt(clientParam, 10) : null;
   const search = searchParams.get("search") ?? "";
 
+  const [page, setPage] = useState(1);
   const [selectedKeys, setSelectedKeys] = useState<Key[]>([]);
   const [comment, setComment] = useState("");
   const [issuedWithDebt, setIssuedWithDebt] = useState(false);
@@ -62,8 +67,9 @@ export function OrderIssuePage() {
 
   const listQuery = useOrders({
     status: "ready",
-    page_size: 200,
-    ordering: "promised_at",
+    page,
+    page_size: 50,
+    ordering: "promised_at,number",
     search: search || undefined,
     client: clientId && Number.isFinite(clientId) ? clientId : undefined,
   });
@@ -82,21 +88,22 @@ export function OrderIssuePage() {
     () => sumMoney(selectedOrders.map((row) => row.total)),
     [selectedOrders],
   );
-  const selectedDebt = useMemo(
-    () => sumMoney(selectedOrders.map((row) => row.debt)),
-    [selectedOrders],
-  );
   const selectedWithDebt = useMemo(
     () => selectedOrders.filter((row) => isPositiveMoney(row.debt)),
     [selectedOrders],
   );
-  const hasSelectedDebt = isPositiveMoney(selectedDebt);
+  const selectedDebt = useMemo(
+    () => sumMoney(selectedWithDebt.map((row) => row.debt)),
+    [selectedWithDebt],
+  );
+  const hasSelectedDebt = selectedWithDebt.length > 0;
   const canConfirmIssue =
     selectedOrders.length > 0 &&
     (!hasSelectedDebt || (canIssueWithDebt && issuedWithDebt && Boolean(comment.trim())));
 
   const setClient = (value: number | null) => {
     setSelectedKeys([]);
+    setPage(1);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -113,6 +120,7 @@ export function OrderIssuePage() {
 
   const setSearch = (value: string) => {
     setSelectedKeys([]);
+    setPage(1);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -164,34 +172,35 @@ export function OrderIssuePage() {
           duration: 8,
         });
       }
-      // Пакетная выдача типично закрывает ремонтом — предлагаем акты (как в карточке заказа).
-      if (ok > 0) {
-        const ids = result.succeeded;
-        const title = DOCUMENT_TYPE_LABELS.work_act;
+      setSelectedKeys([]);
+      setPage(1);
+      setComment("");
+      setIssuedWithDebt(false);
+      const documents = await Promise.allSettled(result.succeeded.map(fetchClosureDocumentTarget));
+      const targets = documents.flatMap((document) =>
+        document.status === "fulfilled" && document.value ? [document.value] : [],
+      );
+      if (documents.some((document) => document.status === "rejected")) {
+        notification.warning({ message: "Не удалось получить документы для части заказов" });
+      }
+      if (targets.length === 1) {
+        offerDocumentPrint(openDocument.mutateAsync, targets[0]);
+      } else if (targets.length > 1) {
         modal.confirm({
           title: "Печать документов",
-          content:
-            ids.length === 1
-              ? `Открыть «${title}» для печати?`
-              : `Открыть «${title}» для ${ids.length} выданных заказов?`,
+          content: `Открыть документы для ${targets.length} выданных заказов?`,
           okText: "Открыть PDF",
           cancelText: "Позже",
           onOk: async () => {
-            try {
-              for (const id of ids) {
-                await openDocument.mutateAsync({ type: "work_act", id });
-              }
-            } catch (error) {
-              notification.error({
-                message: getApiErrorDetail(error, "Не удалось открыть документ"),
-              });
+            const results = await Promise.allSettled(
+              targets.map((target) => openDocument.mutateAsync(target)),
+            );
+            if (results.some((result) => result.status === "rejected")) {
+              notification.error({ message: "Не удалось открыть часть документов" });
             }
           },
         });
       }
-      setSelectedKeys([]);
-      setComment("");
-      setIssuedWithDebt(false);
     } catch (error) {
       notification.error({
         message: getApiErrorDetail(error, "Не удалось выполнить выдачу"),
@@ -262,7 +271,16 @@ export function OrderIssuePage() {
             size="small"
             loading={listQuery.isLoading || listQuery.isFetching}
             dataSource={rows}
-            pagination={false}
+            pagination={{
+              current: page,
+              pageSize: 50,
+              total: listQuery.data?.count ?? 0,
+              showSizeChanger: false,
+              onChange: (nextPage) => {
+                setSelectedKeys([]);
+                setPage(nextPage);
+              },
+            }}
             locale={{
               emptyText: clientId
                 ? "У клиента нет готовых заказов"

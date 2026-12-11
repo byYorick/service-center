@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from django.db.models import (
     Avg,
@@ -21,8 +22,11 @@ from django.utils import timezone
 
 from apps.loaners.models import LoanerIssue, LoanerResolution
 from apps.orders.models import OrderPart, OrderStatus, OrderWork, RepairOrder
-from apps.orders.selectors import IN_PROGRESS_EXCLUDED_STATUSES
+from apps.orders.selectors import IN_PROGRESS_EXCLUDED_STATUSES, orders_visible_to
 from apps.reports.selectors.common import ZERO_MONEY, ReportPeriod, filter_created_at, money
+
+if TYPE_CHECKING:
+    from apps.accounts.models import User
 
 _MONEY = DecimalField(max_digits=12, decimal_places=2)
 _ZERO = Value(Decimal("0.00"), output_field=_MONEY)
@@ -147,11 +151,14 @@ def orders_by_status(*, period: ReportPeriod | None = None) -> list[OrdersByStat
     return result
 
 
-def overdue_orders(*, now=None) -> list[OverdueOrderRow]:
+def overdue_orders(
+    *, now: datetime | None = None, user: User | None = None
+) -> list[OverdueOrderRow]:
     """Просроченные: promised_at < сейчас, статус не закрыт."""
     moment = now if now is not None else timezone.now()
+    orders = RepairOrder.objects.all() if user is None else orders_visible_to(user=user)
     qs = (
-        RepairOrder.objects.filter(promised_at__lt=moment)
+        orders.filter(promised_at__lt=moment)
         .exclude(status__in=_CLOSED_STATUSES)
         .select_related("client", "technician")
         .order_by("promised_at", "id")
@@ -261,6 +268,7 @@ def loaners_on_hand(
     client_id: int | None = None,
     overdue_only: bool | None = None,
     today: date | None = None,
+    user: User | None = None,
 ) -> LoanersOnHandReport:
     """Подмены на руках: единицы, клиенты, сроки, сумма залогов."""
     day = today if today is not None else timezone.localdate()
@@ -268,6 +276,8 @@ def loaners_on_hand(
         resolution=LoanerResolution.PENDING,
     ).select_related("item", "order__client")
 
+    if user is not None:
+        qs = qs.filter(order_id__in=orders_visible_to(user=user).values("pk"))
     if client_id is not None:
         qs = qs.filter(order__client_id=client_id)
     if overdue_only is True:

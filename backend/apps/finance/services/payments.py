@@ -323,12 +323,22 @@ def apply_deposit(
     issue: DepositIssue,
     order: RepairOrder,
     user: User,
+    amount: Decimal | None = None,
 ) -> Payment:
     """Зачёт залога в оплату заказа: deposit_applied, не выручка (BR-28).
 
-    Вызывается из слоя 10 при исходе returned с выбором зачёта.
+    При обмене можно зачесть часть залога.
     """
-    amount_dec = _as_positive_money(issue.deposit_amount, field="deposit_amount")
+    amount_dec = _as_positive_money(
+        issue.deposit_amount if amount is None else amount, field="deposit_amount"
+    )
+    if amount_dec > issue.deposit_amount:
+        raise BusinessRuleViolation(
+            "Сумма зачёта превышает внесённый залог",
+            code="deposit_application_exceeds_deposit",
+            rule="BR-28",
+            fields={"deposit_amount": ["Укажите сумму в пределах внесённого залога"]},
+        )
     order = _lock_order_payments(order=order)
     _ensure_not_overpay(order=order, extra=amount_dec)
 

@@ -5,6 +5,8 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth.models import Group, Permission
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -162,6 +164,34 @@ def test_create_draft_and_list(api: APIClient, purchase_perms) -> None:
     assert row["items_count"] == 1
     assert row["total"] == "150.00"
     assert row["supplier_name"]
+
+
+@pytest.mark.django_db
+def test_list_purchase_totals_do_not_query_each_purchase(api: APIClient, purchase_perms) -> None:
+    user = make_storekeeper()
+    part = PartFactory()
+    headers = _auth(user)
+    url = "/api/v1/purchases/?page_size=2"
+
+    _create_draft_via_api(
+        api, user, items=[_item_payload(part=part, quantity="1", unit_cost="50.00")]
+    )
+    with CaptureQueriesContext(connection) as one_row:
+        assert api.get(url, **headers).status_code == 200
+
+    for _ in range(3):
+        _create_draft_via_api(
+            api, user, items=[_item_payload(part=part, quantity="1", unit_cost="50.00")]
+        )
+    with CaptureQueriesContext(connection) as four_rows:
+        result = api.get(url, **headers)
+
+    assert result.status_code == 200
+    assert result.data["count"] == 4
+    assert len(result.data["results"]) == 2
+    assert result.data["period_total"] == "200.00"
+    assert {row["total"] for row in result.data["results"]} == {"50.00"}
+    assert len(four_rows) == len(one_row)
 
 
 @pytest.mark.django_db

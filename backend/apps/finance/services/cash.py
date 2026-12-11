@@ -201,6 +201,22 @@ def register(
     return txn
 
 
+def reverse_manual(
+    *,
+    transaction: CashTransaction,
+    user: User,
+    reason: str = "",
+) -> CashTransaction:
+    if transaction.kind not in (CashKind.OTHER_IN, CashKind.OTHER_OUT):
+        raise BusinessRuleViolation(
+            "Исправьте кассовую операцию через документ-основание",
+            code="cash_document_managed",
+            rule="BR-30",
+            status_code=409,
+        )
+    return reverse(transaction=transaction, user=user, reason=reason)
+
+
 @transaction.atomic
 def reverse(
     *,

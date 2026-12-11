@@ -8,3 +8,7 @@ DATABASES = {
         "NAME": ":memory:",
     }
 }
+
+
+if env("TEST_DATABASE_URL", default=""):  # noqa: F405 — env объявлен в settings.base
+    DATABASES["default"] = env.db("TEST_DATABASE_URL")  # noqa: F405 — env объявлен в settings.base

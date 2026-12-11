@@ -169,10 +169,10 @@ export function PurchasesPage() {
         }
       />
 
-      {canViewCost ? (
-        <Typography.Text type="secondary">
-          Суммы документов — с сервера (без пересчёта в браузере). Себестоимость скрыта без права
-          view_cost.
+      {canViewCost && listQuery.data?.period_total != null ? (
+        <Typography.Text>
+          Итого по фильтрам{" "}
+          <Typography.Text strong>{formatMoney(listQuery.data.period_total)}</Typography.Text>
         </Typography.Text>
       ) : null}
     </Space>

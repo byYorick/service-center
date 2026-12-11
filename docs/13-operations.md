@@ -59,7 +59,7 @@ Nginx слушает только **HTTP :80** — это осознанное �
 15 3 * * * cd /opt/service-center && make backup && find backups -maxdepth 1 -name 'backup_*.sql' -mtime +30 -delete
 ```
 
-Каталог `backups/` создаётся скриптом / `make backup`. Дамп: `backups/backup_YYYYMMDD_HHMMSS.sql`.
+Каталог `backups/` создаётся скриптом / `make backup`. Дамп: `backups/backup_YYYYMMDD_HHMMSS_NNNNNNNNN.sql`.
 Ротация **не удаляет** файлы с другими именами в `backups/`.
 
 Проверка без полного restore (безопасно для CI/площадки):
@@ -74,17 +74,22 @@ make backup-smoke
 Восстановление из файла:
 
 ```bash
-make restore FILE=backups/backup_YYYYMMDD_HHMMSS.sql
+make restore FILE=backups/backup_YYYYMMDD_HHMMSS_NNNNNNNNN.sql RESTORE_DB=service_center_restored
 ```
 
-Перед `restore` контейнеры Compose должны быть запущены (`make up`). Операция пересоздаёт БД
-и затирает текущие данные. Полный restore в автоматических проверках **не** выполняется.
+Перед `restore` запустите `docker compose up -d db`. Укажите имя новой базы в
+`RESTORE_DB`. Команда импортирует SQL-дамп одной транзакцией и останавливается на первой
+ошибке SQL. При ошибке импорта созданная база остаётся пустой. Рабочая БД сохраняется.
+Для повторной попытки укажите новое имя базы. Используйте дампы из доверенного источника.
+После проверки восстановленной БД укажите её имя в `POSTGRES_DB`. В окно обслуживания
+выполните `docker compose up -d --force-recreate db api nginx` с существующим томом PostgreSQL.
+Так приложение и следующая резервная копия будут использовать восстановленную базу.
+Smoke-проверка проверяет создание и заголовок дампа.
 
 ## Запуск с нуля
 
 ```bash
 cp .env.example .env   # при необходимости поправить пароли и LABEL_PRINTER_DEVICE
-docker compose down -v
 docker compose up --build -d
 make migrate
 docker compose run --rm api python manage.py create_admin \
@@ -123,7 +128,8 @@ docker compose run --rm api python manage.py create_admin \
 
 1. `docker compose ps` и `docker compose logs db`.
 2. Если том повреждён и есть свежий дамп: `docker compose up -d db`, затем
-   `make restore FILE=backups/<последний>.sql`, перезапустить `api` / `nginx`.
+   `make restore FILE=backups/<последний>.sql RESTORE_DB=service_center_restored`.
+   После проверки восстановленной базы обновить `POSTGRES_DB` и пересоздать `db`, `api` и `nginx` с существующим томом.
 3. Если дампа нет — только ручное восстановление с носителя; без дампа данные не вернуть.
 
 ### Кончилось место на диске

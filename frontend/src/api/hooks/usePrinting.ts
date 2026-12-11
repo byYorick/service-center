@@ -28,7 +28,7 @@ export function usePrintLabel() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: LabelPrintWrite) => {
-      const { data } = await apiClient.post<PrintJob>("/labels/print", payload);
+      const { data } = await apiClient.post<PrintJob>("/labels/print/", payload);
       return data;
     },
     onSuccess: async () => {
@@ -41,7 +41,7 @@ export function usePrintLabelBatch() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: LabelPrintBatchWrite) => {
-      const { data } = await apiClient.post<LabelPrintBatchResult>("/labels/print-batch", payload);
+      const { data } = await apiClient.post<LabelPrintBatchResult>("/labels/print-batch/", payload);
       return data;
     },
     onSuccess: async () => {
@@ -61,7 +61,7 @@ export function useLabelPreview(
     enabled: enabled && Boolean(objectId),
     staleTime: 30_000,
     queryFn: async (): Promise<Blob> => {
-      const { data } = await apiClient.get<Blob>("/labels/preview", {
+      const { data } = await apiClient.get<Blob>("/labels/preview/", {
         params: { template, object_id: objectId },
         responseType: "blob",
       });
@@ -74,7 +74,7 @@ export function useRetryPrintJob() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      const { data } = await apiClient.post<PrintJob>(`/print-jobs/${id}/retry`, {});
+      const { data } = await apiClient.post<PrintJob>(`/print-jobs/${id}/retry/`, {});
       return data;
     },
     onSuccess: async () => {
@@ -86,7 +86,7 @@ export function useRetryPrintJob() {
 export function usePrinterGapDetect() {
   return useMutation({
     mutationFn: async () => {
-      const { data } = await apiClient.post<PrinterActionResult>("/printer/gap-detect", {});
+      const { data } = await apiClient.post<PrinterActionResult>("/printer/gap-detect/", {});
       return data;
     },
   });
@@ -95,7 +95,7 @@ export function usePrinterGapDetect() {
 export function usePrinterSelfTest() {
   return useMutation({
     mutationFn: async () => {
-      const { data } = await apiClient.post<PrinterActionResult>("/printer/self-test", {});
+      const { data } = await apiClient.post<PrinterActionResult>("/printer/self-test/", {});
       return data;
     },
   });

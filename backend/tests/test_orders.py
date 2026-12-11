@@ -142,6 +142,8 @@ def test_br13_concurrent_create_yields_unique_numbers() -> None:
     errors: list[str] = []
 
     def _enable_busy_timeout() -> None:
+        if connection.vendor != "sqlite":
+            return
         with connection.cursor() as cursor:
             cursor.execute("PRAGMA busy_timeout=5000")
 

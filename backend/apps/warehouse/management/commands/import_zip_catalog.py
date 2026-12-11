@@ -28,7 +28,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--update",
             action="store_true",
-            help="Обновить имя, единицу, категорию и цену у существующих артикулов",
+            help="Обновить имя, единицу и категорию у существующих артикулов",
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
