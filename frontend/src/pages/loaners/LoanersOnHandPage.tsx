@@ -1,10 +1,13 @@
-import { Alert, Space, Statistic, Switch, Tag, Typography } from "antd";
+import { Alert, Button, Space, Statistic, Switch, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { Link } from "react-router-dom";
+import { getApiErrorDetail } from "@/api/errors";
 import { useLoanersOnHandReport } from "@/api/hooks/useLoaners";
+import { useDownloadReportXlsx } from "@/api/hooks/useReports";
 import type { LoanersOnHandLine } from "@/api/types";
 import { DataTable, useDataTableParams } from "@/components/DataTable";
+import { notification } from "@/shared/feedback";
 import { formatMoney } from "@/shared/money";
 
 const FILTER_KEYS = ["overdue"];
@@ -14,6 +17,18 @@ export function LoanersOnHandPage() {
     filterKeys: FILTER_KEYS,
   });
   const reportQuery = useLoanersOnHandReport(apiParams);
+  const download = useDownloadReportXlsx();
+
+  const downloadExcel = () =>
+    download.mutate(
+      { name: "loaners-on-hand", params: apiParams },
+      {
+        onError: (error) =>
+          notification.error({
+            message: getApiErrorDetail(error, "Не удалось выгрузить Excel"),
+          }),
+      },
+    );
 
   const columns: ColumnsType<LoanersOnHandLine> = [
     {
@@ -66,7 +81,12 @@ export function LoanersOnHandPage() {
         <Typography.Title level={3} style={{ margin: 0 }}>
           Подмены на руках
         </Typography.Title>
-        <Link to="/loaners">← К фонду</Link>
+        <Space wrap>
+          <Button onClick={downloadExcel} loading={download.isPending}>
+            Excel
+          </Button>
+          <Link to="/loaners">← К фонду</Link>
+        </Space>
       </Space>
 
       {reportQuery.isError ? (
@@ -74,7 +94,7 @@ export function LoanersOnHandPage() {
           type="warning"
           showIcon
           message="Отчёт временно недоступен"
-          description="Эндпоинт может быть отложен в слой 14. Смотрите фильтр «У клиента» / «Просроченные» в фонде."
+          description={getApiErrorDetail(reportQuery.error, "Не удалось загрузить подмены")}
         />
       ) : (
         <Statistic
