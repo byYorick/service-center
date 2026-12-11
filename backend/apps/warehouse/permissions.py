@@ -62,6 +62,11 @@ class CanAddPart(IsAuthenticatedReadOnlyOr):
     permission_codenames = ("warehouse.add_part",)
 
 
+class CanImportParts(RolePermission):
+    message = "Недостаточно прав для импорта номенклатуры."
+    permission_codenames = ("warehouse.view_part", "warehouse.add_part", "warehouse.change_part")
+
+
 class CanDeactivatePart(RolePermission):
     message = "Недостаточно прав для удаления номенклатуры."
 

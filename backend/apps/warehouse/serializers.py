@@ -47,6 +47,10 @@ class PartCategoryUpdateSerializer(serializers.Serializer):
 
 
 class PartSerializer(serializers.ModelSerializer):
+    manufacturer_id = serializers.IntegerField(read_only=True, allow_null=True)
+    manufacturer_name = serializers.CharField(
+        source="manufacturer.name", read_only=True, default=None, allow_null=True
+    )
     category_id = serializers.IntegerField(read_only=True, allow_null=True)
     category_name = serializers.CharField(
         source="category.name",
@@ -64,6 +68,11 @@ class PartSerializer(serializers.ModelSerializer):
             "category_id",
             "category_name",
             "article",
+            "sku",
+            "manufacturer_id",
+            "manufacturer_name",
+            "mpn",
+            "package",
             "name",
             "unit",
             "sale_price",
