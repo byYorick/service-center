@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
@@ -60,7 +61,8 @@ try {
   await page.getByRole("tab", { name: "Испытания" }).click();
   await page.getByRole("button", { name: "Опубликовать случай ремонта" }).click();
   const publish = page.getByRole("dialog", { name: "Опубликовать случай ремонта" });
-  await publish.getByLabel("Симптом", { exact: true }).fill("Периодически пропадает индикация");
+  const symptom = `Периодически пропадает индикация ${randomUUID().slice(0, 8)}`;
+  await publish.getByLabel("Симптом", { exact: true }).fill(symptom);
   await publish.getByLabel("Подтверждённая причина", { exact: true }).fill("Нарушение контакта");
   await publish.getByLabel("Решение", { exact: true }).fill("Восстановлен контакт");
   await publish.getByLabel("Результат", { exact: true }).fill("Индикация стабильна");
@@ -73,7 +75,7 @@ try {
   assert.equal((await publication.json()).source_order, undefined);
   await publish.waitFor({ state: "hidden" });
   await page.getByRole("link", { name: "База знаний", exact: true }).click();
-  await page.getByText("Периодически пропадает индикация", { exact: true }).waitFor();
+  await page.getByText(symptom, { exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Chromium подтвердил возврат после неудачи, допуск по успешному протоколу, PDF и публикацию случая.",
