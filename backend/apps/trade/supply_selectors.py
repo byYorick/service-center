@@ -81,21 +81,38 @@ def deficit_rows(parts: list[Part]) -> list[dict]:
     coverage = need_balances(needs)
     demand = defaultdict(lambda: ZERO)
     urgent = defaultdict(lambda: ZERO)
+    normal_needs = {}
     for need in needs:
         amount = max(ZERO, need.quantity - coverage[need.pk])
         demand[need.part_id] += amount
         if need.order.urgency == OrderUrgency.URGENT:
             urgent[need.part_id] += amount
+        else:
+            normal_needs[need.pk] = amount
     expected = defaultdict(lambda: ZERO)
+    committed_to_normal = defaultdict(lambda: ZERO)
     for item in current_deliveries().filter(part_id__in=selected):
         expected[item.part_id] += max(ZERO, item.quantity - item.received)
+        if item.requirement_id in normal_needs:
+            committed = min(
+                normal_needs[item.requirement_id], max(ZERO, item.coverage - item.received)
+            )
+            committed_to_normal[item.part_id] += committed
+            normal_needs[item.requirement_id] -= committed
     return [
-        _deficit(part, stock.get(part.pk), demand[part.pk], urgent[part.pk], expected[part.pk])
+        _deficit(
+            part,
+            stock.get(part.pk),
+            demand[part.pk],
+            urgent[part.pk],
+            expected[part.pk],
+            committed_to_normal[part.pk],
+        )
         for part in parts
     ]
 
 
-def _deficit(part, stock, demand, urgent, expected):
+def _deficit(part, stock, demand, urgent, expected, committed_to_normal):
     target = part.target_stock if part.target_stock is not None else part.min_stock
     free = stock.available_quantity if stock else ZERO
     held = stock.reserved_quantity if stock else ZERO
@@ -110,7 +127,7 @@ def _deficit(part, stock, demand, urgent, expected):
         "reserved": held,
         "demand": demand,
         "expected": expected,
-        "urgent_shortage": max(ZERO, urgent - free - expected),
+        "urgent_shortage": max(ZERO, urgent - free - (expected - committed_to_normal)),
         "repair_shortage": max(ZERO, demand - free - expected),
         "suggested": suggested,
     }
