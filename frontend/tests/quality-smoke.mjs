@@ -94,7 +94,8 @@ try {
     const choose = async (label, result) => {
       const card = modal.locator(".ant-card").filter({ hasText: label });
       const control = card.getByLabel("Результат", { exact: true });
-      await control.press("ArrowDown");
+      await control.scrollIntoViewIfNeeded();
+      await control.click();
       const list = await control.getAttribute("aria-controls");
       const dropdown = page
         .locator(".ant-select-dropdown")

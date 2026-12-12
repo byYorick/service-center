@@ -113,6 +113,17 @@ jobs:
           diff -u "$RUNNER_TEMP/before-import.json" "$RUNNER_TEMP/after-import.json"
           echo "Склад, заказы и касса остались согласованы после импорта."
           node frontend/tests/pilot-smoke.mjs repairs
+          docker compose exec -T -e SC_PILOT_SNAPSHOT=import api python manage.py shell --verbosity 0 < scripts/upgrade_snapshot.py > "$RUNNER_TEMP/after-repairs.json"
+          python3 - "$RUNNER_TEMP/after-import.json" "$RUNNER_TEMP/after-repairs.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          before, after = (json.loads(Path(path).read_text())["sections"] for path in sys.argv[1:])
+          for section, increase in {"orders": 10, "payments": 10, "cash": 10, "stock_movements": 11}.items():
+              assert after[section]["count"] - before[section]["count"] == increase, section
+              assert after[section]["sha256"] != before[section]["sha256"], section
+          PY
       - name: Check backup and isolated restore
         run: |
           make backup-smoke

@@ -206,6 +206,7 @@ def current_data(*, mode):
     data = legacy_data()
     data.update(
         stock_by_location=addressed_balances(by_location=True),
+        movement_locations=rows(StockMovement, "location_id"),
         locations=rows(StorageLocation, "warehouse_id", "parent_id", "code", "barcode", "kind"),
         reservations=rows(
             StockReservation,
