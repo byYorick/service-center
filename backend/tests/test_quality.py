@@ -248,7 +248,15 @@ def test_concurrent_failed_protocol_and_ready_transition_serialize():
     user = make_admin()
     order = RepairOrderFactory(status=OrderStatus.IN_REPAIR)
     orders.transition(order=order, to_status=OrderStatus.QUALITY_CHECK, user=user)
-    template = _basic()
+    template = QualityTemplate.objects.create(
+        code="concurrent",
+        version=1,
+        name="Проверка конкурирующих операций",
+        items=[
+            {"code": "visual", "label": "Осмотр", "required": True},
+            {"code": "functional", "label": "Функциональная проверка", "required": True},
+        ],
+    )
     protocols.record_protocol(order=order, user=user, template=template, results=_checks())
     barrier = Barrier(2, timeout=10)
 
