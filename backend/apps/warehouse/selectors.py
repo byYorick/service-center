@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from django.db.models import Q, QuerySet, Sum, Value
+from django.db.models import OuterRef, Q, QuerySet, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 
 from apps.warehouse.models import (
@@ -17,6 +17,13 @@ from apps.warehouse.models import (
     StockMovement,
     StorageLocation,
     StorageLocationKind,
+)
+from apps.warehouse.reservation_selectors import (
+    QUANTITY,
+    UNAVAILABLE_KINDS,
+    active_reservations,
+    reservation_total,
+    reserved_per_lot,
 )
 
 if TYPE_CHECKING:
@@ -37,6 +44,9 @@ class PartStockRow:
     quantity: Decimal
     min_stock: Decimal
     available_quantity: Decimal
+    reserved_quantity: Decimal
+    issued_quantity: Decimal
+    quarantine_quantity: Decimal
     unit_cost_avg: Decimal | None = None
 
 
@@ -93,9 +103,18 @@ def lot_balance(
     if location is not None:
         qs = qs.filter(location=location)
     if available_only:
-        qs = qs.exclude(location__kind=StorageLocationKind.QUARANTINE)
+        qs = qs.exclude(location__kind__in=UNAVAILABLE_KINDS)
     total = qs.aggregate(total=Sum("quantity"))["total"]
-    return total if total is not None else Decimal("0")
+    physical = total if total is not None else Decimal("0")
+    if not available_only:
+        return physical
+    held = active_reservations(
+        warehouse=warehouse,
+        location=location,
+        all_owners=owner is _OWNER_ANY,
+        owner=None if owner is _OWNER_ANY else owner,
+    ).filter(lot=lot)
+    return physical - reservation_total(held)
 
 
 def lot_placements(
@@ -121,16 +140,30 @@ def lot_placements(
         qs = qs.filter(location=location)
 
     if available_only:
-        qs = qs.exclude(location__kind=StorageLocationKind.QUARANTINE)
+        qs = qs.exclude(location__kind__in=UNAVAILABLE_KINDS)
 
     rows = (
         qs.values("warehouse_id", "warehouse__name", "owner_id", "owner__name")
         .annotate(quantity=Coalesce(Sum("quantity"), Value(Decimal("0"))))
         .order_by("warehouse__name", "owner_id")
     )
+    held_by_placement = {}
+    if available_only:
+        held = active_reservations(
+            warehouse=warehouse,
+            location=location,
+            all_owners=owner is _OWNER_ANY,
+            owner=None if owner is _OWNER_ANY else owner,
+        ).filter(lot=lot)
+        held_by_placement = {
+            (row["location__warehouse_id"], row["owner_id"]): row["total"]
+            for row in held.values("location__warehouse_id", "owner_id").annotate(
+                total=Sum("reserved")
+            )
+        }
     result: list[LotPlacement] = []
     for row in rows:
-        qty = row["quantity"]
+        qty = row["quantity"] - held_by_placement.get((row["warehouse_id"], row["owner_id"]), 0)
         if only_positive and qty <= Decimal("0"):
             continue
         if qty == Decimal("0"):
@@ -195,8 +228,25 @@ def filter_lots(
         if location is not None:
             movement_qs = movement_qs.filter(location=location)
         if available_only:
-            movement_qs = movement_qs.exclude(location__kind=StorageLocationKind.QUARANTINE)
+            movement_qs = movement_qs.exclude(location__kind__in=UNAVAILABLE_KINDS)
 
+        if only_positive and available_only:
+            sums = (
+                movement_qs.filter(lot_id=OuterRef("pk"))
+                .order_by()
+                .values("lot_id")
+                .annotate(balance=Sum("quantity"))
+                .values("balance")
+            )
+            held = active_reservations(
+                warehouse=warehouse,
+                location=location,
+                all_owners=owner is _OWNER_ANY,
+                owner=None if owner is _OWNER_ANY else owner,
+            )
+            return qs.annotate(
+                scoped_free=Subquery(sums, output_field=QUANTITY) - reserved_per_lot(held),
+            ).filter(scoped_free__gt=0)
         if only_positive:
             lot_ids = (
                 movement_qs.values("lot_id")
@@ -247,12 +297,16 @@ def stock_by_part(
         qs.values("lot__part_id")
         .annotate(
             physical=Coalesce(Sum("quantity"), Value(Decimal("0"))),
+            issued=Sum("quantity", filter=Q(location__kind=StorageLocationKind.REPAIR), default=0),
+            quarantine=Sum(
+                "quantity", filter=Q(location__kind=StorageLocationKind.QUARANTINE), default=0
+            ),
             available=Coalesce(
                 Sum(
                     "quantity",
                     filter=Q(owner__isnull=True)
                     & ~Q(
-                        location__kind=StorageLocationKind.QUARANTINE,
+                        location__kind__in=UNAVAILABLE_KINDS,
                     ),
                 ),
                 Value(Decimal("0")),
@@ -262,6 +316,22 @@ def stock_by_part(
     )
     part_ids = [row["lot__part_id"] for row in rows]
     parts = {p.pk: p for p in Part.objects.filter(pk__in=part_ids)}
+
+    holds = active_reservations(
+        warehouse=warehouse,
+        location=location,
+        all_owners=owner is _OWNER_ANY,
+        owner=None if owner is _OWNER_ANY else owner,
+    ).filter(lot__part_id__in=part_ids)
+    if condition is not None:
+        holds = holds.filter(lot__condition=condition)
+    holds_by_part = {
+        row["lot__part_id"]: (row["held_quantity"], row["owned"])
+        for row in holds.values("lot__part_id").annotate(
+            held_quantity=Sum("reserved"),
+            owned=Sum("reserved", filter=Q(owner__isnull=True), default=0),
+        )
+    }
 
     cost_avg_by_part: dict[int, Decimal] = {}
     if with_cost_avg:
@@ -285,6 +355,7 @@ def stock_by_part(
     for row in rows:
         part = parts[row["lot__part_id"]]
         qty = row["physical"]
+        reserved, own_reserved = holds_by_part.get(part.pk, (Decimal("0"), Decimal("0")))
         if only_below_min and qty >= part.min_stock:
             continue
         result.append(
@@ -292,7 +363,10 @@ def stock_by_part(
                 part=part,
                 quantity=qty,
                 min_stock=part.min_stock,
-                available_quantity=row["available"],
+                available_quantity=row["available"] - own_reserved,
+                reserved_quantity=reserved,
+                issued_quantity=row["issued"],
+                quarantine_quantity=row["quarantine"],
                 unit_cost_avg=cost_avg_by_part.get(part.pk) if with_cost_avg else None,
             )
         )
@@ -425,14 +499,7 @@ def client_movements(
 
 
 def lot_is_sellable(*, lot: StockLot) -> bool:
-    if lot.source == LotSource.CLIENT:
-        return False
-    quarantine = Q(location__kind=StorageLocationKind.QUARANTINE)
-    totals = lot.movements.filter(owner__isnull=True).aggregate(
-        held=Sum("quantity", filter=quarantine, default=0),
-        released=Sum("quantity", filter=~quarantine, default=0),
-    )
-    return totals["held"] == 0 or totals["released"] > 0
+    return lot.source != LotSource.CLIENT and lot_balance(lot, owner=None, available_only=True) > 0
 
 
 @dataclass(frozen=True, slots=True)

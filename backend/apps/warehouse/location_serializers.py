@@ -35,7 +35,12 @@ class StorageLocationWriteSerializer(serializers.Serializer):
         choices=[
             (kind.value, kind.label)
             for kind in StorageLocationKind
-            if kind not in (StorageLocationKind.UNPLACED, StorageLocationKind.QUARANTINE)
+            if kind
+            not in (
+                StorageLocationKind.UNPLACED,
+                StorageLocationKind.QUARANTINE,
+                StorageLocationKind.REPAIR,
+            )
         ],
     )
     code = serializers.RegexField(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$", max_length=40)

@@ -68,6 +68,8 @@ import { formatMoney, isPositiveMoney } from "@/shared/money";
 import { PERM_CLOSE_ORDER_WITH_DEBT, PERM_VIEW_COST, canIssueOrders } from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
 import { OrderLoanersPanel } from "./OrderLoanersPanel";
+import { hasActivePartsWorkflow } from "./orderPartsWorkflow";
+import { OrderRequirementsPanel } from "./OrderRequirementsPanel";
 import { OrderPaymentsPanel } from "./OrderPaymentsPanel";
 
 type WorkRowValues = {
@@ -249,6 +251,7 @@ export function OrderDetailPage() {
         <Space size={4}>
           <span>{v}</span>
           {row.is_consignment ? <Tag color="orange">Давальческая</Tag> : null}
+          {row.reservation != null && <Tag color="blue">Из резерва</Tag>}
         </Space>
       ),
     },
@@ -296,9 +299,13 @@ export function OrderDetailPage() {
       title: "",
       key: "actions",
       render: (_, row) =>
-        readonly ? null : (
+        readonly || (row.reservation != null && order && !hasActivePartsWorkflow(order)) ? null : (
           <Popconfirm
-            title="Вернуть запчасть на склад?"
+            title={
+              row.reservation != null
+                ? "Вернуть деталь в зону ремонта?"
+                : "Вернуть запчасть на склад?"
+            }
             onConfirm={async () => {
               try {
                 await removePart.mutateAsync(row.id);
@@ -663,6 +670,7 @@ export function OrderDetailPage() {
               ) : null}
             </Card>
 
+            <OrderRequirementsPanel order={order} />
             <OrderLoanersPanel order={order} />
 
             <Tabs
