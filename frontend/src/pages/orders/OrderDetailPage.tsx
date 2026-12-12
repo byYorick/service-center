@@ -19,6 +19,7 @@ import {
   Tag,
   Typography,
 } from "antd";
+import { OrderEquipmentPanel } from "@/pages/equipment/OrderEquipmentPanel";
 import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
@@ -65,7 +66,12 @@ import {
   ORDER_URGENCY_OPTIONS,
 } from "@/shared/labels";
 import { formatMoney, isPositiveMoney } from "@/shared/money";
-import { PERM_CLOSE_ORDER_WITH_DEBT, PERM_VIEW_COST, canIssueOrders } from "@/shared/permissions";
+import {
+  PERM_CHANGE_REPAIR_ORDER,
+  PERM_CLOSE_ORDER_WITH_DEBT,
+  PERM_VIEW_COST,
+  canIssueOrders,
+} from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
 import { OrderLoanersPanel } from "./OrderLoanersPanel";
 import { hasActivePartsWorkflow } from "./orderPartsWorkflow";
@@ -450,6 +456,10 @@ export function OrderDetailPage() {
       <Row gutter={[24, 24]}>
         <Col xs={24} lg={16}>
           <Space direction="vertical" size="large" style={{ width: "100%" }}>
+            <OrderEquipmentPanel
+              order={order}
+              editable={!readonly && hasPermission(PERM_CHANGE_REPAIR_ORDER)}
+            />
             <Card title="Реквизиты" size="small">
               <Descriptions column={{ xs: 1, sm: 2 }} size="small">
                 <Descriptions.Item label="Клиент">

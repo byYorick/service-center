@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
     from apps.accounts.models import User
     from apps.clients.models import Client, Device
+    from apps.warehouse.models import StorageLocation
 
 logger = logging.getLogger(__name__)
 
@@ -200,12 +201,19 @@ def _create_order_row(
     technician: User | None,
     warranty_of: RepairOrder | None,
     status_comment: str,
+    device_location: StorageLocation | None = None,
 ) -> RepairOrder:
+    from apps.orders.services.equipment import validate_device_location
+
+    validate_device_location(device_location)
     now = timezone.now()
     order = RepairOrder.objects.create(
         number=_allocate_number(year=timezone.localdate().year),
         client=client,
         device=device,
+        equipment_model_id=device.equipment_model_id,
+        equipment_revision_id=device.equipment_revision_id,
+        device_location=device_location,
         status=OrderStatus.ACCEPTED,
         receptionist=receptionist,
         technician=technician,
@@ -248,6 +256,7 @@ def create(
     warranty_days: int | None = None,
     diagnosis: str = "",
     technician: User | None = None,
+    device_location: StorageLocation | None = None,
 ) -> RepairOrder:
     defect = _validate_create_inputs(
         client=client,
@@ -272,6 +281,7 @@ def create(
         technician=technician,
         warranty_of=None,
         status_comment="Приём оборудования",
+        device_location=device_location,
     )
 
 
@@ -335,6 +345,7 @@ def create_many(
                 technician=technician,
                 warranty_of=None,
                 status_comment="Приём оборудования",
+                device_location=item.get("device_location"),
             )
         )
     return created
