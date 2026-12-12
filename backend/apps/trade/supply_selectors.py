@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from apps.clients.models import Warehouse, WarehouseKind
 from apps.orders.models import OrderStatus, OrderUrgency, RepairPartRequirement
+from apps.orders.services.requirements import ACTIVE_STATUSES
 from apps.warehouse.models import Part, StockReservation
 from apps.warehouse.selectors import stock_by_part
 
@@ -75,48 +76,58 @@ def deficit_rows(parts: list[Part]) -> list[dict]:
         RepairPartRequirement.objects.filter(
             part_id__in=selected,
             cancelled_at__isnull=True,
-            order__status__in=CONFIRMED_DEMAND_STATUSES,
+            order__status__in=ACTIVE_STATUSES,
         ).select_related("order")
     )
     coverage = need_balances(needs)
     demand = defaultdict(lambda: ZERO)
     urgent = defaultdict(lambda: ZERO)
-    normal_needs = {}
+    outstanding = {}
+    normal_needs = set()
+    other_needs = set()
     for need in needs:
         amount = max(ZERO, need.quantity - coverage[need.pk])
+        outstanding[need.pk] = amount
+        if need.order.status not in CONFIRMED_DEMAND_STATUSES:
+            other_needs.add(need.pk)
+            continue
         demand[need.part_id] += amount
         if need.order.urgency == OrderUrgency.URGENT:
             urgent[need.part_id] += amount
         else:
-            normal_needs[need.pk] = amount
+            normal_needs.add(need.pk)
     expected = defaultdict(lambda: ZERO)
     committed_to_normal = defaultdict(lambda: ZERO)
+    committed_outside_report = defaultdict(lambda: ZERO)
     for item in current_deliveries().filter(part_id__in=selected):
         expected[item.part_id] += max(ZERO, item.quantity - item.received)
-        if item.requirement_id in normal_needs:
-            committed = min(
-                normal_needs[item.requirement_id], max(ZERO, item.coverage - item.received)
-            )
-            committed_to_normal[item.part_id] += committed
-            normal_needs[item.requirement_id] -= committed
+        need_id = item.requirement_id
+        if need_id in normal_needs or need_id in other_needs:
+            committed = min(outstanding[need_id], max(ZERO, item.coverage - item.received))
+            outstanding[need_id] -= committed
+            if need_id in other_needs:
+                committed_outside_report[item.part_id] += committed
+            else:
+                committed_to_normal[item.part_id] += committed
     return [
         _deficit(
-            part,
-            stock.get(part.pk),
-            demand[part.pk],
-            urgent[part.pk],
-            expected[part.pk],
-            committed_to_normal[part.pk],
+            part=part,
+            stock=stock.get(part.pk),
+            demand=demand[part.pk],
+            urgent=urgent[part.pk],
+            expected=expected[part.pk],
+            expected_for_repair=expected[part.pk] - committed_outside_report[part.pk],
+            committed_to_normal=committed_to_normal[part.pk],
         )
         for part in parts
     ]
 
 
-def _deficit(part, stock, demand, urgent, expected, committed_to_normal):
+def _deficit(*, part, stock, demand, urgent, expected, expected_for_repair, committed_to_normal):
     target = part.target_stock if part.target_stock is not None else part.min_stock
     free = stock.available_quantity if stock else ZERO
     held = stock.reserved_quantity if stock else ZERO
-    suggested = max(ZERO, target + demand - free - expected)
+    suggested = max(ZERO, target + demand - free - expected_for_repair)
     return {
         "part": part.pk,
         "article": part.article,
@@ -127,8 +138,8 @@ def _deficit(part, stock, demand, urgent, expected, committed_to_normal):
         "reserved": held,
         "demand": demand,
         "expected": expected,
-        "urgent_shortage": max(ZERO, urgent - free - (expected - committed_to_normal)),
-        "repair_shortage": max(ZERO, demand - free - expected),
+        "urgent_shortage": max(ZERO, urgent - free - (expected_for_repair - committed_to_normal)),
+        "repair_shortage": max(ZERO, demand - free - expected_for_repair),
         "suggested": suggested,
     }
 
