@@ -83,6 +83,8 @@ def check_upgrade(old: Path, db_url: str) -> None:
     ):
         if after.get(key) != 0:
             raise SystemExit("Миграция присвоила историческому оборудованию ревизию или адрес.")
+    if after.get("diagnostic_records") != 0:
+        raise SystemExit("Миграция создала записи диагностики для исторических заказов.")
     changed = [section for section in before if before[section] != after.get(section)]
     if changed:
         raise SystemExit(f"После обновления изменились данные: {', '.join(changed)}")

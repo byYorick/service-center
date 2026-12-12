@@ -41,6 +41,13 @@ export const keys = {
     offers: (part?: number, quantity?: string) =>
       ["procurement", "comparison", part, quantity] as const,
   },
+  diagnostics: {
+    order: (order: number) => ["diagnostics", order] as const,
+    list: (order: number, section: string, page: number, revision?: number) =>
+      ["diagnostics", order, section, page, revision] as const,
+    versions: (order: number, entry: number, page: number) =>
+      ["diagnostics", order, "versions", entry, page] as const,
+  },
   orders: {
     all: ["orders"] as const,
     list: (params?: Record<string, unknown>) => ["orders", "list", params] as const,

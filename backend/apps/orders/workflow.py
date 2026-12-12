@@ -119,6 +119,19 @@ def check_order_parts_returned(order: RepairOrder, user: User, **context: object
     check_no_issued_parts(order, user, **context)
 
 
+def check_recorded_approval(order: RepairOrder, user: User, **context: object) -> None:
+    from apps.diagnostics.models import ApprovalDecision
+
+    latest = order.approvals.first()
+    if latest and latest.decision != ApprovalDecision.APPROVED:
+        raise BusinessRuleViolation(
+            "Зафиксируйте согласие клиента по актуальной смете.",
+            code="repair_approval_required",
+            rule="BR-14",
+            status_code=409,
+        )
+
+
 # Список расширяется слоями 08 и 10 без переписывания transition().
 ISSUED_PRECONDITIONS: list[TransitionPrecondition] = [
     check_no_pending_loaner,
@@ -128,7 +141,9 @@ ISSUED_PRECONDITIONS: list[TransitionPrecondition] = [
 
 PRECONDITIONS_BY_TARGET: dict[str, list[TransitionPrecondition]] = {
     OrderStatus.ISSUED: ISSUED_PRECONDITIONS,
-    OrderStatus.READY: [check_order_reservations],
+    OrderStatus.AWAITING_PARTS: [check_recorded_approval],
+    OrderStatus.IN_REPAIR: [check_recorded_approval],
+    OrderStatus.READY: [check_order_reservations, check_recorded_approval],
     OrderStatus.DECLINED: [check_order_parts_returned],
     OrderStatus.IRREPARABLE: [check_order_parts_returned],
 }

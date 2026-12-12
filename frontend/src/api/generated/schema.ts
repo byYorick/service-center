@@ -1026,6 +1026,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{order_id}/approvals/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_approvals_list"];
+        put?: never;
+        post: operations["v1_orders_approvals_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/attachments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_attachments_list"];
+        put?: never;
+        post: operations["v1_orders_attachments_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/attachments/{attachment_id}/download/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_attachments_download_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/diagnostics/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_diagnostics_list"];
+        put?: never;
+        post: operations["v1_orders_diagnostics_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/diagnostics/{entry_id}/versions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_diagnostics_versions_list"];
+        put?: never;
+        post: operations["v1_orders_diagnostics_versions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/diagnostics/addendum/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_orders_diagnostics_addendum_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{order_id}/part-requirements/": {
         parameters: {
             query?: never;
@@ -2533,6 +2629,24 @@ export interface components {
         AccessToken: {
             access: string;
         };
+        Approval: {
+            readonly id: number;
+            readonly quote_id: number | null;
+            readonly decision: components["schemas"]["DecisionEnum"];
+            /** Format: decimal */
+            readonly amount: string | null;
+            readonly comment: string;
+            readonly author_name: string;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        ApprovalWrite: {
+            decision: components["schemas"]["DecisionEnum"];
+            quote_id?: number;
+            /** Format: decimal */
+            amount?: string | null;
+            comment: string;
+        };
         AssignTechnician: {
             technician: number;
         };
@@ -2552,6 +2666,12 @@ export interface components {
         };
         AttachmentUpload: {
             /** Format: binary */
+            file: string;
+        };
+        AttachmentWrite: {
+            kind: components["schemas"]["Kind253Enum"];
+            revision?: number;
+            /** Format: uri */
             file: string;
         };
         /**
@@ -3084,6 +3204,13 @@ export interface components {
             value: string;
             href: string;
         };
+        /**
+         * @description * `requested` - Запрошено
+         *     * `approved` - Согласовано
+         *     * `declined` - Отказ клиента
+         * @enum {string}
+         */
+        DecisionEnum: "requested" | "approved" | "declined";
         Deficit: {
             part: number;
             article: string;
@@ -3167,6 +3294,74 @@ export interface components {
             /** @default true */
             is_active: boolean;
         };
+        DiagnosticAddendum: {
+            text: string;
+            reason: string;
+        };
+        DiagnosticCreate: {
+            part?: number | null;
+            functional_block?: string;
+            position?: string;
+            check_type?: string;
+            conditions?: string;
+            reference?: string;
+            result?: components["schemas"]["ResultEnum"];
+            text: string;
+            measurements?: components["schemas"]["Measurement"][];
+            kind: components["schemas"]["DiagnosticCreateKindEnum"];
+        };
+        /**
+         * @description * `hypothesis` - Гипотеза
+         *     * `check` - Проверка
+         *     * `cause` - Подтверждённая причина
+         *     * `action` - Выполненное действие
+         *     * `conclusion` - Техническое заключение
+         * @enum {string}
+         */
+        DiagnosticCreateKindEnum: "hypothesis" | "check" | "cause" | "action" | "conclusion";
+        DiagnosticEdit: {
+            part?: number | null;
+            functional_block?: string;
+            position?: string;
+            check_type?: string;
+            conditions?: string;
+            reference?: string;
+            result?: components["schemas"]["ResultEnum"];
+            text: string;
+            measurements?: components["schemas"]["Measurement"][];
+            base_version: number;
+            reason: string;
+        };
+        DiagnosticRevision: {
+            readonly id: number;
+            readonly entry_id: number;
+            readonly kind: components["schemas"]["DiagnosticRevisionKindEnum"];
+            readonly version: number;
+            readonly author_name: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly part: number | null;
+            readonly part_article: string | null;
+            readonly functional_block: string;
+            readonly position: string;
+            readonly check_type: string;
+            readonly conditions: string;
+            readonly reference: string;
+            readonly result: components["schemas"]["ResultEnum"];
+            readonly text: string;
+            readonly reason: string;
+            readonly measurements: components["schemas"]["Measurement"][];
+        };
+        /**
+         * @description * `hypothesis` - Гипотеза
+         *     * `check` - Проверка
+         *     * `cause` - Подтверждённая причина
+         *     * `action` - Выполненное действие
+         *     * `conclusion` - Техническое заключение
+         *     * `addendum` - Дополнение после выдачи
+         * @enum {string}
+         */
+        DiagnosticRevisionKindEnum: "hypothesis" | "check" | "cause" | "action" | "conclusion" | "addendum";
         /**
          * @description * `in` - Приход
          *     * `out` - Расход
@@ -3349,6 +3544,13 @@ export interface components {
          * @enum {string}
          */
         Kind210Enum: "advance" | "final" | "deposit_applied" | "refund";
+        /**
+         * @description * `intake` - Фото приёмки
+         *     * `diagnostic` - Материал диагностики
+         *     * `document` - Документ заказа
+         * @enum {string}
+         */
+        Kind253Enum: "intake" | "diagnostic" | "document";
         /**
          * @description * `cabinet` - Шкаф
          *     * `shelf` - Полка
@@ -3805,6 +4007,13 @@ export interface components {
             readonly role: (components["schemas"]["RoleEnum"] | components["schemas"]["NullEnum"]) | null;
             readonly permissions: string[];
         };
+        Measurement: {
+            name: string;
+            /** Format: decimal */
+            actual?: string | null;
+            unit?: string;
+            expected?: string;
+        };
         /**
          * @description * `cash` - Наличные
          *     * `card` - Карта
@@ -3850,6 +4059,19 @@ export interface components {
             technician?: number | null;
             /** @default  */
             comment: string;
+        };
+        OrderAttachment: {
+            readonly id: number;
+            readonly revision_id: number | null;
+            readonly kind: components["schemas"]["Kind253Enum"];
+            readonly filename: string;
+            readonly mime_type: string;
+            readonly size: number;
+            readonly sha256: string;
+            readonly version: number;
+            readonly uploaded_by_name: string;
+            /** Format: date-time */
+            readonly created_at: string;
         };
         OrderPart: {
             readonly id: number;
@@ -3942,6 +4164,21 @@ export interface components {
         };
         OverdueOrdersReport: {
             results: components["schemas"]["OverdueOrderRow"][];
+        };
+        PaginatedApprovalList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Approval"][];
         };
         PaginatedBoardRevisionList: {
             /** @example 123 */
@@ -4062,6 +4299,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["DeviceLocationOption"][];
+        };
+        PaginatedDiagnosticRevisionList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["DiagnosticRevision"][];
         };
         PaginatedEquipmentModelList: {
             /** @example 123 */
@@ -4257,6 +4509,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["OfferComparison"][];
+        };
+        PaginatedOrderAttachmentList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["OrderAttachment"][];
         };
         PaginatedOrderPartList: {
             /** @example 123 */
@@ -5592,6 +5859,14 @@ export interface components {
          * @enum {string}
          */
         ResolutionEnum: "pending" | "returned" | "exchanged" | "lost";
+        /**
+         * @description * `recorded` - Зафиксировано
+         *     * `pass` - Успешно
+         *     * `fail` - Неуспешно
+         *     * `inconclusive` - Недостаточно данных
+         * @enum {string}
+         */
+        ResultEnum: "recorded" | "pass" | "fail" | "inconclusive";
         ReturnToClient: {
             lot: number;
             /** Format: decimal */
@@ -8805,6 +9080,7 @@ export interface operations {
                 board_revision?: number;
                 client?: number;
                 device?: number;
+                diagnostic_part?: number;
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
@@ -8858,6 +9134,284 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RepairOrderDetail"];
+                };
+            };
+        };
+    };
+    v1_orders_approvals_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedApprovalList"];
+                };
+            };
+        };
+    };
+    v1_orders_approvals_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["ApprovalWrite"];
+                "multipart/form-data": components["schemas"]["ApprovalWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
+                };
+            };
+        };
+    };
+    v1_orders_attachments_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                revision?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedOrderAttachmentList"];
+                };
+            };
+        };
+    };
+    v1_orders_attachments_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["AttachmentWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderAttachment"];
+                };
+            };
+        };
+    };
+    v1_orders_attachments_download_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: number;
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    v1_orders_diagnostics_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedDiagnosticRevisionList"];
+                };
+            };
+        };
+    };
+    v1_orders_diagnostics_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagnosticCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["DiagnosticCreate"];
+                "multipart/form-data": components["schemas"]["DiagnosticCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticRevision"];
+                };
+            };
+        };
+    };
+    v1_orders_diagnostics_versions_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path: {
+                entry_id: number;
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedDiagnosticRevisionList"];
+                };
+            };
+        };
+    };
+    v1_orders_diagnostics_versions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: number;
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagnosticEdit"];
+                "application/x-www-form-urlencoded": components["schemas"]["DiagnosticEdit"];
+                "multipart/form-data": components["schemas"]["DiagnosticEdit"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticRevision"];
+                };
+            };
+        };
+    };
+    v1_orders_diagnostics_addendum_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagnosticAddendum"];
+                "application/x-www-form-urlencoded": components["schemas"]["DiagnosticAddendum"];
+                "multipart/form-data": components["schemas"]["DiagnosticAddendum"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticRevision"];
                 };
             };
         };
@@ -9153,6 +9707,7 @@ export interface operations {
                 board_revision?: number;
                 client?: number;
                 device?: number;
+                diagnostic_part?: number;
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
@@ -9196,6 +9751,7 @@ export interface operations {
                 board_revision?: number;
                 client?: number;
                 device?: number;
+                diagnostic_part?: number;
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
@@ -9295,6 +9851,7 @@ export interface operations {
                 board_revision?: number;
                 client?: number;
                 device?: number;
+                diagnostic_part?: number;
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
@@ -9338,6 +9895,7 @@ export interface operations {
                 board_revision?: number;
                 client?: number;
                 device?: number;
+                diagnostic_part?: number;
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
@@ -9409,6 +9967,7 @@ export interface operations {
                 board_revision?: number;
                 client?: number;
                 device?: number;
+                diagnostic_part?: number;
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
@@ -9536,6 +10095,7 @@ export interface operations {
                 board_revision?: number;
                 client?: number;
                 device?: number;
+                diagnostic_part?: number;
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
@@ -9673,6 +10233,7 @@ export interface operations {
                 board_revision?: number;
                 client?: number;
                 device?: number;
+                diagnostic_part?: number;
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
@@ -9711,6 +10272,7 @@ export interface operations {
                 board_revision?: number;
                 client?: number;
                 device?: number;
+                diagnostic_part?: number;
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;

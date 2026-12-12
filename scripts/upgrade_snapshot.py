@@ -4,6 +4,7 @@ import json
 import sys
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.apps import apps
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db.models import Sum
 
@@ -55,6 +56,7 @@ data = {
     "orders": rows(
         RepairOrder, "number", "barcode", "client_id", "device_id", "status", "discount"
     ),
+    "order_technical_fields": rows(RepairOrder, "defect_declared", "diagnosis", "estimate"),
     "order_money": [order_amounts(order) for order in RepairOrder.objects.order_by("pk")],
     "order_parts": rows(OrderPart, "order_id", "lot_id", "quantity", "price", "unit_cost"),
     "order_history": rows(StatusChange, "order_id", "from_status", "to_status", "created_at"),
@@ -131,4 +133,23 @@ if any(field.name == "equipment_model" for field in Device._meta.fields):
         | Q(fault_code__isnull=False)
         | Q(device_location__isnull=False)
     ).count()
+if apps.is_installed("apps.diagnostics"):
+    from apps.diagnostics.models import (
+        DiagnosticEntry,
+        DiagnosticRevision,
+        Measurement,
+        OrderAttachment,
+        RepairApproval,
+    )
+
+    data["diagnostic_records"] = sum(
+        model.objects.count()
+        for model in (
+            DiagnosticEntry,
+            DiagnosticRevision,
+            Measurement,
+            OrderAttachment,
+            RepairApproval,
+        )
+    )
 json.dump(data, sys.stdout, cls=DjangoJSONEncoder)

@@ -19,6 +19,9 @@ import {
   Tag,
   Typography,
 } from "antd";
+import { JournalPanel } from "./diagnostics/JournalPanel";
+import { ApprovalPanel } from "./diagnostics/ApprovalPanel";
+import { AttachmentPanel } from "./diagnostics/AttachmentPanel";
 import { OrderEquipmentPanel } from "@/pages/equipment/OrderEquipmentPanel";
 import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
@@ -684,7 +687,44 @@ export function OrderDetailPage() {
             <OrderLoanersPanel order={order} />
 
             <Tabs
+              destroyOnHidden
               items={[
+                {
+                  key: "diagnostics",
+                  label: "Диагностика",
+                  children: (
+                    <JournalPanel
+                      order={order.id}
+                      canWrite={
+                        !readonly &&
+                        hasPermission(PERM_CHANGE_REPAIR_ORDER) &&
+                        (role === "admin" || role === "technician")
+                      }
+                      canAddendum={readonly && role === "admin"}
+                    />
+                  ),
+                },
+                {
+                  key: "approvals",
+                  label: "Согласование",
+                  children: (
+                    <ApprovalPanel
+                      order={order.id}
+                      estimate={order.estimate}
+                      editable={!readonly && canAssignTechnician}
+                    />
+                  ),
+                },
+                {
+                  key: "attachments",
+                  label: "Фото и документы",
+                  children: (
+                    <AttachmentPanel
+                      order={order.id}
+                      editable={!readonly && hasPermission(PERM_CHANGE_REPAIR_ORDER)}
+                    />
+                  ),
+                },
                 {
                   key: "history",
                   label: "История статусов",
