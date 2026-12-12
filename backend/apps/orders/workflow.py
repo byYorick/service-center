@@ -132,11 +132,17 @@ def check_recorded_approval(order: RepairOrder, user: User, **context: object) -
         )
 
 
+def check_approval_before_issue(order: RepairOrder, user: User, **context: object) -> None:
+    if order.status == OrderStatus.READY:
+        check_recorded_approval(order, user, **context)
+
+
 # Список расширяется слоями 08 и 10 без переписывания transition().
 ISSUED_PRECONDITIONS: list[TransitionPrecondition] = [
     check_no_pending_loaner,
     check_no_outstanding_debt,
     check_order_reservations,
+    check_approval_before_issue,
 ]
 
 PRECONDITIONS_BY_TARGET: dict[str, list[TransitionPrecondition]] = {

@@ -138,6 +138,11 @@ def test_order_attachment_validates_owner_type_metadata_and_private_storage(sett
         api.get(BASE + f"/orders/{other.pk}/attachments/{attachment.pk}/download/").status_code
         == 404
     )
+    files.attachment_path(attachment.storage_key).unlink()
+    assert api.get(download).status_code == 404
+    retried = api.post(base, {"kind": "intake", "file": SimpleUploadedFile("photo.png", _image())})
+    assert retried.status_code == 201 and retried.data["id"] == attachment.pk
+    assert api.get(download).status_code == 200
     own = journal.create_entry(
         order=order, user=tech, kind=EntryKind.CHECK, data={"text": "Фото измерения"}
     )
@@ -194,6 +199,47 @@ def test_approval_snapshots_and_blocks_work_until_current_consent():
         api.post(base + "transition/", {"to_status": "in_repair"}, format="json").status_code == 200
     )
     assert not CashTransaction.objects.exists()
+
+
+def test_new_quote_after_ready_blocks_issue_but_declined_order_can_be_returned():
+    api = APIClient()
+    api.force_authenticate(make_receptionist())
+    order = RepairOrderFactory(status=OrderStatus.READY)
+    base = BASE + f"/orders/{order.pk}/"
+    quote = api.post(
+        base + "approvals/", {"decision": "requested", "comment": "Новая смета"}, format="json"
+    )
+    assert quote.status_code == 201, quote.data
+    issued = api.post(base + "transition/", {"to_status": "issued"}, format="json")
+    assert issued.status_code == 409 and issued.data["code"] == "repair_approval_required"
+    order.refresh_from_db()
+    assert order.status == OrderStatus.READY and order.closed_at is None
+    response = api.post(
+        base + "approvals/",
+        {
+            "decision": "approved",
+            "quote_id": quote.data["id"],
+            "comment": "Клиент подтвердил новую смету",
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.data
+    assert api.post(base + "transition/", {"to_status": "issued"}, format="json").status_code == 200
+
+    cancelled = RepairOrderFactory(status=OrderStatus.DECLINED)
+    cancelled_base = BASE + f"/orders/{cancelled.pk}/"
+    assert (
+        api.post(
+            cancelled_base + "approvals/",
+            {"decision": "requested", "comment": "Старая смета"},
+            format="json",
+        ).status_code
+        == 201
+    )
+    assert (
+        api.post(cancelled_base + "transition/", {"to_status": "issued"}, format="json").status_code
+        == 200
+    )
 
 
 def test_closed_order_journal_unchanged_admin_can_append_reasoned_addendum():
