@@ -24,6 +24,8 @@ from apps.orders.services import parts as parts_service
 from apps.orders.services import works as works_service
 from apps.orders.services.orders import InvalidTransition, OrderClosed
 from apps.orders.workflow import TRANSITIONS
+from apps.quality.models import TestTemplate as QualityTemplate
+from apps.quality.services import protocols
 from apps.warehouse import selectors as stock_selectors
 from apps.warehouse.models import LotSource, MovementKind, StockLot, StockMovement
 from apps.warehouse.services import stock as stock_service
@@ -33,6 +35,7 @@ from tests.factories import (
     DeviceFactory,
     PartFactory,
     WorkTypeFactory,
+    make_admin,
     make_receptionist,
     make_technician,
     service_main_warehouse,
@@ -188,7 +191,16 @@ def test_br13_concurrent_create_yields_unique_numbers() -> None:
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     ("from_status", "to_status"),
-    [(src, dst) for src, targets in TRANSITIONS.items() for dst in targets],
+    [
+        (src, dst)
+        for src, targets in TRANSITIONS.items()
+        for dst in targets
+        if (src, dst)
+        not in {
+            (OrderStatus.QUALITY_CHECK, OrderStatus.IN_REPAIR),
+            (OrderStatus.QUALITY_CHECK, OrderStatus.READY),
+        }
+    ],
 )
 def test_br14_allowed_transition_succeeds(from_status: str, to_status: str) -> None:
     user = make_receptionist()
@@ -441,11 +453,19 @@ def test_br20_closed_order_rejects_works_and_parts() -> None:
         OrderStatus.DIAGNOSTICS,
         OrderStatus.APPROVAL,
         OrderStatus.IN_REPAIR,
-        OrderStatus.READY,
-        OrderStatus.ISSUED,
+        OrderStatus.QUALITY_CHECK,
     ):
         orders_service.transition(order=order, to_status=to_status, user=user)
-        order.refresh_from_db()
+    template = QualityTemplate.objects.get(code="basic", version=1)
+    protocols.record_protocol(
+        order=order,
+        user=make_admin(),
+        template=template,
+        results=[{"item_code": item["code"], "status": "pass"} for item in template.items],
+    )
+    orders_service.transition(order=order, to_status=OrderStatus.READY, user=user)
+    orders_service.transition(order=order, to_status=OrderStatus.ISSUED, user=user)
+    order.refresh_from_db()
 
     assert order.closed_at is not None
     assert order.closure_type == ClosureType.REPAIR

@@ -6,6 +6,7 @@ class DocumentType(models.TextChoices):
 
     ACCEPTANCE_RECEIPT = "acceptance_receipt", "Квитанция о приёме"
     WORK_ACT = "work_act", "Акт выполненных работ"
+    TECHNICAL_CONCLUSION = "technical_conclusion", "Техническое заключение"
     LOANER_ISSUE_ACT = "loaner_issue_act", "Акт выдачи подмены"
     LOANER_RETURN_ACT = "loaner_return_act", "Акт возврата подмены"
     EXCHANGE_ACT = "exchange_act", "Акт обмена"

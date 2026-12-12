@@ -13,6 +13,7 @@ import { fetchOrder } from "./useOrders";
 export type DocumentType =
   | "acceptance_receipt"
   | "work_act"
+  | "technical_conclusion"
   | "loaner_issue_act"
   | "loaner_return_act"
   | "exchange_act"
@@ -38,6 +39,7 @@ export type OpenDocumentArgs = {
 export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   acceptance_receipt: "Квитанция о приёме",
   work_act: "Акт выполненных работ",
+  technical_conclusion: "Техническое заключение",
   loaner_issue_act: "Акт выдачи подмены",
   loaner_return_act: "Акт возврата подмены",
   exchange_act: "Акт обмена",

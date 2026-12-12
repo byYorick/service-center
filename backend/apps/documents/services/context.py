@@ -21,6 +21,7 @@ from apps.finance.models import CashKind, CashTransaction, Payment, PaymentKind
 from apps.loaners.models import LoanerIssue
 from apps.orders import selectors as order_selectors
 from apps.orders.models import OrderPart, RepairOrder
+from apps.quality.models import TestProtocol
 from apps.trade import selectors as trade_selectors
 from apps.trade.models import Sale, SaleReturn, Teardown
 from apps.warehouse import selectors as stock_selectors
@@ -603,3 +604,27 @@ __all__ = [
     "teardown_act_context",
     "work_act_context",
 ]
+
+
+def technical_conclusion_context(*, protocol: TestProtocol) -> dict:
+    snapshot = protocol.template_snapshot
+    results = {row.item_code: row for row in protocol.results.all()}
+    return {
+        "title": "Техническое заключение",
+        "page_size": "A4",
+        "document_number": f"КК-{protocol.pk}",
+        "printed_at": protocol.created_at,
+        "equipment": protocol.equipment_label,
+        "template_name": snapshot["name"],
+        "version": snapshot["version"],
+        "outcome": protocol.get_outcome_display(),
+        "checks": [
+            {
+                "label": item["label"],
+                "status": results[item["code"]].get_status_display()
+                if item["code"] in results
+                else "Не проведено",
+            }
+            for item in snapshot["items"]
+        ],
+    }

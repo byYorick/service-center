@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright";
+
+const origin = new URL(process.env.BROWSER_BASE_URL ?? "http://localhost").origin;
+assert.ok(["localhost", "127.0.0.1"].includes(new URL(origin).hostname));
+const fixture = JSON.parse(await readFile(process.env.BROWSER_FIXTURE, "utf-8"));
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+const root = "/api/v1";
+
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(15000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const waitPost = (path) =>
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === root + path && response.request().method() === "POST",
+    );
+  await page.goto(origin + "/login");
+  await page.getByLabel("Логин", { exact: true }).fill("browser_ci");
+  await page.getByLabel("Пароль", { exact: true }).fill("browser-ci-test-password");
+  const [login] = await Promise.all([
+    waitPost("/auth/login/"),
+    page.getByRole("button", { name: "Войти", exact: true }).click(),
+  ]);
+  assert.equal(login.status(), 200);
+  const { access } = await login.json();
+  const headers = { Authorization: `Bearer ${access}` };
+  await page.waitForURL(origin + "/");
+
+  const repair = await post("/orders/", { client: fixture.client_id, device: fixture.device_id });
+  const order = `/orders/${repair.id}`;
+  await move("in_repair");
+  await move("quality_check");
+  await page.goto(origin + order);
+  await page.getByRole("tab", { name: "Испытания" }).click();
+  const failed = await fillProtocol(false);
+  assert.equal(failed.outcome, "fail");
+  await page.getByText("В ремонте", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Готов к выдаче", exact: true }).count(), 0);
+  await move("quality_check");
+  await page.reload();
+  await page.getByRole("tab", { name: "Испытания" }).click();
+  const passed = await fillProtocol(true);
+  assert.equal(passed.outcome, "pass");
+  await page.getByRole("button", { name: "Готов к выдаче", exact: true }).waitFor();
+  await page.getByText(`Протокол №${failed.id}`, { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Заключение PDF" }).count(), 2);
+  const pdf = await page.request.get(
+    origin + root + `/documents/technical_conclusion/${passed.id}.pdf`,
+    { headers },
+  );
+  assert.equal(pdf.status(), 200);
+  assert.equal((await pdf.body()).subarray(0, 4).toString(), "%PDF");
+  await move("ready");
+  await move("issued");
+  await page.reload();
+  await page.getByRole("tab", { name: "Испытания" }).click();
+  await page.getByRole("button", { name: "Опубликовать случай ремонта" }).click();
+  const publish = page.getByRole("dialog", { name: "Опубликовать случай ремонта" });
+  await publish.getByLabel("Симптом", { exact: true }).fill("Периодически пропадает индикация");
+  await publish.getByLabel("Подтверждённая причина", { exact: true }).fill("Нарушение контакта");
+  await publish.getByLabel("Решение", { exact: true }).fill("Восстановлен контакт");
+  await publish.getByLabel("Результат", { exact: true }).fill("Индикация стабильна");
+  await publish.getByRole("checkbox", { name: /Проверено/ }).check();
+  const [publication] = await Promise.all([
+    waitPost(order + "/repair-case/"),
+    publish.getByRole("button", { name: "Опубликовать", exact: true }).click(),
+  ]);
+  assert.equal(publication.status(), 201, await publication.text());
+  assert.equal((await publication.json()).source_order, undefined);
+  await publish.waitFor({ state: "hidden" });
+  await page.getByRole("link", { name: "База знаний", exact: true }).click();
+  await page.getByText("Периодически пропадает индикация", { exact: true }).waitFor();
+  assert.deepEqual(errors, []);
+  console.log(
+    "Chromium подтвердил возврат после неудачи, допуск по успешному протоколу, PDF и публикацию случая.",
+  );
+
+  async function fillProtocol(success) {
+    await page.getByRole("button", { name: "Новый протокол" }).click();
+    const modal = page.getByRole("dialog", { name: "Новый протокол испытаний" });
+    await modal.getByLabel("Шаблон испытаний").press("ArrowDown");
+    await page
+      .locator(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content",
+      )
+      .getByText(/Базовая проверка ремонта/)
+      .click();
+    const choose = async (label, result) => {
+      const card = modal.locator(".ant-card").filter({ hasText: label });
+      const control = card.getByLabel("Результат", { exact: true });
+      await control.press("ArrowDown");
+      const list = await control.getAttribute("aria-controls");
+      const dropdown = page
+        .locator(".ant-select-dropdown")
+        .filter({ has: page.locator(`[id="${list}"]`) });
+      await dropdown
+        .locator(".ant-select-item-option-content")
+        .getByText(result, { exact: true })
+        .click();
+    };
+    await choose("Осмотр после ремонта", success ? "Пройдено" : "Не пройдено");
+    if (success) await choose("Функциональная проверка", "Пройдено");
+    const [saved] = await Promise.all([
+      waitPost(order + "/quality/"),
+      modal.getByRole("button", { name: "Зафиксировать испытания", exact: true }).click(),
+    ]);
+    assert.equal(saved.status(), 201, await saved.text());
+    assert.ok(saved.request().headers()["idempotency-key"]);
+    await modal.waitFor({ state: "hidden" });
+    return saved.json();
+  }
+
+  async function move(to_status) {
+    return post(order + "/transition/", { to_status }, 200);
+  }
+
+  async function post(path, data, status = 201) {
+    const response = await page.request.post(origin + root + path, { headers, data });
+    assert.equal(response.status(), status, await response.text());
+    return response.json();
+  }
+} finally {
+  await browser.close();
+}

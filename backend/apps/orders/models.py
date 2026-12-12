@@ -12,6 +12,7 @@ class OrderStatus(models.TextChoices):
     APPROVAL = "approval", "Согласование"
     AWAITING_PARTS = "awaiting_parts", "Ожидание запчастей"
     IN_REPAIR = "in_repair", "В ремонте"
+    QUALITY_CHECK = "quality_check", "Контроль качества"
     READY = "ready", "Готов к выдаче"
     ISSUED = "issued", "Выдан"
     DECLINED = "declined", "Отказ клиента"

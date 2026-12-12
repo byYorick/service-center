@@ -88,7 +88,7 @@ def test_partial_issue_use_undo_return_release_and_finish():
     assert selectors.lot_balance(lot, location=zone) == 3
     assert selectors.lot_balance(lot, warehouse=warehouse, available_only=True) == 1
     with pytest.raises(BusinessRuleViolation, match="Завершите работу"):
-        orders.transition(order=order, to_status=OrderStatus.READY, user=user)
+        orders.transition(order=order, to_status=OrderStatus.QUALITY_CHECK, user=user)
 
     updated, line = requirements.use(
         requirement=need,
@@ -128,8 +128,8 @@ def test_partial_issue_use_undo_return_release_and_finish():
     assert selectors.lot_balance(lot, location=zone) == 0
     assert selectors.lot_balance(lot, warehouse=warehouse, available_only=True) == 4
     assert (
-        orders.transition(order=order, to_status=OrderStatus.READY, user=user).status
-        == OrderStatus.READY
+        orders.transition(order=order, to_status=OrderStatus.QUALITY_CHECK, user=user).status
+        == OrderStatus.QUALITY_CHECK
     )
     with pytest.raises(BusinessRuleViolation, match="этап"):
         parts.remove_part(order_part=final_part, user=user)

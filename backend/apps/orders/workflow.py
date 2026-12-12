@@ -33,8 +33,9 @@ TRANSITIONS: dict[str, list[str]] = {
         OrderStatus.DECLINED,
     ],
     OrderStatus.AWAITING_PARTS: [OrderStatus.IN_REPAIR],
-    OrderStatus.IN_REPAIR: [OrderStatus.READY, OrderStatus.IRREPARABLE],
-    OrderStatus.READY: [OrderStatus.ISSUED],
+    OrderStatus.IN_REPAIR: [OrderStatus.QUALITY_CHECK, OrderStatus.IRREPARABLE],
+    OrderStatus.QUALITY_CHECK: [OrderStatus.READY, OrderStatus.IN_REPAIR, OrderStatus.IRREPARABLE],
+    OrderStatus.READY: [OrderStatus.ISSUED, OrderStatus.QUALITY_CHECK],
     OrderStatus.DECLINED: [OrderStatus.ISSUED],
     OrderStatus.IRREPARABLE: [OrderStatus.ISSUED],
     OrderStatus.ISSUED: [],
@@ -132,6 +133,43 @@ def check_recorded_approval(order: RepairOrder, user: User, **context: object) -
         )
 
 
+def check_repair_entry(order: RepairOrder, user: User, **context: object) -> None:
+    from apps.quality.models import ProtocolOutcome
+    from apps.quality.selectors import latest_cycle
+
+    if order.status != OrderStatus.QUALITY_CHECK:
+        check_recorded_approval(order, user, **context)
+        return
+    protocol_id = context.get("quality_protocol_id")
+    if (
+        not protocol_id
+        or not order.quality_protocols.filter(
+            pk=protocol_id,
+            started_at_status=latest_cycle(order),
+            outcome=ProtocolOutcome.FAIL,
+        ).exists()
+    ):
+        raise BusinessRuleViolation(
+            "Возврат с контроля оформляется неуспешным протоколом.",
+            code="quality_fail_required",
+            rule="D04",
+            status_code=409,
+        )
+
+
+def check_quality_pass(order: RepairOrder, user: User, **context: object) -> None:
+    from apps.quality.services.protocols import require_current_pass
+
+    require_current_pass(order)
+
+
+def check_quality_before_issue(order: RepairOrder, user: User, **context: object) -> None:
+    from apps.quality.services.protocols import require_current_pass
+
+    if order.status == OrderStatus.READY:
+        require_current_pass(order, allow_legacy_ready=True)
+
+
 def check_approval_before_issue(order: RepairOrder, user: User, **context: object) -> None:
     if order.status == OrderStatus.READY:
         check_recorded_approval(order, user, **context)
@@ -143,13 +181,15 @@ ISSUED_PRECONDITIONS: list[TransitionPrecondition] = [
     check_no_outstanding_debt,
     check_order_reservations,
     check_approval_before_issue,
+    check_quality_before_issue,
 ]
 
 PRECONDITIONS_BY_TARGET: dict[str, list[TransitionPrecondition]] = {
     OrderStatus.ISSUED: ISSUED_PRECONDITIONS,
     OrderStatus.AWAITING_PARTS: [check_recorded_approval],
-    OrderStatus.IN_REPAIR: [check_recorded_approval],
-    OrderStatus.READY: [check_order_reservations, check_recorded_approval],
+    OrderStatus.IN_REPAIR: [check_repair_entry],
+    OrderStatus.QUALITY_CHECK: [check_order_reservations],
+    OrderStatus.READY: [check_order_reservations, check_recorded_approval, check_quality_pass],
     OrderStatus.DECLINED: [check_order_parts_returned],
     OrderStatus.IRREPARABLE: [check_order_parts_returned],
 }
