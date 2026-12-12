@@ -1,0 +1,150 @@
+from __future__ import annotations
+
+from collections import defaultdict
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.db.models import Q, Sum
+from django.utils import timezone
+
+from apps.clients.models import Warehouse, WarehouseKind
+from apps.orders.models import OrderStatus, OrderUrgency, RepairPartRequirement
+from apps.warehouse.models import Part, StockReservation
+from apps.warehouse.selectors import stock_by_part
+
+from .models import PurchaseRequestItem, PurchaseRequestStatus, PurchaseStatus, SupplierOffer
+from .services.offers import is_fresh, round_quantity
+
+ZERO = Decimal("0")
+CONFIRMED_DEMAND_STATUSES = (OrderStatus.AWAITING_PARTS, OrderStatus.IN_REPAIR)
+
+
+def with_receipt_totals(items):
+    return items.annotate(
+        received=Sum(
+            "receipt_items__quantity",
+            filter=Q(receipt_items__purchase__status=PurchaseStatus.POSTED),
+            default=ZERO,
+        ),
+        drafted=Sum(
+            "receipt_items__quantity",
+            filter=Q(receipt_items__purchase__status=PurchaseStatus.DRAFT),
+            default=ZERO,
+        ),
+    )
+
+
+def current_deliveries():
+    return with_receipt_totals(
+        PurchaseRequestItem.objects.filter(
+            request__status=PurchaseRequestStatus.CONFIRMED,
+            request__expected_on__gte=timezone.localdate(),
+        )
+    )
+
+
+def need_balances(requirements):
+    """Покрытие потребностей по складским резервам, с сохранением частичного расхода."""
+    balances = defaultdict(lambda: ZERO)
+    refs = {f"repairpartrequirement:{item.pk}": item.pk for item in requirements}
+    if not refs:
+        return balances
+    rows = StockReservation.objects.filter(document_ref__in=refs).values(
+        "document_ref",
+        "reserved",
+        "issued",
+        "used",
+    )
+    for row in rows:
+        balances[refs[row["document_ref"]]] += row["reserved"] + row["issued"] + row["used"]
+    return balances
+
+
+def deficit_rows(parts: list[Part]) -> list[dict]:
+    selected = {part.pk for part in parts}
+    warehouse = Warehouse.objects.filter(kind=WarehouseKind.SERVICE_MAIN, is_active=True).first()
+    stock = (
+        {
+            row.part.pk: row
+            for row in stock_by_part(warehouse=warehouse, owner=None)
+            if row.part.pk in selected
+        }
+        if warehouse
+        else {}
+    )
+    needs = list(
+        RepairPartRequirement.objects.filter(
+            part_id__in=selected,
+            cancelled_at__isnull=True,
+            order__status__in=CONFIRMED_DEMAND_STATUSES,
+        ).select_related("order")
+    )
+    coverage = need_balances(needs)
+    demand = defaultdict(lambda: ZERO)
+    urgent = defaultdict(lambda: ZERO)
+    for need in needs:
+        amount = max(ZERO, need.quantity - coverage[need.pk])
+        demand[need.part_id] += amount
+        if need.order.urgency == OrderUrgency.URGENT:
+            urgent[need.part_id] += amount
+    expected = defaultdict(lambda: ZERO)
+    for item in current_deliveries().filter(part_id__in=selected):
+        expected[item.part_id] += max(ZERO, item.quantity - item.received)
+    return [
+        _deficit(part, stock.get(part.pk), demand[part.pk], urgent[part.pk], expected[part.pk])
+        for part in parts
+    ]
+
+
+def _deficit(part, stock, demand, urgent, expected):
+    target = part.target_stock if part.target_stock is not None else part.min_stock
+    free = stock.available_quantity if stock else ZERO
+    held = stock.reserved_quantity if stock else ZERO
+    suggested = max(ZERO, target + demand - free - expected)
+    return {
+        "part": part.pk,
+        "article": part.article,
+        "name": part.name,
+        "target": target,
+        "available": free,
+        "reserved": held,
+        "demand": demand,
+        "expected": expected,
+        "urgent_shortage": max(ZERO, urgent - free - expected),
+        "repair_shortage": max(ZERO, demand - free - expected),
+        "suggested": suggested,
+    }
+
+
+def compare_offers(*, part_id: int, quantity: Decimal) -> list[dict]:
+    offers = SupplierOffer.objects.filter(part_id=part_id, supplier__is_active=True).select_related(
+        "supplier",
+        "part",
+    )
+    results = []
+    for offer in offers:
+        amount = round_quantity(quantity, offer)
+        goods = (amount * offer.unit_price).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        fresh = is_fresh(offer)
+        availability = "unknown"
+        if fresh and offer.available_quantity is not None:
+            availability = "enough" if offer.available_quantity >= amount else "shortfall"
+        results.append(
+            {
+                "offer": offer,
+                "quantity": amount,
+                "goods_total": goods,
+                "total": goods + offer.delivery_cost if offer.delivery_cost is not None else None,
+                "availability": availability,
+                "fresh": fresh,
+            }
+        )
+    return sorted(
+        results,
+        key=lambda row: (
+            not row["fresh"],
+            row["offer"].currency,
+            row["total"] is None,
+            row["total"] if row["total"] is not None else row["goods_total"],
+            row["offer"].pk,
+        ),
+    )

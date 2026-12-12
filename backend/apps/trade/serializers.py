@@ -91,6 +91,12 @@ class PurchaseItemSerializer(serializers.ModelSerializer):
         read_only=True,
         allow_null=True,
     )
+    request_id = serializers.IntegerField(
+        source="request_item.request_id",
+        read_only=True,
+        allow_null=True,
+        default=None,
+    )
     reserved_for_order_number = serializers.SerializerMethodField()
     lot = serializers.IntegerField(source="lot_id", read_only=True, allow_null=True)
 
@@ -107,6 +113,8 @@ class PurchaseItemSerializer(serializers.ModelSerializer):
             "sale_price",
             "line_total",
             "reserved_for_order",
+            "request_item",
+            "request_id",
             "reserved_for_order_number",
             "lot",
         )
