@@ -24,8 +24,6 @@ from apps.orders.services import parts as parts_service
 from apps.orders.services import works as works_service
 from apps.orders.services.orders import InvalidTransition, OrderClosed
 from apps.orders.workflow import TRANSITIONS
-from apps.quality.models import TestTemplate as QualityTemplate
-from apps.quality.services import protocols
 from apps.warehouse import selectors as stock_selectors
 from apps.warehouse.models import LotSource, MovementKind, StockLot, StockMovement
 from apps.warehouse.services import stock as stock_service
@@ -35,12 +33,11 @@ from tests.factories import (
     DeviceFactory,
     PartFactory,
     WorkTypeFactory,
-    make_admin,
     make_receptionist,
     make_technician,
     service_main_warehouse,
 )
-from tests.factories.orders import RepairOrderFactory
+from tests.factories.orders import RepairOrderFactory, record_passed_quality
 
 
 def _receive_lot(
@@ -456,13 +453,7 @@ def test_br20_closed_order_rejects_works_and_parts() -> None:
         OrderStatus.QUALITY_CHECK,
     ):
         orders_service.transition(order=order, to_status=to_status, user=user)
-    template = QualityTemplate.objects.get(code="basic", version=1)
-    protocols.record_protocol(
-        order=order,
-        user=make_admin(),
-        template=template,
-        results=[{"item_code": item["code"], "status": "pass"} for item in template.items],
-    )
+    record_passed_quality(order)
     orders_service.transition(order=order, to_status=OrderStatus.READY, user=user)
     orders_service.transition(order=order, to_status=OrderStatus.ISSUED, user=user)
     order.refresh_from_db()

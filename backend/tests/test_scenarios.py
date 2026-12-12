@@ -44,6 +44,7 @@ from tests.factories import (
     make_technician,
     service_main_warehouse,
 )
+from tests.factories.orders import record_passed_quality
 
 
 @pytest.mark.django_db
@@ -97,10 +98,12 @@ def test_scenario_ordinary_repair() -> None:
         OrderStatus.DIAGNOSTICS,
         OrderStatus.APPROVAL,
         OrderStatus.IN_REPAIR,
-        OrderStatus.READY,
+        OrderStatus.QUALITY_CHECK,
     ):
         order = orders_service.transition(order=order, to_status=to_status, user=receptionist)
 
+    record_passed_quality(order)
+    order = orders_service.transition(order=order, to_status=OrderStatus.READY, user=receptionist)
     payments_service.pay_order(
         order=order,
         amount="500.00",

@@ -41,6 +41,9 @@ from apps.orders.services import orders as orders_service
 from apps.orders.services import parts as parts_service
 from apps.orders.services import work_types as work_types_service
 from apps.orders.services import works as works_service
+from apps.quality.models import ResultOutcome
+from apps.quality.selectors import current_templates
+from apps.quality.services import protocols
 from apps.trade.models import Supplier
 from apps.trade.services import purchases as purchases_service
 from apps.trade.services import sales as sales_service
@@ -520,12 +523,14 @@ class Command(BaseCommand):
                 OrderStatus.DIAGNOSTICS,
                 OrderStatus.APPROVAL,
                 OrderStatus.IN_REPAIR,
+                OrderStatus.QUALITY_CHECK,
                 OrderStatus.READY,
             ],
             [
                 OrderStatus.DIAGNOSTICS,
                 OrderStatus.APPROVAL,
                 OrderStatus.IN_REPAIR,
+                OrderStatus.QUALITY_CHECK,
                 OrderStatus.READY,
                 OrderStatus.ISSUED,
             ],
@@ -533,6 +538,7 @@ class Command(BaseCommand):
             [OrderStatus.DECLINED],
         ]
         orders = []
+        quality_template = current_templates().get(code="basic")
         for i in range(n):
             client = clients[i % len(clients)]
             device = client.devices.filter(is_active=True).order_by("id").first()
@@ -628,6 +634,16 @@ class Command(BaseCommand):
                         comment=f"Демо → {to_status}",
                     )
                 order.refresh_from_db()
+                if to_status == OrderStatus.QUALITY_CHECK:
+                    protocols.record_protocol(
+                        order=order,
+                        user=tech,
+                        template=quality_template,
+                        results=[
+                            {"item_code": item["code"], "status": ResultOutcome.PASS}
+                            for item in quality_template.items
+                        ],
+                    )
 
             if order.status not in (OrderStatus.ISSUED, OrderStatus.DECLINED) and i % 5 == 0:
                 from apps.orders import selectors as order_selectors
