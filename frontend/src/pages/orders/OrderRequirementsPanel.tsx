@@ -50,6 +50,20 @@ function positive(quantity: string) {
   return new Decimal(quantity).greaterThan(0);
 }
 
+function quantityRule(max?: string) {
+  return {
+    async validator(_: unknown, value: string | undefined) {
+      if (!value) return;
+      if (!/^\d+(?:\.\d{1,3})?$/.test(value) || !positive(value)) {
+        throw new Error("Введите положительное количество, до трёх знаков после точки");
+      }
+      if (max && new Decimal(value).greaterThan(max)) {
+        throw new Error(`Укажите не больше ${formatQuantity(max)}`);
+      }
+    },
+  };
+}
+
 function ReservationActionForm({
   operation,
   reservation,
@@ -69,7 +83,9 @@ function ReservationActionForm({
     <Modal
       open
       title={OPERATION_LABELS[operation]}
-      onCancel={onClose}
+      onCancel={() => {
+        if (!saving) onClose();
+      }}
       onOk={() => form.submit()}
       okText={OPERATION_LABELS[operation]}
       cancelText="Отмена"
@@ -80,7 +96,7 @@ function ReservationActionForm({
           name="quantity"
           label="Количество"
           extra={`Доступно для операции ${formatQuantity(max)}`}
-          rules={[{ required: true }]}
+          rules={[{ required: true }, quantityRule(max)]}
         >
           <Input inputMode="decimal" />
         </Form.Item>
@@ -119,8 +135,10 @@ function ReserveForm({
   const [form] = Form.useForm<QuickConsume>();
   const warehouse = Form.useWatch("warehouse", form);
   const condition = Form.useWatch("condition", form);
+  const location = Form.useWatch("location", form);
   const lots = usePartLots(requirement.part, {
     warehouse,
+    location,
     condition,
     available_only: true,
     only_positive: true,
@@ -130,7 +148,9 @@ function ReserveForm({
     <Modal
       open
       title={quick ? "Списать сразу" : "Зарезервировать"}
-      onCancel={onClose}
+      onCancel={() => {
+        if (!saving) onClose();
+      }}
       onOk={() => form.submit()}
       okText={quick ? "Списать сразу" : "Зарезервировать"}
       cancelText="Отмена"
@@ -157,6 +177,7 @@ function ReserveForm({
             warehouse={warehouse}
             allowedKinds={["cell", "unplaced"]}
             placeholder="Все допущенные ячейки"
+            onChange={() => form.setFieldValue("lot", undefined)}
           />
         </Form.Item>
         <Form.Item name="condition" label="Состояние">
@@ -180,7 +201,11 @@ function ReserveForm({
             }))}
           />
         </Form.Item>
-        <Form.Item name="quantity" label="Количество" rules={[{ required: true }]}>
+        <Form.Item
+          name="quantity"
+          label="Количество"
+          rules={[{ required: true }, quantityRule(requirement.outstanding)]}
+        >
           <Input inputMode="decimal" />
         </Form.Item>
         {quick && (
@@ -207,7 +232,9 @@ function CreateRequirementForm({
     <Modal
       open
       title="Новая потребность в запчасти"
-      onCancel={onClose}
+      onCancel={() => {
+        if (!saving) onClose();
+      }}
       onOk={() => form.submit()}
       okText="Добавить потребность"
       cancelText="Отмена"
@@ -337,6 +364,7 @@ export function OrderRequirementsPanel({ order }: { order: RepairOrder }) {
         loading={query.isLoading}
         dataSource={query.data}
         pagination={false}
+        scroll={{ x: 780 }}
         locale={{ emptyText: "Потребностей нет" }}
         columns={[
           {

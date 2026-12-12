@@ -11,6 +11,7 @@ from tests.factories import (
     PartFactory,
     WorkTypeFactory,
     make_admin,
+    make_technician,
     service_main_warehouse,
 )
 
@@ -22,6 +23,7 @@ if not database.startswith("sc_browser_"):
     raise SystemExit("Браузерная проверка требует отдельную базу с префиксом sc_browser_.")
 
 user = make_admin(username="browser_ci", password="browser-ci-test-password")
+technician = make_technician(username="browser_tech", password="browser-ci-test-password")
 client = ClientFactory(name="Клиент проверки ремонта")
 device = DeviceFactory(client=client, serial_number="SC-BROWSER-TEST")
 work_type = WorkTypeFactory(price="100.00")
@@ -47,6 +49,7 @@ json.dump(
         "work": work_type.pk,
         "lot": lot.pk,
         "part": part.pk,
+        "technician_id": technician.pk,
     },
     sys.stdout,
     ensure_ascii=False,
