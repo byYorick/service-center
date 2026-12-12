@@ -53,7 +53,6 @@ function OfferForm({ offer, onClose }: { offer?: SupplierOffer; onClose: () => v
               id: offer?.id,
               data: {
                 ...data,
-                observed_at: new Date().toISOString(),
                 delivery_cost: data.delivery_cost || null,
                 available_quantity: data.available_quantity || null,
                 lead_days: data.lead_days ?? null,

@@ -29,19 +29,24 @@ def is_fresh(offer: SupplierOffer) -> bool:
     return offer.valid_until >= timezone.localdate() and offer.supplier.is_active
 
 
-def _validation(data: dict) -> None:
-    if data["observed_at"] > timezone.now():
+def _validate(offer: SupplierOffer) -> None:
+    if offer.observed_at > timezone.now():
         raise procurement_error("Дата проверки предложения находится в будущем.", status=400)
-    if data["valid_until"] < timezone.localtime(data["observed_at"]).date():
+    if offer.valid_until < timezone.localtime(offer.observed_at).date():
         raise procurement_error("Срок предложения заканчивается до его проверки.", status=400)
-    if data.get("url") and urlsplit(data["url"]).scheme not in {"https", "http"}:
+    if offer.url and urlsplit(offer.url).scheme not in {"https", "http"}:
         raise procurement_error("Допустим адрес HTTP или HTTPS.", status=400)
-    if not data["supplier"].is_active or not data["part"].is_active:
+    if not offer.supplier.is_active or not offer.part.is_active:
         raise procurement_error("Выберите активного поставщика и номенклатуру.", status=400)
     for name in ("pack_size", "minimum_quantity", "order_multiple"):
-        positive_quantity(data[name], field=name)
+        positive_quantity(getattr(offer, name), field=name)
+    if round_quantity(offer.minimum_quantity, offer) >= Decimal("1000000000"):
+        raise procurement_error(
+            "Упаковка и кратность вместе превышают допустимое количество заказа.", status=400
+        )
     for name in ("unit_price", "delivery_cost", "available_quantity"):
-        if data.get(name) is not None and data[name] < 0:
+        value = getattr(offer, name)
+        if value is not None and value < 0:
             raise procurement_error(
                 "Цена, доставка и остаток должны быть неотрицательными.", status=400
             )
@@ -71,9 +76,9 @@ def save_offer(*, data: dict, offer_id: int | None = None) -> SupplierOffer:
         data = {**{key: getattr(offer, key) for key in keys}, **data}
     else:
         offer = SupplierOffer()
-    _validation(data)
     for field, value in data.items():
         setattr(offer, field, value)
+    _validate(offer)
     try:
         with transaction.atomic():
             offer.save()

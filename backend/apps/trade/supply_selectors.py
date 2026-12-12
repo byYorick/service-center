@@ -105,6 +105,7 @@ def _deficit(part, stock, demand, urgent, expected):
         "article": part.article,
         "name": part.name,
         "target": target,
+        "physical": stock.quantity if stock else ZERO,
         "available": free,
         "reserved": held,
         "demand": demand,

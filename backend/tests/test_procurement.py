@@ -82,6 +82,7 @@ def test_partial_receipts_only_post_stock_cash_and_reserve_once():
     assert StockReservation.objects.get().lot_id == posted.items.get().lot_id
     plan = deficit_rows([part])[0]
     assert (plan["expected"], plan["demand"], plan["reserved"], plan["suggested"]) == (1, 1, 2, 2)
+    assert plan["physical"] == 2 and plan["available"] == 0
     last = supply.create_receipt(
         request=request,
         rows=[{"item": row.pk, "quantity": "1", "unit_cost": "25.50"}],
@@ -90,6 +91,34 @@ def test_partial_receipts_only_post_stock_cash_and_reserve_once():
     purchases.post(purchase=last, user=user)
     assert with_receipt_totals(PurchaseRequestItem.objects.filter(pk=row.pk)).get().received == 3
     assert StockMovement.objects.filter(kind=MovementKind.PURCHASE_IN).count() == 2
+
+
+def test_failed_expense_rolls_back_receipt_stock_and_reservation(monkeypatch):
+    user, _, _, request = _planned()
+    supply.confirm_request(request)
+    item = request.items.get()
+    draft = supply.create_receipt(
+        request=request,
+        rows=[{"item": item.pk, "quantity": "3", "unit_cost": "25"}],
+        user=user,
+    )
+
+    def reject_expense(**kwargs):
+        raise BusinessRuleViolation("Кассовая операция отклонена", code="cash_rejected", rule="")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(purchases.cash_service, "register", reject_expense)
+        with pytest.raises(BusinessRuleViolation, match="Кассовая операция отклонена"):
+            purchases.post(purchase=draft, user=user)
+    draft.refresh_from_db()
+    assert draft.status == PurchaseStatus.DRAFT
+    assert draft.items.get().lot_id is None
+    assert StockMovement.objects.count() == StockReservation.objects.count() == 0
+    assert with_receipt_totals(request.items.all()).get().received == 0
+
+    purchases.post(purchase=draft, user=user)
+    assert StockMovement.objects.count() == StockReservation.objects.count() == 1
+    assert CashTransaction.objects.count() == 1
 
 
 def test_cancel_expired_and_duplicate_confirmations():

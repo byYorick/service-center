@@ -2918,6 +2918,8 @@ export interface components {
             /** Format: decimal */
             target: string;
             /** Format: decimal */
+            physical: string;
+            /** Format: decimal */
             available: string;
             /** Format: decimal */
             reserved: string;

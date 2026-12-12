@@ -189,6 +189,7 @@ class DeficitSerializer(serializers.Serializer):
     article = serializers.CharField()
     name = serializers.CharField()
     target = QuantityField()
+    physical = QuantityField()
     available = QuantityField()
     reserved = QuantityField()
     demand = QuantityField()

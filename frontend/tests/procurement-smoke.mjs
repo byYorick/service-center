@@ -40,10 +40,41 @@ try {
   const needs = `/orders/${order.id}/part-requirements/`;
   const requirement = await post(needs, { part: fixture.part, quantity: "3" });
   const expected = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  const part = await get(`/parts/${fixture.part}/`);
+  await page.goto(origin + "/procurement?tab=offers");
+  await page.getByRole("button", { name: "Добавить предложение" }).click();
+  const offer = page.getByRole("dialog", { name: "Новое предложение" });
+  await selectEntity(offer, "Поставщик", supplier.name);
+  await selectEntity(offer, "Номенклатура", part.article);
+  await offer.getByLabel("Артикул поставщика").fill("BROWSER-OFFER");
+  await offer.getByLabel("Цена за единицу").fill("10");
+  await offer.getByLabel("Упаковка").fill("4");
+  await offer.getByLabel("Кратность").fill("2");
+  await offer.getByLabel("Доставка").fill("5");
+  await offer.getByLabel("Наличие").fill("0");
+  await offer.getByLabel("Действует по").fill(expected);
+  await offer.getByLabel("Источник данных").fill("Тестовый прайс");
+  const [savedOffer] = await Promise.all([
+    waitPost("/supplier-offers/"),
+    offer.getByRole("button", { name: "Сохранить", exact: true }).click(),
+  ]);
+  assert.equal(savedOffer.status(), 201, await savedOffer.text());
+  const saved = await savedOffer.json();
+  assert.equal(saved.available_quantity, "0.000");
+  await offer.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Сравнить предложения" }).click();
+  const comparison = page.getByRole("dialog", { name: "Сравнить предложения" });
+  await selectEntity(comparison, "Номенклатура", part.article);
+  await comparison.getByLabel("Количество").fill("3");
+  await comparison.getByRole("button", { name: "Сравнить", exact: true }).click();
+  const quote = comparison.getByRole("row").filter({ hasText: supplier.name });
+  await quote.getByText("45.00 RUB", { exact: true }).waitFor();
+  await quote.getByText("Не хватает", { exact: true }).waitFor();
+
   const plan = await post("/purchase-requests/", {
     supplier: supplier.id,
     expected_on: expected,
-    items: [{ part: fixture.part, requirement: requirement.id, quantity: "3" }],
+    items: [{ part: fixture.part, requirement: requirement.id, quantity: "3", offer: saved.id }],
   });
   const path = `/purchase-requests/${plan.id}/`;
   await page.goto(origin + "/procurement?tab=requests");
@@ -59,7 +90,7 @@ try {
   assert.equal(confirmed.status(), 200, await confirmed.text());
   await row.getByRole("button", { name: "Оформить приход" }).click();
   const receipt = page.getByRole("dialog", { name: /Фактический приход/ });
-  await receipt.getByLabel("Получено, до 3").fill("1");
+  await receipt.getByLabel("Получено, до 4").fill("1");
   await receipt.getByLabel("Себестоимость, ₽").fill("25");
   const [drafted] = await Promise.all([
     waitPost(path + "receipts/"),
@@ -82,12 +113,19 @@ try {
   assert.ok(purchase.cash_transaction_id);
   const received = (await get(path)).items[0];
   assert.equal(received.received, "1.000");
-  assert.equal(received.quantity, "3.000");
+  assert.equal(received.quantity, "4.000");
   const need = (await get(needs)).find(({ id }) => id === requirement.id);
   assert.equal(need.reservations[0].reserved, "1.000");
   assert.equal(need.reservations[0].lot, purchase.items[0].lot);
   assert.deepEqual(errors, []);
   console.log("Chromium подтвердил заявку, частичный приход, кассу и резерв по полученной партии.");
+
+  async function selectEntity(dialog, label, query) {
+    const picker = dialog.getByLabel(label, { exact: true });
+    await picker.click();
+    await picker.fill(query);
+    await page.locator(".ant-select-item-option-content").filter({ hasText: query }).click();
+  }
 
   async function get(path) {
     const response = await page.request.get(origin + root + path, { headers });

@@ -54,7 +54,7 @@ function DeficitPanel({ onOrder }: { onOrder?: (row: Deficit) => void }) {
         rowKey="part"
         dataSource={list.data?.results}
         loading={list.isFetching}
-        scroll={{ x: 850 }}
+        scroll={{ x: 1060 }}
         locale={{ emptyText: "Дефицита нет" }}
         pagination={{
           current: page,
@@ -65,7 +65,9 @@ function DeficitPanel({ onOrder }: { onOrder?: (row: Deficit) => void }) {
         }}
         columns={[
           { title: "Номенклатура", render: (_, row) => `${row.article} · ${row.name}` },
+          { title: "На складе", dataIndex: "physical", render: formatQuantity },
           { title: "Свободно", dataIndex: "available", render: formatQuantity },
+          { title: "В резерве", dataIndex: "reserved", render: formatQuantity },
           { title: "Ожидается", dataIndex: "expected", render: formatQuantity },
           { title: "Потребность", dataIndex: "demand", render: formatQuantity },
           { title: "Для ремонта", dataIndex: "repair_shortage", render: formatQuantity },
