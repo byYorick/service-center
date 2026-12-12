@@ -324,6 +324,8 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
 
   const purchase = purchaseQuery.data;
   const isDraft = purchase?.status === "draft";
+  const linkedRequest = purchase?.items.find((item) => item.request_id != null)?.request_id;
+  const canEditDraft = isDraft && canChange && linkedRequest == null;
   const isPosted = purchase?.status === "posted";
 
   const [headerForm] = Form.useForm<HeaderFormValues>();
@@ -416,7 +418,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
 
   const onPost = async () => {
     try {
-      if (isDraft) {
+      if (canEditDraft) {
         await saveDraft();
       }
       await postPurchase.mutateAsync(purchaseId);
@@ -552,7 +554,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
         {purchase ? (
           <Row gutter={16}>
             <Col xs={24} lg={16}>
-              {isDraft && canChange ? (
+              {canEditDraft ? (
                 <Form form={headerForm} layout="vertical">
                   <Row gutter={16}>
                     <Col xs={24} md={12}>
@@ -614,7 +616,10 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
         ) : null}
 
         <Space wrap>
-          {isDraft && canChange ? (
+          {linkedRequest != null && (
+            <Link to="/procurement?tab=requests">Заявка №{linkedRequest}</Link>
+          )}
+          {canEditDraft ? (
             <Button loading={updatePurchase.isPending} onClick={() => void saveDraft()}>
               Сохранить
             </Button>
@@ -666,7 +671,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
           pagination={false}
           loading={purchaseQuery.isFetching}
           columns={
-            isDraft && canChange
+            canEditDraft
               ? [
                   ...itemColumns.filter((c) => c.key !== "lot"),
                   {
@@ -687,11 +692,11 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
                 ]
               : itemColumns
           }
-          dataSource={isDraft && canChange ? draftItems : (purchase?.items ?? [])}
+          dataSource={canEditDraft ? draftItems : (purchase?.items ?? [])}
           locale={{ emptyText: "Нет позиций" }}
         />
 
-        {isDraft && canChange ? (
+        {canEditDraft ? (
           <Form
             form={addForm}
             layout="inline"

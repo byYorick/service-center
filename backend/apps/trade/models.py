@@ -45,6 +45,109 @@ class Supplier(TimeStampedModel):
         return self.name
 
 
+class OfferCurrency(models.TextChoices):
+    RUB = "RUB", "Рубли"
+    USD = "USD", "Доллары США"
+    EUR = "EUR", "Евро"
+    CNY = "CNY", "Юани"
+
+
+class SupplierOffer(TimeStampedModel):
+    supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, related_name="offers")
+    part = models.ForeignKey(
+        "warehouse.Part", on_delete=models.PROTECT, related_name="supplier_offers"
+    )
+    vendor_sku = models.CharField(max_length=128)
+    url = models.URLField(max_length=500, blank=True)
+    unit_price = models.DecimalField(max_digits=12, decimal_places=2)
+    delivery_cost = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    currency = models.CharField(
+        max_length=3, choices=OfferCurrency.choices, default=OfferCurrency.RUB
+    )
+    pack_size = models.DecimalField(max_digits=12, decimal_places=3, default=1)
+    minimum_quantity = models.DecimalField(max_digits=12, decimal_places=3, default=1)
+    order_multiple = models.DecimalField(max_digits=12, decimal_places=3, default=1)
+    available_quantity = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    lead_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    observed_at = models.DateTimeField()
+    valid_until = models.DateField()
+    source = models.CharField(max_length=255)
+
+    class Meta:
+        ordering = ("supplier__name", "vendor_sku", "pk")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("supplier", "vendor_sku"), name="trade_offer_vendor_sku"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    unit_price__gte=0,
+                    delivery_cost__gte=0,
+                    pack_size__gt=0,
+                    minimum_quantity__gt=0,
+                    order_multiple__gt=0,
+                    available_quantity__gte=0,
+                ),
+                name="trade_offer_valid_quantities",
+            ),
+        ]
+
+
+class PurchaseRequestStatus(models.TextChoices):
+    DRAFT = "draft", "Черновик"
+    CONFIRMED = "confirmed", "Подтверждена"
+    CANCELLED = "cancelled", "Отменена"
+
+
+class PurchaseRequest(DocumentModel):
+    supplier = models.ForeignKey(
+        Supplier, on_delete=models.PROTECT, related_name="purchase_requests"
+    )
+    expected_on = models.DateField()
+    status = models.CharField(
+        max_length=12, choices=PurchaseRequestStatus.choices, default=PurchaseRequestStatus.DRAFT
+    )
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancellation_reason = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        ordering = ("-date", "-id")
+        indexes = [
+            models.Index(fields=("status", "expected_on"), name="trade_request_expected_idx")
+        ]
+
+
+class PurchaseRequestItem(TimeStampedModel):
+    request = models.ForeignKey(PurchaseRequest, on_delete=models.PROTECT, related_name="items")
+    part = models.ForeignKey(
+        "warehouse.Part", on_delete=models.PROTECT, related_name="purchase_request_items"
+    )
+    requirement = models.ForeignKey(
+        "orders.RepairPartRequirement",
+        on_delete=models.PROTECT,
+        related_name="purchase_request_items",
+        null=True,
+        blank=True,
+    )
+    offer = models.ForeignKey(SupplierOffer, on_delete=models.PROTECT, null=True, blank=True)
+    quantity = models.DecimalField(max_digits=12, decimal_places=3)
+    coverage = models.DecimalField(max_digits=12, decimal_places=3, default=0)
+    quoted_price = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    quoted_currency = models.CharField(max_length=3, choices=OfferCurrency.choices, blank=True)
+
+    class Meta:
+        ordering = ("id",)
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    quantity__gt=0, coverage__gte=0, coverage__lte=models.F("quantity")
+                ),
+                name="trade_request_item_quantity",
+            ),
+        ]
+
+
 class Purchase(DocumentModel):
     """Закупка у поставщика. Черновик не влияет на учёт (AR-07)."""
 
@@ -134,6 +237,13 @@ class PurchaseItem(TimeStampedModel):
         on_delete=models.PROTECT,
         related_name="reserved_purchase_items",
         verbose_name="Заказ-наряд",
+        null=True,
+        blank=True,
+    )
+    request_item = models.ForeignKey(
+        PurchaseRequestItem,
+        on_delete=models.PROTECT,
+        related_name="receipt_items",
         null=True,
         blank=True,
     )

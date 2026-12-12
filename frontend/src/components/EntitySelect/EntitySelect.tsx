@@ -7,6 +7,7 @@ import {
 } from "@/api/hooks/useEntitySearch";
 
 type EntitySelectProps = {
+  id?: string;
   entity: EntitySearchKind;
   value?: number | null;
   onChange?: (value: number | null) => void;
@@ -23,6 +24,7 @@ type EntitySelectProps = {
  * Async-поиск сущности для форм (клиент, номенклатура, склад).
  */
 export function EntitySelect({
+  id,
   entity,
   value,
   onChange,
@@ -54,6 +56,7 @@ export function EntitySelect({
 
   return (
     <Select
+      id={id}
       showSearch
       filterOption={false}
       allowClear={allowClear}

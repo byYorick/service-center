@@ -21,7 +21,7 @@ from apps.warehouse.services import stock as stock_service
 if TYPE_CHECKING:
     from apps.accounts.models import User
     from apps.orders.models import RepairOrder
-    from apps.trade.models import Supplier
+    from apps.trade.models import PurchaseRequestItem, Supplier
     from apps.warehouse.models import Part
 
 logger = logging.getLogger(__name__)
@@ -39,6 +39,7 @@ class PurchaseItemInput:
     unit_cost: Decimal | str
     sale_price: Decimal | str | None = None
     reserved_for_order: RepairOrder | None = None
+    request_item: PurchaseRequestItem | None = None
 
 
 def _as_money(value: Decimal | str, *, field: str) -> Decimal:
@@ -117,6 +118,7 @@ def _normalize_item(item: PurchaseItemInput) -> dict:
         "unit_cost": _as_money(item.unit_cost, field="unit_cost"),
         "sale_price": sale,
         "reserved_for_order": item.reserved_for_order,
+        "request_item": item.request_item,
     }
 
 
@@ -270,6 +272,18 @@ def update_draft(
     purchase = Purchase.objects.select_for_update().get(pk=purchase.pk)
     _ensure_draft(purchase)
 
+    if (
+        items is not None or (supplier is not None and supplier.pk != purchase.supplier_id)
+    ) and purchase.items.filter(
+        request_item__isnull=False,
+    ).exists():
+        raise BusinessRuleViolation(
+            "Состав прихода по заявке фиксирован. Оформите новый черновик при необходимости.",
+            code="receipt_lines_locked",
+            rule="D03",
+            status_code=409,
+        )
+
     if supplier is not None:
         purchase.supplier = supplier
     if date_value is not None:
@@ -308,8 +322,13 @@ def post(*, purchase: Purchase, user: User) -> Purchase:
             fields={"items": ["Добавьте хотя бы одну позицию"]},
         )
 
+    from apps.trade.services.receipts import prepare_post, reserve_received
+
+    planned = prepare_post(purchase, items)
+    warehouse = _service_main()
     for item in items:
         _create_lot_and_receive(item=item, purchase=purchase, user=user)
+        reserve_received(item=item, warehouse=warehouse, planned=planned, user=user)
 
     cash_txn = _register_expense(purchase=purchase, user=user)
     purchase.status = PurchaseStatus.POSTED
@@ -325,6 +344,10 @@ def post(*, purchase: Purchase, user: User) -> Purchase:
 def void(*, purchase: Purchase, user: User, reason: str = "") -> Purchase:
     purchase = Purchase.objects.select_for_update().get(pk=purchase.pk)
     _ensure_posted(purchase)
+    from apps.trade.services.receipts import lock_receipt_requests
+
+    lock_receipt_requests(purchase.items.select_related("request_item"))
+
     stock_service.lock_lots(purchase.items.values_list("lot_id", flat=True))
     _assert_lots_fully_available(purchase)
     _reverse_stock(purchase=purchase, user=user)
