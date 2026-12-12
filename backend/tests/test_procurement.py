@@ -144,14 +144,18 @@ def test_cancel_expired_and_duplicate_confirmations():
     assert StockMovement.objects.count() == CashTransaction.objects.count() == 0
 
 
-def test_supply_for_normal_order_does_not_hide_urgent_shortage():
-    user, part, _, plan = _planned()
+@pytest.mark.parametrize("status", [OrderStatus.AWAITING_PARTS, OrderStatus.ACCEPTED])
+def test_supply_for_normal_order_does_not_hide_urgent_shortage(status):
+    user, part, need, plan = _planned()
+    need.order.status = status
+    need.order.save(update_fields=["status"])
     urgent = RepairOrderFactory(status=OrderStatus.AWAITING_PARTS, urgency="urgent")
     requirements.create_requirement(order=urgent, part=part, quantity="3", comment="", user=user)
     supply.confirm_request(plan)
 
     report = deficit_rows([part])[0]
     assert (report["expected"], report["repair_shortage"], report["urgent_shortage"]) == (3, 3, 3)
+    assert report["suggested"] == 5
 
 
 def test_late_receipt_after_order_cancel_remains_free():
