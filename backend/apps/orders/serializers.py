@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from apps.equipment.models import BoardRevision, EquipmentModel, EquipmentRevision, FaultCode
 from apps.orders import selectors
 from apps.orders.models import (
     OrderPart,
@@ -13,6 +14,7 @@ from apps.orders.models import (
     StatusChange,
     WorkType,
 )
+from apps.warehouse.models import StorageLocation
 from apps.warehouse.permissions import user_can_view_cost
 
 
@@ -157,6 +159,9 @@ class RepairOrderListSerializer(serializers.ModelSerializer):
     client_name = serializers.CharField(source="client.name", read_only=True)
     device = serializers.IntegerField(source="device_id", read_only=True)
     device_label = serializers.SerializerMethodField()
+    equipment_revision_code = serializers.CharField(
+        source="equipment_revision.code", allow_null=True, read_only=True
+    )
     technician = serializers.IntegerField(source="technician_id", read_only=True, allow_null=True)
     technician_name = serializers.SerializerMethodField()
     receptionist = serializers.IntegerField(source="receptionist_id", read_only=True)
@@ -175,6 +180,7 @@ class RepairOrderListSerializer(serializers.ModelSerializer):
             "client_name",
             "device",
             "device_label",
+            "equipment_revision_code",
             "technician",
             "technician_name",
             "receptionist",
@@ -245,6 +251,21 @@ class RepairOrderDetailSerializer(serializers.ModelSerializer):
     client_phone = serializers.CharField(source="client.phone", read_only=True)
     device = serializers.IntegerField(source="device_id", read_only=True)
     device_label = serializers.SerializerMethodField()
+    equipment_model_name = serializers.CharField(
+        source="equipment_model.name", allow_null=True, read_only=True
+    )
+    equipment_revision_code = serializers.CharField(
+        source="equipment_revision.code", allow_null=True, read_only=True
+    )
+    board_pcb_code = serializers.CharField(
+        source="board_revision.pcb_code", allow_null=True, read_only=True
+    )
+    fault_code_label = serializers.CharField(
+        source="fault_code.code", allow_null=True, read_only=True
+    )
+    device_location_code = serializers.CharField(
+        source="device_location.code", allow_null=True, read_only=True
+    )
     device_serial_number = serializers.CharField(source="device.serial_number", read_only=True)
     receptionist = serializers.IntegerField(source="receptionist_id", read_only=True)
     technician = serializers.IntegerField(source="technician_id", read_only=True, allow_null=True)
@@ -287,6 +308,16 @@ class RepairOrderDetailSerializer(serializers.ModelSerializer):
             "device",
             "device_label",
             "device_serial_number",
+            "equipment_model",
+            "equipment_model_name",
+            "equipment_revision",
+            "equipment_revision_code",
+            "board_revision",
+            "board_pcb_code",
+            "fault_code",
+            "fault_code_label",
+            "device_location",
+            "device_location_code",
             "receptionist",
             "technician",
             "technician_name",
@@ -398,7 +429,37 @@ class RepairOrderDetailSerializer(serializers.ModelSerializer):
         return obj.warranty_children.count()
 
 
-class RepairOrderCreateSerializer(serializers.Serializer):
+class DeviceLocationWriteSerializer(serializers.Serializer):
+    device_location = serializers.PrimaryKeyRelatedField(
+        queryset=StorageLocation.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+
+
+class OrderEquipmentWriteSerializer(DeviceLocationWriteSerializer):
+    equipment_model = serializers.PrimaryKeyRelatedField(
+        queryset=EquipmentModel.objects.all(), required=False, allow_null=True
+    )
+    equipment_revision = serializers.PrimaryKeyRelatedField(
+        queryset=EquipmentRevision.objects.all(), required=False, allow_null=True
+    )
+    board_revision = serializers.PrimaryKeyRelatedField(
+        queryset=BoardRevision.objects.all(), required=False, allow_null=True
+    )
+    fault_code = serializers.PrimaryKeyRelatedField(
+        queryset=FaultCode.objects.all(), required=False, allow_null=True
+    )
+
+
+class DeviceLocationOptionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = StorageLocation
+        fields = ("id", "code", "name", "kind")
+        read_only_fields = fields
+
+
+class RepairOrderCreateSerializer(DeviceLocationWriteSerializer):
     client = serializers.IntegerField()
     device = serializers.IntegerField()
     defect_declared = serializers.CharField(required=False, allow_blank=True, default="")
@@ -431,7 +492,7 @@ class RepairOrderCreateSerializer(serializers.Serializer):
     technician = serializers.IntegerField(required=False, allow_null=True, default=None)
 
 
-class RepairOrderCreateItemSerializer(serializers.Serializer):
+class RepairOrderCreateItemSerializer(DeviceLocationWriteSerializer):
     device = serializers.IntegerField()
     defect_declared = serializers.CharField(required=False, allow_blank=True, default="")
     completeness = serializers.CharField(required=False, allow_blank=True, default="")

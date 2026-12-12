@@ -27,6 +27,12 @@ export const keys = {
     list: (params?: Record<string, unknown>) => ["client-receipts", "list", params] as const,
     detail: (id: number) => ["client-receipts", "detail", id] as const,
   },
+  equipment: {
+    all: ["equipment"] as const,
+    list: (path: string, params: Record<string, unknown>) =>
+      ["equipment", "list", path, params] as const,
+    detail: (path: string, id?: number | null) => ["equipment", "detail", path, id] as const,
+  },
   procurement: {
     all: ["procurement"] as const,
     list: (path: string, params?: Record<string, unknown>) =>

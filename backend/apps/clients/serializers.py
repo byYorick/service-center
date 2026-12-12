@@ -3,6 +3,7 @@ from __future__ import annotations
 from rest_framework import serializers
 
 from apps.clients.models import Client, ClientKind, Device, Warehouse
+from apps.equipment.models import EquipmentModel, EquipmentRevision
 
 
 class ClientSerializer(serializers.ModelSerializer):
@@ -96,6 +97,12 @@ class DeviceSerializer(serializers.ModelSerializer):
     client_id = serializers.IntegerField(read_only=True)
     site_id = serializers.IntegerField(read_only=True, allow_null=True)
     client = ClientBriefSerializer(read_only=True)
+    equipment_model_name = serializers.CharField(
+        source="equipment_model.name", allow_null=True, read_only=True
+    )
+    equipment_revision_code = serializers.CharField(
+        source="equipment_revision.code", allow_null=True, read_only=True
+    )
 
     class Meta:
         model = Device
@@ -104,6 +111,10 @@ class DeviceSerializer(serializers.ModelSerializer):
             "client_id",
             "client",
             "site_id",
+            "equipment_model",
+            "equipment_model_name",
+            "equipment_revision",
+            "equipment_revision_code",
             "kind",
             "brand",
             "model",
@@ -116,7 +127,16 @@ class DeviceSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
-class DeviceWriteSerializer(serializers.Serializer):
+class DeviceIdentificationSerializer(serializers.Serializer):
+    equipment_model = serializers.PrimaryKeyRelatedField(
+        queryset=EquipmentModel.objects.all(), required=False, allow_null=True
+    )
+    equipment_revision = serializers.PrimaryKeyRelatedField(
+        queryset=EquipmentRevision.objects.all(), required=False, allow_null=True
+    )
+
+
+class DeviceWriteSerializer(DeviceIdentificationSerializer):
     kind = serializers.CharField(max_length=128)
     brand = serializers.CharField(max_length=128, required=False, allow_blank=True, default="")
     model = serializers.CharField(max_length=128, required=False, allow_blank=True, default="")
@@ -131,7 +151,7 @@ class DeviceWriteSerializer(serializers.Serializer):
     is_active = serializers.BooleanField(required=False, default=True)
 
 
-class DeviceUpdateSerializer(serializers.Serializer):
+class DeviceUpdateSerializer(DeviceIdentificationSerializer):
     kind = serializers.CharField(max_length=128, required=False)
     brand = serializers.CharField(max_length=128, required=False, allow_blank=True)
     model = serializers.CharField(max_length=128, required=False, allow_blank=True)

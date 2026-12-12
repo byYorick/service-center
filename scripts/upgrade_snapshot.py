@@ -35,7 +35,7 @@ def order_amounts(order):
 
 data = {
     "parts": rows(Part, "article", "category_id", "sale_price", "min_stock"),
-    "devices": rows(Device, "client_id", "serial_number"),
+    "devices": rows(Device, "client_id", "site_id", "kind", "brand", "model", "serial_number"),
     "warehouses": rows(Warehouse, "code", "client_id", "kind"),
     "lots": rows(StockLot, "part_id", "barcode", "condition", "unit_cost", "source_ref"),
     "stock_balances": list(
@@ -106,5 +106,29 @@ if any(field.name == "request_item" for field in PurchaseItem._meta.fields):
     data["supplier_offers"] = SupplierOffer.objects.count()
     data["rewritten_purchase_items"] = PurchaseItem.objects.filter(
         request_item__isnull=False
+    ).count()
+if any(field.name == "equipment_model" for field in Device._meta.fields):
+    from django.db.models import Q
+
+    from apps.equipment.models import BoardRevision, EquipmentModel, EquipmentRevision, FaultCode
+
+    data["equipment_catalog_records"] = sum(
+        model.objects.count()
+        for model in (
+            EquipmentModel,
+            EquipmentRevision,
+            BoardRevision,
+            FaultCode,
+        )
+    )
+    data["classified_legacy_devices"] = Device.objects.filter(
+        Q(equipment_model__isnull=False) | Q(equipment_revision__isnull=False)
+    ).count()
+    data["classified_legacy_orders"] = RepairOrder.objects.filter(
+        Q(equipment_model__isnull=False)
+        | Q(equipment_revision__isnull=False)
+        | Q(board_revision__isnull=False)
+        | Q(fault_code__isnull=False)
+        | Q(device_location__isnull=False)
     ).count()
 json.dump(data, sys.stdout, cls=DjangoJSONEncoder)

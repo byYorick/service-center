@@ -76,6 +76,13 @@ def check_upgrade(old: Path, db_url: str) -> None:
     for key in ("purchase_requests", "supplier_offers", "rewritten_purchase_items"):
         if after.get(key) != 0:
             raise SystemExit("Миграция изменила позиции исторических закупок или создала планы.")
+    for key in (
+        "equipment_catalog_records",
+        "classified_legacy_devices",
+        "classified_legacy_orders",
+    ):
+        if after.get(key) != 0:
+            raise SystemExit("Миграция присвоила историческому оборудованию ревизию или адрес.")
     changed = [section for section in before if before[section] != after.get(section)]
     if changed:
         raise SystemExit(f"После обновления изменились данные: {', '.join(changed)}")
