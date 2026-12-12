@@ -12,6 +12,82 @@ import { notification } from "@/shared/feedback";
 import { formatMoney } from "@/shared/money";
 import { DECISIONS } from "./labels";
 
+type ApprovalAction = { decision: ApprovalWrite["decision"]; quote?: Approval };
+
+function ApprovalEditor({
+  order,
+  estimate,
+  action,
+  close,
+  saved,
+}: {
+  order: number;
+  estimate: string | null;
+  action: ApprovalAction;
+  close: () => void;
+  saved: () => void;
+}) {
+  const [form] = Form.useForm<Pick<ApprovalWrite, "amount" | "comment">>();
+  const save = useWriteTechnical(order);
+  return (
+    <Modal
+      title={DECISIONS[action.decision]}
+      open
+      onCancel={() => {
+        if (!save.isPending) close();
+      }}
+      onOk={() => form.submit()}
+      okText="Сохранить"
+      cancelText="Отмена"
+      confirmLoading={save.isPending}
+    >
+      {action.quote?.amount != null && (
+        <Alert
+          message={`Сумма сметы ${formatMoney(action.quote.amount)}`}
+          type="info"
+          style={{ marginBottom: 16 }}
+        />
+      )}
+      <Form<Pick<ApprovalWrite, "amount" | "comment">>
+        form={form}
+        layout="vertical"
+        initialValues={{ amount: estimate }}
+        onFinish={async ({ amount, comment }) => {
+          try {
+            await save.mutateAsync({
+              type: "approval",
+              data: {
+                decision: action.decision,
+                comment,
+                amount: action.decision === "requested" ? amount || null : undefined,
+                quote_id: action.quote?.id,
+              },
+            });
+            saved();
+          } catch (error) {
+            notification.error({
+              message: getApiErrorDetail(error, "Не удалось записать согласование"),
+            });
+          }
+        }}
+      >
+        {action.decision === "requested" && (
+          <Form.Item name="amount" label="Сумма сметы, ₽">
+            <Input inputMode="decimal" />
+          </Form.Item>
+        )}
+        <Form.Item
+          name="comment"
+          label="Канал связи и комментарий"
+          rules={[{ required: true, whitespace: true }]}
+        >
+          <Input.TextArea rows={3} maxLength={500} />
+        </Form.Item>
+      </Form>
+    </Modal>
+  );
+}
+
 export function ApprovalPanel({
   order,
   estimate,
@@ -22,16 +98,12 @@ export function ApprovalPanel({
   editable: boolean;
 }) {
   const [page, setPage] = useState(1);
-  const [action, setAction] = useState<{ decision: ApprovalWrite["decision"]; quote?: Approval }>();
-  const decision = action?.decision;
-  const [form] = Form.useForm<Pick<ApprovalWrite, "amount" | "comment">>();
+  const [action, setAction] = useState<ApprovalAction>();
   const approvals = useTechnicalList(order, "approvals", page);
-  const save = useWriteTechnical(order);
   const latest = page === 1 ? approvals.data?.results[0] : undefined;
   const pending = latest?.decision === "requested";
-  function open(next: ApprovalWrite["decision"]) {
-    form.setFieldsValue({ amount: estimate, comment: "" });
-    setAction({ decision: next, quote: next === "requested" ? undefined : latest });
+  function open(decision: ApprovalWrite["decision"]) {
+    setAction({ decision, quote: decision === "requested" ? undefined : latest });
   }
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
@@ -70,62 +142,18 @@ export function ApprovalPanel({
           { title: "Дата", render: (_, row) => dayjs(row.created_at).format("DD.MM.YYYY HH:mm") },
         ]}
       />
-      <Modal
-        title={decision ? DECISIONS[decision] : "Согласование"}
-        open={Boolean(decision)}
-        onCancel={() => {
-          if (!save.isPending) setAction(undefined);
-        }}
-        onOk={() => form.submit()}
-        okText="Сохранить"
-        cancelText="Отмена"
-        confirmLoading={save.isPending}
-      >
-        {action?.quote?.amount != null && (
-          <Alert
-            message={`Сумма сметы ${formatMoney(action.quote.amount)}`}
-            type="info"
-            style={{ marginBottom: 16 }}
-          />
-        )}
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={async ({ amount, comment }) => {
-            if (!decision) return;
-            try {
-              await save.mutateAsync({
-                type: "approval",
-                data: {
-                  decision,
-                  comment,
-                  amount: decision === "requested" ? amount || null : undefined,
-                  quote_id: action?.quote?.id,
-                },
-              });
-              setPage(1);
-              setAction(undefined);
-            } catch (error) {
-              notification.error({
-                message: getApiErrorDetail(error, "Не удалось записать согласование"),
-              });
-            }
+      {action && (
+        <ApprovalEditor
+          order={order}
+          estimate={estimate}
+          action={action}
+          close={() => setAction(undefined)}
+          saved={() => {
+            setPage(1);
+            setAction(undefined);
           }}
-        >
-          {decision === "requested" && (
-            <Form.Item name="amount" label="Сумма сметы, ₽">
-              <Input inputMode="decimal" />
-            </Form.Item>
-          )}
-          <Form.Item
-            name="comment"
-            label="Канал связи и комментарий"
-            rules={[{ required: true, whitespace: true }]}
-          >
-            <Input.TextArea rows={3} maxLength={500} />
-          </Form.Item>
-        </Form>
-      </Modal>
+        />
+      )}
     </Space>
   );
 }

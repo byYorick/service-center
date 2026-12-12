@@ -112,6 +112,7 @@ try {
     request.getByRole("button", { name: "Сохранить", exact: true }).click(),
   ]);
   assert.equal(quote.status(), 201, await quote.text());
+  await request.waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Ремонт", exact: true }).waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Записать согласие", exact: true }).click();
   const approval = page.getByRole("dialog", { name: "Согласовано" });
