@@ -130,3 +130,23 @@ def test_recorded_work_time_is_separate_from_price_and_unknown_time(api_client):
     activity = report.data["activity"]
     assert activity["labor_minutes"] == 45
     assert activity["work_lines_with_duration"] == activity["work_lines_without_duration"] == 1
+
+
+def test_repair_outcomes_use_the_reason_entered_at_issue(api_client):
+    api_client.force_authenticate(make_admin())
+    for state, outcome in (
+        (OrderStatus.DECLINED, ClosureType.DECLINED),
+        (OrderStatus.IRREPARABLE, ClosureType.IRREPARABLE),
+    ):
+        RepairOrderFactory(status=state)  # Такой же результат диагностики, но заказ ещё не выдан.
+        order = RepairOrderFactory(status=state)
+        issued = api_client.post(
+            f"/api/v1/orders/{order.pk}/transition/", {"to_status": OrderStatus.ISSUED}
+        )
+        assert issued.status_code == 200, issued.data
+        order.refresh_from_db()
+        assert order.closure_type == outcome
+    result = api_client.get("/api/v1/reports/electronics/")
+    assert result.status_code == 200
+    assert result.data["activity"]["declined"] == result.data["activity"]["irreparable"] == 1
+    assert result.data["repairs"]["issued"] == 0

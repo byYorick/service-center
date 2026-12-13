@@ -92,16 +92,20 @@ def _workload(period):
 
 def _outcomes(period):
     issued = RepairOrder.objects.filter(status=OrderStatus.ISSUED, closure_type=ClosureType.REPAIR)
-    closed = filter_created_at(RepairOrder.objects.all(), period=period, field="closed_at")
+    closed = filter_created_at(
+        RepairOrder.objects.filter(status=OrderStatus.ISSUED), period=period, field="closed_at"
+    )
     previous = issued.filter(
         device_id=OuterRef("device_id"),
         closed_at__lt=OuterRef("accepted_at"),
         closed_at__gte=OuterRef("accepted_at") - timedelta(days=90),
     )
-    closed_repairs = closed.filter(status=OrderStatus.ISSUED, closure_type=ClosureType.REPAIR)
+    closed_repairs = closed.filter(closure_type=ClosureType.REPAIR)
     return {
-        "irreparable": closed.filter(status=OrderStatus.IRREPARABLE).count(),
-        "declined": closed.filter(status=OrderStatus.DECLINED).count(),
+        **closed.aggregate(
+            irreparable=Count("pk", filter=Q(closure_type=ClosureType.IRREPARABLE)),
+            declined=Count("pk", filter=Q(closure_type=ClosureType.DECLINED)),
+        ),
         "repeated_90d": closed_repairs.filter(Exists(previous)).count(),
     }
 

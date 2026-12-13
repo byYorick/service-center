@@ -5,6 +5,7 @@ from threading import Barrier
 
 import pytest
 from django.contrib.auth.models import Permission
+from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection
 from django.utils import timezone
@@ -12,7 +13,7 @@ from rest_framework.test import APIClient
 
 from apps.finance.models import CashTransaction
 from apps.trade.models import Purchase, PurchaseStatus, SupplierOffer
-from apps.warehouse.models import PartAlternative, StockMovement
+from apps.warehouse.models import Part, PartAlternative, StockMovement
 from apps.warehouse.services.storage_locations import create_location
 from tests.factories import (
     PartFactory,
@@ -147,9 +148,12 @@ def test_concurrent_import_confirmation_applies_only_once(api_client):
     if connection.vendor != "postgresql":
         pytest.skip("Проверка транзакционной блокировки требует PostgreSQL.")
     admin = make_admin()
-    admin.user_permissions.add(
-        Permission.objects.get(content_type__app_label="warehouse", codename="view_part")
+    permission, _ = Permission.objects.get_or_create(
+        content_type=ContentType.objects.get_for_model(Part),
+        codename="view_part",
+        defaults={"name": "Просмотр номенклатуры"},
     )
+    admin.user_permissions.add(permission)
     part = PartFactory()
     warehouse = service_main_warehouse()
     api_client.force_authenticate(admin)
