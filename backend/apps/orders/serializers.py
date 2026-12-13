@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.equipment.models import BoardRevision, EquipmentModel, EquipmentRevision, FaultCode
@@ -247,7 +248,15 @@ class RepairOrderListSerializer(serializers.ModelSerializer):
         return _money(debt) or "0.00"
 
 
+class OrderNavigationSerializer(serializers.Serializer):
+    routes = serializers.DictField(child=serializers.ListField(child=serializers.CharField()))
+    blocked = serializers.DictField(child=serializers.CharField())
+    can_issue_with_debt = serializers.BooleanField()
+
+
 class RepairOrderDetailSerializer(serializers.ModelSerializer):
+    navigation = serializers.SerializerMethodField()
+    receptionist_name = serializers.CharField(source="receptionist.full_name", read_only=True)
     client = serializers.IntegerField(source="client_id", read_only=True)
     client_name = serializers.CharField(source="client.name", read_only=True)
     client_phone = serializers.CharField(source="client.phone", read_only=True)
@@ -341,6 +350,8 @@ class RepairOrderDetailSerializer(serializers.ModelSerializer):
             "issued_with_debt",
             "works",
             "parts",
+            "navigation",
+            "receptionist_name",
             "available_transitions",
             "works_total",
             "parts_total",
@@ -376,13 +387,25 @@ class RepairOrderDetailSerializer(serializers.ModelSerializer):
             return None
         return obj.technician.full_name
 
-    def get_available_transitions(self, obj: RepairOrder) -> list[str]:
+    @extend_schema_field(OrderNavigationSerializer)
+    def get_navigation(self, obj: RepairOrder) -> dict:
         from apps.orders.services import orders as orders_service
 
         user = self._request_user()
         if user is None:
-            return []
-        return orders_service.available_transitions(obj, user)
+            return {"routes": {}, "blocked": {}, "can_issue_with_debt": False}
+        if getattr(self, "_navigation_order", None) is not obj:
+            self._navigation = orders_service.order_navigation(obj, user)
+            self._navigation_order = obj
+        return self._navigation
+
+    def get_available_transitions(self, obj: RepairOrder) -> list[str]:
+        navigation = self.get_navigation(obj)
+        return [
+            target
+            for target in navigation["routes"].get(obj.status, [])
+            if target not in navigation["blocked"]
+        ]
 
     def get_works_total(self, obj: RepairOrder) -> str:
         return _money(self._totals(obj).works_total) or "0.00"

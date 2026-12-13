@@ -216,6 +216,9 @@ def test_api_supply_workflow_permissions_and_retries():
     api.force_authenticate(user)
     assert api.get(BASE + "/procurement/deficit/").status_code == 200
     assert api.get(BASE + f"/procurement/needs/?part={part.pk}").data[0]["id"] == need.pk
+    requests = BASE + "/purchase-requests/"
+    assert api.get(requests, {"order": need.order_id}).data["count"] == 1
+    assert api.get(requests, {"order": RepairOrderFactory().pk}).data["count"] == 0
     root = BASE + f"/purchase-requests/{plan.pk}/"
     result = api.post(root + "confirm/", {}, format="json")
     assert result.status_code == 200, result.data

@@ -1,3 +1,7 @@
+import { useState, useRef, useEffect } from "react";
+import { OrderRoute } from "./OrderRoute";
+import { OrderStage, EstimatePanel } from "./OrderStage";
+import { useOrderFlow, isStage, stages, type Stage } from "./useOrderFlow";
 import { OrderSectionBar } from "./OrderSectionBar";
 import type { TabsProps } from "antd";
 import { Alert, Card, Descriptions, Space, Spin, Table, Tabs, Typography } from "antd";
@@ -65,21 +69,63 @@ export function OrderDetailPage() {
   const orderId = id ? Number.parseInt(id, 10) : undefined;
   const validId = Number.isFinite(orderId) ? orderId : undefined;
 
+  const orderQuery = useOrder(validId);
+  const order = orderQuery.data;
+  if (!validId) {
+    return <Alert type="error" showIcon message="Некорректный идентификатор заказа" />;
+  }
+
+  if (orderQuery.isLoading) {
+    return <Spin />;
+  }
+
+  if (orderQuery.isError || !order) {
+    return (
+      <Alert
+        type="error"
+        showIcon
+        message={getApiErrorDetail(orderQuery.error, "Не удалось загрузить заказ")}
+      />
+    );
+  }
+
+  return <OrderDetail key={order.id} order={order} />;
+}
+function OrderDetail({ order }: { order: RepairOrder }) {
+  const [target, setTarget] = useState<OrderStatus | null>(null);
+  const [warranty, setWarranty] = useState(false);
+  const workspace = useRef<HTMLDivElement>(null);
+  const historyQuery = useOrderHistory(order.id);
+  const flow = useOrderFlow(order, historyQuery.data ?? []);
   const { hasPermission, role } = useAuth();
   const canViewCost = hasPermission(PERM_VIEW_COST);
   const canAssignTechnician = role === "admin" || role === "receptionist";
-  const orderQuery = useOrder(validId);
+
   const [params, setParams] = useSearchParams();
   const location = useLocation();
-  const tab = params.get("tab") ?? "overview";
+  const stage = params.get("stage");
+  const selected = isStage(stage) ? stage : undefined;
+  const tab = selected ? stages[selected][1] : (params.get("tab") ?? "overview");
+  useEffect(() => {
+    if (selected) workspace.current?.scrollIntoView();
+  }, [selected]);
+  function openStage(key: Stage | "loaners", replace = false) {
+    const next = new URLSearchParams(params);
+    if (key === "loaners") next.delete("stage");
+    else next.set("stage", key);
+    next.set("tab", key === "loaners" ? key : stages[key][1]);
+    setParams(next, { replace, state: location.state });
+    if (key === "loaners" || key === selected)
+      requestAnimationFrame(() => workspace.current?.scrollIntoView());
+  }
   function changeTab(value: string) {
     const next = new URLSearchParams(params);
+    next.delete("stage");
     next.set("tab", value);
     setParams(next, { replace: true, state: location.state });
   }
   const wide = Grid.useBreakpoint().lg;
-  const historyQuery = useOrderHistory(tab === "history" ? validId : undefined);
-  const order = orderQuery.data;
+
   const readonly = Boolean(order?.is_readonly);
   const historyColumns: ColumnsType<OrderStatusChange> = [
     {
@@ -108,24 +154,6 @@ export function OrderDetailPage() {
     },
     { title: "Комментарий", dataIndex: "comment", key: "comment" },
   ];
-
-  if (!validId) {
-    return <Alert type="error" showIcon message="Некорректный идентификатор заказа" />;
-  }
-
-  if (orderQuery.isLoading) {
-    return <Spin />;
-  }
-
-  if (orderQuery.isError || !order) {
-    return (
-      <Alert
-        type="error"
-        showIcon
-        message={getApiErrorDetail(orderQuery.error, "Не удалось загрузить заказ")}
-      />
-    );
-  }
 
   const sections: NonNullable<TabsProps["items"]> = [
     {
@@ -203,6 +231,22 @@ export function OrderDetailPage() {
         />
       ),
     },
+    {
+      key: "estimate",
+      label: "Смета",
+      children: (
+        <EstimatePanel
+          order={order}
+          editable={!readonly && hasPermission(PERM_CHANGE_REPAIR_ORDER)}
+        />
+      ),
+    },
+    { key: "stock", label: "Склад и резервы", children: <OrderRequirementsPanel order={order} /> },
+    {
+      key: "payment",
+      label: "Расчёты",
+      children: tab === "payment" ? <OrderPaymentsPanel order={order} /> : null,
+    },
     { key: "loaners", label: "Подмена", children: <OrderLoanersPanel order={order} /> },
     {
       key: "history",
@@ -224,7 +268,18 @@ export function OrderDetailPage() {
   const activeTab = sections.some((section) => section.key === tab) ? tab : "overview";
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
-      <OrderHeader key={order.id} order={order} showLoaners={() => changeTab("loaners")} />
+      <OrderHeader
+        key={order.id}
+        order={order}
+        showLoaners={() => openStage("loaners")}
+        transitionTarget={target}
+        setTransitionTarget={setTarget}
+        transitions={flow.allowed}
+        warrantyOpen={warranty}
+        setWarrantyOpen={setWarranty}
+        canOpenWarranty={!!flow.canWarranty}
+        onTransition={(key) => openStage(key, true)}
+      />
       <Typography.Text strong>
         {[
           order.device_label,
@@ -236,27 +291,45 @@ export function OrderDetailPage() {
           .join(" · ")}
       </Typography.Text>
       {order.defect_declared && <Typography.Text>{order.defect_declared}</Typography.Text>}
-      <DocumentLayout
-        summary={
-          <Space direction="vertical" style={{ width: "100%" }}>
-            <TotalsPanel order={order} canViewCost={canViewCost} />
-            <OrderPaymentsPanel key={order.id} order={order} />
-          </Space>
-        }
-      >
-        <Tabs
-          key={order.id}
-          activeKey={activeTab}
-          onChange={changeTab}
-          tabPosition="top"
-          size={wide ? "middle" : "small"}
-          id="order-sections"
-          items={sections}
-          renderTabBar={() => (
-            <OrderSectionBar items={sections} value={activeTab} onChange={changeTab} />
-          )}
-        />
-      </DocumentLayout>
+      <OrderRoute order={order} flow={flow} selected={selected} open={openStage} />
+      <div ref={workspace} style={{ scrollMarginTop: 12 }}>
+        {historyQuery.isError && (
+          <Alert type="warning" message="Не удалось загрузить историю статусов" />
+        )}
+        {selected && (
+          <div style={{ marginBottom: 12 }}>
+            <OrderStage
+              stage={selected}
+              order={order}
+              flow={flow}
+              open={openStage}
+              transition={setTarget}
+              warranty={() => setWarranty(true)}
+            />
+          </div>
+        )}
+        <DocumentLayout
+          summary={
+            <Space direction="vertical" style={{ width: "100%" }}>
+              <TotalsPanel order={order} canViewCost={canViewCost} />
+              {activeTab !== "payment" && <OrderPaymentsPanel key={order.id} order={order} />}
+            </Space>
+          }
+        >
+          <Tabs
+            key={order.id}
+            activeKey={activeTab}
+            onChange={changeTab}
+            tabPosition="top"
+            size={wide ? "middle" : "small"}
+            id="order-sections"
+            items={sections}
+            renderTabBar={() => (
+              <OrderSectionBar items={sections} value={activeTab} onChange={changeTab} />
+            )}
+          />
+        </DocumentLayout>
+      </div>
     </Space>
   );
 }

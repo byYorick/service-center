@@ -33,13 +33,36 @@ try {
 
   const repair = await post("/orders/", { client: fixture.client_id, device: fixture.device_id });
   const order = `/orders/${repair.id}`;
-  await move("in_repair");
-  await move("quality_check");
   await page.goto(origin + order);
-  await page.getByRole("tab", { name: "Испытания" }).click();
+  const stage = (name) => page.getByRole("button", { name: "Этап " + name, exact: true });
+  await stage("Приёмка").waitFor();
+  await stage("Ремонт").click();
+  await page.waitForURL(/stage=in_repair/);
+  assert.equal(await stage("Приёмка").getAttribute("aria-current"), "step");
+  await page.reload();
+  const start = page.getByRole("button", { name: "Перевести → Ремонт", exact: true });
+  await start.click();
+  const [moved] = await Promise.all([
+    waitPost(order + "/transition/"),
+    page.getByRole("button", { name: "Выполнить", exact: true }).click(),
+  ]);
+  assert.equal((await moved.json()).status, "in_repair");
+  await page.locator('.route-in_repair [aria-current="step"]').waitFor();
+  await move("quality_check");
+  await page.setViewportSize({ width: 390, height: 850 });
+  await page.reload();
+  await stage("Испытания").click();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.setViewportSize({ width: 1280, height: 850 });
   const failed = await fillProtocol(false);
   assert.equal(failed.outcome, "fail");
   await page.getByText("В ремонте", { exact: true }).waitFor();
+  await stage("Ремонт").click();
+  await page.getByRole("heading", { name: "Ремонт", exact: true }).waitFor();
+  await page
+    .getByRole("main")
+    .getByText(`Протокол №${failed.id}. Возврат в ремонт. Сбой под нагрузкой`, { exact: true })
+    .waitFor();
   assert.equal(await page.getByRole("button", { name: "Готов к выдаче", exact: true }).count(), 0);
   await move("quality_check");
   await page.reload();
@@ -107,6 +130,13 @@ try {
     };
     await choose("Осмотр после ремонта", success ? "Пройдено" : "Не пройдено");
     if (success) await choose("Функциональная проверка", "Пройдено");
+    else {
+      await modal.getByRole("button", { name: "Зафиксировать испытания", exact: true }).click();
+      await modal.getByText("Укажите причину возврата в ремонт").waitFor();
+      await modal
+        .getByLabel("Причина возврата в ремонт", { exact: true })
+        .fill("Сбой под нагрузкой");
+    }
     const [saved] = await Promise.all([
       waitPost(order + "/quality/"),
       modal.getByRole("button", { name: "Зафиксировать испытания", exact: true }).click(),

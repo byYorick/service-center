@@ -172,7 +172,12 @@ function Comparison({ onClose }: { onClose: () => void }) {
         onFinish={setQuery}
         style={{ marginBottom: 16 }}
       >
-        <Form.Item name="part" label="Номенклатура" rules={[{ required: true }]}>
+        <Form.Item
+          name="part"
+          label="Номенклатура"
+          rules={[{ required: true }]}
+          style={{ width: "min(360px, 100%)", marginBottom: 8 }}
+        >
           <EntitySelect entity="part" />
         </Form.Item>
         <Form.Item name="quantity" label="Количество" rules={[{ required: true }]}>

@@ -4899,6 +4899,15 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
         };
+        OrderNavigation: {
+            routes: {
+                [key: string]: string[];
+            };
+            blocked: {
+                [key: string]: string;
+            };
+            can_issue_with_debt: boolean;
+        };
         OrderPart: {
             readonly id: number;
             readonly lot: number;
@@ -6810,6 +6819,8 @@ export interface components {
             readonly issued_with_debt: boolean;
             readonly works: components["schemas"]["OrderWork"][];
             readonly parts: components["schemas"]["OrderPart"][];
+            readonly navigation: components["schemas"]["OrderNavigation"];
+            readonly receptionist_name: string;
             readonly available_transitions: string[];
             readonly works_total: string;
             readonly parts_total: string;
@@ -12609,6 +12620,7 @@ export interface operations {
         parameters: {
             query?: {
                 expected_on?: string;
+                order?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /** @description A page number within the paginated result set. */

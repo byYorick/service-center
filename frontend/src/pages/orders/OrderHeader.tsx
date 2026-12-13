@@ -1,6 +1,6 @@
 import { Button, Form, Input, Modal, Space, Tag, Typography } from "antd";
 import { notification } from "@/shared/feedback";
-import { useState } from "react";
+
 import { Link, useNavigate } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { useOpenWarrantyReturn } from "@/api/hooks/useOrders";
@@ -21,25 +21,31 @@ type WarrantyFormValues = {
 export function OrderHeader({
   order,
   showLoaners,
+  transitionTarget,
+  setTransitionTarget,
+  warrantyOpen,
+  setWarrantyOpen,
+  transitions,
+  canOpenWarranty,
+  onTransition,
 }: {
   order: RepairOrder;
   showLoaners: () => void;
+  transitionTarget: OrderStatus | null;
+  setTransitionTarget: (key: OrderStatus | null) => void;
+  warrantyOpen: boolean;
+  setWarrantyOpen: (value: boolean) => void;
+  transitions: OrderStatus[];
+  canOpenWarranty: boolean;
+  onTransition: (key: OrderStatus) => void;
 }) {
   const readonly = Boolean(order.is_readonly);
   const navigate = useNavigate();
   const { role, permissions } = useAuth();
 
-  const canOpenWarranty = role === "admin" || role === "receptionist";
-
   const showIssueQueue = canIssueOrders(role, permissions);
   const openWarranty = useOpenWarrantyReturn();
-  const [transitionTarget, setTransitionTarget] = useState<OrderStatus | null>(null);
-  const [warrantyOpen, setWarrantyOpen] = useState(false);
   const [warrantyForm] = Form.useForm<WarrantyFormValues>();
-  const transitions = (order.available_transitions ?? []).filter(
-    (status): status is OrderStatus => status in ORDER_STATUS_LABELS,
-  );
-
   return (
     <>
       <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
@@ -114,9 +120,11 @@ export function OrderHeader({
                 setTransitionTarget(toStatus);
               }}
             >
-              {ORDER_TRANSITION_ACTION_LABELS[toStatus] ??
-                ORDER_STATUS_LABELS[toStatus] ??
-                toStatus}
+              {toStatus === "issued" && order.navigation.can_issue_with_debt
+                ? "Выдать с долгом"
+                : (ORDER_TRANSITION_ACTION_LABELS[toStatus] ??
+                  ORDER_STATUS_LABELS[toStatus] ??
+                  toStatus)}
             </Button>
           ))}
         </Space>
@@ -170,6 +178,7 @@ export function OrderHeader({
           transitionTarget={transitionTarget}
           setTransitionTarget={setTransitionTarget}
           showLoaners={showLoaners}
+          onTransition={onTransition}
         />
       )}
     </>

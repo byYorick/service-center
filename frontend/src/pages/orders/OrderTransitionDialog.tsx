@@ -20,11 +20,13 @@ export function OrderTransitionDialog({
   transitionTarget,
   setTransitionTarget,
   showLoaners,
+  onTransition,
 }: {
   order: RepairOrder;
   transitionTarget: OrderStatus;
   setTransitionTarget: (s: OrderStatus | null) => void;
   showLoaners: () => void;
+  onTransition: (key: OrderStatus) => void;
 }) {
   const { hasPermission } = useAuth();
   const canIssueWithDebt = hasPermission(PERM_CLOSE_ORDER_WITH_DEBT);
@@ -106,6 +108,7 @@ export function OrderTransitionDialog({
             issued_with_debt: issuingWithDebt,
           });
           notification.success({ message: "Статус изменён" });
+          onTransition(transitionTarget);
           setTransitionTarget(null);
           setIssuedWithDebt(false);
           if (transitionTarget === "issued") {

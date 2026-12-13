@@ -71,6 +71,13 @@ export function ProtocolForm({
               notification.error({ message: "Зафиксируйте результат хотя бы одного испытания" });
               return;
             }
+            const failures = rows.filter((row) => row.status === "fail");
+            if (failures.length && !failures.some((row) => row.note?.trim())) {
+              const name: ["results", string, "note"] = ["results", failures[0].item_code, "note"];
+              form.setFields([{ name, errors: ["Укажите причину возврата в ремонт"] }]);
+              form.scrollToField(name, { focus: true });
+              return;
+            }
             const protocol = await save.mutateAsync({ template: template.id, results: rows });
             notification.success({
               message:
@@ -155,8 +162,19 @@ export function ProtocolForm({
                   }
                 </Form.Item>
               )}
-              <Form.Item name={["results", item.code, "note"]} label="Комментарий">
-                <Input.TextArea rows={2} maxLength={500} />
+              <Form.Item noStyle shouldUpdate>
+                {({ getFieldValue }) => (
+                  <Form.Item
+                    name={["results", item.code, "note"]}
+                    label={
+                      getFieldValue(["results", item.code, "status"]) === "fail"
+                        ? "Причина возврата в ремонт"
+                        : "Комментарий"
+                    }
+                  >
+                    <Input.TextArea rows={2} maxLength={500} />
+                  </Form.Item>
+                )}
               </Form.Item>
             </Card>
           ))}

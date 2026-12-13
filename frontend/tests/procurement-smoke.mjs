@@ -77,7 +77,10 @@ try {
     items: [{ part: fixture.part, requirement: requirement.id, quantity: "3", offer: saved.id }],
   });
   const path = `/purchase-requests/${plan.id}/`;
-  await page.goto(origin + "/procurement?tab=requests");
+  await page.goto(origin + "/orders/" + order.id);
+  await page.getByRole("button", { name: "Этап Ожидание запчастей", exact: true }).click();
+  await page.getByRole("link", { name: "Заявки и поставки по заказу" }).click();
+  await page.waitForURL(origin + "/procurement?tab=requests&order=" + order.id);
   const row = page.getByRole("row").filter({ hasText: supplier.name });
   await row.getByRole("button", { name: "Подтвердить", exact: true }).click();
   const [confirmed] = await Promise.all([
@@ -153,9 +156,14 @@ try {
 
   async function selectEntity(dialog, label, query) {
     const picker = dialog.getByLabel(label, { exact: true });
-    await picker.click();
+    await picker.press("ArrowDown");
     await picker.fill(query);
-    await page.locator(".ant-select-item-option-content").filter({ hasText: query }).click();
+    await page
+      .locator(
+        ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content:visible",
+      )
+      .filter({ hasText: query })
+      .click();
   }
 
   async function get(path) {

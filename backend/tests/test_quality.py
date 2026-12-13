@@ -30,7 +30,7 @@ BASE = "/api/v1"
 
 def _checks(status="pass"):
     return [
-        {"item_code": "visual", "status": status},
+        {"item_code": "visual", "status": status, "note": "Сбой" if status == "fail" else ""},
         {"item_code": "functional", "status": "pass", "measured": "0", "unit": "В"},
     ]
 
@@ -90,6 +90,21 @@ def test_failed_protocol_returns_order_and_current_pass_required_for_ready_and_i
     assert _send(api, url, "ready").data["code"] == "quality_pass_required"
     assert _send(api, url, "in_repair").data["code"] == "quality_fail_required"
     template = _basic()
+    navigation = api.get(url).data["navigation"]
+    assert "ready" in navigation["blocked"]
+    assert "in_repair" in navigation["routes"]["quality_check"]
+    missing = api.post(
+        url + "quality/",
+        {
+            "template": template.pk,
+            "results": [{"item_code": "visual", "status": "fail", "note": "  "}],
+        },
+        format="json",
+    )
+    assert missing.status_code == 400 and missing.data["code"] == "quality_return_reason"
+    assert not order.quality_protocols.exists()
+    order.refresh_from_db()
+    assert order.status == OrderStatus.QUALITY_CHECK
     failed = api.post(
         url + "quality/",
         {
@@ -105,6 +120,7 @@ def test_failed_protocol_returns_order_and_current_pass_required_for_ready_and_i
     order.refresh_from_db()
     assert order.status == OrderStatus.IN_REPAIR
     assert str(failed.data["id"]) in order.status_changes.last().comment
+    assert "Нужна повторная проверка" in order.status_changes.last().comment
     assert _send(api, url, "quality_check").status_code == 200
     assert _send(api, url, "ready").data["code"] == "quality_pass_required"
     passed = api.post(

@@ -488,14 +488,51 @@ def available_transitions(
     **context: object,
 ) -> list[str]:
     """Список целевых статусов, проходящих TRANSITIONS и предусловия."""
-    result: list[str] = []
-    for to_status in TRANSITIONS.get(order.status, []):
+    return [
+        target for target, reason in transition_checks(order, user, **context).items() if not reason
+    ]
+
+
+def transition_checks(order: RepairOrder, user: User, **context: object) -> dict[str, str]:
+    """Причина первого отказа для каждой дуги. При записи проверяем заново под блокировкой."""
+    result = {}
+    for target in TRANSITIONS.get(order.status, []):
         try:
-            _run_preconditions(order=order, to_status=to_status, user=user, context=context)
-        except BusinessRuleViolation:
-            continue
-        result.append(to_status)
+            _run_preconditions(order=order, to_status=target, user=user, context=context)
+        except BusinessRuleViolation as exc:
+            result[target] = exc.detail
+        else:
+            result[target] = ""
     return result
+
+
+def order_navigation(order: RepairOrder, user: User) -> dict:
+    if not user.has_perm("orders.change_repairorder"):
+        checks = dict.fromkeys(TRANSITIONS[order.status], "Нет прав на смену статуса.")
+    else:
+        checks = transition_checks(order, user)
+    debt_exception = False
+    if (
+        checks.get(OrderStatus.ISSUED)
+        and user.has_perm("orders.change_repairorder")
+        and user.has_perm("orders.close_order_with_debt")
+    ):
+        try:
+            _run_preconditions(
+                order=order,
+                to_status=OrderStatus.ISSUED,
+                user=user,
+                context={"issued_with_debt": True},
+            )
+        except BusinessRuleViolation:
+            pass
+        else:
+            debt_exception = True
+    return {
+        "routes": TRANSITIONS,
+        "blocked": {target: reason for target, reason in checks.items() if reason},
+        "can_issue_with_debt": debt_exception,
+    }
 
 
 @transaction.atomic

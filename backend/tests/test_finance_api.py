@@ -309,6 +309,11 @@ def test_issue_with_debt_requires_flag_and_permission(api: APIClient, finance_pe
     assert still.data["code"] == "outstanding_debt"
 
     admin = make_admin(username="adm-debt")
+    url = f"/api/v1/orders/{order.pk}/"
+    detail = api.get(url, **_auth(user)).data
+    assert "issued" in detail["navigation"]["blocked"]
+    assert not detail["navigation"]["can_issue_with_debt"]
+    assert api.get(url, **_auth(admin)).data["navigation"]["can_issue_with_debt"]
     ok = api.post(
         f"/api/v1/orders/{order.pk}/transition/",
         {

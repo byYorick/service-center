@@ -90,7 +90,9 @@ function DeficitPanel({ onOrder }: { onOrder?: (row: Deficit) => void }) {
 
 function RequestsPanel({ editable, canCreate }: { editable: boolean; canCreate: boolean }) {
   const [page, setPage] = useState(1);
-  const list = useProcurementList("/purchase-requests/", { page });
+  const [params, setParams] = useSearchParams();
+  const order = params.get("order") || undefined;
+  const list = useProcurementList("/purchase-requests/", { page, order });
   const mutation = usePurchaseRequestMutation();
   const [receipt, setReceipt] = useState<Request>();
   const [cancel, setCancel] = useState<Request>();
@@ -106,6 +108,17 @@ function RequestsPanel({ editable, canCreate }: { editable: boolean; canCreate: 
   }
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
+      {order && (
+        <Tag
+          closable
+          onClose={() => {
+            setPage(1);
+            setParams({ tab: "requests" });
+          }}
+        >
+          Заявки по заказу #{order}
+        </Tag>
+      )}
       {list.error && <Alert type="error" message={getApiErrorDetail(list.error)} />}
       <Table<Request>
         rowKey="id"

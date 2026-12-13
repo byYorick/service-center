@@ -81,6 +81,14 @@ def _get_outcome(*, template: TestTemplate, results: list[dict], user: User) -> 
                 )
     outcomes = {row["status"] for row in results}
     if ResultOutcome.FAIL in outcomes:
+        if not any(
+            row.get("note", "").strip() for row in results if row["status"] == ResultOutcome.FAIL
+        ):
+            raise quality_error(
+                "quality_return_reason",
+                "Укажите причину возврата в ремонт в непройденной проверке.",
+                400,
+            )
         return ProtocolOutcome.FAIL
     required = {item["code"] for item in template.items if item["required"]}
     if not required <= provided or ResultOutcome.PASS not in outcomes:
@@ -138,12 +146,17 @@ def record_protocol(
     )
     TestResult.objects.bulk_create([TestResult(protocol=protocol, **row) for row in results])
     if outcome == ProtocolOutcome.FAIL:
+        reasons = [
+            row["note"].strip()
+            for row in results
+            if row["status"] == ResultOutcome.FAIL and row.get("note", "").strip()
+        ]
         orders.transition(
             order=order,
             to_status=OrderStatus.IN_REPAIR,
             user=user,
             quality_protocol_id=protocol.pk,
-            comment=f"Протокол №{protocol.pk}: проверка не пройдена",
+            comment=f"Протокол №{protocol.pk}. Возврат в ремонт. " + " · ".join(reasons),
         )
     return protocol
 

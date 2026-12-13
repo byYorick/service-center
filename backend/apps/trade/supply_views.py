@@ -110,6 +110,7 @@ class SupplierOfferViewSet(
 
 
 class RequestFilter(django_filters.FilterSet):
+    order = django_filters.NumberFilter(field_name="items__requirement__order_id", distinct=True)
     supplier = django_filters.NumberFilter(field_name="supplier_id")
 
     class Meta:
