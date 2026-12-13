@@ -7,6 +7,11 @@ import {
 } from "@/api/hooks/useEquipment";
 import type { ListQueryParams } from "@/api/listParams";
 
+import { readStorageLocation } from "@/api/hooks/useStorageLocations";
+import { useWarehouses } from "@/api/hooks/useWarehouses";
+import { useScanField } from "@/components/ScannerListener/useScanField";
+import { notification } from "@/shared/feedback";
+
 function labelOf(row: EquipmentLists[keyof EquipmentLists]) {
   if ("manufacturer" in row) return `${row.manufacturer} ${row.name}`;
   if ("pcb_code" in row)
@@ -41,20 +46,42 @@ export function EquipmentSelect({
   const selected = useEquipmentOption(path, needsOption && !selectedLabel ? value : undefined);
   const label = selectedLabel ?? (selected.data ? labelOf(selected.data) : null);
   if (needsOption && label) options.push({ value, label });
+  const scanLocation = path === "orders/device-locations" && !disabled;
+  const warehouses = useWarehouses();
+  const scanRef = useScanField(
+    "location",
+    async ({ id: locationId }) => {
+      const row = await readStorageLocation(locationId);
+      if (
+        !["shelf", "cell"].includes(row.kind) ||
+        !warehouses.data?.results.find(
+          (warehouse) => warehouse.id === row.warehouse && warehouse.kind === "service_main",
+        )
+      ) {
+        notification.warning({ message: "Адрес не подходит для хранения принятого оборудования" });
+        return;
+      }
+      setSearch("");
+      onChange?.(row.id);
+    },
+    scanLocation,
+  );
   return (
-    <Select<number>
-      id={id}
-      value={value ?? undefined}
-      onChange={(next) => onChange?.(next ?? null)}
-      disabled={disabled}
-      loading={list.isFetching}
-      options={options}
-      placeholder={placeholder ?? "Не указано"}
-      allowClear
-      showSearch
-      onSearch={setSearch}
-      filterOption={false}
-      style={{ width: "100%" }}
-    />
+    <div ref={scanRef} data-scan-target={scanLocation ? "lookup" : undefined}>
+      <Select<number>
+        id={id}
+        value={value ?? undefined}
+        onChange={(next) => onChange?.(next ?? null)}
+        disabled={disabled}
+        loading={list.isFetching}
+        options={options}
+        placeholder={placeholder ?? "Не указано"}
+        allowClear
+        showSearch
+        onSearch={setSearch}
+        filterOption={false}
+        style={{ width: "100%" }}
+      />
+    </div>
   );
 }

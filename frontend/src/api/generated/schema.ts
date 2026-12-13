@@ -608,6 +608,22 @@ export interface paths {
         patch: operations["v1_fault_codes_partial_update"];
         trace?: never;
     };
+    "/api/v1/global-search/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_global_search_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/": {
         parameters: {
             query?: never;
@@ -2679,6 +2695,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supplier-offers/compare-baskets/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_supplier_offers_compare_baskets_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/suppliers/": {
         parameters: {
             query?: never;
@@ -3014,11 +3046,11 @@ export interface components {
         };
         /**
          * @description * `enough` - enough
-         *     * `shortfall` - shortfall
          *     * `unknown` - unknown
+         *     * `shortfall` - shortfall
          * @enum {string}
          */
-        AvailabilityEnum: "enough" | "shortfall" | "unknown";
+        AvailabilityEnum: "enough" | "unknown" | "shortfall";
         AvgRepairTimeReport: {
             results: components["schemas"]["AvgRepairTimeRow"][];
         };
@@ -3026,6 +3058,43 @@ export interface components {
             device_kind: string;
             orders_count: number;
             avg_days: string;
+        };
+        BasketQuote: {
+            supplier: number;
+            supplier_name: string;
+            currency: string;
+            lines: components["schemas"]["BasketQuoteLine"][];
+            missing: number[];
+            /** Format: decimal */
+            goods_total: string;
+            /** Format: decimal */
+            delivery_cost: string | null;
+            /** Format: decimal */
+            total: string | null;
+            lead_days: number | null;
+            at_risk: boolean;
+        };
+        BasketQuoteLine: {
+            part: number;
+            part_article: string;
+            offer: number;
+            vendor_sku: string;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            goods_total: string;
+            availability: components["schemas"]["AvailabilityEnum"];
+            fresh: boolean;
+            lead_days: number | null;
+        };
+        BasketRequest: {
+            items: components["schemas"]["BasketRequestItem"][];
+        };
+        BasketRequestItem: {
+            /** Format: int64 */
+            part: number;
+            /** Format: decimal */
+            quantity: string;
         };
         BelowMinStockReport: {
             results: components["schemas"]["BelowMinStockRow"][];
@@ -3037,6 +3106,9 @@ export interface components {
             quantity: string;
             min_stock: string;
             deficit: string;
+            available_quantity: string;
+            reserved_quantity: string;
+            available_deficit: string;
         };
         /** @enum {unknown} */
         BlankEnum: "";
@@ -3658,6 +3730,12 @@ export interface components {
             /** Format: decimal */
             target: string;
             /** Format: decimal */
+            issued: string;
+            /** Format: decimal */
+            quarantine: string;
+            /** Format: decimal */
+            minimum_shortage: string;
+            /** Format: decimal */
             physical: string;
             /** Format: decimal */
             available: string;
@@ -3896,6 +3974,12 @@ export interface components {
             source?: string;
             /** Format: date */
             source_date?: string | null;
+        };
+        GlobalSearch: {
+            orders: components["schemas"]["SearchHit"][];
+            parts: components["schemas"]["SearchHit"][];
+            locations: components["schemas"]["SearchHit"][];
+            equipment: components["schemas"]["SearchHit"][];
         };
         GrossMarginReport: {
             directions: components["schemas"]["MarginDirectionRow"][];
@@ -4508,6 +4592,8 @@ export interface components {
             owner_name: string | null;
             /** Format: decimal */
             quantity: string;
+            /** Format: decimal */
+            available_quantity: string;
         };
         LotPlacement: {
             warehouse_id: number;
@@ -6873,6 +6959,12 @@ export interface components {
             url: string;
             barcode: string;
         };
+        SearchHit: {
+            id: number;
+            title: string;
+            detail: string;
+            url: string;
+        };
         /**
          * @description * `purchase` - Закупка
          *     * `teardown` - Разборка
@@ -7091,6 +7183,11 @@ export interface components {
             /** Format: decimal */
             quarantine_quantity: string;
             below_min: boolean;
+            below_available_min: boolean;
+            /** Format: decimal */
+            available_deficit: string | null;
+            /** Format: decimal */
+            consignment_quantity: string;
             unit_cost_avg?: string | null;
         };
         StockTransfer: {
@@ -9072,6 +9169,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FaultCode"];
+                };
+            };
+        };
+    };
+    v1_global_search_retrieve: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlobalSearch"];
                 };
             };
         };
@@ -11748,6 +11866,7 @@ export interface operations {
     v1_parts_list: {
         parameters: {
             query?: {
+                available_only?: boolean;
                 category?: number;
                 identifier?: string;
                 is_active?: boolean;
@@ -11766,6 +11885,7 @@ export interface operations {
                 parameter_value?: string;
                 /** @description A search term. */
                 search?: string;
+                stock_location?: number;
             };
             header?: never;
             path?: never;
@@ -13327,10 +13447,12 @@ export interface operations {
                 category?: number;
                 condition?: string;
                 location?: number;
+                only_below_available_min?: boolean;
                 only_below_min?: boolean;
                 owner?: string;
                 page?: number;
                 page_size?: number;
+                part?: number;
                 search?: string;
                 warehouse?: number;
             };
@@ -13800,6 +13922,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedOfferComparisonList"];
+                };
+            };
+        };
+    };
+    v1_supplier_offers_compare_baskets_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BasketRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BasketRequest"];
+                "multipart/form-data": components["schemas"]["BasketRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BasketQuote"][];
                 };
             };
         };

@@ -86,6 +86,7 @@ jobs:
           cp .env.example .env
           docker compose config --quiet
           docker compose -f docker-compose.dev.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.ocr.yml config --quiet
       - name: Start clean stack
         run: |
           docker compose up --build --wait --wait-timeout 120
@@ -130,6 +131,13 @@ jobs:
           CHROMIUM_EXECUTABLE="$(command -v chromium || command -v google-chrome)"
           export CHROMIUM_EXECUTABLE
           node frontend/tests/electronics-smoke.mjs
+      - name: Check scheduled backup and restart
+        run: |
+          scheduled="$(mktemp -d)"
+          mkdir "$scheduled/second"
+          BACKUP_DIR="$scheduled/primary" BACKUP_COPY_DIR="$scheduled/second" BACKUP_MIN_FREE_MIB=0 make backup-scheduled
+          diff -r "$scheduled/primary"/full_* "$scheduled/second"/full_*
+          curl --fail http://localhost/api/v1/health/
       - name: Check backup and isolated restore
         run: |
           make backup-smoke
@@ -161,6 +169,8 @@ jobs:
           started="$(date +%s)"
           bundle="$(make --no-print-directory backup-full)"
           echo "Бэкап на стенде занял $(($(date +%s) - started)) с."
+          test -d "$bundle"
+          printf '%s\n' "$bundle" > "$RUNNER_TEMP/sc-verified-bundle"
           restored="$(mktemp -d)"
           started="$(date +%s)"
           make restore-full FILE="$bundle" RESTORE_DB=ci_restore_full RESTORE_MEDIA_DIR="$restored/media"
@@ -191,6 +201,8 @@ jobs:
             echo "Повреждённый комплект создал базу данных" >&2
             exit 1
           fi
+      - name: Open files through the restored application
+        run: ./scripts/check_restored_app.sh "$(cat "$RUNNER_TEMP/sc-verified-bundle")"
       - name: Check HTTPS and secure refresh cookie
         run: |
           export TLS_CERT_DIR="$(mktemp -d)"

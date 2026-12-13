@@ -1,5 +1,7 @@
 export const CATALOG_FILTER_KEYS = [
   "identifier",
+  "available_only",
+  "stock_location",
   "manufacturer",
   "package",
   "parameter",

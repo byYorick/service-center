@@ -1,10 +1,13 @@
 import { Select } from "antd";
 import { useState } from "react";
 import {
+  readStorageLocation,
   useStorageLocation,
   useStorageLocations,
   type StorageLocation,
 } from "@/api/hooks/useStorageLocations";
+import { useScanField } from "@/components/ScannerListener/useScanField";
+import { notification } from "@/shared/feedback";
 import { LOCATION_STORAGE_KINDS } from "./storageLocationLabels";
 
 type Props = {
@@ -48,20 +51,36 @@ export function StorageLocationSelect({
       label: `${item.warehouse_name} / ${item.code} — ${item.name}`,
     }));
 
+  const scanRef = useScanField("location", async ({ id: locationId }) => {
+    const row = await readStorageLocation(locationId);
+    if (
+      (warehouse && row.warehouse !== warehouse) ||
+      row.id === exclude ||
+      !allowedKinds.includes(row.kind)
+    ) {
+      notification.warning({ message: "Адрес не подходит для операции" });
+      return;
+    }
+    setSearch("");
+    onChange?.(row.id);
+  });
+
   return (
-    <Select<number>
-      id={id}
-      aria-label={label}
-      value={value}
-      onChange={onChange}
-      showSearch
-      onSearch={setSearch}
-      filterOption={false}
-      allowClear
-      placeholder={placeholder}
-      loading={list.isFetching}
-      options={options}
-      style={{ width: "100%", minWidth: 200 }}
-    />
+    <div ref={scanRef} data-scan-target="lookup">
+      <Select<number>
+        id={id}
+        aria-label={label}
+        value={value}
+        onChange={onChange}
+        showSearch
+        onSearch={setSearch}
+        filterOption={false}
+        allowClear
+        placeholder={placeholder}
+        loading={list.isFetching}
+        options={options}
+        style={{ width: "100%", minWidth: 200 }}
+      />
+    </div>
   );
 }

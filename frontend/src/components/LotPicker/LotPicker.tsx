@@ -11,6 +11,8 @@ import { LOT_CONDITION_LABELS } from "@/shared/labels";
 import { formatMoney } from "@/shared/money";
 import { PERM_VIEW_COST } from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
+import { SCAN_FIELD_EVENT, useScanField } from "@/components/ScannerListener/useScanField";
+import { notification } from "@/shared/feedback";
 
 export type LotAllocation = {
   lot_id: number;
@@ -104,6 +106,19 @@ export function LotPicker({
   );
 
   const lots = useMemo(() => lotsQuery.data?.results ?? [], [lotsQuery.data?.results]);
+  const scanRef = useScanField(
+    "lot",
+    ({ id }) => {
+      const lot = lots.find((row) => row.id === id);
+      if (!lot || !isPositiveQuantity(quantity) || new Decimal(quantity).gt(lot.balance)) {
+        notification.warning({ message: "Партия или количество не подходят для выбранного среза" });
+        return;
+      }
+      setManualQty({ [id]: quantity });
+      setMode("manual");
+    },
+    !disabled && Boolean(partId && warehouseId),
+  );
   const anchorLotId = lots[0]?.id;
 
   const previewQuery = useLotPickPreview(
@@ -263,6 +278,18 @@ export function LotPicker({
 
   return (
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+      <div ref={scanRef} data-scan-target="lookup">
+        <Input.Search
+          aria-label="Штрихкод партии"
+          placeholder="Штрихкод партии"
+          disabled={disabled || !partId || !warehouseId}
+          onSearch={(code) =>
+            scanRef.current?.dispatchEvent(
+              new CustomEvent(SCAN_FIELD_EVENT, { detail: code.trim() }),
+            )
+          }
+        />
+      </div>
       <Radio.Group
         disabled={disabled}
         value={mode}

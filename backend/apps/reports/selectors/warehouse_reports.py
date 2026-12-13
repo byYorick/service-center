@@ -28,6 +28,7 @@ from apps.reports.selectors.common import (
     qty,
 )
 from apps.warehouse.models import MovementKind, StockLot, StockMovement
+from apps.warehouse.selectors import replenishment_warehouse, stock_by_part
 
 if TYPE_CHECKING:
     from apps.clients.models import Warehouse
@@ -61,6 +62,9 @@ class BelowMinStockRow:
     article: str
     name: str
     quantity: Decimal
+    available_quantity: Decimal
+    reserved_quantity: Decimal
+    available_deficit: Decimal
     min_stock: Decimal
     deficit: Decimal
 
@@ -186,33 +190,27 @@ def stock_balances(*, warehouse: Warehouse | None = None) -> StockBalancesReport
 
 
 def below_min_stock(*, warehouse: Warehouse | None = None) -> list[BelowMinStockRow]:
-    """Номенклатура с остатком сервиса ниже min_stock."""
-    qs = StockMovement.objects.filter(owner__isnull=True)
-    if warehouse is not None:
-        qs = qs.filter(warehouse=warehouse)
-
-    rows = (
-        qs.values("lot__part_id", "lot__part__article", "lot__part__name", "lot__part__min_stock")
-        .annotate(quantity=Coalesce(Sum("quantity"), _ZERO_Q))
-        .order_by("lot__part__article")
-    )
-    result: list[BelowMinStockRow] = []
-    for row in rows:
-        quantity = qty(row["quantity"])
-        min_stock = qty(row["lot__part__min_stock"])
-        if quantity >= min_stock:
-            continue
-        result.append(
-            BelowMinStockRow(
-                part_id=row["lot__part_id"],
-                article=row["lot__part__article"],
-                name=row["lot__part__name"],
-                quantity=quantity,
-                min_stock=min_stock,
-                deficit=qty(min_stock - quantity),
-            )
+    """Активная номенклатура со свободным собственным остатком ниже минимума."""
+    warehouse = warehouse if warehouse is not None else replenishment_warehouse()
+    if warehouse is None:
+        return []
+    return [
+        BelowMinStockRow(
+            part_id=row.part.pk,
+            article=row.part.article,
+            name=row.part.name,
+            quantity=qty(row.quantity),
+            min_stock=qty(row.min_stock),
+            deficit=qty(max(ZERO_QTY, row.min_stock - row.quantity)),
+            available_quantity=qty(row.available_quantity),
+            reserved_quantity=qty(row.reserved_quantity),
+            available_deficit=qty(row.available_shortage),
         )
-    return result
+        for row in sorted(
+            stock_by_part(warehouse=warehouse, owner=None, only_below_available_min=True),
+            key=lambda row: row.part.article,
+        )
+    ]
 
 
 def count_below_min_stock(*, warehouse: Warehouse | None = None) -> int:

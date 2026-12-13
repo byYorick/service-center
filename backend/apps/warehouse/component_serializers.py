@@ -187,6 +187,9 @@ class ComponentUpdateSerializer(serializers.Serializer):
 
 
 class ComponentFilterSerializer(serializers.Serializer):
+    available_only = serializers.BooleanField(required=False)
+    stock_location = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
+
     parameter = serializers.SlugField(required=False, max_length=64)
     parameter_min = serializers.CharField(required=False, max_length=65)
     parameter_max = serializers.CharField(required=False, max_length=65)

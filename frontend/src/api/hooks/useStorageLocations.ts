@@ -25,11 +25,15 @@ export function useStorageLocations(params?: ListQueryParams, enabled = true) {
   });
 }
 
+export async function readStorageLocation(id: number) {
+  return (await apiClient.get<StorageLocation>(`/storage-locations/${id}/`)).data;
+}
+
 export function useStorageLocation(id?: number) {
   return useQuery({
     queryKey: keys.storageLocations.detail(id ?? 0),
     enabled: Boolean(id),
-    queryFn: async () => (await apiClient.get<StorageLocation>(`/storage-locations/${id}/`)).data,
+    queryFn: () => readStorageLocation(id ?? 0),
   });
 }
 

@@ -320,7 +320,27 @@ class PartViewSet(viewsets.ModelViewSet):
             filters = ComponentFilterSerializer(data=self.request.query_params)
             filters.is_valid(raise_exception=True)
             filtered = component_selectors.filter_parameter(filtered, filters.validated_data)
+            available = filters.validated_data.get("available_only", False)
+            location_id = filters.validated_data.get("stock_location")
+            if available or location_id is not None:
+                self.check_stock_filter_permission()
+                location = (
+                    get_object_or_404(StorageLocation, pk=location_id) if location_id else None
+                )
+                lots = selectors.filter_lots(
+                    location=location,
+                    available_only=available,
+                    only_positive=True,
+                    owner=None if available else selectors.OWNER_ANY,
+                )
+                filtered = filtered.filter(pk__in=lots.order_by().values("part_id"))
+
         return apply_catalog_active_filter(filtered, self.request)
+
+    def check_stock_filter_permission(self):
+        permission = CanViewStockLot()
+        if not permission.has_permission(self.request, self):
+            self.permission_denied(self.request, message=permission.message)
 
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = PartWriteSerializer(data=request.data)
@@ -581,10 +601,12 @@ class StockViewSet(viewsets.ViewSet):
     @extend_schema(
         parameters=[
             OpenApiParameter("warehouse", int, required=False),
+            OpenApiParameter("part", int, required=False),
             OpenApiParameter("owner", str, required=False),
             OpenApiParameter("condition", str, required=False),
             OpenApiParameter("category", int, required=False),
             OpenApiParameter("only_below_min", bool, required=False),
+            OpenApiParameter("only_below_available_min", bool, required=False),
             OpenApiParameter("search", str, required=False),
             OpenApiParameter("page", int, required=False),
             OpenApiParameter("page_size", int, required=False),
@@ -598,22 +620,37 @@ class StockViewSet(viewsets.ViewSet):
         location = _location_param(request, warehouse)
         owner = _parse_owner_query(request)
         condition = request.query_params.get("condition") or None
+        part_raw = request.query_params.get("part")
+        part_filter = drf_serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+        part_ids = [part_filter.run_validation(part_raw)] if part_raw else None
         category_raw = request.query_params.get("category")
         category_id = int(category_raw) if category_raw else None
         only_below_min = _parse_bool(request.query_params.get("only_below_min"), default=False)
+        only_below_available_min = _parse_bool(
+            request.query_params.get("only_below_available_min"), default=False
+        )
+        if only_below_available_min and warehouse is None and location is None:
+            warehouse = selectors.replenishment_warehouse()
+        if only_below_available_min and owner is selectors.OWNER_ANY:
+            owner = None
         search = request.query_params.get("search", "")
         can_cost = user_can_view_cost(request.user)
 
+        can_filter_min = owner is None and (warehouse is not None or location is not None)
         rows = selectors.stock_by_part(
             warehouse=warehouse,
             owner=owner,
             only_below_min=only_below_min,
+            only_below_available_min=only_below_available_min,
             condition=condition,
             category_id=category_id,
             search=search,
+            part_ids=part_ids,
             with_cost_avg=can_cost,
             location=location,
         )
+        if only_below_available_min and not can_filter_min:
+            rows = []
         value = selectors.stock_value(warehouse=warehouse, location=location) if can_cost else None
 
         payload = []
@@ -630,6 +667,15 @@ class StockViewSet(viewsets.ViewSet):
                 "quarantine_quantity": row.quarantine_quantity,
                 "min_stock": row.min_stock,
                 "below_min": row.quantity < row.min_stock,
+                "below_available_min": row.part.is_active
+                and bool(row.available_shortage)
+                and (owner is None or owner is selectors.OWNER_ANY),
+                "available_deficit": (
+                    row.available_shortage
+                    if owner is None or owner is selectors.OWNER_ANY
+                    else None
+                ),
+                "consignment_quantity": row.consignment_quantity,
                 "unit_cost_avg": (
                     f"{row.unit_cost_avg:.2f}"
                     if can_cost and row.unit_cost_avg is not None

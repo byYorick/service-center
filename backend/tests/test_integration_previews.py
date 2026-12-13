@@ -75,3 +75,27 @@ def test_marking_ocr_returns_candidates_without_changes(api_client, settings, mo
         ).status_code
         == 503
     )
+
+
+def test_marking_ocr_includes_short_smd_codes_and_returns_distinct_candidates(
+    api_client, settings, monkeypatch
+):
+    from apps.warehouse.services.components import update_component
+
+    first = PartFactory(sku="LM358")
+    second = PartFactory(sku="REG-45")
+    update_component(part_id=second.pk, data={"markings": ["AZ"]})
+    settings.OCR_TESSERACT_BIN = "/bin/true"
+    monkeypatch.setattr(
+        "apps.warehouse.services.recognition.subprocess.run",
+        lambda *args, **kwargs: CompletedProcess(args, 0, stdout=b"LM358 AZ\n", stderr=b""),
+    )
+    picture = BytesIO()
+    Image.new("RGB", (80, 40), "white").save(picture, format="PNG")
+    api_client.force_authenticate(make_admin())
+    response = api_client.post(
+        "/api/v1/marking-recognition/",
+        {"file": SimpleUploadedFile("mark.png", picture.getvalue())},
+    )
+    assert response.status_code == 200
+    assert {row["part"] for row in response.data["candidates"]} == {first.pk, second.pk}

@@ -1,4 +1,4 @@
-import { Input, Select, Space, Switch, Table, Tag, Typography } from "antd";
+import { Input, Select, Space, Switch, Table, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { Link } from "react-router-dom";
 import { usePartLots, useStock } from "@/api/hooks/useStock";
@@ -21,7 +21,16 @@ import { canOperateWarehouse, PERM_VIEW_COST } from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
 import { StorageLocationSelect } from "./StorageLocationSelect";
 
-const FILTER_KEYS = ["warehouse", "location", "owner", "condition", "category", "only_below_min"];
+const FILTER_KEYS = [
+  "part",
+  "warehouse",
+  "location",
+  "owner",
+  "condition",
+  "category",
+  "only_below_min",
+  "only_below_available_min",
+];
 
 function PartLotsExpand({
   partId,
@@ -120,13 +129,13 @@ export function StockPage() {
     { title: "Наименование", dataIndex: "name", key: "name", sorter: true },
     { title: "Ед.", dataIndex: "unit", key: "unit", width: 72 },
     {
-      title: "Остаток",
+      title: "Физически",
       dataIndex: "quantity",
       key: "quantity",
       render: (v: string) => formatQuantity(v),
     },
     {
-      title: "Доступно",
+      title: "Свободно своё",
       dataIndex: "available_quantity",
       key: "available_quantity",
       render: (v: string) => formatQuantity(v),
@@ -153,10 +162,16 @@ export function StockPage() {
       render: (v: string) => formatQuantity(v),
     },
     {
-      title: "Ниже мин.",
-      dataIndex: "below_min",
-      key: "below_min",
-      render: (v: boolean) => (v ? <Tag color="error">Да</Tag> : <Tag>Нет</Tag>),
+      title: "Не хватает до минимума",
+      dataIndex: "available_deficit",
+      key: "available_deficit",
+      render: (v: string | null) => (v == null ? "—" : formatQuantity(v)),
+    },
+    {
+      title: "Давальческие",
+      dataIndex: "consignment_quantity",
+      key: "consignment_quantity",
+      render: (v: string) => formatQuantity(v),
     },
     ...(canViewCost
       ? [
@@ -208,7 +223,7 @@ export function StockPage() {
         onPageChange={setPage}
         onOrderingChange={setOrdering}
         emptyText="Нет остатков"
-        rowClassName={(row) => (row.below_min ? "stock-row-below-min" : "")}
+        rowClassName={(row) => (row.below_available_min ? "stock-row-below-min" : "")}
         expandable={{
           expandedRowRender: (row) => (
             <PartLotsExpand
@@ -293,10 +308,12 @@ export function StockPage() {
             />
             <Space>
               <Switch
-                checked={params.filters.only_below_min === "true"}
-                onChange={(checked) => setFilter("only_below_min", checked ? "true" : null)}
+                checked={params.filters.only_below_available_min === "true"}
+                onChange={(checked) =>
+                  setFilter("only_below_available_min", checked ? "true" : null)
+                }
               />
-              <Typography.Text>Ниже минимума</Typography.Text>
+              <Typography.Text>Свободно ниже минимума</Typography.Text>
             </Space>
           </Space>
         }

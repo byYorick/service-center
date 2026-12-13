@@ -1,14 +1,13 @@
-# Пример crontab для ежедневного бэкапа Service Center.
-# Подставьте абсолютный путь к клону репозитория вместо /opt/service-center.
-#
-# Установка:
-#   crontab -e
-#   # вставить строку ниже (без ведущего # у расписания)
-#
-# Логи: перенаправьте вывод в файл или syslog по желанию оператора.
+# Пример crontab для полного бэкапа Service Center в согласованное окно обслуживания.
+# Подставьте каталог репозитория и существующий каталог на отдельном защищённом носителе.
+# При HTTPS укажите действительный адрес проверки и настройки Compose из docs/13-operations.md.
 
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+BACKUP_COPY_DIR=/mnt/service-center-backup/bundles
+BACKUP_KEEP_DAYS=30
+BACKUP_MIN_FREE_MIB=1024
+BACKUP_HEALTH_URL=http://localhost/api/v1/health/
 
-# Каждый день в 03:15 — дамп + ротация backup_*.sql старше 30 дней.
-15 3 * * * cd /opt/service-center && ./scripts/backup.sh >> /var/log/service-center-backup.log 2>&1
+# Ежедневный комплект PostgreSQL и медиа, проверка SHA-256 и возврат API в работу.
+15 3 * * * cd /opt/service-center && make backup-scheduled >> /var/log/service-center-backup.log 2>&1

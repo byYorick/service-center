@@ -35,6 +35,7 @@ def recognize(upload):
             capture_output=True,
             check=True,
             timeout=8,
+            env={"LANG": "C.UTF-8", "OMP_THREAD_LIMIT": "1"},
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise BusinessRuleViolation(
@@ -44,12 +45,14 @@ def recognize(upload):
             status_code=422,
         ) from exc
     text = completed.stdout[:4000].decode("utf-8", errors="replace").strip()
-    tokens = list(dict.fromkeys(re.findall(r"[A-Za-z0-9][A-Za-z0-9._/-]{2,63}", text.upper())))[:12]
-    results = []
-    for token in tokens:
-        matches = filter_identifier(Part.objects.filter(is_active=True), token).order_by("sku")[:10]
-        results.extend(
-            {"token": token, "part": part.pk, "sku": part.sku, "name": part.name}
-            for part in matches
-        )
-    return {"text": text, "source": "Tesseract · eng", "candidates": results[:30]}
+    marks = [line.strip() for line in text.upper().splitlines() if 2 <= len(line.strip()) <= 80]
+    tokens = re.findall(r"[A-Z0-9][A-Z0-9._/-]{1,63}", text.upper())
+    terms = list(dict.fromkeys([*marks, *tokens]))[:12]
+    candidates = {}
+    catalog = Part.objects.filter(is_active=True)
+    for term in terms:
+        for part in filter_identifier(catalog, term).order_by("sku")[:10]:
+            candidates.setdefault(
+                part.pk, {"token": term, "part": part.pk, "sku": part.sku, "name": part.name}
+            )
+    return {"text": text, "source": "Tesseract · eng", "candidates": list(candidates.values())[:30]}

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from decimal import Decimal
+
 from django.db.models import QuerySet, Sum
 
 from apps.warehouse.models import StockLot, StockMovement, StorageLocation
+from apps.warehouse.reservation_selectors import UNAVAILABLE_KINDS, active_reservations
 
 
 def location_contents(location: StorageLocation) -> QuerySet:
@@ -22,8 +25,8 @@ def location_contents(location: StorageLocation) -> QuerySet:
     )
 
 
-def lot_locations(lot: StockLot) -> QuerySet:
-    return (
+def lot_locations(lot: StockLot) -> list[dict]:
+    rows = (
         StockMovement.objects.filter(lot=lot)
         .values(
             "location_id",
@@ -38,3 +41,17 @@ def lot_locations(lot: StockLot) -> QuerySet:
         .filter(quantity__gt=0)
         .order_by("warehouse__name", "location__code", "owner_id")
     )
+    reserved = {
+        (row["location_id"], row["owner_id"]): row["quantity"]
+        for row in active_reservations(all_owners=True)
+        .filter(lot=lot)
+        .values("location_id", "owner_id")
+        .annotate(quantity=Sum("reserved"))
+    }
+    zero = Decimal("0")
+    result = []
+    for row in rows:
+        held = reserved.get((row["location_id"], row["owner_id"]), zero)
+        available = zero if row["location__kind"] in UNAVAILABLE_KINDS else row["quantity"] - held
+        result.append({**row, "available_quantity": available})
+    return result

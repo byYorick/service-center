@@ -1,4 +1,5 @@
 export const keys = {
+  globalSearch: (term: string) => ["global-search", term] as const,
   boardMap: {
     photos: (board: number) => ["board-map", board, "photos"] as const,
     image: (board: number, image: number) => ["board-map", board, image, "content"] as const,

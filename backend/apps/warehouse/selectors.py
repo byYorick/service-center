@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 from django.db.models import OuterRef, Q, QuerySet, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 
+from apps.clients.models import Warehouse, WarehouseKind
+from apps.warehouse.component_selectors import search_components
 from apps.warehouse.models import (
     LotSource,
     MovementKind,
@@ -27,7 +29,7 @@ from apps.warehouse.reservation_selectors import (
 )
 
 if TYPE_CHECKING:
-    from apps.clients.models import Client, Warehouse
+    from apps.clients.models import Client
 
 _REPAIR_ORDER_REF = re.compile(r"^repairorder:\d+$")
 _CLIENT_RETURN_REF = re.compile(r"^client_return:")
@@ -47,7 +49,12 @@ class PartStockRow:
     reserved_quantity: Decimal
     issued_quantity: Decimal
     quarantine_quantity: Decimal
+    consignment_quantity: Decimal
     unit_cost_avg: Decimal | None = None
+
+    @property
+    def available_shortage(self) -> Decimal:
+        return max(Decimal("0"), self.min_stock - self.available_quantity)
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +81,7 @@ def search_parts(
 
     term = (query or "").strip()
     if term:
-        qs = qs.filter(Q(article__icontains=term) | Q(name__icontains=term))
+        qs = search_components(qs, term)
     return qs.order_by("article")
 
 
@@ -262,11 +269,16 @@ def filter_lots(
     return qs
 
 
+def replenishment_warehouse() -> Warehouse | None:
+    return Warehouse.objects.filter(kind=WarehouseKind.SERVICE_MAIN, is_active=True).first()
+
+
 def stock_by_part(
     *,
     warehouse: Warehouse | None = None,
     owner: Client | None | object = _OWNER_ANY,
     only_below_min: bool = False,
+    only_below_available_min: bool = False,
     condition: str | None = None,
     category_id: int | None = None,
     search: str = "",
@@ -275,9 +287,15 @@ def stock_by_part(
     part_ids: list[int] | None = None,
 ) -> list[PartStockRow]:
     """Остатки, свёрнутые по номенклатуре."""
-    qs = StockMovement.objects.all()
+    catalog = Part.objects.all()
+    term = search.strip()
+    if term:
+        catalog = search_components(catalog, term)
+    if category_id is not None:
+        catalog = catalog.filter(category_id=category_id)
     if part_ids is not None:
-        qs = qs.filter(lot__part_id__in=part_ids)
+        catalog = catalog.filter(pk__in=part_ids)
+    qs = StockMovement.objects.filter(lot__part_id__in=catalog.values("pk"))
     if warehouse is not None:
         qs = qs.filter(warehouse=warehouse)
     if owner is not _OWNER_ANY:
@@ -289,17 +307,12 @@ def stock_by_part(
         qs = qs.filter(location=location)
     if condition is not None:
         qs = qs.filter(lot__condition=condition)
-    if category_id is not None:
-        qs = qs.filter(lot__part__category_id=category_id)
-
-    term = (search or "").strip()
-    if term:
-        qs = qs.filter(Q(lot__part__article__icontains=term) | Q(lot__part__name__icontains=term))
 
     rows = (
         qs.values("lot__part_id")
         .annotate(
             physical=Coalesce(Sum("quantity"), Value(Decimal("0"))),
+            consignment=Sum("quantity", filter=Q(owner__isnull=False), default=Decimal("0")),
             issued=Sum("quantity", filter=Q(location__kind=StorageLocationKind.REPAIR), default=0),
             quarantine=Sum(
                 "quantity", filter=Q(location__kind=StorageLocationKind.QUARANTINE), default=0
@@ -317,15 +330,17 @@ def stock_by_part(
         )
         .order_by("lot__part_id")
     )
-    part_ids = [row["lot__part_id"] for row in rows]
-    parts = {p.pk: p for p in Part.objects.filter(pk__in=part_ids)}
-
+    movements = {row["lot__part_id"]: row for row in rows}
+    scoped_parts = Q(pk__in=movements)
+    if only_below_available_min and location is None and condition is None:
+        scoped_parts |= Q(is_active=True, min_stock__gt=0)
+    parts = catalog.filter(scoped_parts).order_by("pk")
     holds = active_reservations(
         warehouse=warehouse,
         location=location,
         all_owners=owner is _OWNER_ANY,
         owner=None if owner is _OWNER_ANY else owner,
-    ).filter(lot__part_id__in=part_ids)
+    ).filter(lot__part_id__in=movements)
     if condition is not None:
         holds = holds.filter(lot__condition=condition)
     holds_by_part = {
@@ -355,24 +370,27 @@ def stock_by_part(
                 cost_avg_by_part[part_id] = (cost_sum / qty_sum).quantize(Decimal("0.01"))
 
     result: list[PartStockRow] = []
-    for row in rows:
-        part = parts[row["lot__part_id"]]
-        qty = row["physical"]
-        reserved, own_reserved = holds_by_part.get(part.pk, (Decimal("0"), Decimal("0")))
+    zero = Decimal("0")
+    for part in parts:
+        row = movements.get(part.pk, {})
+        qty = row.get("physical", zero)
+        reserved, own_reserved = holds_by_part.get(part.pk, (zero, zero))
+        item = PartStockRow(
+            part=part,
+            quantity=qty,
+            min_stock=part.min_stock,
+            available_quantity=row.get("available", zero) - own_reserved,
+            reserved_quantity=reserved,
+            issued_quantity=row.get("issued", zero),
+            quarantine_quantity=row.get("quarantine", zero),
+            consignment_quantity=row.get("consignment", zero),
+            unit_cost_avg=cost_avg_by_part.get(part.pk) if with_cost_avg else None,
+        )
+        if only_below_available_min and (not part.is_active or not item.available_shortage):
+            continue
         if only_below_min and qty >= part.min_stock:
             continue
-        result.append(
-            PartStockRow(
-                part=part,
-                quantity=qty,
-                min_stock=part.min_stock,
-                available_quantity=row["available"] - own_reserved,
-                reserved_quantity=reserved,
-                issued_quantity=row["issued"],
-                quarantine_quantity=row["quarantine"],
-                unit_cost_avg=cost_avg_by_part.get(part.pk) if with_cost_avg else None,
-            )
-        )
+        result.append(item)
     return result
 
 

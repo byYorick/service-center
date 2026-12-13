@@ -35,6 +35,8 @@ import {
   ROLE_LABELS,
 } from "@/shared/permissions";
 
+import { GlobalSearch } from "./GlobalSearch";
+
 const { Header, Sider, Content } = Layout;
 
 type MenuLeaf = {
@@ -438,6 +440,7 @@ export function AppLayout() {
           <Flex align="center" justify="space-between">
             <Breadcrumb items={breadcrumbsFor(location.pathname)} />
             <Flex align="center" gap="middle">
+              <GlobalSearch />
               <Flex align="center" gap="small">
                 <UserOutlined />
                 <Typography.Text>

@@ -1,0 +1,6 @@
+services:
+  api:
+    build:
+      target: with-ocr
+    environment:
+      OCR_TESSERACT_BIN: /usr/bin/tesseract

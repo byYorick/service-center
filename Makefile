@@ -1,4 +1,4 @@
-.PHONY: up up-dev down build migrate makemigrations superuser shell lint test api-types backup restore backup-smoke backup-full restore-full install-dev upgrade-smoke
+.PHONY: up up-dev down build migrate makemigrations superuser shell lint test api-types backup restore backup-smoke backup-full backup-scheduled restore-full install-dev upgrade-smoke
 
 COMPOSE = docker compose
 COMPOSE_DEV = docker compose -f docker-compose.dev.yml
@@ -73,6 +73,9 @@ backup-smoke:
 
 backup-full:
 	@python3 scripts/full_backup.py backup
+
+backup-scheduled:
+	@python3 scripts/backup_scheduled.py
 
 restore-full:
 	@python3 scripts/full_backup.py restore

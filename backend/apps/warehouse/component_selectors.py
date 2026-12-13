@@ -36,6 +36,20 @@ def component_detail(part: Part) -> dict[str, Any]:
     }
 
 
+def search_components(queryset: QuerySet, term: str) -> QuerySet:
+    markings = PartMarking.objects.filter(
+        part_id=OuterRef("pk"), key__contains=identifier_key(term)
+    )
+    return queryset.filter(
+        Q(article__icontains=term)
+        | Q(name__icontains=term)
+        | Q(sku__icontains=term)
+        | Q(mpn__icontains=term)
+        | Q(manufacturer__name__icontains=term)
+        | Exists(markings)
+    )
+
+
 def filter_identifier(queryset: QuerySet, identifier: str) -> QuerySet:
     markings = PartMarking.objects.filter(part_id=OuterRef("pk"), key=identifier_key(identifier))
     return queryset.filter(Q(sku__iexact=identifier) | Q(mpn__iexact=identifier) | Exists(markings))

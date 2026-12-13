@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { useScanLookup } from "@/api/hooks/useScan";
+import { SCAN_FIELD_EVENT } from "./useScanField";
 
 /** Макс. интервал между символами сканера, мс (docs/06-frontend-conventions.md). */
 const SCAN_INTERVAL_MS = 50;
@@ -49,13 +50,26 @@ export function ScannerListener() {
 
       if (event.key === "Enter") {
         const code = bufferRef.current;
+        const completedAt = lastKeyAtRef.current;
         bufferRef.current = "";
         lastKeyAtRef.current = 0;
-        if (code.length < MIN_CODE_LENGTH || busyRef.current) {
+        if (
+          code.length < MIN_CODE_LENGTH ||
+          now - completedAt > SCAN_INTERVAL_MS * 2 ||
+          busyRef.current
+        ) {
           return;
         }
 
         const target = event.target;
+        const scoped =
+          target instanceof Element ? target.closest('[data-scan-target="lookup"]') : null;
+        if (scoped) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          scoped.dispatchEvent(new CustomEvent(SCAN_FIELD_EVENT, { detail: code }));
+          return;
+        }
         if (isScanTargetElement(target)) {
           event.preventDefault();
           setNativeInputValue(target, code);
@@ -70,6 +84,12 @@ export function ScannerListener() {
           return;
         }
 
+        if (
+          target instanceof Element &&
+          target.closest("input,textarea,select,[contenteditable=true],form,[role=dialog]")
+        ) {
+          return;
+        }
         event.preventDefault();
         busyRef.current = true;
         void lookupScan(code)

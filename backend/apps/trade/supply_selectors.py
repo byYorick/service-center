@@ -6,11 +6,10 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.db.models import Q, Sum
 from django.utils import timezone
 
-from apps.clients.models import Warehouse, WarehouseKind
 from apps.orders.models import OrderStatus, OrderUrgency, RepairPartRequirement
 from apps.orders.services.requirements import ACTIVE_STATUSES
 from apps.warehouse.models import Part, StockReservation
-from apps.warehouse.selectors import stock_by_part
+from apps.warehouse.selectors import replenishment_warehouse, stock_by_part
 
 from .models import PurchaseRequestItem, PurchaseRequestStatus, PurchaseStatus, SupplierOffer
 from .services.offers import is_fresh, round_quantity
@@ -62,12 +61,11 @@ def need_balances(requirements):
 
 def deficit_rows(parts: list[Part]) -> list[dict]:
     selected = {part.pk for part in parts}
-    warehouse = Warehouse.objects.filter(kind=WarehouseKind.SERVICE_MAIN, is_active=True).first()
+    warehouse = replenishment_warehouse()
     stock = (
         {
             row.part.pk: row
-            for row in stock_by_part(warehouse=warehouse, owner=None)
-            if row.part.pk in selected
+            for row in stock_by_part(warehouse=warehouse, owner=None, part_ids=list(selected))
         }
         if warehouse
         else {}
@@ -134,6 +132,9 @@ def _deficit(*, part, stock, demand, urgent, expected, expected_for_repair, comm
         "name": part.name,
         "target": target,
         "physical": stock.quantity if stock else ZERO,
+        "issued": stock.issued_quantity if stock else ZERO,
+        "quarantine": stock.quarantine_quantity if stock else ZERO,
+        "minimum_shortage": stock.available_shortage if stock else part.min_stock,
         "available": free,
         "reserved": held,
         "demand": demand,
