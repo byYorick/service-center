@@ -134,6 +134,9 @@ make restore-full FILE=backups/full_… RESTORE_DB=service_center_restored RESTO
 и frontend из `frontend/package-lock.json`. Те же файлы используют CI и Dockerfile.
 Для PDF-тестов на хосте нужен `pdftotext` из `poppler-utils`.
 
+Порядок сверки копии мастерской, импорта, обучения и восстановления описан в
+[плане пилота](../plans/24-pilot.md).
+
 ## Запуск с нуля
 
 ```bash

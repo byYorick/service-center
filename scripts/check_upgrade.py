@@ -17,15 +17,22 @@ BASELINE = "0e8971a7ccead8369c5c358dfcbd8c53c1bb89a5"
 SNAPSHOT = ROOT / "scripts" / "upgrade_snapshot.py"
 
 
-def run_manage(backend: Path, db_url: str, *args: str, capture: bool = False) -> str:
+def run_manage(
+    backend: Path, db_url: str, *args: str, capture: bool = False, snapshot_mode: str | None = None
+) -> str:
+    env = {
+        **os.environ,
+        "DATABASE_URL": db_url,
+        "SECRET_KEY": "django-insecure-upgrade-smoke-test-only-secret",
+    }
+    if snapshot_mode is None:
+        env.pop("SC_PILOT_SNAPSHOT", None)
+    else:
+        env["SC_PILOT_SNAPSHOT"] = snapshot_mode
     result = subprocess.run(
         [sys.executable, "manage.py", *args, "--settings=config.settings.prod"],
         cwd=backend,
-        env={
-            **os.environ,
-            "DATABASE_URL": db_url,
-            "SECRET_KEY": "django-insecure-upgrade-smoke-test-only-secret",
-        },
+        env=env,
         check=True,
         text=True,
         stdout=subprocess.PIPE if capture else None,
@@ -33,7 +40,7 @@ def run_manage(backend: Path, db_url: str, *args: str, capture: bool = False) ->
     return result.stdout
 
 
-def snapshot(backend: Path, db_url: str) -> dict:
+def snapshot(backend: Path, db_url: str, *, mode: str | None = None) -> dict:
     return json.loads(
         run_manage(
             backend,
@@ -44,6 +51,7 @@ def snapshot(backend: Path, db_url: str) -> dict:
             "--command",
             f"import runpy; runpy.run_path({str(SNAPSHOT)!r}, run_name='__main__')",
             capture=True,
+            snapshot_mode=mode,
         )
     )
 
@@ -54,6 +62,7 @@ def check_upgrade(old: Path, db_url: str) -> None:
     run_manage(old, db_url, "seed_demo", "--clients", "5", "--orders", "15")
     run_manage(old, db_url, "import_zip_catalog")
     before = snapshot(old, db_url)
+    legacy_before = snapshot(old, db_url, mode="legacy")["sections"]
     empty = [section for section, rows in before.items() if not rows]
     if empty:
         raise SystemExit(f"Недостаточно данных для сравнения: {', '.join(empty)}")
@@ -92,6 +101,12 @@ def check_upgrade(old: Path, db_url: str) -> None:
     changed = [section for section in before if before[section] != after.get(section)]
     if changed:
         raise SystemExit(f"После обновления изменились данные: {', '.join(changed)}")
+    legacy_after = snapshot(current, db_url, mode="legacy")["sections"]
+    changed = [
+        section for section in legacy_before if legacy_before[section] != legacy_after.get(section)
+    ]
+    if changed:
+        raise SystemExit(f"Контрольные отпечатки обновления различаются: {', '.join(changed)}")
 
     sys.stdout.write(f"Обновление с {BASELINE[:7]} проверено, совпали разделы: {len(before)}.\n")
 

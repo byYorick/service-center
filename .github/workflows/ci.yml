@@ -103,6 +103,27 @@ jobs:
           cd frontend
           npm ci
           npm run test:browser
+      - name: Rehearse catalog import and ten repairs
+        timeout-minutes: 3
+        run: |
+          export BROWSER_FIXTURE="$RUNNER_TEMP/repair-fixture.json"
+          docker compose exec -T -e SC_PILOT_SNAPSHOT=import api python manage.py shell --verbosity 0 < scripts/upgrade_snapshot.py > "$RUNNER_TEMP/before-import.json"
+          node frontend/tests/pilot-smoke.mjs import
+          docker compose exec -T -e SC_PILOT_SNAPSHOT=import api python manage.py shell --verbosity 0 < scripts/upgrade_snapshot.py > "$RUNNER_TEMP/after-import.json"
+          diff -u "$RUNNER_TEMP/before-import.json" "$RUNNER_TEMP/after-import.json"
+          echo "Склад, заказы и касса остались согласованы после импорта."
+          node frontend/tests/pilot-smoke.mjs repairs
+          docker compose exec -T -e SC_PILOT_SNAPSHOT=import api python manage.py shell --verbosity 0 < scripts/upgrade_snapshot.py > "$RUNNER_TEMP/after-repairs.json"
+          python3 - "$RUNNER_TEMP/after-import.json" "$RUNNER_TEMP/after-repairs.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          before, after = (json.loads(Path(path).read_text())["sections"] for path in sys.argv[1:])
+          for section, increase in {"orders": 10, "payments": 10, "cash": 10, "stock_movements": 11}.items():
+              assert after[section]["count"] - before[section]["count"] == increase, section
+              assert after[section]["sha256"] != before[section]["sha256"], section
+          PY
       - name: Check backup and isolated restore
         run: |
           make backup-smoke
@@ -124,6 +145,7 @@ jobs:
             exit 1
           fi
           docker compose stop api
+          docker compose run --rm --no-deps -T -e SC_PILOT_SNAPSHOT=restore api python manage.py shell --verbosity 0 < scripts/upgrade_snapshot.py > "$RUNNER_TEMP/before-restore.json"
           started="$(date +%s)"
           bundle="$(make --no-print-directory backup-full)"
           echo "Бэкап на стенде занял $(($(date +%s) - started)) с."
@@ -139,6 +161,9 @@ jobs:
           restored_order_hash="$(docker compose exec -T db sh -ec 'psql -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" -d ci_restore_full -c "SELECT sha256 FROM diagnostics_orderattachment ORDER BY id LIMIT 1"')"
           test "$restored_order_hash" = "$order_hash"
           docker compose exec -T db sh -ec 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d ci_restore_full -c "SELECT app FROM django_migrations LIMIT 1"'
+          docker compose run --rm --no-deps -T -e SC_PILOT_SNAPSHOT=restore -e DATABASE_URL=postgres://service_center:service_center@db:5432/ci_restore_full api python manage.py shell --verbosity 0 < scripts/upgrade_snapshot.py > "$RUNNER_TEMP/after-restore.json"
+          diff -u "$RUNNER_TEMP/before-restore.json" "$RUNNER_TEMP/after-restore.json"
+          echo "Сверка восстановленной базы прошла."
           echo "Восстановление БД и медиа на стенде заняло $(($(date +%s) - started)) с."
           cp -a "$bundle" "$restored/damaged"
           printf 'damaged' >> "$restored/damaged/media.tar"
