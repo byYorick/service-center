@@ -21,6 +21,13 @@ from apps.warehouse.location_views import (
     QuarantineReleaseView,
     StorageLocationViewSet,
 )
+from apps.warehouse.recognition_views import MarkingRecognitionView
+from apps.warehouse.repair_catalog_views import (
+    AlternativeListView,
+    AlternativeReviewView,
+    KitAvailabilityView,
+    KitListView,
+)
 from apps.warehouse.views import (
     InventoryViewSet,
     LotViewSet,
@@ -49,6 +56,19 @@ client_stock_return = ClientStockViewSet.as_view({"post": "return_to_client"})
 client_stock_receive_removed = ClientStockViewSet.as_view({"post": "receive_removed"})
 
 urlpatterns = [
+    path("marking-recognition/", MarkingRecognitionView.as_view(), name="marking-recognition"),
+    path("part-alternatives/", AlternativeListView.as_view(), name="part-alternatives"),
+    path(
+        "part-alternatives/<int:pk>/",
+        AlternativeReviewView.as_view(),
+        name="part-alternative-review",
+    ),
+    path("repair-kits/", KitListView.as_view(), name="repair-kits"),
+    path(
+        "repair-kits/<int:pk>/availability/",
+        KitAvailabilityView.as_view(),
+        name="repair-kit-availability",
+    ),
     path("lots/<int:lot_id>/locations/", LotLocationsView.as_view(), name="lot-locations"),
     path("stock/quarantine-releases/", QuarantineReleaseView.as_view(), name="quarantine-release"),
     path("parts/<int:part_id>/component/", PartComponentView.as_view(), name="part-component"),

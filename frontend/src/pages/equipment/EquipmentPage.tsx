@@ -11,6 +11,7 @@ import {
 import { useAuth } from "@/auth/useAuth";
 import { PERM_CHANGE_DEVICE, PERM_VIEW_DEVICE, PERM_VIEW_REPAIR_ORDER } from "@/shared/permissions";
 import { notification } from "@/shared/feedback";
+import { BoardMapDialog } from "./BoardMapDialog";
 import { EquipmentSelect } from "./EquipmentSelect";
 
 type Row = Catalog[CatalogPath];
@@ -164,6 +165,7 @@ function CatalogTable({
   const [search, setSearch] = useState("");
   const [model, setModel] = useState<number | null>(null);
   const [revision, setRevision] = useState<number | null>(null);
+  const [mapBoard, setMapBoard] = useState<number>();
   const [editing, setEditing] = useState<Row | true>();
   const list = useEquipmentList(path, {
     page,
@@ -251,6 +253,11 @@ function CatalogTable({
             title: "",
             render: (_, row) => (
               <Space>
+                {path === "board-revisions" && (
+                  <Button type="link" onClick={() => setMapBoard(row.id)}>
+                    Карта платы
+                  </Button>
+                )}
                 {history && (
                   <Link to={`/orders?${section.filter}=${row.id}`}>История ремонтов</Link>
                 )}
@@ -264,6 +271,9 @@ function CatalogTable({
           },
         ]}
       />
+      {mapBoard !== undefined && (
+        <BoardMapDialog board={mapBoard} editable={editable} close={() => setMapBoard(undefined)} />
+      )}
       {editing && <CatalogForm path={path} row={editing} close={() => setEditing(undefined)} />}
     </Space>
   );

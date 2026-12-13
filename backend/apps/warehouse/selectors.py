@@ -272,9 +272,12 @@ def stock_by_part(
     search: str = "",
     with_cost_avg: bool = False,
     location: StorageLocation | None = None,
+    part_ids: list[int] | None = None,
 ) -> list[PartStockRow]:
     """Остатки, свёрнутые по номенклатуре."""
     qs = StockMovement.objects.all()
+    if part_ids is not None:
+        qs = qs.filter(lot__part_id__in=part_ids)
     if warehouse is not None:
         qs = qs.filter(warehouse=warehouse)
     if owner is not _OWNER_ANY:

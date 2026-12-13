@@ -1,4 +1,5 @@
-import { Card, Col, Row, Space, Tag, Typography } from "antd";
+import { useState } from "react";
+import { Button, Card, Col, Row, Space, Tag, Typography } from "antd";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/auth/useAuth";
 import {
@@ -9,6 +10,8 @@ import {
   VIEW_COST_PERM,
 } from "./reportMeta";
 
+import { ElectronicsReportDialog } from "./ElectronicsReportDialog";
+
 const GROUP_ORDER: ReportGroup[] = ["operational", "financial", "warehouse", "client"];
 
 /**
@@ -16,6 +19,7 @@ const GROUP_ORDER: ReportGroup[] = ["operational", "financial", "warehouse", "cl
  */
 export function ReportsPage() {
   const { hasPermission } = useAuth();
+  const [electronics, setElectronics] = useState(false);
   const canViewCost = hasPermission(VIEW_COST_PERM);
 
   const visible = REPORT_METAS.filter((meta) => !meta.requiresViewCost || canViewCost);
@@ -32,6 +36,12 @@ export function ReportsPage() {
         </Typography.Paragraph>
       </div>
 
+      {canViewCost && (
+        <Button onClick={() => setElectronics(true)}>Аналитика ремонтов и склада</Button>
+      )}
+      {electronics && canViewCost && (
+        <ElectronicsReportDialog close={() => setElectronics(false)} />
+      )}
       {GROUP_ORDER.map((group) => {
         const items = visible.filter((meta) => meta.group === group);
         if (items.length === 0) {

@@ -5,6 +5,9 @@ import { useUpdateOrderEquipment, type OrderEquipmentWrite } from "@/api/hooks/u
 import type { RepairOrder } from "@/api/types";
 import { getApiErrorDetail } from "@/api/errors";
 import { notification } from "@/shared/feedback";
+import { useAuth } from "@/auth/useAuth";
+import { PERM_CHANGE_DEVICE } from "@/shared/permissions";
+import { BoardMapDialog } from "./BoardMapDialog";
 import { EquipmentSelect } from "./EquipmentSelect";
 
 export function OrderEquipmentPanel({
@@ -14,6 +17,8 @@ export function OrderEquipmentPanel({
   order: RepairOrder;
   editable: boolean;
 }) {
+  const { hasPermission } = useAuth();
+  const [map, setMap] = useState(false);
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm<OrderEquipmentWrite>();
   const model = Form.useWatch("equipment_model", form);
@@ -42,6 +47,19 @@ export function OrderEquipmentPanel({
         </Descriptions.Item>
       </Descriptions>
       <Space wrap>
+        {order.board_revision != null && (
+          <Button type="link" onClick={() => setMap(true)}>
+            Карта платы
+          </Button>
+        )}
+        {map && order.board_revision != null && (
+          <BoardMapDialog
+            board={order.board_revision}
+            order={order.id}
+            editable={hasPermission(PERM_CHANGE_DEVICE)}
+            close={() => setMap(false)}
+          />
+        )}
         <Link to={`/orders?device=${order.device}`}>История устройства</Link>
         {order.equipment_revision != null && (
           <Link to={`/orders?equipment_revision=${order.equipment_revision}`}>История ревизии</Link>

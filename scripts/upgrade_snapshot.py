@@ -198,10 +198,19 @@ def check_addressed_balances(stock_balances):
 
 def current_data(*, mode):
     from apps.diagnostics.models import OrderAttachment
+    from apps.equipment.models import BoardComponent, BoardImage
     from apps.finance.services.cash import balance, deposits_on_hand
+    from apps.knowledge.models import RepairCase, RepairCaseFile, RepairCaseRevision
     from apps.orders.models import OrderWork, RepairPartRequirement
     from apps.quality.models import TestProtocol, TestResult
-    from apps.warehouse.models import Attachment, StockReservation, StorageLocation
+    from apps.warehouse.models import (
+        Attachment,
+        PartAlternative,
+        RepairKit,
+        RepairKitItem,
+        StockReservation,
+        StorageLocation,
+    )
 
     data = legacy_data()
     data.update(
@@ -229,6 +238,41 @@ def current_data(*, mode):
         quality_protocols=rows(TestProtocol, "order_id", "template_id", "outcome", "created_at"),
         quality_results=rows(TestResult, "protocol_id", "item_code", "status"),
         component_files=rows(Attachment, "part_id", "storage_key", "sha256"),
+        alternatives=rows(
+            PartAlternative,
+            "part_id",
+            "replacement_id",
+            "board_id",
+            "status",
+            "source",
+            "conditions",
+        ),
+        repair_kits=rows(RepairKit, "code", "version", "name", "board_id"),
+        kit_items=rows(RepairKitItem, "kit_id", "part_id", "quantity"),
+        cases=rows(RepairCase, "published_revision_id", "source_order_id"),
+        case_versions=rows(
+            RepairCaseRevision,
+            "case_id",
+            "version",
+            "state",
+            "symptom",
+            "cause",
+            "action",
+            "outcome",
+            "source",
+            "tags",
+            "author_id",
+            "reviewer_id",
+            "published_at",
+            "retired_at",
+        ),
+        case_files=rows(RepairCaseFile, "revision_id", "storage_key", "sha256"),
+        board_photos=rows(
+            BoardImage, "board_id", "version", "width", "height", "storage_key", "sha256"
+        ),
+        board_markers=rows(
+            BoardComponent, "image_id", "position", "x", "y", "part_id", "measurement_id"
+        ),
         order_files=rows(OrderAttachment, "order_id", "storage_key", "sha256"),
     )
     if mode == "import":

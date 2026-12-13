@@ -91,6 +91,28 @@ def create_requirement(
     )
 
 
+@transaction.atomic
+def create_from_kit(*, order, kit, user):
+    order = _active_order(order, user)
+    if kit.board_id is not None and kit.board_id != order.board_revision_id:
+        raise BusinessRuleViolation(
+            "Комплект предназначен для другой ревизии платы.",
+            code="kit_board_mismatch",
+            rule="D05",
+            status_code=409,
+        )
+    return [
+        create_requirement(
+            order=order,
+            part=item.part,
+            quantity=item.quantity,
+            comment=f"Комплект {kit.code} · версия {kit.version}",
+            user=user,
+        )
+        for item in kit.items.select_related("part")
+    ]
+
+
 def _warehouse_for_reservation(warehouse, location, lot):
     if warehouse is not None:
         return warehouse

@@ -23,7 +23,7 @@ class MeasurementSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Measurement
-        fields = ("name", "actual", "unit", "expected")
+        fields = ("id", "name", "actual", "unit", "expected")
 
 
 class DiagnosticRevisionSerializer(serializers.ModelSerializer):

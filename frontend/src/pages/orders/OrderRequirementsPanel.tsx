@@ -30,6 +30,7 @@ import {
 import { usePartLots } from "@/api/hooks/useStock";
 import type { RepairOrder } from "@/api/types";
 import { EntitySelect } from "@/components/EntitySelect";
+import { RepairKitsDialog } from "@/pages/parts/RepairKitsDialog";
 import { StorageLocationSelect } from "@/pages/stock/StorageLocationSelect";
 import { notification } from "@/shared/feedback";
 import { LOT_CONDITION_OPTIONS } from "@/shared/labels";
@@ -274,6 +275,7 @@ export function OrderRequirementsPanel({ order }: { order: RepairOrder }) {
   const { hasPermission, permissions, role } = useAuth();
   const query = useOrderRequirements(order.id);
   const mutation = useRequirementMutation(order.id);
+  const [showKits, setShowKits] = useState(false);
   const [creating, setCreating] = useState(false);
   const [reserving, setReserving] = useState<{ requirement: Requirement; quick: boolean }>();
   const [acting, setActing] = useState<{
@@ -346,12 +348,18 @@ export function OrderRequirementsPanel({ order }: { order: RepairOrder }) {
       size="small"
       extra={
         canEdit && (
-          <Button type="link" onClick={() => setCreating(true)}>
-            Добавить потребность
-          </Button>
+          <Space wrap>
+            <Button type="link" onClick={() => setCreating(true)}>
+              Добавить потребность
+            </Button>
+            <Button type="link" onClick={() => setShowKits(true)}>
+              Выбрать комплект
+            </Button>
+          </Space>
         )
       }
     >
+      {showKits && <RepairKitsDialog close={() => setShowKits(false)} order={order} />}
       {query.isError && (
         <Alert
           type="error"

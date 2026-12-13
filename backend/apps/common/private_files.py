@@ -85,3 +85,15 @@ def read_attachment(upload: UploadedFile, *, error: FileError) -> tuple[str, str
 
 def private_open(path: str, flags: int) -> int:
     return os.open(path, flags, mode=0o600)
+
+
+def read_firmware(upload: UploadedFile, *, error: FileError) -> tuple[str, str, bytes]:
+    name = _safe_filename(upload.name, error)
+    if Path(name).suffix.lower() != ".bin":
+        raise error("file", "Для прошивки допустим файл BIN.")
+    if upload.size > FILE_LIMIT:
+        raise error("file", "Максимальный размер прошивки — 10 МиБ.")
+    raw = upload.read(FILE_LIMIT + 1)
+    if not raw or len(raw) > FILE_LIMIT:
+        raise error("file", "Допустим непустой файл до 10 МиБ.")
+    return name, "application/octet-stream", raw

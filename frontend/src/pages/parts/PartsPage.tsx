@@ -39,6 +39,8 @@ import {
   PERM_DELETE_PART_CATEGORY,
 } from "@/shared/permissions";
 
+import { MarkingRecognitionDialog } from "./MarkingRecognitionDialog";
+import { RepairKitsDialog } from "./RepairKitsDialog";
 import { ComponentFilter, ComponentRegistries } from "./ComponentCatalogControls";
 import { CATALOG_FILTER_KEYS } from "./componentFilters";
 import { ComponentDetails } from "./ComponentDetails";
@@ -98,6 +100,8 @@ function PartFormFields({
 
 export function PartsPage() {
   const { hasPermission } = useAuth();
+  const [showRecognition, setShowRecognition] = useState(false);
+  const [showKits, setShowKits] = useState(false);
   const { params, apiParams, setPage, setOrdering, setSearch, setFilter, patchParams } =
     useDataTableParams({
       filterKeys: FILTER_KEYS,
@@ -176,6 +180,18 @@ export function PartsPage() {
           Номенклатура
         </Typography.Title>
         <Space wrap>
+          <Button onClick={() => setShowRecognition(true)}>Распознать маркировку</Button>
+          {showRecognition && (
+            <MarkingRecognitionDialog
+              close={() => setShowRecognition(false)}
+              search={(term) => {
+                setFilter("identifier", term);
+                setShowRecognition(false);
+              }}
+            />
+          )}
+          <Button onClick={() => setShowKits(true)}>Комплекты ремонта</Button>
+          {showKits && <RepairKitsDialog close={() => setShowKits(false)} />}
           {canEditComponents && (
             <Button onClick={() => setCatalogModal("registry")}>Справочники</Button>
           )}

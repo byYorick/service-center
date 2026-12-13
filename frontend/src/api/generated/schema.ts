@@ -84,6 +84,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/board-revisions/{board_id}/photos/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_board_revisions_photos_list"];
+        put?: never;
+        post: operations["v1_board_revisions_photos_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/board-revisions/{board_id}/photos/{image_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_board_revisions_photos_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/board-revisions/{board_id}/photos/{image_id}/markers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_board_revisions_photos_markers_list"];
+        put?: never;
+        post: operations["v1_board_revisions_photos_markers_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/board-revisions/{id}/": {
         parameters: {
             query?: never;
@@ -1010,6 +1058,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/marking-recognition/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_marking_recognition_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/": {
         parameters: {
             query?: never;
@@ -1228,6 +1292,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["v1_orders_repair_case_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/repair-kits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_orders_repair_kits_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1500,6 +1580,38 @@ export interface paths {
         /** @description Активные мастера для поля назначения и фильтра списка. */
         get: operations["v1_orders_technicians_list"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/part-alternatives/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_part_alternatives_list"];
+        put?: never;
+        post: operations["v1_part_alternatives_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/part-alternatives/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["v1_part_alternatives_update"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2019,6 +2131,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/repair-cases/{case_id}/revisions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_repair_cases_revisions_list"];
+        put?: never;
+        post: operations["v1_repair_cases_revisions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repair-cases/{case_id}/revisions/{revision_id}/files/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_repair_cases_revisions_files_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repair-cases/{case_id}/revisions/{revision_id}/files/{file_id}/download/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_repair_cases_revisions_files_download_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repair-cases/{case_id}/revisions/{revision_id}/state/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_repair_cases_revisions_state_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repair-kits/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_repair_kits_list"];
+        put?: never;
+        post: operations["v1_repair_kits_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repair-kits/{id}/availability/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_repair_kits_availability_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/{name}/": {
         parameters: {
             query?: never;
@@ -2077,6 +2285,22 @@ export interface paths {
         };
         /** @description Агрегат плиток главной — один запрос вместо десяти. */
         get: operations["v1_reports_dashboard_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/electronics/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_reports_electronics_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2391,6 +2615,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supplier-offer-feeds/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_supplier_offer_feeds_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/supplier-offers/": {
         parameters: {
             query?: never;
@@ -2693,6 +2933,40 @@ export interface components {
         AccessToken: {
             access: string;
         };
+        Alternative: {
+            readonly id: number;
+            part: number;
+            replacement: number;
+            readonly replacement_article: string;
+            readonly replacement_name: string;
+            board?: number | null;
+            readonly board_code: string | null;
+            status: components["schemas"]["StatusE68Enum"];
+            source: string;
+            conditions?: string;
+            author: number;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
+        };
+        AlternativeReview: {
+            status: components["schemas"]["StatusE68Enum"];
+            source: string;
+            /** @default  */
+            conditions: string;
+        };
+        AlternativeWrite: {
+            /** @default candidate */
+            status: components["schemas"]["StatusE68Enum"];
+            source: string;
+            /** @default  */
+            conditions: string;
+            part: number;
+            replacement: number;
+            board?: number | null;
+        };
         Approval: {
             readonly id: number;
             readonly quote_id: number | null;
@@ -2771,6 +3045,27 @@ export interface components {
             label: string;
             orders: components["schemas"]["BoardOrder"][];
         };
+        BoardMarker: {
+            readonly id: number;
+            readonly position: string;
+            /** Format: decimal */
+            readonly x: string;
+            /** Format: decimal */
+            readonly y: string;
+            readonly part: number | null;
+            readonly part_article: string | null;
+            readonly measurement: number | null;
+            readonly order: number | null;
+        };
+        BoardMarkerWrite: {
+            position: string;
+            /** Format: decimal */
+            x: string;
+            /** Format: decimal */
+            y: string;
+            part?: number | null;
+            measurement?: number | null;
+        };
         BoardOrder: {
             id: number;
             number: string;
@@ -2780,6 +3075,24 @@ export interface components {
             is_overdue: boolean;
             urgency: string;
             technician_name: string | null;
+        };
+        BoardPhoto: {
+            readonly id: number;
+            readonly board: number;
+            readonly version: number;
+            readonly filename: string;
+            readonly width: number;
+            readonly height: number;
+            readonly sha256: string;
+            readonly source: string;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        BoardPhotoWrite: {
+            /** Format: uri */
+            file: string;
+            source: string;
+            confirmed: boolean;
         };
         BoardResponse: {
             columns: components["schemas"]["BoardColumn"][];
@@ -2812,6 +3125,69 @@ export interface components {
             succeeded: number[];
             failed: components["schemas"]["BulkTransitionFailure"][];
         };
+        CaseDraft: {
+            symptom: string;
+            cause: string;
+            action: string;
+            outcome: string;
+            tags?: string[];
+            source: string;
+        };
+        CaseFile: {
+            readonly id: number;
+            readonly kind: components["schemas"]["Kind930Enum"];
+            readonly filename: string;
+            readonly size: number;
+            readonly sha256: string;
+            readonly source: string;
+            readonly compatibility: string;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        CaseFileWrite: {
+            /** Format: uri */
+            file: string;
+            kind: components["schemas"]["Kind930Enum"];
+            source: string;
+            compatibility: string;
+            rights_confirmed: boolean;
+            /** @default  */
+            expected_sha256: string;
+        };
+        CaseRevision: {
+            readonly id: number;
+            readonly version: number;
+            readonly state: components["schemas"]["CaseRevisionStateEnum"];
+            readonly symptom: string;
+            readonly cause: string;
+            readonly action: string;
+            readonly outcome: string;
+            readonly tags: string[];
+            readonly source: string;
+            readonly author: number;
+            readonly reviewer: number | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly published_at: string | null;
+            readonly retired_by: number | null;
+            /** Format: date-time */
+            readonly retired_at: string | null;
+            readonly files: components["schemas"]["CaseFile"][];
+        };
+        CaseRevisionAction: {
+            operation: components["schemas"]["OperationEnum"];
+            /** @default false */
+            confirmed_anonymized: boolean;
+        };
+        /**
+         * @description * `draft` - Черновик
+         *     * `review` - На проверке
+         *     * `published` - Опубликован
+         *     * `retired` - Снят с публикации
+         * @enum {string}
+         */
+        CaseRevisionStateEnum: "draft" | "review" | "published" | "retired";
         CashManual: {
             direction: string;
             kind: string;
@@ -3432,6 +3808,64 @@ export interface components {
          * @enum {string}
          */
         DirectionEnum: "in" | "out";
+        ElectronicsRepair: {
+            issued: number;
+            warranty: number;
+            average_seconds: number;
+            /** Format: decimal */
+            warranty_part_cost: string;
+            passed: number;
+            failed: number;
+        };
+        ElectronicsReport: {
+            /** Format: date */
+            date_from: string;
+            /** Format: date */
+            date_to: string;
+            /** Format: decimal */
+            cash_revenue: string;
+            /** Format: decimal */
+            cash_period_net: string;
+            /** Format: decimal */
+            document_revenue: string;
+            /** Format: decimal */
+            document_cost: string;
+            /** Format: decimal */
+            gross_margin: string;
+            repairs: components["schemas"]["ElectronicsRepair"];
+            stock_rows: number;
+            stale_parts: number;
+            /** Format: decimal */
+            average_stock_cost: string;
+            /** Format: decimal */
+            consumed_stock_cost: string;
+            /** Format: decimal */
+            stock_turnover: string | null;
+            stock: components["schemas"]["ElectronicsStock"][];
+        };
+        ElectronicsStock: {
+            article: string;
+            name: string;
+            unit: string;
+            /** Format: decimal */
+            physical: string;
+            /** Format: decimal */
+            reserved: string;
+            /** Format: decimal */
+            available: string;
+            /** Format: decimal */
+            quarantine: string;
+            /** Format: decimal */
+            issued: string;
+            /** Format: decimal */
+            min_stock: string;
+            /** Format: decimal */
+            net_consumption: string;
+            /** Format: decimal */
+            written_off: string;
+            /** Format: date-time */
+            last_movement: string | null;
+        };
         EquipmentModel: {
             readonly id: number;
             manufacturer: string;
@@ -3616,6 +4050,12 @@ export interface components {
          */
         Kind253Enum: "intake" | "diagnostic" | "document";
         /**
+         * @description * `schematic` - Схема
+         *     * `firmware` - Прошивка
+         * @enum {string}
+         */
+        Kind930Enum: "schematic" | "firmware";
+        /**
          * @description * `cabinet` - Шкаф
          *     * `shelf` - Полка
          *     * `bin` - Кассетница
@@ -3632,6 +4072,45 @@ export interface components {
          * @enum {string}
          */
         KindC13Enum: "person" | "organization";
+        Kit: {
+            readonly id: number;
+            code: string;
+            /** Format: int64 */
+            version: number;
+            name: string;
+            board?: number | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly items: components["schemas"]["KitItem"][];
+        };
+        KitApply: {
+            kit: number;
+        };
+        KitAvailability: {
+            part: number;
+            part_article: string;
+            /** Format: decimal */
+            required: string;
+            /** Format: decimal */
+            available: string;
+        };
+        KitItem: {
+            part: number;
+            part_article: string;
+            /** Format: decimal */
+            quantity: string;
+        };
+        KitItemWrite: {
+            part: number;
+            /** Format: decimal */
+            quantity: string;
+        };
+        KitWrite: {
+            code: string;
+            name: string;
+            board?: number | null;
+            items: components["schemas"]["KitItemWrite"][];
+        };
         LabelPrint: {
             template: string;
             object_id: number;
@@ -3747,7 +4226,7 @@ export interface components {
             /** Состояние */
             readonly condition: components["schemas"]["ConditionEnum"];
             /** Состояние в фонде */
-            readonly state: components["schemas"]["StateEnum"];
+            readonly state: components["schemas"]["StateF06Enum"];
             /** Format: decimal */
             exchange_price: string;
             readonly acquired_cost: string | null;
@@ -3776,7 +4255,7 @@ export interface components {
             /** Состояние */
             readonly condition: components["schemas"]["ConditionEnum"];
             /** Состояние в фонде */
-            readonly state: components["schemas"]["StateEnum"];
+            readonly state: components["schemas"]["StateF06Enum"];
             /** Format: decimal */
             exchange_price: string;
             readonly acquired_cost: string | null;
@@ -4052,6 +4531,21 @@ export interface components {
             cost: string;
             margin: string;
         };
+        MarkingCandidate: {
+            token: string;
+            part: number;
+            sku: string;
+            name: string;
+        };
+        MarkingImage: {
+            /** Format: uri */
+            file: string;
+        };
+        MarkingRecognition: {
+            text: string;
+            source: string;
+            candidates: components["schemas"]["MarkingCandidate"][];
+        };
         Me: {
             readonly id: number;
             /**
@@ -4072,6 +4566,7 @@ export interface components {
             readonly permissions: string[];
         };
         Measurement: {
+            readonly id: number;
             name: string;
             /** Format: decimal */
             actual?: string | null;
@@ -4099,6 +4594,45 @@ export interface components {
             availability: components["schemas"]["AvailabilityEnum"];
             fresh: boolean;
         };
+        OfferFeedCandidate: {
+            supplier: number;
+            readonly supplier_name: string;
+            part: number;
+            readonly part_article: string;
+            readonly part_name: string;
+            vendor_sku: string;
+            url?: string;
+            /** Format: decimal */
+            unit_price: string;
+            /** Format: decimal */
+            delivery_cost?: string | null;
+            currency?: components["schemas"]["CurrencyEnum"];
+            /** Format: decimal */
+            pack_size?: string;
+            /** Format: decimal */
+            minimum_quantity?: string;
+            /** Format: decimal */
+            order_multiple?: string;
+            /** Format: decimal */
+            available_quantity?: string | null;
+            /** Format: int64 */
+            lead_days?: number | null;
+            /** Format: date-time */
+            observed_at?: string;
+            /** Format: date */
+            valid_until: string;
+            source: string;
+        };
+        OfferFeedRow: {
+            row: number;
+            error: string;
+            offer: components["schemas"]["OfferFeedCandidate"] | null;
+        };
+        OfferFeedUpload: {
+            supplier: number;
+            /** Format: uri */
+            file: string;
+        };
         OpenWarrantyReturn: {
             /** @default  */
             defect_declared: string;
@@ -4124,6 +4658,13 @@ export interface components {
             /** @default  */
             comment: string;
         };
+        /**
+         * @description * `review` - review
+         *     * `publish` - publish
+         *     * `retire` - retire
+         * @enum {string}
+         */
+        OperationEnum: "review" | "publish" | "retire";
         OrderAttachment: {
             readonly id: number;
             readonly revision_id: number | null;
@@ -4235,6 +4776,21 @@ export interface components {
         OverdueOrdersReport: {
             results: components["schemas"]["OverdueOrderRow"][];
         };
+        PaginatedAlternativeList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Alternative"][];
+        };
         PaginatedApprovalList: {
             /** @example 123 */
             count: number;
@@ -4250,6 +4806,36 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Approval"][];
         };
+        PaginatedBoardMarkerList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["BoardMarker"][];
+        };
+        PaginatedBoardPhotoList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["BoardPhoto"][];
+        };
         PaginatedBoardRevisionList: {
             /** @example 123 */
             count: number;
@@ -4264,6 +4850,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["BoardRevision"][];
+        };
+        PaginatedCaseRevisionList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["CaseRevision"][];
         };
         PaginatedCashTransactionList: {
             /** @example 123 */
@@ -4459,6 +5060,36 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["InventoryList"][];
+        };
+        PaginatedKitAvailabilityList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["KitAvailability"][];
+        };
+        PaginatedKitList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Kit"][];
         };
         PaginatedLoanerIssueList: {
             /** @example 123 */
@@ -5828,6 +6459,9 @@ export interface components {
             readonly outcome: string;
             /** Format: date-time */
             readonly published_at: string;
+            readonly version: number;
+            readonly state: string;
+            readonly tags: string[];
         };
         RepairCaseWrite: {
             symptom: string;
@@ -6272,7 +6906,7 @@ export interface components {
          *     * `written_off` - Списана
          * @enum {string}
          */
-        StateEnum: "in_fund" | "at_client" | "sold" | "repairing" | "written_off";
+        StateF06Enum: "in_fund" | "at_client" | "sold" | "repairing" | "written_off";
         /**
          * @description * `draft` - Черновик
          *     * `posted` - Проведена
@@ -6329,6 +6963,14 @@ export interface components {
             /** Комментарий */
             readonly comment: string;
         };
+        /**
+         * @description * `candidate` - Кандидат
+         *     * `conditional` - Условная замена
+         *     * `verified` - Подтверждён
+         *     * `rejected` - Отклонён
+         * @enum {string}
+         */
+        StatusE68Enum: "candidate" | "conditional" | "verified" | "rejected";
         StockBalanceRow: {
             warehouse_id: number;
             warehouse_name: string;
@@ -7077,6 +7719,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BoardRevision"];
+                };
+            };
+        };
+    };
+    v1_board_revisions_photos_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path: {
+                board_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedBoardPhotoList"];
+                };
+            };
+        };
+    };
+    v1_board_revisions_photos_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                board_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["BoardPhotoWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardPhoto"];
+                };
+            };
+        };
+    };
+    v1_board_revisions_photos_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                board_id: number;
+                image_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+        };
+    };
+    v1_board_revisions_photos_markers_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path: {
+                board_id: number;
+                image_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedBoardMarkerList"];
+                };
+            };
+        };
+    };
+    v1_board_revisions_photos_markers_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                board_id: number;
+                image_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoardMarkerWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["BoardMarkerWrite"];
+                "multipart/form-data": components["schemas"]["BoardMarkerWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardMarker"];
                 };
             };
         };
@@ -9271,6 +10049,29 @@ export interface operations {
             };
         };
     };
+    v1_marking_recognition_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["MarkingImage"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkingRecognition"];
+                };
+            };
+        };
+    };
     v1_orders_list: {
         parameters: {
             query?: {
@@ -9851,6 +10652,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RepairCase"];
+                };
+            };
+        };
+    };
+    v1_orders_repair_kits_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KitApply"];
+                "application/x-www-form-urlencoded": components["schemas"]["KitApply"];
+                "multipart/form-data": components["schemas"]["KitApply"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requirement"][];
                 };
             };
         };
@@ -10580,6 +11408,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TechnicianOption"][];
+                };
+            };
+        };
+    };
+    v1_part_alternatives_list: {
+        parameters: {
+            query?: {
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                part?: number;
+                /**
+                 * @description * `candidate` - Кандидат
+                 *     * `conditional` - Условная замена
+                 *     * `verified` - Подтверждён
+                 *     * `rejected` - Отклонён
+                 */
+                status?: "candidate" | "conditional" | "rejected" | "verified";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedAlternativeList"];
+                };
+            };
+        };
+    };
+    v1_part_alternatives_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlternativeWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["AlternativeWrite"];
+                "multipart/form-data": components["schemas"]["AlternativeWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alternative"];
+                };
+            };
+        };
+    };
+    v1_part_alternatives_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlternativeReview"];
+                "application/x-www-form-urlencoded": components["schemas"]["AlternativeReview"];
+                "multipart/form-data": components["schemas"]["AlternativeReview"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alternative"];
                 };
             };
         };
@@ -11743,6 +12655,221 @@ export interface operations {
             };
         };
     };
+    v1_repair_cases_revisions_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path: {
+                case_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedCaseRevisionList"];
+                };
+            };
+        };
+    };
+    v1_repair_cases_revisions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseDraft"];
+                "application/x-www-form-urlencoded": components["schemas"]["CaseDraft"];
+                "multipart/form-data": components["schemas"]["CaseDraft"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseRevision"];
+                };
+            };
+        };
+    };
+    v1_repair_cases_revisions_files_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: number;
+                revision_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["CaseFileWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseFile"];
+                };
+            };
+        };
+    };
+    v1_repair_cases_revisions_files_download_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: number;
+                file_id: number;
+                revision_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+        };
+    };
+    v1_repair_cases_revisions_state_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: number;
+                revision_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseRevisionAction"];
+                "application/x-www-form-urlencoded": components["schemas"]["CaseRevisionAction"];
+                "multipart/form-data": components["schemas"]["CaseRevisionAction"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseRevision"];
+                };
+            };
+        };
+    };
+    v1_repair_kits_list: {
+        parameters: {
+            query?: {
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedKitList"];
+                };
+            };
+        };
+    };
+    v1_repair_kits_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KitWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["KitWrite"];
+                "multipart/form-data": components["schemas"]["KitWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Kit"];
+                };
+            };
+        };
+    };
+    v1_repair_kits_availability_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedKitAvailabilityList"];
+                };
+            };
+        };
+    };
     v1_reports_retrieve: {
         parameters: {
             query?: {
@@ -11838,6 +12965,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardReport"];
+                };
+            };
+        };
+    };
+    v1_reports_electronics_retrieve: {
+        parameters: {
+            query?: {
+                date_from?: string;
+                date_to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ElectronicsReport"];
                 };
             };
         };
@@ -12478,6 +13627,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedLocationContentsList"];
+                };
+            };
+        };
+    };
+    v1_supplier_offer_feeds_preview_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["OfferFeedUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferFeedRow"][];
                 };
             };
         };

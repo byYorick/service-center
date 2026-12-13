@@ -23,6 +23,9 @@ from apps.warehouse.component_models import (
 from apps.warehouse.component_models import (
     PartParameterValue as PartParameterValue,
 )
+from apps.warehouse.repair_catalog_models import PartAlternative as PartAlternative
+from apps.warehouse.repair_catalog_models import RepairKit as RepairKit
+from apps.warehouse.repair_catalog_models import RepairKitItem as RepairKitItem
 
 # Партии, движения и инвентаризация — слой 04. Остаток на модели не хранится (AR-10, BR-01).
 

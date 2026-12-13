@@ -30,16 +30,8 @@ import {
 import type { Part } from "@/api/types";
 import { notification } from "@/shared/feedback";
 
-function valueLabel(value: ParameterValue) {
-  const { definition, number, range_end, boolean, text } = value;
-  if (number !== null) {
-    return [number, range_end === null ? "" : `– ${range_end}`, definition.unit]
-      .filter(Boolean)
-      .join(" ");
-  }
-  if (boolean !== null) return boolean ? "Да" : "Нет";
-  return text || "Неизвестно";
-}
+import { ComponentAlternatives } from "./ComponentAlternatives";
+import { valueLabel } from "./parameterValue";
 
 function ParameterEditor({
   definition,
@@ -250,6 +242,7 @@ export function ComponentDetails({
             </Space>
           )}
 
+          <ComponentAlternatives part={part.id} base={component.parameters} />
           <Table
             title={() => "Datasheet и фото"}
             dataSource={component.attachments}

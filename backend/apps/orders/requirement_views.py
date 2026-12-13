@@ -27,6 +27,7 @@ from apps.orders.serializers import OrderPartSerializer
 from apps.orders.services import requirements
 from apps.warehouse.models import Part, StockLot, StockReservation, StorageLocation
 from apps.warehouse.permissions import CanOperateStock
+from apps.warehouse.repair_catalog_serializers import KitApplySerializer
 
 ACTIONS = ("issue", "use", "release", "return", "scrap", "quarantine")
 DEPOT_ACTIONS = {"issue", "return", "scrap", "quarantine"}
@@ -103,6 +104,24 @@ class RequirementListView(RequirementAccessView):
         )
         item = _with_reservations([item])[0]
         return Response(RequirementSerializer(item).data, status=status.HTTP_201_CREATED)
+
+
+class KitApplyView(RequirementAccessView):
+    permission_classes = [CanViewOrder, CanWriteOrderParts]
+
+    @extend_schema(request=KitApplySerializer, responses={201: RequirementSerializer(many=True)})
+    @replayable(access="visible_order")
+    def post(self, request, order_id):
+        order = self.visible_order()
+        serializer = KitApplySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        rows = requirements.create_from_kit(
+            order=order, user=request.user, **serializer.validated_data
+        )
+        return Response(
+            RequirementSerializer(_with_reservations(rows), many=True).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class RequirementCancelView(RequirementAccessView):

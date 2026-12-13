@@ -124,6 +124,12 @@ jobs:
               assert after[section]["count"] - before[section]["count"] == increase, section
               assert after[section]["sha256"] != before[section]["sha256"], section
           PY
+      - name: Browser extensions for electronics
+        timeout-minutes: 3
+        run: |
+          CHROMIUM_EXECUTABLE="$(command -v chromium || command -v google-chrome)"
+          export CHROMIUM_EXECUTABLE
+          node frontend/tests/electronics-smoke.mjs
       - name: Check backup and isolated restore
         run: |
           make backup-smoke
@@ -140,6 +146,12 @@ jobs:
           test -n "$order_key" && test -n "$order_hash"
           raw_order_url="http://localhost/media/private/orders/${order_key//-/}"
           test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$raw_order_url")" = 404
+          read -r case_key case_hash <<< "$(docker compose exec -T db sh -ec 'psql -v ON_ERROR_STOP=1 -At -F " " -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT storage_key, sha256 FROM knowledge_repaircasefile ORDER BY id LIMIT 1"')"
+          read -r board_key board_hash <<< "$(docker compose exec -T db sh -ec 'psql -v ON_ERROR_STOP=1 -At -F " " -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT storage_key, sha256 FROM equipment_boardimage ORDER BY id LIMIT 1"')"
+          test -n "$case_key" && test -n "$board_key"
+          for private_url in "knowledge/${case_key//-/}" "boards/${board_key//-/}"; do
+            test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "http://localhost/media/private/$private_url")" = 404
+          done
           if make backup-full; then
             echo "Бэкап принял запрос при запущенном API" >&2
             exit 1
@@ -158,6 +170,8 @@ jobs:
           test "$restored_hash" = "$component_hash"
           restored_order_file="$restored/media/private/orders/${order_key//-/}"
           printf '%s  %s\n' "$order_hash" "$restored_order_file" | sha256sum --check
+          printf '%s  %s\n' "$case_hash" "$restored/media/private/knowledge/${case_key//-/}" | sha256sum --check
+          printf '%s  %s\n' "$board_hash" "$restored/media/private/boards/${board_key//-/}" | sha256sum --check
           restored_order_hash="$(docker compose exec -T db sh -ec 'psql -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" -d ci_restore_full -c "SELECT sha256 FROM diagnostics_orderattachment ORDER BY id LIMIT 1"')"
           test "$restored_order_hash" = "$order_hash"
           docker compose exec -T db sh -ec 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d ci_restore_full -c "SELECT app FROM django_migrations LIMIT 1"'
