@@ -820,3 +820,26 @@ def test_bulk_transition_partial_loaner_and_br40(api: APIClient, order_perms) ->
     assert tech_resp.data["failed"][0]["id"] == invisible.pk
     assert tech_resp.data["failed"][0]["code"] == "not_found"
     assert tech_resp.data["failed"][0]["rule"] == "BR-40"
+
+
+@pytest.mark.django_db
+def test_br18_order_issue_list_includes_exchange_price(api: APIClient, order_perms) -> None:
+    from apps.loaners.models import LoanerResolution
+    from tests.factories.loaners import LoanerIssueFactory, LoanerItemFactory
+
+    user = make_receptionist()
+    order = RepairOrderFactory(status=OrderStatus.READY)
+    LoanerIssueFactory(
+        order=order,
+        item=LoanerItemFactory(exchange_price="100.00"),
+        deposit_amount="0.00",
+        resolution=LoanerResolution.EXCHANGED,
+    )
+    members = _auth(user)
+    response = api.get("/api/v1/orders/", {"status": "ready"}, **members)
+    assert response.status_code == 200
+    row = next(item for item in response.data["results"] if item["id"] == order.pk)
+    detail = api.get(f"/api/v1/orders/{order.pk}/", **members)
+    assert detail.status_code == 200
+    assert row["total"] == detail.data["total"] == "100.00"
+    assert row["debt"] == detail.data["debt"] == "100.00"

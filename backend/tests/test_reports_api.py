@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from decimal import Decimal
 from io import BytesIO
 
@@ -20,6 +21,7 @@ from apps.orders.services import works as works_service
 from apps.reports.selectors.common import REPORTS_REQUIRING_VIEW_COST
 from tests.factories import (
     ClientFactory,
+    LoanerIssueFactory,
     RepairOrderFactory,
     WorkTypeFactory,
     make_admin,
@@ -262,3 +264,71 @@ def test_period_filters_accepted(api: APIClient, report_perms) -> None:
     )
     assert response.status_code == 200
     assert response.data["cash_revenue"] == "0.00" or Decimal(response.data["cash_revenue"]) >= 0
+
+
+@pytest.mark.django_db
+def test_br40_reports_scope_technician_orders_in_json_and_xlsx(api: APIClient) -> None:
+    from datetime import timedelta
+
+    from tests.factories import DeviceFactory, make_technician
+
+    technician = make_technician()
+    client = ClientFactory()
+    device = DeviceFactory(client=client)
+    promised = timezone.now() - timedelta(days=1)
+    own = RepairOrderFactory(
+        client=client, device=device, technician=technician, promised_at=promised
+    )
+    RepairOrderFactory(client=client, device=device, promised_at=promised)
+    RepairOrderFactory(client=client, technician=technician)
+
+    url = "/api/v1/reports/client-repair-history/"
+    params = {"client": client.pk, "device": device.pk}
+    response = api.get(url, params, **_auth(technician))
+    assert response.status_code == 200
+    assert [row["order_id"] for row in response.data["results"]] == [own.pk]
+    xlsx = api.get(url, {**params, "format": "xlsx"}, **_auth(technician))
+    assert xlsx.status_code == 200
+    sheet = load_workbook(BytesIO(xlsx.content)).active
+    assert sheet.max_row == 2
+    assert sheet["A2"].value == own.pk
+
+    overdue = api.get("/api/v1/reports/overdue-orders/", **_auth(technician))
+    assert overdue.status_code == 200
+    assert [row["order_id"] for row in overdue.data["results"]] == [own.pk]
+
+
+def test_xlsx_exports_strings_as_text() -> None:
+    from apps.reports.services.export import workbook_bytes
+
+    xlsx = workbook_bytes(title="Отчёт", headers=["Клиент"], rows=[["=1+1"]])
+    cell = load_workbook(BytesIO(xlsx)).active["A2"]
+    assert cell.value == "=1+1"
+    assert cell.data_type == "s"
+
+
+@pytest.mark.django_db
+def test_loaners_xlsx_matches_filtered_json(api: APIClient, report_perms) -> None:
+    user = make_admin()
+    order = RepairOrderFactory()
+    today = timezone.localdate()
+    expected = LoanerIssueFactory(
+        order=order,
+        due_date=today - timedelta(days=1),
+        deposit_amount="50.00",
+    )
+    LoanerIssueFactory(order=order, due_date=today + timedelta(days=1))
+    LoanerIssueFactory(due_date=today - timedelta(days=1))
+    url = "/api/v1/reports/loaners-on-hand/"
+    params = {"client": order.client_id, "overdue": "true"}
+
+    json = api.get(url, params, **_auth(user))
+    xlsx = api.get(url, {**params, "format": "xlsx"}, **_auth(user))
+
+    assert json.status_code == 200
+    assert json.data["deposits_total"] == "50.00"
+    assert [row["issue_id"] for row in json.data["results"]] == [expected.pk]
+    assert xlsx.status_code == 200
+    header, row = load_workbook(BytesIO(xlsx.content)).active.values
+    assert row[header.index("issue_id")] == expected.pk
+    assert row[header.index("deposit_amount")] == "50.00"

@@ -228,6 +228,7 @@ export const MARGIN_DIRECTION_LABELS: Record<string, string> = {
   parts_used: "Б/У запчасти",
   exchange: "Обмен",
   sales: "Продажи",
+  order_discounts: "Скидки по заказам",
 };
 
 export const VIEW_COST_PERM = PERM_VIEW_COST;

@@ -146,6 +146,7 @@ class RevenueReportSerializer(serializers.Serializer):
     parts = serializers.CharField()
     exchange = serializers.CharField()
     sales = serializers.CharField()
+    order_discounts = serializers.CharField()
     document_total = serializers.CharField()
     cash_revenue = serializers.CharField()
     cash_repair = serializers.CharField()
@@ -388,6 +389,7 @@ def serialize_revenue(data: RevenueBreakdown) -> dict[str, Any]:
         "parts": money_str(data.parts),
         "exchange": money_str(data.exchange),
         "sales": money_str(data.sales),
+        "order_discounts": money_str(data.order_discounts),
         "document_total": money_str(data.document_total),
         "cash_revenue": money_str(data.cash_revenue),
         "cash_repair": money_str(data.cash_repair),

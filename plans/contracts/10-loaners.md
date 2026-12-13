@@ -266,19 +266,16 @@ Query: `page`, `page_size`, `ordering` (`inventory_no`, `state`, `due` — по 
 | comment | string | нет | |
 
 Одной транзакцией: resolution=exchanged → loaner_total; item→sold; партия в обменный
-фонд (unit_cost=0, used, source=exchange); order.closure_type=exchange; зачёт залога
-через `apply_deposit` (если deposit > 0).
+фонд (unit_cost=0, used, source=exchange); order.closure_type=exchange. Зачёт залога
+через `apply_deposit` ограничен ценой обмена и остатком долга по заказу. Остаток
+залога возвращается операцией `deposit_out` способом исходного платежа.
 
 Ответ 200: выдача + `loaner_total` / `total` / `debt` / `deposit_applied` + id созданной партии.
 
 Preview для UI (до POST): GET карточки заказа + единицы (`exchange_price`, `deposit_amount`) —
 отдельный preview-эндпоинт не обязателен.
 
-Ошибки: `issue_already_resolved` (BR-23), `order_overpay` (BR-31) если залог больше
-итога после добавления цены обмена, `order_closed`.
-
-Замечание: если `deposit_amount` > `exchange_price` + прочие строки заказа, сначала
-нужна доплата работ/скидки или частичный возврат залога — сервис применяет залог целиком.
+Ошибки: `issue_already_resolved` (BR-23), `order_closed`.
 
 ---
 

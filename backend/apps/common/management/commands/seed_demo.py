@@ -312,6 +312,7 @@ class Command(BaseCommand):
             fixture_path=fixture,
             # Проставляем демо-цены и мин. остаток для закупок/UI.
             update_existing=True,
+            update_price_and_min_stock=True,
             sale_price=None,
             min_stock="2",
         )

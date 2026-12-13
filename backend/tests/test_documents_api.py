@@ -252,6 +252,15 @@ def test_sale_receipt_pdf_200(api: APIClient, documents_perms) -> None:
     assert response.status_code == 200
     assert response.content.startswith(b"%PDF-")
     assert posted.number in _pdf_text(response.content)
+    legacy = api.get(
+        f"/api/v1/sales/{posted.pk}/receipt.pdf/",
+        follow=True,
+        HTTP_ACCEPT="application/pdf",
+        **_auth(user),
+    )
+    assert legacy.status_code == 200
+    assert legacy.headers["Content-Type"] == "application/pdf"
+    assert posted.number in _pdf_text(legacy.content)
 
 
 @pytest.mark.django_db

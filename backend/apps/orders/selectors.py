@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
 from django.db.models import (
@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
 _ZERO = Value(Decimal("0.00"), output_field=DecimalField(max_digits=12, decimal_places=2))
 _MONEY = DecimalField(max_digits=12, decimal_places=2)
+_MONEY_QUANT = Decimal("0.01")
 
 # Совпадает с dashboard «Заказов в работе» (reports/selectors/operational.py).
 IN_PROGRESS_EXCLUDED_STATUSES = frozenset(
@@ -146,6 +147,13 @@ def loaner_total(*, order: RepairOrder) -> Decimal:
     return total if isinstance(total, Decimal) else Decimal(str(total))
 
 
+def calculate_order_total(
+    *, works: Decimal, parts: Decimal, loaners: Decimal, discount: Decimal
+) -> Decimal:
+    # BR-18: округляем итог до точности платежа, сохраняя точность строк.
+    return (works + parts + loaners - discount).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+
+
 def order_totals(*, order: RepairOrder) -> OrderTotals:
     """Суммы заказа на бэкенде (BR-18). Агрегации в БД, не в Python (AR-11)."""
     w_total = works_total(order=order)
@@ -153,7 +161,7 @@ def order_totals(*, order: RepairOrder) -> OrderTotals:
     l_total = loaner_total(order=order)
     discount = order.discount
     # BR-18: работы + свои запчасти + обмен подмены − скидка.
-    total = w_total + p_total + l_total - discount
+    total = calculate_order_total(works=w_total, parts=p_total, loaners=l_total, discount=discount)
     c_total = cost_total(order=order)
     return OrderTotals(
         works_total=w_total,
@@ -207,6 +215,8 @@ def order_money(*, order: RepairOrder) -> OrderMoney:
 
 def annotate_list_totals(qs: QuerySet[RepairOrder]) -> QuerySet[RepairOrder]:
     """Аннотация total/paid/debt для списка (BR-18/19), без декартова произведения."""
+    from apps.loaners.models import LoanerIssue, LoanerResolution
+
     works_sq = (
         OrderWork.objects.filter(order_id=OuterRef("pk"))
         .annotate(
@@ -224,6 +234,12 @@ def annotate_list_totals(qs: QuerySet[RepairOrder]) -> QuerySet[RepairOrder]:
         .annotate(line_total=ExpressionWrapper(F("quantity") * F("price"), output_field=_MONEY))
         .values("order_id")
         .annotate(s=Coalesce(Sum("line_total"), _ZERO))
+        .values("s")[:1]
+    )
+    loaner_sq = (
+        LoanerIssue.objects.filter(order_id=OuterRef("pk"), resolution=LoanerResolution.EXCHANGED)
+        .values("order_id")
+        .annotate(s=Sum("item__exchange_price"))
         .values("s")[:1]
     )
     paid_in_sq = (
@@ -250,6 +266,7 @@ def annotate_list_totals(qs: QuerySet[RepairOrder]) -> QuerySet[RepairOrder]:
     return qs.annotate(
         _works_total=Coalesce(Subquery(works_sq, output_field=_MONEY), _ZERO),
         _parts_total=Coalesce(Subquery(parts_sq, output_field=_MONEY), _ZERO),
+        _loaner_total=Coalesce(Subquery(loaner_sq, output_field=_MONEY), _ZERO),
         _paid_in=Coalesce(Subquery(paid_in_sq, output_field=_MONEY), _ZERO),
         _refunds=Coalesce(Subquery(refund_sq, output_field=_MONEY), _ZERO),
         _deposit_applied=Coalesce(Subquery(deposit_sq, output_field=_MONEY), _ZERO),

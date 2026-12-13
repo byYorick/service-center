@@ -11,6 +11,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.models import User
 from apps.clients.models import Client, Device, Warehouse
 from apps.common.exceptions import BusinessRuleViolation
 from apps.reports.permissions import CanViewReports
@@ -73,11 +74,11 @@ from apps.reports.serializers import (
     serialize_technician_output,
 )
 from apps.reports.services.export import export_report_xlsx
+from apps.reports.xlsx import XlsxReportMixin, xlsx_response
 from apps.warehouse.permissions import user_can_view_cost
 from apps.warehouse.serializers import ClientConsignmentReportSerializer
 
 _CLIENT_REPORTS = frozenset({"client-stock", "client-repair-history", "client-consignment"})
-_XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 _REPORT_NAME_CHOICES = sorted(REPORT_NAMES)
 
@@ -176,19 +177,20 @@ def _run_selector(
     warehouse: Warehouse | None,
     days: int,
     overdue: bool | None,
-    device_id: int | None,
+    device: Device | None,
     site_id: int | None,
+    user: User,
 ) -> Any:
     if name == "orders-by-status":
         return orders_by_status(period=period)
     if name == "overdue-orders":
-        return overdue_orders()
+        return overdue_orders(user=user)
     if name == "avg-repair-time":
         return avg_repair_time(period=period)
     if name == "technician-output":
         return technician_output(period=period)
     if name == "loaners-on-hand":
-        return loaners_on_hand(overdue_only=overdue)
+        return loaners_on_hand(overdue_only=overdue, user=user)
     if name == "revenue":
         return revenue(period=period)
     if name == "gross-margin":
@@ -210,8 +212,7 @@ def _run_selector(
         return client_stock(client=client, warehouse=warehouse)
     if name == "client-repair-history":
         assert client is not None
-        device = get_object_or_404(Device, pk=device_id) if device_id is not None else None
-        return client_repair_history(client=client, device=device, site_id=site_id)
+        return client_repair_history(client=client, device=device, site_id=site_id, user=user)
     if name == "client-consignment":
         assert client is not None
         return client_consignment_statement(client=client, period=period, warehouse=warehouse)
@@ -244,12 +245,6 @@ def _serialize_report(name: str, data: Any) -> dict[str, Any]:
     return serializers_map[name](data)
 
 
-def _xlsx_response(*, name: str, content: bytes) -> HttpResponse:
-    response = HttpResponse(content, content_type=_XLSX_CONTENT_TYPE)
-    response["Content-Disposition"] = f'attachment; filename="{name}.xlsx"'
-    return response
-
-
 @extend_schema(
     responses={200: DashboardReportSerializer},
     tags=["reports"],
@@ -269,18 +264,10 @@ class DashboardReportView(APIView):
     responses={200: _NAMED_REPORT_RESPONSE},
     tags=["reports"],
 )
-class NamedReportView(APIView):
+class NamedReportView(XlsxReportMixin, APIView):
     """Табличный / сводный отчёт по имени; format=xlsx → Excel."""
 
     permission_classes = [CanViewReports]
-
-    def perform_content_negotiation(self, request: Request, force: bool = False):
-        # DRF по умолчанию трактует ?format= как выбор renderer → 404 на xlsx.
-        # Здесь format=xlsx отдаём файлом во view (контракт слоя 14).
-        if request.query_params.get("format") == "xlsx":
-            renderer = self.get_renderers()[0]
-            return renderer, renderer.media_type
-        return super().perform_content_negotiation(request, force=force)
 
     def get(self, request: Request, name: str) -> Response | HttpResponse:
         if name not in REPORT_NAMES:
@@ -298,6 +285,9 @@ class NamedReportView(APIView):
         days = int(validated.get("days") or 90)
         overdue = validated.get("overdue")
         device_id = validated.get("device")
+        device = None
+        if name == "client-repair-history" and device_id is not None:
+            device = get_object_or_404(Device, pk=device_id, client=client)
         site_id = validated.get("site")
         fmt = validated.get("format") or "json"
 
@@ -309,8 +299,11 @@ class NamedReportView(APIView):
                 warehouse=warehouse,
                 days=days,
                 overdue_only=overdue,
+                device=device,
+                site_id=site_id,
+                user=request.user,
             )
-            return _xlsx_response(name=name, content=content)
+            return xlsx_response(name=name, content=content)
 
         data = _run_selector(
             name=name,
@@ -319,7 +312,8 @@ class NamedReportView(APIView):
             warehouse=warehouse,
             days=days,
             overdue=overdue,
-            device_id=device_id,
+            device=device,
             site_id=site_id,
+            user=request.user,
         )
         return Response(_serialize_report(name, data))

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import django_filters
 from django.db.models import Count
+from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
+from django.urls import reverse
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -11,11 +13,13 @@ from rest_framework.response import Response
 
 from apps.clients.models import Client
 from apps.common.catalog import apply_catalog_active_filter, hard_or_soft_delete
+from apps.documents.models import DocumentType
 from apps.loaners.models import LoanerItem
 from apps.orders import selectors as order_selectors
 from apps.orders.models import RepairOrder
 from apps.trade import selectors as trade_selectors
 from apps.trade.models import Purchase, Sale, SaleItem, SaleReturn, Supplier, Teardown, TeardownItem
+from apps.trade.pagination import PurchaseListPagination, SaleListPagination
 from apps.trade.permissions import (
     CanAddPurchase,
     CanAddSale,
@@ -208,6 +212,7 @@ def _purchase_detail(purchase: Purchase, request: Request) -> Response:
 )
 class PurchaseViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    pagination_class = PurchaseListPagination
     filterset_class = PurchaseFilter
     search_fields = ("document_number", "supplier__name")
     ordering_fields = ("date", "id")
@@ -225,14 +230,14 @@ class PurchaseViewSet(viewsets.ModelViewSet):
         return [CanViewPurchase()]
 
     def get_queryset(self):
-        qs = Purchase.objects.select_related("supplier", "created_by").prefetch_related(
+        qs = Purchase.objects.select_related("supplier", "created_by")
+        if self.action == "list":
+            return trade_selectors.annotate_purchase_totals(qs)
+        return qs.prefetch_related(
             "items__part",
             "items__lot",
             "items__reserved_for_order",
         )
-        if self.action == "list":
-            return qs.annotate(items_count=Count("items"))
-        return qs
 
     def get_serializer_class(self):
         if self.action == "list":
@@ -425,10 +430,17 @@ def _sale_detail(sale: Sale, request: Request) -> Response:
 )
 class SaleViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    pagination_class = SaleListPagination
     filterset_class = SaleFilter
     search_fields = ("number", "client__name", "client__phone")
     ordering_fields = ("date", "number", "id")
     ordering = ("-date", "-id")
+
+    def perform_content_negotiation(self, request: Request, force: bool = False):
+        if self.action == "receipt_pdf":
+            renderer = self.get_renderers()[0]
+            return renderer, renderer.media_type
+        return super().perform_content_negotiation(request, force=force)
 
     def get_permissions(self):
         if self.action == "create":
@@ -444,15 +456,15 @@ class SaleViewSet(viewsets.ModelViewSet):
         return [CanViewSale()]
 
     def get_queryset(self):
-        qs = Sale.objects.select_related("client", "created_by").prefetch_related(
+        qs = Sale.objects.select_related("client", "created_by")
+        if self.action == "list":
+            return trade_selectors.annotate_sale_totals(qs)
+        return qs.prefetch_related(
             "items__lot__part",
             "payments__user",
             "payments__cash_transaction",
             "returns__items",
         )
-        if self.action == "list":
-            return qs.annotate(items_count=Count("items"))
-        return qs
 
     def get_serializer_class(self):
         if self.action == "list":
@@ -620,33 +632,15 @@ class SaleViewSet(viewsets.ModelViewSet):
             status=status.HTTP_201_CREATED,
         )
 
-    @extend_schema(
-        responses={
-            501: {
-                "type": "object",
-                "properties": {
-                    "detail": {"type": "string"},
-                    "code": {"type": "string"},
-                    "rule": {"type": "string"},
-                    "fields": {"type": "object"},
-                },
-            }
-        },
-        tags=["sales"],
-    )
-    @action(detail=True, methods=["get"], url_path="receipt.pdf")
-    def receipt_pdf(self, request: Request, pk: str | None = None) -> Response:
-        # TODO(слой 13): товарный чек PDF.
-        self.get_object()
-        return Response(
-            {
-                "detail": "Товарный чек PDF будет в слое 13",
-                "code": "not_implemented",
-                "rule": "",
-                "fields": {},
-            },
-            status=status.HTTP_501_NOT_IMPLEMENTED,
+    @extend_schema(responses={302: None}, tags=["sales"])
+    @action(detail=True, methods=["get"], url_path=r"receipt\.pdf")
+    def receipt_pdf(self, request: Request, pk: str | None = None) -> HttpResponseRedirect:
+        sale = self.get_object()
+        url = reverse(
+            "documents-pdf",
+            kwargs={"document_type": DocumentType.SALE_RECEIPT, "object_id": sale.pk},
         )
+        return HttpResponseRedirect(url)
 
 
 class TeardownFilter(django_filters.FilterSet):

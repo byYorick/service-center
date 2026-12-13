@@ -91,24 +91,18 @@ function ExchangePreview({
 }: {
   order: RepairOrder;
   issue: OrderLoanerIssue;
-  exchangePrice: string | undefined;
+  exchangePrice: string;
 }) {
   const price = moneyOrZero(exchangePrice);
   const deposit = moneyOrZero(issue.deposit_amount);
-  const delta = price.minus(deposit);
   // Предварительная подсказка до POST — итоги после подтверждения с сервера (CS-28).
   const previewTotal = moneyOrZero(order.total).plus(price);
-  const previewDepositApplied = moneyOrZero(order.deposit_applied).plus(deposit);
-  const previewDebt = previewTotal.minus(moneyOrZero(order.paid)).minus(previewDepositApplied);
-
-  let deltaLabel: string;
-  if (delta.greaterThan(0)) {
-    deltaLabel = `Доплата по позиции обмена ≈ ${formatMoney(delta.toFixed(2))}`;
-  } else if (delta.lessThan(0)) {
-    deltaLabel = `Залог больше цены обмена на ${formatMoney(delta.abs().toFixed(2))}`;
-  } else {
-    deltaLabel = "Цена обмена и залог совпадают";
-  }
+  const alreadyApplied = moneyOrZero(order.deposit_applied);
+  const debtBeforeDeposit = previewTotal.minus(moneyOrZero(order.paid)).minus(alreadyApplied);
+  const applied = Decimal.min(deposit, price, Decimal.max(debtBeforeDeposit, 0));
+  const refunded = deposit.minus(applied);
+  const previewDepositApplied = alreadyApplied.plus(applied);
+  const previewDebt = debtBeforeDeposit.minus(applied);
 
   return (
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
@@ -121,9 +115,14 @@ function ExchangePreview({
       <Descriptions column={1} size="small" bordered>
         <Descriptions.Item label="Цена обмена">{formatMoney(price.toFixed(2))}</Descriptions.Item>
         <Descriptions.Item label="Зачёт залога">
-          {formatMoney(deposit.toFixed(2))}
+          {formatMoney(applied.toFixed(2))}
         </Descriptions.Item>
-        <Descriptions.Item label="Разница">{deltaLabel}</Descriptions.Item>
+        <Descriptions.Item label="Возврат залога">
+          {formatMoney(refunded.toFixed(2))}
+        </Descriptions.Item>
+        <Descriptions.Item label="Доплата по позиции обмена">
+          {formatMoney(price.minus(applied).toFixed(2))}
+        </Descriptions.Item>
         <Descriptions.Item label="Итого заказа (сейчас)">
           {formatMoney(order.total)}
         </Descriptions.Item>
@@ -141,7 +140,7 @@ function ExchangePreview({
       </Descriptions>
       <Typography.Paragraph style={{ marginBottom: 0 }}>Что произойдёт:</Typography.Paragraph>
       <ul style={{ margin: 0, paddingLeft: 20 }}>
-        <li>В заказ добавится строка на цену обмена, залог зачтётся в оплату</li>
+        <li>В заказ добавится строка на цену обмена</li>
         <li>Подменная единица перейдёт в статус «Продана / обменена»</li>
         <li>
           Неисправная деталь клиента приходуется в обменный фонд (себестоимость 0, состояние Б/У)
@@ -556,20 +555,23 @@ export function OrderLoanersPanel({ order }: Props) {
         confirmLoading={exchangeIssue.isPending}
         destroyOnHidden
         okText="Подтвердить обмен"
-        okButtonProps={{ danger: true }}
+        okButtonProps={{ danger: true, disabled: !exchangeItemQuery.data }}
         cancelText="Отмена"
         width={640}
       >
         {exchangeIssueRow ? (
           <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-            <ExchangePreview
-              order={order}
-              issue={exchangeIssueRow}
-              exchangePrice={exchangeItemQuery.data?.exchange_price}
-            />
-            {exchangeItemQuery.isLoading ? (
+            {exchangeItemQuery.data ? (
+              <ExchangePreview
+                order={order}
+                issue={exchangeIssueRow}
+                exchangePrice={exchangeItemQuery.data.exchange_price}
+              />
+            ) : exchangeItemQuery.isError ? (
+              <Alert type="error" showIcon message="Не удалось загрузить цену обмена" />
+            ) : (
               <Typography.Text type="secondary">Загрузка цены обмена…</Typography.Text>
-            ) : null}
+            )}
             <Input.TextArea
               rows={2}
               placeholder="Комментарий (необязательно)"

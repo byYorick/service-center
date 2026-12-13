@@ -37,7 +37,7 @@
 | `client-repair-history` | история ремонтов клиента | нет |
 | `client-consignment` | ведомость давальческих | нет |
 
-`margin_direction`: `works`, `parts_new`, `parts_used`, `exchange`, `sales`
+`margin_direction`: `works`, `parts_new`, `parts_used`, `exchange`, `sales`, `order_discounts`
 
 `format`: omit / `json` (по умолчанию) | `xlsx`
 
@@ -74,8 +74,11 @@
 | device | int | нет | фильтр истории ремонтов |
 | site | int | нет | объект эксплуатации клиента |
 
-Период для заказов в финансовых отчётах — по `closed_at` выданных;
-продаж — по `date`; кассы — по `created_at`.
+Период для заказов в финансовых отчётах определяется по `closed_at` выданных,
+для продаж по `date`, для кассы по `created_at`. Продажи уменьшаются на сумму
+проведённых возвратов в дату проводки возврата. Себестоимость возвращённых
+позиций вычитается в дату документа возврата. Общая скидка выданного
+заказ-наряда уменьшает выручку и показывается отдельной строкой маржи.
 
 ---
 
@@ -214,6 +217,7 @@ Query: общие параметры выше.
 | parts | string(decimal) | |
 | exchange | string(decimal) | |
 | sales | string(decimal) | |
+| order_discounts | string(decimal) | Общая скидка выданных заказ-нарядов |
 | document_total | string(decimal) | |
 | cash_revenue | string(decimal) | BR-29 |
 | cash_repair | string(decimal) | |

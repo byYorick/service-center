@@ -192,9 +192,14 @@ class RepairOrderListSerializer(serializers.ModelSerializer):
     def _list_total(self, obj: RepairOrder) -> Decimal:
         works = getattr(obj, "_works_total", None)
         parts = getattr(obj, "_parts_total", None)
-        if works is not None and parts is not None:
-            # TODO(слой 10): loaner_total в аннотации списка.
-            return Decimal(str(works)) + Decimal(str(parts)) - obj.discount
+        loaners = getattr(obj, "_loaner_total", None)
+        if works is not None and parts is not None and loaners is not None:
+            return selectors.calculate_order_total(
+                works=works,
+                parts=parts,
+                loaners=loaners,
+                discount=obj.discount,
+            )
         return selectors.order_totals(order=obj).total
 
     def _list_paid(self, obj: RepairOrder) -> Decimal:
@@ -228,7 +233,7 @@ class RepairOrderListSerializer(serializers.ModelSerializer):
         return _money(self._list_paid(obj)) or "0.00"
 
     def get_debt(self, obj: RepairOrder) -> str:
-        # BR-19: total − paid − deposit_applied (loaner в списке пока 0, слой 10).
+        # BR-19: total − paid − deposit_applied.
         debt = self._list_total(obj) - self._list_paid(obj) - self._list_deposit(obj)
         return _money(debt) or "0.00"
 

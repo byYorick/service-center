@@ -262,11 +262,8 @@ def _write_off_parts(*, repair: LoanerRepair, user: User) -> Decimal:
     warehouse = _service_main()
     ref = _document_ref(repair)
     total = ZERO_MONEY
-    parts = list(repair.parts.select_related("lot").select_for_update())
-    # Блокируем партии до списания (AR-05).
-    lot_ids = [p.lot_id for p in parts]
-    if lot_ids:
-        list(StockLot.objects.select_for_update().filter(pk__in=lot_ids).order_by("pk"))
+    parts = list(repair.parts.select_related("lot"))
+    stock_service.lock_lots(part.lot_id for part in parts)
     for part in parts:
         stock_service.write_off(
             lot=part.lot,
@@ -286,7 +283,9 @@ def _write_off_parts(*, repair: LoanerRepair, user: User) -> Decimal:
 def _reverse_parts(*, repair: LoanerRepair, user: User) -> None:
     warehouse = _service_main()
     ref = _document_ref(repair)
-    for part in repair.parts.select_related("lot"):
+    parts = list(repair.parts.select_related("lot"))
+    stock_service.lock_lots(part.lot_id for part in parts)
+    for part in parts:
         stock_service.receive(
             lot=part.lot,
             warehouse=warehouse,

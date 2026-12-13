@@ -13,7 +13,7 @@ from apps.accounts.cookies import (
     get_refresh_from_request,
     set_refresh_cookie,
 )
-from apps.accounts.permissions import IsAdminRole
+from apps.accounts.permissions import IsAdminRole, SameOriginAuthRequest
 from apps.accounts.serializers import (
     AccessTokenSerializer,
     LoginSerializer,
@@ -30,7 +30,7 @@ User = get_user_model()
 
 
 class LoginView(APIView):
-    permission_classes = [AllowAny]
+    permission_classes = [AllowAny, SameOriginAuthRequest]
     authentication_classes = []
 
     @extend_schema(
@@ -51,7 +51,7 @@ class LoginView(APIView):
 
 
 class RefreshView(APIView):
-    permission_classes = [AllowAny]
+    permission_classes = [AllowAny, SameOriginAuthRequest]
     authentication_classes = []
 
     @extend_schema(request=None, responses={200: AccessTokenSerializer}, tags=["auth"])
@@ -69,7 +69,7 @@ class RefreshView(APIView):
 
 
 class LogoutView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, SameOriginAuthRequest]
 
     @extend_schema(request=None, responses={204: None}, tags=["auth"])
     def post(self, request: Request) -> Response:

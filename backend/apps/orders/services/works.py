@@ -7,7 +7,7 @@ from django.db import transaction
 
 from apps.common.exceptions import BusinessRuleViolation
 from apps.orders.models import OrderWork
-from apps.orders.services.orders import ensure_order_editable
+from apps.orders.services.orders import lock_editable_order
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -59,7 +59,7 @@ def add_work(
     discount: Decimal | str | None = None,
     performer: User | None = None,
 ) -> OrderWork:
-    ensure_order_editable(order)
+    order = lock_editable_order(order=order, user=user)
     if not work_type.is_active:
         raise BusinessRuleViolation(
             "Вид работ неактивен",
@@ -95,7 +95,6 @@ def add_works(
             rule="",
             fields={"items": ["Добавьте хотя бы одну позицию"]},
         )
-    ensure_order_editable(order)
     created: list[OrderWork] = []
     for item in items:
         created.append(
@@ -114,5 +113,9 @@ def add_works(
 
 @transaction.atomic
 def remove_work(*, order_work: OrderWork, user: User) -> None:
-    ensure_order_editable(order_work.order)
+    lock_editable_order(order=order_work.order, user=user)
+    current = OrderWork.objects.filter(pk=order_work.pk).first()
+    if current is None:
+        return
+    order_work = current
     order_work.delete()

@@ -2,7 +2,6 @@ import { Button, Input, Select, Space, Tag, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import { PlusOutlined } from "@ant-design/icons";
-import Decimal from "decimal.js";
 import dayjs from "dayjs";
 import { Link, useNavigate } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
@@ -30,22 +29,6 @@ function statusColor(status: SaleStatus): string {
   }
 }
 
-/** Сумма серверных денежных полей без пересчёта маржи (CS-28). */
-function sumServerMoney(values: (string | null | undefined)[]): string {
-  let total = new Decimal(0);
-  for (const value of values) {
-    if (value == null || value === "") {
-      continue;
-    }
-    try {
-      total = total.plus(value);
-    } catch {
-      // пропускаем битые строки
-    }
-  }
-  return total.toFixed(2);
-}
-
 export function SalesPage() {
   const navigate = useNavigate();
   const { hasPermission } = useAuth();
@@ -59,8 +42,8 @@ export function SalesPage() {
   const listQuery = useSales(apiParams);
   const rows = listQuery.data?.results ?? [];
 
-  const periodTotal = sumServerMoney(rows.map((row) => row.total));
-  const periodMargin = canViewCost ? sumServerMoney(rows.map((row) => row.margin)) : null;
+  const periodTotal = listQuery.data?.period_total;
+  const periodMargin = canViewCost ? listQuery.data?.period_margin : null;
 
   const onCreate = async () => {
     try {
@@ -223,20 +206,17 @@ export function SalesPage() {
         }
       />
 
-      {rows.length > 0 ? (
+      {periodTotal != null ? (
         <Space wrap size="large">
           <Typography.Text>
-            Итого на странице: <Typography.Text strong>{formatMoney(periodTotal)}</Typography.Text>
+            Итого по фильтрам <Typography.Text strong>{formatMoney(periodTotal)}</Typography.Text>
           </Typography.Text>
           {periodMargin != null ? (
             <Typography.Text>
-              Маржа на странице:{" "}
+              Маржа по фильтрам{" "}
               <Typography.Text strong>{formatMoney(periodMargin)}</Typography.Text>
             </Typography.Text>
           ) : null}
-          <Typography.Text type="secondary">
-            Суммы и маржа — с сервера, без пересчёта в браузере.
-          </Typography.Text>
         </Space>
       ) : null}
     </Space>

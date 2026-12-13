@@ -187,3 +187,25 @@ def test_admin_creates_user_with_role(api: APIClient) -> None:
     assert response.status_code == 201
     assert response.data["role"] == "receptionist"
     assert response.data["full_name"] == "Новый Приёмщик"
+
+
+def test_auth_cookie_rejects_foreign_origin(api: APIClient) -> None:
+    response = api.post(
+        "/api/v1/auth/refresh/",
+        HTTP_ORIGIN="https://another.example",
+        HTTP_SEC_FETCH_SITE="cross-site",
+    )
+    assert response.status_code == 403
+    assert REFRESH_COOKIE_NAME not in response.cookies
+
+
+@pytest.mark.django_db
+def test_refresh_rejects_deactivated_account(api: APIClient) -> None:
+    user = make_receptionist()
+    api.cookies[REFRESH_COOKIE_NAME] = str(RefreshToken.for_user(user))
+    user.is_active = False
+    user.save(update_fields=["is_active"])
+
+    response = api.post("/api/v1/auth/refresh/", HTTP_ORIGIN="http://testserver")
+    assert response.status_code == 401
+    assert response.data["code"] == "invalid_refresh"

@@ -466,7 +466,7 @@ def _write_off_donor(*, teardown: Teardown, user: User) -> None:
 @transaction.atomic
 def post(*, teardown: Teardown, user: User) -> Teardown:
     teardown = (
-        Teardown.objects.select_for_update()
+        Teardown.objects.select_for_update(of=("self",))
         .select_related(
             "source_lot",
             "source_loaner_item",
@@ -635,7 +635,7 @@ def void(*, teardown: Teardown, user: User, reason: str) -> Teardown:
         )
 
     teardown = (
-        Teardown.objects.select_for_update()
+        Teardown.objects.select_for_update(of=("self",))
         .select_related(
             "source_lot",
             "source_loaner_item",
@@ -643,6 +643,10 @@ def void(*, teardown: Teardown, user: User, reason: str) -> Teardown:
         .get(pk=teardown.pk)
     )
     _ensure_posted(teardown)
+    lot_ids = list(teardown.items.values_list("lot_id", flat=True))
+    if teardown.source_lot_id is not None:
+        lot_ids.append(teardown.source_lot_id)
+    stock_service.lock_lots(lot_ids)
     _assert_lots_reversible(teardown)
 
     _reverse_result_lots(teardown=teardown, user=user)

@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
+from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -343,7 +344,7 @@ def test_cash_manual_and_reverse(api: APIClient, finance_perms) -> None:
     )
     assert created.status_code == 201
     assert created.data["kind"] == "other_in"
-    assert created.data["document_ref"] == f"manual:{created.data['id']}"
+    assert created.data["document_ref"].startswith("manual:")
     txn_id = created.data["id"]
 
     reverse = api.post(
@@ -468,3 +469,49 @@ def test_issue_without_debt_when_paid(api: APIClient, finance_perms) -> None:
     assert response.data["issued_with_debt"] is False
     order.refresh_from_db()
     assert order.status == OrderStatus.ISSUED
+
+
+@pytest.mark.django_db
+def test_cash_reversal_keeps_document_managed_transactions_intact(api: APIClient) -> None:
+    admin = make_admin()
+    original = cash_service.register(
+        user=admin,
+        direction=CashDirection.OUT,
+        kind=CashKind.PURCHASE_EXPENSE,
+        amount="25.00",
+        method=PaymentMethod.CASH,
+        document_ref="purchase:1",
+    )
+
+    response = api.post(f"/api/v1/cash/{original.pk}/reverse/", {}, **_auth(admin))
+
+    assert response.status_code == 409
+    assert response.data["code"] == "cash_document_managed"
+    assert not CashTransaction.objects.filter(reverses=original).exists()
+
+
+@pytest.mark.django_db
+def test_cash_shift_includes_entire_end_date(api: APIClient) -> None:
+    from datetime import datetime, time
+
+    admin = make_admin()
+    day = timezone.localdate()
+    txn = cash_service.register(
+        user=admin,
+        direction=CashDirection.IN,
+        kind=CashKind.REPAIR_REVENUE,
+        amount="25.00",
+        method=PaymentMethod.CASH,
+        document_ref="order:1",
+    )
+    CashTransaction.objects.filter(pk=txn.pk).update(
+        created_at=timezone.make_aware(datetime.combine(day, time(18))),
+    )
+    url = "/api/v1/reports/cash-shift/"
+
+    response = api.get(url, {"date_from": day, "date_to": day}, **_auth(admin))
+    assert response.status_code == 200
+    assert response.data["revenue"] == "25.00"
+    response = api.get(url, {"date_to": "2026-02-31"}, **_auth(admin))
+    assert response.status_code == 400
+    assert "date_to" in response.data["fields"]

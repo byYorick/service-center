@@ -28,6 +28,9 @@
   <tr><td class="label">Цена обмена</td><td class="value">{{ exchange_price|money }}</td></tr>
   <tr><td class="label">Залог</td><td class="value">{{ deposit_amount|money }}</td></tr>
   <tr><td class="label">Зачёт залога</td><td class="value">{{ deposit_applied|money }}</td></tr>
+  {% if deposit_refunded %}
+  <tr><td class="label">Возврат залога</td><td class="value">{{ deposit_refunded|money }}</td></tr>
+  {% endif %}
   <tr><td class="label">Итого по обмену (к доплате)</td><td class="value">{{ settlement|money }}</td></tr>
   <tr><td class="label">Итого по заказу</td><td class="value">{{ order_total|money }}</td></tr>
   <tr><td class="label">Оплачено</td><td class="value">{{ paid|money }}</td></tr>

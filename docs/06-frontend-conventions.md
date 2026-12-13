@@ -3,7 +3,7 @@
 ## Стек и настройки
 
 React 18, TypeScript в строгом режиме, Vite, Ant Design 5 с русской локалью,
-TanStack Query 5 для данных, React Router 6 для навигации, axios, decimal.js, dayjs.
+TanStack Query 5 для данных, React Router 7 для навигации, axios, decimal.js, dayjs.
 
 Ant Design подключается через `ConfigProvider` с `locale={ruRU}` и общей темой.
 Собственный CSS минимален: используются компоненты и токены Ant Design.

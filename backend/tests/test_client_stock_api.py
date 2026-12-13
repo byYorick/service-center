@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from io import BytesIO
 
 import pytest
 from django.contrib.auth.models import Group, Permission
+from openpyxl import load_workbook
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -269,6 +271,17 @@ def test_client_stock_flow_take_return_report(api: APIClient, client_stock_perms
     move_sum = Decimal(report.data["movements_sum"])
     assert opening + move_sum == closing
 
+    excel = api.get(
+        "/api/v1/reports/client-consignment/",
+        {"client": client.pk, "warehouse": warehouse.pk, "format": "xlsx"},
+        **headers,
+    )
+    assert excel.status_code == 200
+    worksheet = load_workbook(BytesIO(excel.content)).active
+    excel_headers, excel_row = worksheet.values
+    assert excel_row[excel_headers.index("lot")] == lot_id
+    assert Decimal(excel_row[excel_headers.index("receipts")]) == Decimal("5.000")
+
 
 @pytest.mark.django_db
 def test_take_for_repair_foreign_order_rejected(api: APIClient, client_stock_perms) -> None:
@@ -367,6 +380,12 @@ def test_report_requires_client_and_storekeeper(api: APIClient, client_stock_per
         **_auth(technician),
     )
     assert forbidden.status_code == 403
+    forbidden_xlsx = api.get(
+        "/api/v1/reports/client-consignment/",
+        {"client": client.pk, "format": "xlsx"},
+        **_auth(technician),
+    )
+    assert forbidden_xlsx.status_code == 403
 
     ok = api.get(
         "/api/v1/reports/client-consignment/",

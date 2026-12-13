@@ -4,8 +4,8 @@ from decimal import Decimal
 from typing import Any
 
 import django_filters
-from django.db.models import DateField, Exists, OuterRef, Prefetch, QuerySet, Subquery, Sum
-from django.db.models.functions import Coalesce
+from django.db.models import DateField, Exists, OuterRef, Prefetch, QuerySet, Subquery
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
@@ -17,7 +17,6 @@ from rest_framework.views import APIView
 
 from apps.clients.models import Warehouse
 from apps.common.pagination import StandardPagination
-from apps.finance.models import ZERO_MONEY
 from apps.loaners.models import (
     DepositAction,
     LoanerIssue,
@@ -62,6 +61,10 @@ from apps.loaners.services import fund as fund_service
 from apps.loaners.services import issues as issues_service
 from apps.loaners.services import repairs as repairs_service
 from apps.orders.models import RepairOrder, WorkType
+from apps.reports.selectors.operational import loaners_on_hand
+from apps.reports.serializers import ReportQuerySerializer, serialize_loaners_on_hand
+from apps.reports.services.export import export_loaners_on_hand
+from apps.reports.xlsx import XlsxReportMixin, xlsx_response
 from apps.warehouse.models import LotSource, Part, StockLot
 
 
@@ -509,6 +512,7 @@ class LoanerIssueViewSet(viewsets.GenericViewSet):
 @extend_schema(
     parameters=[
         OpenApiParameter("overdue", bool, required=False),
+        OpenApiParameter("format", str, enum=["json", "xlsx"], required=False),
         OpenApiParameter("client", int, required=False),
         OpenApiParameter("page", int, required=False),
         OpenApiParameter("page_size", int, required=False),
@@ -516,53 +520,27 @@ class LoanerIssueViewSet(viewsets.GenericViewSet):
     responses={200: LoanerOnHandRowSerializer(many=True)},
     tags=["reports"],
 )
-class LoanersOnHandReportView(APIView):
+class LoanersOnHandReportView(XlsxReportMixin, APIView):
     """Подмены у клиентов: сроки и сумма залогов."""
 
     permission_classes = [CanViewLoanerFund]
     pagination_class = LoanerOnHandPagination
 
-    def get(self, request: Request) -> Response:
-        today = timezone.localdate()
-        qs = LoanerIssue.objects.filter(
-            resolution=LoanerResolution.PENDING,
-        ).select_related("item", "order__client")
+    def get(self, request: Request) -> Response | HttpResponse:
+        query = ReportQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        filters = query.validated_data
+        report = loaners_on_hand(
+            client_id=filters.get("client"),
+            overdue_only=filters.get("overdue"),
+            user=request.user,
+        )
+        if filters.get("format") == "xlsx":
+            return xlsx_response(name="loaners-on-hand", content=export_loaners_on_hand(report))
 
-        client_raw = request.query_params.get("client")
-        if client_raw:
-            qs = qs.filter(order__client_id=int(client_raw))
-
-        overdue_raw = request.query_params.get("overdue")
-        if overdue_raw is not None and overdue_raw != "":
-            overdue = overdue_raw.lower() in ("1", "true", "yes", "on")
-            if overdue:
-                qs = qs.filter(due_date__lt=today)
-            else:
-                qs = qs.filter(due_date__gte=today)
-
-        qs = qs.order_by("due_date", "id")
-        deposits = qs.aggregate(total=Coalesce(Sum("deposit_amount"), ZERO_MONEY))["total"]
-        deposits_total = f"{deposits:.2f}" if deposits is not None else "0.00"
-
-        rows = [
-            {
-                "issue_id": issue.pk,
-                "item_id": issue.item_id,
-                "inventory_no": issue.item.inventory_no,
-                "client_id": issue.order.client_id,
-                "client_name": issue.order.client.name,
-                "order_id": issue.order_id,
-                "order_number": issue.order.number,
-                "issued_at": issue.issued_at,
-                "due_date": issue.due_date,
-                "deposit_amount": f"{issue.deposit_amount:.2f}",
-                "overdue": issue.due_date < today,
-            }
-            for issue in qs
-        ]
-
+        payload = serialize_loaners_on_hand(report)
         paginator = self.pagination_class()
-        page = paginator.paginate_queryset(rows, request, view=self)
-        paginator.deposits_total = deposits_total
+        page = paginator.paginate_queryset(payload["results"], request, view=self)
+        paginator.deposits_total = payload["deposits_total"]
         serializer = LoanerOnHandRowSerializer(page, many=True)
         return paginator.get_paginated_response(serializer.data)

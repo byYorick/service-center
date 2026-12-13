@@ -109,6 +109,7 @@ def apply(*, inventory: Inventory, user: User) -> Inventory:
             fields={"items": ["Добавьте хотя бы одну строку"]},
         )
 
+    stock_service.lock_lots(item.lot_id for item in items)
     document_ref = f"inventory:{inventory.pk}"
     for item in items:
         # Остаток на момент проведения — источник правды для корректировки.

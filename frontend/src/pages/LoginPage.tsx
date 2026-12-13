@@ -13,6 +13,11 @@ export function LoginPage() {
   const { login, isAuthenticated, isBootstrapping } = useAuth();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const nextPath = searchParams.get("next");
+  const next =
+    nextPath?.startsWith("/") && !nextPath.startsWith("//") && !/[\\\s]/.test(nextPath)
+      ? nextPath
+      : "/";
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -21,7 +26,6 @@ export function LoginPage() {
   }
 
   if (isAuthenticated) {
-    const next = searchParams.get("next") || "/";
     return <Navigate to={next} replace />;
   }
 
@@ -41,7 +45,6 @@ export function LoginPage() {
             setSubmitting(true);
             try {
               await login(values.username, values.password);
-              const next = searchParams.get("next") || "/";
               navigate(next, { replace: true });
             } catch (error) {
               setFormError(getApiErrorDetail(error, "Не удалось войти"));

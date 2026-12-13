@@ -26,25 +26,16 @@ if ! docker compose ps --status running --services 2>/dev/null | grep -qx 'db'; 
   skip "контейнер db не запущен (make up)"
 fi
 
-before="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'backup_*.sql' 2>/dev/null | wc -l | tr -d ' ')"
-make backup
-after_list="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'backup_*.sql' -printf '%T@ %p\n' 2>/dev/null | sort -nr)"
-newest="$(printf '%s\n' "$after_list" | head -n1 | cut -d' ' -f2-)"
-
-[ -n "$newest" ] || fail "дамп не создан в ${BACKUP_DIR}/"
+newest="$(make --no-print-directory backup)"
 [ -f "$newest" ] || fail "файл дампа не найден: $newest"
 
 size="$(wc -c < "$newest" | tr -d ' ')"
 [ "$size" -ge "$MIN_BYTES" ] || fail "дамп слишком маленький (${size} байт): $newest"
 
-# Заголовок pg_dump (plain SQL): комментарий PostgreSQL database dump
-if ! head -n 20 "$newest" | grep -Eqi 'PostgreSQL database dump|pg_dump'; then
-  # Допускаем также чистый SQL без стандартного баннера (редко), но тогда ждём CREATE/SET
-  if ! head -n 50 "$newest" | grep -Eqi '^(SET |CREATE |--)'; then
-    fail "файл не похож на SQL-дамп pg_dump: $newest"
-  fi
+header="$(head -n 20 "$newest")"
+if ! grep -qi 'PostgreSQL database dump' <<< "$header"; then
+  fail "нет заголовка дампа PostgreSQL: $newest"
 fi
 
-after="$(find "$BACKUP_DIR" -maxdepth 1 -type f -name 'backup_*.sql' 2>/dev/null | wc -l | tr -d ' ')"
-echo "backup-smoke: OK — ${newest} (${size} байт; файлов было ${before}, стало ${after})"
+echo "backup-smoke: OK — ${newest} (${size} байт)"
 echo "backup-smoke: полный restore не выполнялся (намеренно)"

@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
 from django.http import HttpResponse
-from django.utils import timezone
-from django.utils.dateparse import parse_date, parse_datetime
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import BasePermission
@@ -16,6 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.clients.models import Client, Warehouse, WarehouseKind
+from apps.common.dates import parse_query_boundary
 from apps.common.exceptions import BusinessRuleViolation
 from apps.documents.models import DocumentType
 from apps.documents.permissions import CanAccessDocumentType, CanViewSuggestedDocument
@@ -52,25 +50,6 @@ _LOANER_RESOLUTION_REQUIRED: dict[str, str] = {
     DocumentType.LOANER_RETURN_ACT: LoanerResolution.RETURNED,
     DocumentType.EXCHANGE_ACT: LoanerResolution.EXCHANGED,
 }
-
-
-def _parse_optional_datetime(raw: str | None) -> datetime | None:
-    if raw is None or raw == "":
-        return None
-    dt = parse_datetime(raw)
-    if dt is not None:
-        if timezone.is_naive(dt):
-            return timezone.make_aware(dt, timezone.get_current_timezone())
-        return dt
-    day = parse_date(raw)
-    if day is None:
-        return None
-    from datetime import time
-
-    return timezone.make_aware(
-        datetime.combine(day, time.min),
-        timezone.get_current_timezone(),
-    )
 
 
 def _pdf_response(*, pdf: bytes, document_type: str, object_id: int) -> HttpResponse:
@@ -195,8 +174,10 @@ def _consignment_extra(*, request: Request) -> dict[str, Any]:
             ) from exc
 
     extra = {
-        "date_from": _parse_optional_datetime(request.query_params.get("date_from")),
-        "date_to": _parse_optional_datetime(request.query_params.get("date_to")),
+        "date_from": parse_query_boundary(request.query_params.get("date_from"), field="date_from"),
+        "date_to": parse_query_boundary(
+            request.query_params.get("date_to"), field="date_to", end_of_day=True
+        ),
         "warehouse": None,
     }
     serializer = ConsignmentUsageQuerySerializer(

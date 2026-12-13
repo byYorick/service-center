@@ -10,6 +10,7 @@ from django.db import IntegrityError
 from django.utils import timezone
 
 from apps.common.exceptions import BusinessRuleViolation
+from apps.documents.services.context import exchange_act_context
 from apps.finance.models import CashKind, CashTransaction, Payment, PaymentKind, PaymentMethod
 from apps.finance.services import cash as cash_service
 from apps.finance.services import payments as payments_service
@@ -256,6 +257,44 @@ def test_br25_exchange_creates_line_lot_and_applies_deposit() -> None:
         kind=MovementKind.CLIENT_IN,
         quantity=Decimal("1"),
     ).exists()
+
+
+@pytest.mark.django_db
+def test_exchange_refunds_deposit_above_price_without_covering_other_work() -> None:
+    user = UserFactory()
+    order = RepairOrderFactory(status=OrderStatus.IN_REPAIR, closed_at=None)
+    works_service.add_work(order=order, work_type=WorkTypeFactory(price="50.00"), user=user)
+    item = LoanerItemFactory(exchange_price="80.00")
+    issue = issues_service.issue(
+        order=order,
+        item=item,
+        deposit_amount="90.00",
+        due_date=_due(),
+        user=user,
+        method=PaymentMethod.CARD,
+    )
+
+    resolved = issues_service.resolve_exchange(issue=issue, user=user)
+
+    assert resolved.resolution == LoanerResolution.EXCHANGED
+    money = order_selectors.order_money(order=order)
+    assert money.deposit_applied == Decimal("80.00")
+    assert money.debt == Decimal("50.00")
+    transactions = CashTransaction.objects.filter(document_ref=f"loanerissue:{issue.pk}")
+    refund = transactions.get(kind=CashKind.DEPOSIT_OUT)
+    assert refund.amount == Decimal("10.00")
+    assert refund.method == PaymentMethod.CARD
+    assert cash_service.shift_report().deposits_on_hand == Decimal("0.00")
+
+    printed = exchange_act_context(issue=resolved)
+    assert printed["deposit_applied"] == Decimal("80.00")
+    assert printed["deposit_refunded"] == Decimal("10.00")
+    assert printed["settlement"] == Decimal("0.00")
+
+    with pytest.raises(BusinessRuleViolation) as exc:
+        issues_service.resolve_exchange(issue=issue, user=user)
+    assert exc.value.code == "issue_already_resolved"
+    assert transactions.count() == 3
 
 
 @pytest.mark.django_db

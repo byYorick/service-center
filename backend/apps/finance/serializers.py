@@ -113,7 +113,9 @@ class CashManualSerializer(serializers.Serializer):
     amount = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=True)
     method = serializers.CharField()
     comment = serializers.CharField()
-    document_ref = serializers.CharField(required=False, allow_blank=True, default="")
+    document_ref = serializers.CharField(
+        max_length=128, required=False, allow_blank=True, default=""
+    )
 
     def validate(self, attrs: dict) -> dict:
         direction = attrs["direction"]

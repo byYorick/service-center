@@ -6,8 +6,6 @@ from typing import Any
 import django_filters
 from django.db.models import QuerySet
 from django.http import HttpResponse
-from django.utils import timezone
-from django.utils.dateparse import parse_date, parse_datetime
 from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
@@ -23,6 +21,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.clients.models import Warehouse
+from apps.common.dates import parse_query_boundary
 from apps.common.exceptions import BusinessRuleViolation
 from apps.loaners.models import LoanerItem
 from apps.orders import selectors as order_selectors
@@ -52,23 +51,6 @@ from apps.printing.services import tspl as tspl_service
 from apps.warehouse.models import StockLot
 
 
-def _parse_created_boundary(raw: str | None, *, end_of_day: bool):
-    if raw is None or raw == "":
-        return None
-    dt = parse_datetime(raw)
-    if dt is not None:
-        if timezone.is_naive(dt):
-            return timezone.make_aware(dt, timezone.get_current_timezone())
-        return dt
-    day = parse_date(raw)
-    if day is None:
-        return None
-    from datetime import datetime, time
-
-    clock = time.max if end_of_day else time.min
-    return timezone.make_aware(datetime.combine(day, clock), timezone.get_current_timezone())
-
-
 class PrintJobFilter(django_filters.FilterSet):
     status = django_filters.CharFilter()
     template = django_filters.CharFilter()
@@ -85,7 +67,7 @@ class PrintJobFilter(django_filters.FilterSet):
         name: str,  # noqa: ARG002
         value: str,
     ) -> QuerySet[PrintJob]:
-        boundary = _parse_created_boundary(value, end_of_day=False)
+        boundary = parse_query_boundary(value, field="date_from")
         if boundary is None:
             return queryset
         return queryset.filter(created_at__gte=boundary)
@@ -96,7 +78,7 @@ class PrintJobFilter(django_filters.FilterSet):
         name: str,  # noqa: ARG002
         value: str,
     ) -> QuerySet[PrintJob]:
-        boundary = _parse_created_boundary(value, end_of_day=True)
+        boundary = parse_query_boundary(value, field="date_to", end_of_day=True)
         if boundary is None:
             return queryset
         return queryset.filter(created_at__lte=boundary)
@@ -144,7 +126,7 @@ def scan_title_and_url(*, obj: Any, object_type: str) -> tuple[str, str]:
     if object_type == LabelTemplate.WAREHOUSE:
         assert isinstance(obj, Warehouse)
         title = obj.code or obj.name
-        return title, f"/warehouses/{obj.pk}"
+        return title, f"/stock?warehouse={obj.pk}"
     raise BusinessRuleViolation(
         "Неизвестный тип объекта сканирования",
         code="unknown_barcode",
@@ -273,6 +255,8 @@ class PrintJobViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=["post"], url_path="retry")
     def retry(self, request: Request, pk: str | None = None) -> Response:
         job = self.get_object()
+        template, object_id = barcode_service.parse_object_ref(job.object_ref)
+        load_label_object(template=template, object_id=object_id, user=request.user)
         retried = jobs_service.retry_job(job=job, user=request.user)
         return Response(PrintJobSerializer(retried).data)
 

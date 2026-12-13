@@ -2,7 +2,8 @@
 
 COMPOSE = docker compose
 COMPOSE_DEV = docker compose -f docker-compose.dev.yml
-BACKUP_DIR = backups
+BACKUP_DIR ?= backups
+export BACKUP_DIR FILE RESTORE_DB
 BACKEND_VENV = backend/.venv
 BACKEND_PIP = $(BACKEND_VENV)/bin/pip
 BACKEND_RUFF = $(BACKEND_VENV)/bin/ruff
@@ -52,19 +53,28 @@ api-types:
 	cd frontend && npm run api-types
 
 backup:
-	mkdir -p $(BACKUP_DIR)
-	$(COMPOSE) exec -T db pg_dump -U $${POSTGRES_USER:-service_center} $${POSTGRES_DB:-service_center} \
-		> $(BACKUP_DIR)/backup_$$(date +%Y%m%d_%H%M%S).sql
-	@echo "Backup saved to $(BACKUP_DIR)/"
+	@set -eu; umask 077; \
+	mkdir -p "$$BACKUP_DIR"; \
+	temp=$$(mktemp "$$BACKUP_DIR/.backup.XXXXXXXX"); \
+	trap 'rm -f -- "$$temp"' EXIT; \
+	$(COMPOSE) exec -T db sh -ec 'exec pg_dump -U "$$POSTGRES_USER" --dbname="$$POSTGRES_DB"' > "$$temp"; \
+	test -s "$$temp"; \
+	dest="$$BACKUP_DIR/backup_$$(date +%Y%m%d_%H%M%S_%N).sql"; \
+	ln -- "$$temp" "$$dest"; \
+	printf '%s\n' "$$dest"
 
 backup-smoke:
 	./scripts/smoke_backup_restore.sh
 
 restore:
-	@test -n "$(FILE)" || (echo "Usage: make restore FILE=backups/backup_YYYYMMDD_HHMMSS.sql" && exit 1)
-	$(COMPOSE) exec -T db psql -U $${POSTGRES_USER:-service_center} -d postgres \
-		-c "DROP DATABASE IF EXISTS $${POSTGRES_DB:-service_center} WITH (FORCE);"
-	$(COMPOSE) exec -T db psql -U $${POSTGRES_USER:-service_center} -d postgres \
-		-c "CREATE DATABASE $${POSTGRES_DB:-service_center} OWNER $${POSTGRES_USER:-service_center};"
-	$(COMPOSE) exec -T db psql -U $${POSTGRES_USER:-service_center} $${POSTGRES_DB:-service_center} < $(FILE)
-	@echo "Restored from $(FILE)"
+	@test -r "$$FILE" && test -s "$$FILE" || (echo "Укажите читаемый дамп в FILE=" >&2 && exit 1)
+	@case "$$RESTORE_DB" in \
+	  ""|*[!a-z0-9_]*) echo "Укажите новую базу в RESTORE_DB= (a-z, 0-9, _)" >&2; exit 1 ;; \
+	esac
+	@test "$${#RESTORE_DB}" -le 63 || (echo "Имя базы длиннее 63 символов" >&2 && exit 1)
+	$(COMPOSE) exec -T db sh -ec '\
+	  test "$$1" != "$$POSTGRES_DB" || { echo "Для восстановления нужна отдельная база" >&2; exit 1; }; \
+	  createdb -U "$$POSTGRES_USER" -- "$$1"; \
+	  exec psql -X -U "$$POSTGRES_USER" --dbname="$$1" --single-transaction --set=ON_ERROR_STOP=1 --file=- \
+	' sh "$$RESTORE_DB" < "$$FILE"
+	@printf 'Дамп восстановлен в базу %s\n' "$$RESTORE_DB"

@@ -341,6 +341,8 @@ def test_br02_concurrent_issue_does_not_go_negative() -> None:
     barrier = threading.Barrier(2)
 
     def _enable_busy_timeout() -> None:
+        if connection.vendor != "sqlite":
+            return
         # SQLite без таймаута сразу отдаёт OperationalError вместо ожидания блокировки.
         with connection.cursor() as cursor:
             cursor.execute("PRAGMA busy_timeout=5000")

@@ -7,7 +7,7 @@ export function useScanLookup() {
   return useMutation({
     mutationFn: async (code: string) => {
       const trimmed = code.trim();
-      const { data } = await apiClient.get<ScanResult>(`/scan/${encodeURIComponent(trimmed)}`);
+      const { data } = await apiClient.get<ScanResult>(`/scan/${encodeURIComponent(trimmed)}/`);
       return data;
     },
   });

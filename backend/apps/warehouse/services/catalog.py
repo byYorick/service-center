@@ -128,6 +128,7 @@ def update_part(
     min_stock: Decimal | str | None = None,
     is_active: bool | None = None,
 ) -> Part:
+    fields = ["updated_at"]
     if article is not None:
         article_clean = article.strip()
         if Part.objects.filter(article=article_clean).exclude(pk=part.pk).exists():
@@ -138,19 +139,26 @@ def update_part(
                 fields={"article": ["Артикул должен быть уникальным"]},
             )
         part.article = article_clean
+        fields.append("article")
     if name is not None:
         part.name = name.strip()
+        fields.append("name")
     if set_category:
         part.category = category
+        fields.append("category")
     if unit is not None:
         part.unit = unit.strip() or "шт"
+        fields.append("unit")
     if sale_price is not None:
         part.sale_price = _as_money(sale_price)
+        fields.append("sale_price")
     if min_stock is not None:
         part.min_stock = _as_quantity(min_stock)
+        fields.append("min_stock")
     if is_active is not None:
         part.is_active = is_active
-    part.save()
+        fields.append("is_active")
+    part.save(update_fields=fields)
     return part
 
 

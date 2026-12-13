@@ -35,7 +35,9 @@ cookie-сессией: классический CSRF на них слабый. �
 Дополнительно все state-changing запросы (`POST`/`PUT`/`PATCH`/`DELETE`) с фронтенда
 отправляют заголовок `X-Requested-With: XMLHttpRequest` (или эквивалент custom header,
 который простой form-POST с чужого сайта не ставит). SameSite на refresh-cookie снижает
-риск cross-site отправки cookie на refresh/logout.
+риск cross-site отправки cookie на refresh/logout. Сервер принимает браузерные запросы к
+`login`, `refresh` и `logout` только с того же origin, используя Fetch Metadata
+и заголовок `Origin` для клиентов без Fetch Metadata.
 
 ## Списки
 

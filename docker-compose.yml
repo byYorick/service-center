@@ -19,11 +19,12 @@ services:
       - .env
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.prod
+      LABEL_PRINTER_DEVICE: ${LABEL_PRINTER_DEVICE:-/dev/null}
       DATABASE_URL: postgres://${POSTGRES_USER:-service_center}:${POSTGRES_PASSWORD:-service_center}@db:5432/${POSTGRES_DB:-service_center}
     volumes:
       - media_data:/app/media
     devices:
-      - "${LABEL_PRINTER_DEVICE}:/dev/usb/lp0"
+      - "${LABEL_PRINTER_DEVICE:-/dev/null}:${LABEL_PRINTER_DEVICE:-/dev/null}"
     group_add:
       - lp
     depends_on:

@@ -90,7 +90,6 @@ def print_label(
     return job
 
 
-@transaction.atomic
 def print_batch(
     *,
     items: list[tuple[str, Any, int]],
@@ -107,6 +106,13 @@ def print_batch(
 def retry_job(*, job: PrintJob, user: User | None = None) -> PrintJob:
     """Повтор неудачного задания с тем же содержимым (перерисовка по object_ref)."""
     locked = PrintJob.objects.select_for_update().get(pk=job.pk)
+    if locked.status != PrintJobStatus.FAILED:
+        raise BusinessRuleViolation(
+            "Повторить можно только неудачную печать",
+            code="print_job_not_failed",
+            rule="BR-42",
+            status_code=409,
+        )
     template, object_id = barcode_service.parse_object_ref(locked.object_ref)
     obj = barcode_service.load_by_ref(template=template, object_id=object_id)
     image = label_service.render(template=locked.template, obj=obj)

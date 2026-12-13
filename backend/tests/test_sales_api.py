@@ -450,12 +450,37 @@ def test_return_via_api(api: APIClient, sale_perms) -> None:
 
 
 @pytest.mark.django_db
-def test_receipt_pdf_stub(api: APIClient, sale_perms) -> None:
+def test_legacy_receipt_pdf_redirects_to_document(api: APIClient, sale_perms) -> None:
     user = make_receptionist(username="rc-pdf")
     draft = _create_draft(api, user)
     response = api.get(f"/api/v1/sales/{draft['id']}/receipt.pdf/", **_auth(user))
-    assert response.status_code == 501
-    assert response.data["code"] == "not_implemented"
+    assert response.status_code == 302
+    assert response.url == f"/api/v1/documents/sale_receipt/{draft['id']}.pdf"
+
+
+@pytest.mark.django_db
+def test_list_period_totals_use_filtered_sales_across_pages(api: APIClient, sale_perms) -> None:
+    user = make_admin()
+    lot = _receive_lot(user=user)
+    for _ in range(2):
+        draft = _create_draft(api, user, discount="10.00")
+        _add_item(api, user, draft["id"], lot=lot.pk, quantity="1", price="50.00")
+        _post_sale(api, user, draft["id"])
+    _create_draft(api, user)
+    url = "/api/v1/sales/?status=posted&page_size=1"
+
+    result = api.get(url, **_auth(user))
+    assert result.status_code == 200
+    assert result.data["count"] == 2
+    assert len(result.data["results"]) == 1
+    assert result.data["period_total"] == "80.00"
+    expected_margin = Decimal(result.data["results"][0]["margin"]) * 2
+    assert Decimal(result.data["period_margin"]) == expected_margin
+
+    receptionist = api.get(url, **_auth(make_receptionist()))
+    assert receptionist.status_code == 200
+    assert receptionist.data["period_total"] == "80.00"
+    assert receptionist.data["period_margin"] is None
 
 
 @pytest.mark.django_db

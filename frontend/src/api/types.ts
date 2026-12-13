@@ -71,7 +71,7 @@ export type CompanySettingsUpdate = components["schemas"]["PatchedCompanySetting
 
 export type LotCondition = components["schemas"]["ConditionEnum"];
 export type LotSource = components["schemas"]["SourceEnum"];
-export type MovementKind = components["schemas"]["Kind90aEnum"];
+export type MovementKind = StockMovement["kind"];
 export type InventoryStatus = components["schemas"]["Status138Enum"];
 
 export type LotPlacement = components["schemas"]["LotPlacement"];

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from decimal import Decimal
 from io import BytesIO
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from openpyxl import Workbook
 
@@ -29,6 +29,12 @@ from apps.reports.selectors import (
 )
 from apps.reports.selectors.common import ReportPeriod
 
+if TYPE_CHECKING:
+    from apps.accounts.models import User
+    from apps.clients.models import Client, Device, Warehouse
+    from apps.reports.selectors.operational import LoanersOnHandReport
+    from apps.warehouse.selectors import ClientConsignmentReport
+
 
 def _cell(value: Any) -> Any:
     if isinstance(value, Decimal):
@@ -40,22 +46,85 @@ def workbook_bytes(*, title: str, headers: Sequence[str], rows: Iterable[Sequenc
     wb = Workbook()
     ws = wb.active
     ws.title = title[:31] or "report"
-    ws.append(list(headers))
-    for row in rows:
-        ws.append([_cell(v) for v in row])
+    for column, header in enumerate(headers, start=1):
+        ws.cell(1, column, header).data_type = "s"
+    for row_no, row in enumerate(rows, start=2):
+        for column, value in enumerate(row, start=1):
+            cell_value = _cell(value)
+            cell = ws.cell(row_no, column, cell_value)
+            if isinstance(cell_value, str):
+                cell.data_type = "s"
     buffer = BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
+
+
+def export_loaners_on_hand(report: LoanersOnHandReport) -> bytes:
+    return workbook_bytes(
+        title="loaners-on-hand",
+        headers=[
+            "issue_id",
+            "item_id",
+            "inventory_no",
+            "client_id",
+            "client_name",
+            "order_id",
+            "order_number",
+            "issued_at",
+            "due_date",
+            "deposit_amount",
+            "overdue",
+        ],
+        rows=[
+            (
+                r.issue_id,
+                r.item_id,
+                r.inventory_no,
+                r.client_id,
+                r.client_name,
+                r.order_id,
+                r.order_number,
+                r.issued_at.isoformat(),
+                r.due_date.isoformat(),
+                r.deposit_amount,
+                r.overdue,
+            )
+            for r in report.rows
+        ],
+    )
+
+
+def export_client_consignment(report: ClientConsignmentReport) -> bytes:
+    headers = [
+        "lot",
+        "part",
+        "part_article",
+        "part_name",
+        "opening",
+        "receipts",
+        "taken_for_repair",
+        "issued_to_orders",
+        "returned",
+        "closing",
+    ]
+    return workbook_bytes(
+        title="client-consignment",
+        headers=headers,
+        rows=[tuple(getattr(line, field) for field in headers) for line in report.lines],
+    )
 
 
 def export_report_xlsx(
     *,
     name: str,
     period: ReportPeriod | None = None,
-    client=None,
-    warehouse=None,
+    client: Client | None = None,
+    warehouse: Warehouse | None = None,
     days: int = 90,
     overdue_only: bool | None = None,
+    device: Device | None = None,
+    site_id: int | None = None,
+    user: User | None = None,
 ) -> bytes:
     """Строит xlsx с той же структурой строк, что и JSON-селектор."""
     if name == "orders-by-status":
@@ -69,7 +138,7 @@ def export_report_xlsx(
             ],
         )
     if name == "overdue-orders":
-        data = overdue_orders()
+        data = overdue_orders(user=user)
         return workbook_bytes(
             title="overdue-orders",
             headers=[
@@ -124,31 +193,12 @@ def export_report_xlsx(
             ],
         )
     if name == "loaners-on-hand":
-        data = loaners_on_hand(overdue_only=overdue_only)
-        return workbook_bytes(
-            title="loaners-on-hand",
-            headers=[
-                "issue_id",
-                "inventory_no",
-                "client_name",
-                "order_number",
-                "due_date",
-                "deposit_amount",
-                "overdue",
-            ],
-            rows=[
-                (
-                    r.issue_id,
-                    r.inventory_no,
-                    r.client_name,
-                    r.order_number,
-                    r.due_date.isoformat(),
-                    r.deposit_amount,
-                    r.overdue,
-                )
-                for r in data.rows
-            ],
+        report = loaners_on_hand(
+            client_id=client.pk if client is not None else None,
+            overdue_only=overdue_only,
+            user=user,
         )
+        return export_loaners_on_hand(report)
     if name == "revenue":
         data = revenue(period=period)
         return workbook_bytes(
@@ -159,6 +209,7 @@ def export_report_xlsx(
                 ("parts", data.parts),
                 ("exchange", data.exchange),
                 ("sales", data.sales),
+                ("order_discounts", data.order_discounts),
                 ("document_total", data.document_total),
                 ("cash_revenue", data.cash_revenue),
                 ("cash_repair", data.cash_repair),
@@ -277,12 +328,32 @@ def export_report_xlsx(
     if name == "client-repair-history":
         if client is None:
             raise ValueError("client обязателен для client-repair-history")
-        data = client_repair_history(client=client)
+        data = client_repair_history(client=client, device=device, site_id=site_id, user=user)
         return workbook_bytes(
             title="client-repair-history",
-            headers=["order_id", "number", "status", "device_label", "accepted_at"],
+            headers=[
+                "order_id",
+                "number",
+                "status",
+                "device_id",
+                "device_label",
+                "accepted_at",
+                "closed_at",
+                "site_id",
+                "site_name",
+            ],
             rows=[
-                (r.order_id, r.number, r.status, r.device_label, r.accepted_at.isoformat())
+                (
+                    r.order_id,
+                    r.number,
+                    r.status,
+                    r.device_id,
+                    r.device_label,
+                    r.accepted_at.isoformat(),
+                    r.closed_at.isoformat() if r.closed_at else None,
+                    r.site_id,
+                    r.site_name,
+                )
                 for r in data
             ],
         )
@@ -290,28 +361,5 @@ def export_report_xlsx(
         if client is None:
             raise ValueError("client обязателен для client-consignment")
         data = client_consignment_statement(client=client, period=period, warehouse=warehouse)
-        return workbook_bytes(
-            title="client-consignment",
-            headers=[
-                "lot",
-                "part_article",
-                "opening",
-                "receipts",
-                "issued_to_orders",
-                "returned",
-                "closing",
-            ],
-            rows=[
-                (
-                    line.lot,
-                    line.part_article,
-                    line.opening,
-                    line.receipts,
-                    line.issued_to_orders,
-                    line.returned,
-                    line.closing,
-                )
-                for line in data.lines
-            ],
-        )
+        return export_client_consignment(data)
     raise ValueError(f"Неизвестный отчёт: {name}")

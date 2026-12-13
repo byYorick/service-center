@@ -227,20 +227,22 @@ export function useDeleteLoanerRepair() {
   });
 }
 
+export async function fetchOrderLoaners(
+  orderId: number,
+  params?: ListQueryParams,
+): Promise<OrderLoanerIssue[]> {
+  const { data } = await apiClient.get<OrderLoanerListResponse | OrderLoanerIssue[]>(
+    `/orders/${orderId}/loaners/`,
+    { params: toSearchParams(params) },
+  );
+  return Array.isArray(data) ? data : data.results;
+}
+
 export function useOrderLoaners(orderId: number | undefined, params?: ListQueryParams) {
   return useQuery({
     queryKey: keys.orders.loaners(orderId ?? 0, params),
     enabled: Boolean(orderId),
-    queryFn: async (): Promise<OrderLoanerIssue[]> => {
-      const { data } = await apiClient.get<OrderLoanerListResponse | OrderLoanerIssue[]>(
-        `/orders/${orderId}/loaners/`,
-        { params: toSearchParams(params) },
-      );
-      if (Array.isArray(data)) {
-        return data;
-      }
-      return data.results;
-    },
+    queryFn: () => fetchOrderLoaners(orderId!, params),
   });
 }
 

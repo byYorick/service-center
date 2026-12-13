@@ -347,6 +347,9 @@ def test_print_job_retry_owner_and_forbidden(
     assert retried.status_code == 200, retried.data
     assert retried.data["status"] == PrintJobStatus.PRINTED
     assert PrintJob.objects.get(pk=job_id).status == PrintJobStatus.PRINTED
+    duplicate = api.post(f"/api/v1/print-jobs/{job_id}/retry/", {}, **_auth(owner))
+    assert duplicate.status_code == 409
+    assert duplicate.data["code"] == "print_job_not_failed"
 
 
 @pytest.mark.django_db
@@ -380,7 +383,7 @@ def test_scan_resolves_objects(api: APIClient, printing_perms) -> None:
         (order, "order", f"/orders/{order.pk}", order.number),
         (lot, "lot", f"/stock/lots/{lot.pk}", lot.part.article),
         (loaner, "loaner_item", f"/loaners/{loaner.pk}", loaner.inventory_no),
-        (warehouse, "warehouse", f"/warehouses/{warehouse.pk}", warehouse.code),
+        (warehouse, "warehouse", f"/stock?warehouse={warehouse.pk}", warehouse.code),
     ]
     for obj, object_type, url, title_part in cases:
         code = barcode_service.encode(obj)

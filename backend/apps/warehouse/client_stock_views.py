@@ -8,8 +8,8 @@ from typing import Any
 import django_filters
 from django.apps import apps
 from django.db.models import Count
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
-from django.utils.dateparse import parse_datetime
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -18,7 +18,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.clients.models import Client, Warehouse
+from apps.common.dates import parse_query_boundary
 from apps.common.pagination import StandardPagination
+from apps.reports.serializers import serialize_client_consignment
+from apps.reports.services.export import export_client_consignment
+from apps.reports.xlsx import XlsxReportMixin, xlsx_response
 from apps.warehouse import selectors
 from apps.warehouse.models import ClientReceipt, Part, StockLot
 from apps.warehouse.permissions import (
@@ -49,19 +53,6 @@ def _get_repair_order(*, pk: int, client: Client):
     """Загрузка заказа без статического импорта apps.orders (AR-03)."""
     repair_order = apps.get_model("orders", "RepairOrder")
     return get_object_or_404(repair_order, pk=pk, client=client)
-
-
-def _parse_optional_datetime(raw: str | None) -> datetime | None:
-    if not raw:
-        return None
-    value = parse_datetime(raw)
-    if value is None:
-        # date-only → начало/конец дня не уточняем: parse как midnight UTC-naive
-        try:
-            return datetime.fromisoformat(raw)
-        except ValueError:
-            return None
-    return value
 
 
 class ClientReceiptFilter(django_filters.FilterSet):
@@ -223,8 +214,10 @@ class ClientStockViewSet(viewsets.ViewSet):
         client = self._client()
         warehouse_id = request.query_params.get("warehouse")
         warehouse = get_object_or_404(Warehouse, pk=int(warehouse_id)) if warehouse_id else None
-        date_from = _parse_optional_datetime(request.query_params.get("date_from"))
-        date_to = _parse_optional_datetime(request.query_params.get("date_to"))
+        date_from = parse_query_boundary(request.query_params.get("date_from"), field="date_from")
+        date_to = parse_query_boundary(
+            request.query_params.get("date_to"), field="date_to", end_of_day=True
+        )
         period = None
         if date_from is not None or date_to is not None:
             start = date_from or datetime(1970, 1, 1, tzinfo=UTC)
@@ -346,14 +339,15 @@ class ClientStockViewSet(viewsets.ViewSet):
         OpenApiParameter("date_from", str, required=False),
         OpenApiParameter("date_to", str, required=False),
         OpenApiParameter("warehouse", int, required=False),
+        OpenApiParameter("format", str, enum=["json", "xlsx"], required=False),
     ],
     responses={200: ClientConsignmentReportSerializer},
     tags=["reports"],
 )
-class ClientConsignmentReportView(APIView):
+class ClientConsignmentReportView(XlsxReportMixin, APIView):
     permission_classes = [CanViewClientConsignmentReport]
 
-    def get(self, request: Request) -> Response:
+    def get(self, request: Request) -> Response | HttpResponse:
         client_raw = request.query_params.get("client")
         if not client_raw:
             return Response(
@@ -368,41 +362,18 @@ class ClientConsignmentReportView(APIView):
         client = get_object_or_404(Client, pk=int(client_raw))
         warehouse_id = request.query_params.get("warehouse")
         warehouse = get_object_or_404(Warehouse, pk=int(warehouse_id)) if warehouse_id else None
-        date_from = _parse_optional_datetime(request.query_params.get("date_from"))
-        date_to = _parse_optional_datetime(request.query_params.get("date_to"))
+        date_from = parse_query_boundary(request.query_params.get("date_from"), field="date_from")
+        date_to = parse_query_boundary(
+            request.query_params.get("date_to"), field="date_to", end_of_day=True
+        )
 
         report = selectors.client_consignment_report(
             client=client,
             period=(date_from, date_to),
             warehouse=warehouse,
         )
-        payload = {
-            "client": report.client,
-            "period": {
-                "from": date_from.isoformat() if date_from else None,
-                "to": date_to.isoformat() if date_to else None,
-            },
-            "opening_balance": report.opening_balance,
-            "receipts": report.receipts,
-            "taken_for_repair": report.taken_for_repair,
-            "issued_to_orders": report.issued_to_orders,
-            "returned": report.returned,
-            "closing_balance": report.closing_balance,
-            "lines": [
-                {
-                    "lot": line.lot,
-                    "part": line.part,
-                    "part_article": line.part_article,
-                    "part_name": line.part_name,
-                    "opening": line.opening,
-                    "receipts": line.receipts,
-                    "taken_for_repair": line.taken_for_repair,
-                    "issued_to_orders": line.issued_to_orders,
-                    "returned": line.returned,
-                    "closing": line.closing,
-                }
-                for line in report.lines
-            ],
-            "movements_sum": report.movements_sum,
-        }
-        return Response(ClientConsignmentReportSerializer(payload).data)
+        if request.query_params.get("format") == "xlsx":
+            return xlsx_response(
+                name="client-consignment", content=export_client_consignment(report)
+            )
+        return Response(serialize_client_consignment(report))

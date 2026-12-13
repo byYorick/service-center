@@ -27,6 +27,7 @@ def ensure_zip_catalog(
     *,
     fixture_path: Path | None = None,
     update_existing: bool = False,
+    update_price_and_min_stock: bool = False,
     sale_price: str | None = None,
     min_stock: str = "0",
 ) -> tuple[dict[str, PartCategory], list[Part], dict[str, int]]:
@@ -74,8 +75,8 @@ def ensure_zip_catalog(
                 set_category=True,
                 category=category,
                 unit=unit,
-                sale_price=price,
-                min_stock=min_stock,
+                sale_price=price if update_price_and_min_stock else None,
+                min_stock=min_stock if update_price_and_min_stock else None,
             )
             updated_parts += 1
             parts.append(part)
