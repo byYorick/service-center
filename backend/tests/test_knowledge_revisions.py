@@ -94,3 +94,27 @@ def test_case_revision_search_visibility_and_verified_download(api_client, tmp_p
     api_client.force_authenticate(technician)
     assert api_client.get(download).status_code == 404
     assert api_client.get("/api/v1/repair-cases/", {"include_retired": 1}).data["count"] == 0
+
+
+def test_backfill_keeps_published_case_content_and_author():
+    from importlib import import_module
+    from types import SimpleNamespace
+
+    from django.apps import apps
+    from django.db import connection
+
+    author = make_admin()
+    case = RepairCase.objects.create(
+        source_order=RepairOrderFactory(), published_by=author, **CONTENT
+    )
+    migrate = import_module(
+        "apps.knowledge.migrations.0003_preserve_published_cases"
+    ).preserve_cases
+    migrate(apps, SimpleNamespace(connection=connection))
+    migrate(apps, SimpleNamespace(connection=connection))
+    case.refresh_from_db()
+    assert case.revisions.count() == 1
+    assert case.published_revision.version == 1
+    assert case.published_revision.author == author
+    assert case.published_revision.published_at == case.published_at
+    assert {field: getattr(case.published_revision, field) for field in CONTENT} == CONTENT

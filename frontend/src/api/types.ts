@@ -310,7 +310,7 @@ export type PaginatedSaleList = components["schemas"]["PaginatedSaleListList"];
 
 /* ——— Подменный фонд (слой 10) ——— */
 
-export type LoanerItemState = components["schemas"]["StateEnum"];
+export type LoanerItemState = components["schemas"]["LoanerItemDetail"]["state"];
 export type LoanerOrigin = components["schemas"]["OriginEnum"];
 export type LoanerResolution = components["schemas"]["ResolutionEnum"];
 export type DepositAction = components["schemas"]["DepositActionEnum"];
