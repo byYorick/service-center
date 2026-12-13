@@ -1,0 +1,19 @@
+{% extends "documents/base.html" %}
+{% load document_tags %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+<table class="meta">
+  <tr><td class="label">Протокол</td><td>{{ document_number }}</td></tr>
+  <tr><td class="label">Дата испытаний</td><td>{{ printed_at|doc_datetime }}</td></tr>
+  {% if equipment %}<tr><td class="label">Модель и ревизия</td><td>{{ equipment }}</td></tr>{% endif %}
+  <tr><td class="label">Шаблон</td><td>{{ template_name }} · версия {{ version }}</td></tr>
+  <tr><td class="label">Общий итог</td><td>{{ outcome }}</td></tr>
+</table>
+<table class="lines">
+  <thead><tr><th>Испытание</th><th>Результат</th></tr></thead>
+  <tbody>
+  {% for check in checks %}<tr><td>{{ check.label }}</td><td>{{ check.status }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -27,6 +27,7 @@ from apps.documents.services.render import render, render_document
 from apps.loaners.models import LoanerIssue, LoanerResolution
 from apps.orders import selectors as order_selectors
 from apps.orders.models import RepairOrder
+from apps.quality.models import TestProtocol
 from apps.trade.models import Sale, SaleReturn, Teardown
 from apps.warehouse.models import Inventory
 from apps.warehouse.permissions import user_can_view_cost
@@ -56,6 +57,8 @@ def _pdf_response(*, pdf: bytes, document_type: str, object_id: int) -> HttpResp
     filename = f"{document_type}-{object_id}.pdf"
     response = HttpResponse(pdf, content_type="application/pdf")
     response["Content-Disposition"] = f'inline; filename="{filename}"'
+    if document_type == DocumentType.TECHNICAL_CONCLUSION:
+        response["Cache-Control"] = "private, no-store"
     return response
 
 
@@ -101,6 +104,19 @@ def _load_order(*, object_id: int, user) -> RepairOrder:
 
 def _load_object(*, document_type: str, object_id: int, user) -> Any:
     """Загружает объект-основание; недоступный → 404 (как queryset)."""
+    if document_type == DocumentType.TECHNICAL_CONCLUSION:
+        protocol = (
+            TestProtocol.objects.filter(
+                pk=object_id,
+                order__in=order_selectors.orders_visible_to(user=user),
+            )
+            .prefetch_related("results")
+            .first()
+        )
+        if protocol is None:
+            raise NotFound()
+        return protocol
+
     if document_type in (DocumentType.ACCEPTANCE_RECEIPT, DocumentType.WORK_ACT):
         return _load_order(object_id=object_id, user=user)
 
@@ -208,6 +224,13 @@ def _build_pdf(
     extra: dict[str, Any],
 ) -> bytes:
     """Единая точка WeasyPrint через documents.services.render (AR-19)."""
+    if document_type == DocumentType.TECHNICAL_CONCLUSION:
+        from apps.documents.services.context import technical_conclusion_context
+
+        return render(
+            template_name="documents/technical_conclusion.html",
+            context=technical_conclusion_context(protocol=obj),
+        )
     needs_cost_mask = document_type in _COST_DOCUMENT_TYPES and not user_can_view_cost(user)
     if not needs_cost_mask and document_type != DocumentType.CONSIGNMENT_USAGE_REPORT:
         return render_document(document_type=document_type, object_id=object_id)

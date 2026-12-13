@@ -11,8 +11,10 @@ from apps.orders.models import (
     RepairOrder,
     StatusChange,
 )
+from apps.quality.models import TestTemplate as QualityTemplate
+from apps.quality.services import protocols
 from tests.factories.catalogs import ClientFactory, DeviceFactory, WorkTypeFactory
-from tests.factories.users import UserFactory
+from tests.factories.users import UserFactory, make_admin
 from tests.factories.warehouse import StockLotFactory, service_main_warehouse
 
 
@@ -90,3 +92,13 @@ class OrderPartFactory(factory.django.DjangoModelFactory):
     unit_cost = Decimal("50.00")
     is_consignment = False
     warehouse = factory.LazyFunction(service_main_warehouse)
+
+
+def record_passed_quality(order: RepairOrder) -> None:
+    template = QualityTemplate.objects.get(code="basic", version=1)
+    protocols.record_protocol(
+        order=order,
+        user=make_admin(),
+        template=template,
+        results=[{"item_code": item["code"], "status": "pass"} for item in template.items],
+    )

@@ -129,7 +129,7 @@ export type PaginatedInventoryItemList = components["schemas"]["PaginatedInvento
 
 /* ——— Заказ-наряды (слой 06) ——— */
 
-export type OrderStatus = components["schemas"]["StatusDfcEnum"];
+export type OrderStatus = components["schemas"]["RepairOrderDetail"]["status"];
 export type ClosureType = components["schemas"]["ClosureTypeEnum"];
 export type OrderUrgency = components["schemas"]["UrgencyEnum"];
 

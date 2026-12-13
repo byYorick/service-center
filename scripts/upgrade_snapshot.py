@@ -152,4 +152,12 @@ if apps.is_installed("apps.diagnostics"):
             RepairApproval,
         )
     )
+if apps.is_installed("apps.quality"):
+    from apps.knowledge.models import RepairCase
+    from apps.quality.models import TestProtocol, TestResult, TestTemplate
+
+    data["quality_records"] = sum(
+        model.objects.count() for model in (TestProtocol, TestResult, RepairCase)
+    )
+    data["quality_templates"] = list(TestTemplate.objects.values_list("code", "version"))
 json.dump(data, sys.stdout, cls=DjangoJSONEncoder)

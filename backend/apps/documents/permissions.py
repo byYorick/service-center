@@ -15,6 +15,7 @@ from apps.documents.models import DocumentType
 DOCUMENT_TYPE_PERMS: dict[str, tuple[str, ...]] = {
     DocumentType.ACCEPTANCE_RECEIPT: ("orders.view_repairorder",),
     DocumentType.WORK_ACT: ("orders.view_repairorder",),
+    DocumentType.TECHNICAL_CONCLUSION: ("orders.view_repairorder",),
     DocumentType.LOANER_ISSUE_ACT: ("loaners.view_loanerissue",),
     DocumentType.LOANER_RETURN_ACT: ("loaners.view_loanerissue",),
     DocumentType.EXCHANGE_ACT: ("loaners.view_loanerissue",),

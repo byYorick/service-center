@@ -24,7 +24,7 @@ from tests.factories import (
     make_technician,
     service_main_warehouse,
 )
-from tests.factories.orders import RepairOrderFactory
+from tests.factories.orders import RepairOrderFactory, record_passed_quality
 
 
 @pytest.fixture
@@ -385,12 +385,13 @@ def test_br20_closed_order_reject_patch_and_works(api: APIClient, order_perms) -
         OrderStatus.DIAGNOSTICS,
         OrderStatus.APPROVAL,
         OrderStatus.IN_REPAIR,
-        OrderStatus.READY,
-        OrderStatus.ISSUED,
+        OrderStatus.QUALITY_CHECK,
     ]
     for to_status in path:
         orders_service.transition(order=order, to_status=to_status, user=user)
-        order.refresh_from_db()
+    record_passed_quality(order)
+    orders_service.transition(order=order, to_status=OrderStatus.READY, user=user)
+    orders_service.transition(order=order, to_status=OrderStatus.ISSUED, user=user)
 
     patch = api.patch(
         f"/api/v1/orders/{order.pk}/",

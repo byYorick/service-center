@@ -76,6 +76,7 @@ import {
   canIssueOrders,
 } from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
+import { QualityPanel } from "./quality/QualityPanel";
 import { OrderLoanersPanel } from "./OrderLoanersPanel";
 import { hasActivePartsWorkflow } from "./orderPartsWorkflow";
 import { OrderRequirementsPanel } from "./OrderRequirementsPanel";
@@ -722,6 +723,21 @@ export function OrderDetailPage() {
                     <AttachmentPanel
                       order={order.id}
                       editable={!readonly && hasPermission(PERM_CHANGE_REPAIR_ORDER)}
+                    />
+                  ),
+                },
+                {
+                  key: "quality",
+                  label: "Испытания",
+                  children: (
+                    <QualityPanel
+                      order={order}
+                      canTest={
+                        !readonly &&
+                        hasPermission(PERM_CHANGE_REPAIR_ORDER) &&
+                        (role === "admin" || role === "technician")
+                      }
+                      admin={role === "admin"}
                     />
                   ),
                 },

@@ -29,6 +29,7 @@ import {
   PERM_VIEW_COST,
   PERM_VIEW_DEVICE,
   PERM_VIEW_PURCHASE,
+  PERM_VIEW_REPAIR_ORDER,
   PERM_VIEW_SALE,
   PERM_VIEW_USERS,
   ROLE_LABELS,
@@ -85,6 +86,13 @@ function buildMenuGroups(
           icon: <AppstoreOutlined />,
           path: "/equipment",
           permission: PERM_VIEW_DEVICE,
+        },
+        {
+          key: "knowledge",
+          label: "База знаний",
+          icon: <FileTextOutlined />,
+          path: "/knowledge",
+          permission: PERM_VIEW_REPAIR_ORDER,
         },
         {
           key: "loaners",
@@ -279,6 +287,9 @@ function breadcrumbsFor(pathname: string): { title: string }[] {
   }
   if (pathname.startsWith("/orders")) {
     return [{ title: "Главная" }, { title: "Заказы" }];
+  }
+  if (pathname.startsWith("/knowledge")) {
+    return [{ title: "Главная" }, { title: "База знаний" }];
   }
   if (pathname.startsWith("/equipment")) {
     return [{ title: "Главная" }, { title: "Оборудование" }];

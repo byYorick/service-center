@@ -1202,6 +1202,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{order_id}/quality/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_quality_list"];
+        put?: never;
+        post: operations["v1_orders_quality_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/repair-case/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_orders_repair_case_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{id}/": {
         parameters: {
             query?: never;
@@ -1947,6 +1979,38 @@ export interface paths {
             cookie?: never;
         };
         get: operations["v1_purchases_pending_for_order_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quality/templates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_quality_templates_list"];
+        put?: never;
+        post: operations["v1_quality_templates_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repair-cases/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_repair_cases_list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4151,6 +4215,12 @@ export interface components {
          * @enum {string}
          */
         OriginEnum: "purchase" | "exchange" | "own_stock";
+        /**
+         * @description * `pass` - Пройдено
+         *     * `fail` - Не пройдено
+         * @enum {string}
+         */
+        OutcomeEnum: "pass" | "fail";
         OverdueOrderRow: {
             order_id: number;
             number: string;
@@ -4693,6 +4763,51 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["PurchaseRequest"][];
+        };
+        PaginatedQualityProtocolList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["QualityProtocol"][];
+        };
+        PaginatedQualityTemplateList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["QualityTemplate"][];
+        };
+        PaginatedRepairCaseList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["RepairCase"][];
         };
         PaginatedRepairOrderListList: {
             /** @example 123 */
@@ -5393,6 +5508,10 @@ export interface components {
             /** Format: decimal */
             remaining: string;
         };
+        ProtocolWrite: {
+            template: number;
+            results: components["schemas"]["QualityResult"][];
+        };
         PurchaseCreate: {
             supplier: number;
             /** Format: date */
@@ -5587,6 +5706,42 @@ export interface components {
             /** @default  */
             reason: string;
         };
+        QualityProtocol: {
+            readonly id: number;
+            readonly template_snapshot: components["schemas"]["TemplateSnapshot"];
+            readonly equipment_label: string;
+            readonly outcome: components["schemas"]["OutcomeEnum"];
+            readonly author_name: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            readonly results: components["schemas"]["QualityResult"][];
+        };
+        QualityResult: {
+            item_code: string;
+            status: components["schemas"]["QualityResultStatusEnum"];
+            mode?: string;
+            duration_seconds?: number | null;
+            load?: string;
+            /** Format: decimal */
+            measured?: string | null;
+            unit?: string;
+            note?: string;
+            exception_reason?: string;
+        };
+        /**
+         * @description * `pass` - Пройдено
+         *     * `fail` - Не пройдено
+         *     * `not_applicable` - Неприменимо
+         * @enum {string}
+         */
+        QualityResultStatusEnum: "pass" | "fail" | "not_applicable";
+        QualityTemplate: {
+            readonly id: number;
+            readonly code: string;
+            readonly name: string;
+            readonly version: number;
+            readonly items: components["schemas"]["TemplateItem"][];
+        };
         QuarantineRelease: {
             lot: number;
             from_location: number;
@@ -5657,6 +5812,31 @@ export interface components {
             unit_cost: string;
             note: string;
         };
+        RepairCase: {
+            readonly id: number;
+            readonly equipment_model: number | null;
+            readonly equipment_model_name: string | null;
+            readonly equipment_revision: number | null;
+            readonly equipment_revision_code: string | null;
+            readonly fault_code: number | null;
+            readonly fault_code_label: string | null;
+            readonly part: number | null;
+            readonly part_article: string | null;
+            readonly symptom: string;
+            readonly cause: string;
+            readonly action: string;
+            readonly outcome: string;
+            /** Format: date-time */
+            readonly published_at: string;
+        };
+        RepairCaseWrite: {
+            symptom: string;
+            cause: string;
+            action: string;
+            outcome: string;
+            part?: number | null;
+            confirmed_anonymized: boolean;
+        };
         RepairOrderCreate: {
             device_location?: number | null;
             client: number;
@@ -5688,7 +5868,7 @@ export interface components {
             /** Номер */
             readonly number: string;
             /** Статус */
-            readonly status: components["schemas"]["StatusDfcEnum"];
+            readonly status: components["schemas"]["Status21dEnum"];
             /** Тип закрытия */
             readonly closure_type: components["schemas"]["ClosureTypeEnum"];
             readonly client: number;
@@ -5768,7 +5948,7 @@ export interface components {
             /** Номер */
             readonly number: string;
             /** Статус */
-            readonly status: components["schemas"]["StatusDfcEnum"];
+            readonly status: components["schemas"]["Status21dEnum"];
             readonly client: number;
             readonly client_name: string;
             readonly device: number;
@@ -6100,6 +6280,20 @@ export interface components {
          */
         Status138Enum: "draft" | "posted";
         /**
+         * @description * `accepted` - Принят
+         *     * `diagnostics` - Диагностика
+         *     * `approval` - Согласование
+         *     * `awaiting_parts` - Ожидание запчастей
+         *     * `in_repair` - В ремонте
+         *     * `quality_check` - Контроль качества
+         *     * `ready` - Готов к выдаче
+         *     * `issued` - Выдан
+         *     * `declined` - Отказ клиента
+         *     * `irreparable` - Неремонтопригоден
+         * @enum {string}
+         */
+        Status21dEnum: "accepted" | "diagnostics" | "approval" | "awaiting_parts" | "in_repair" | "quality_check" | "ready" | "issued" | "declined" | "irreparable";
+        /**
          * @description * `draft` - Черновик
          *     * `posted` - Проведён
          *     * `voided` - Отменён
@@ -6135,19 +6329,6 @@ export interface components {
             /** Комментарий */
             readonly comment: string;
         };
-        /**
-         * @description * `accepted` - Принят
-         *     * `diagnostics` - Диагностика
-         *     * `approval` - Согласование
-         *     * `awaiting_parts` - Ожидание запчастей
-         *     * `in_repair` - В ремонте
-         *     * `ready` - Готов к выдаче
-         *     * `issued` - Выдан
-         *     * `declined` - Отказ клиента
-         *     * `irreparable` - Неремонтопригоден
-         * @enum {string}
-         */
-        StatusDfcEnum: "accepted" | "diagnostics" | "approval" | "awaiting_parts" | "in_repair" | "ready" | "issued" | "declined" | "irreparable";
         StockBalanceRow: {
             warehouse_id: number;
             warehouse_name: string;
@@ -6536,19 +6717,37 @@ export interface components {
          * @enum {string}
          */
         TemplateEnum: "order" | "lot" | "loaner_item" | "warehouse" | "location";
+        TemplateItem: {
+            code: string;
+            label: string;
+            /** @default true */
+            required: boolean;
+        };
+        TemplateSnapshot: {
+            code: string;
+            name: string;
+            version: number;
+            items: components["schemas"]["TemplateItem"][];
+        };
+        TemplateWrite: {
+            code: string;
+            name: string;
+            items: components["schemas"]["TemplateItem"][];
+        };
         /**
          * @description * `accepted` - Принят
          *     * `diagnostics` - Диагностика
          *     * `approval` - Согласование
          *     * `awaiting_parts` - Ожидание запчастей
          *     * `in_repair` - В ремонте
+         *     * `quality_check` - Контроль качества
          *     * `ready` - Готов к выдаче
          *     * `issued` - Выдан
          *     * `declined` - Отказ клиента
          *     * `irreparable` - Неремонтопригоден
          * @enum {string}
          */
-        ToStatusEnum: "accepted" | "diagnostics" | "approval" | "awaiting_parts" | "in_repair" | "ready" | "issued" | "declined" | "irreparable";
+        ToStatusEnum: "accepted" | "diagnostics" | "approval" | "awaiting_parts" | "in_repair" | "quality_check" | "ready" | "issued" | "declined" | "irreparable";
         TransferAllocation: {
             lot: number;
             /** Format: decimal */
@@ -9572,6 +9771,90 @@ export interface operations {
             };
         };
     };
+    v1_orders_quality_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedQualityProtocolList"];
+                };
+            };
+        };
+    };
+    v1_orders_quality_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["ProtocolWrite"];
+                "multipart/form-data": components["schemas"]["ProtocolWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProtocol"];
+                };
+            };
+        };
+    };
+    v1_orders_repair_case_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepairCaseWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["RepairCaseWrite"];
+                "multipart/form-data": components["schemas"]["RepairCaseWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairCase"];
+                };
+            };
+        };
+    };
     v1_orders_retrieve: {
         parameters: {
             query?: never;
@@ -11373,6 +11656,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedPendingPurchaseItemList"];
+                };
+            };
+        };
+    };
+    v1_quality_templates_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedQualityTemplateList"];
+                };
+            };
+        };
+    };
+    v1_quality_templates_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplateWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["TemplateWrite"];
+                "multipart/form-data": components["schemas"]["TemplateWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityTemplate"];
+                };
+            };
+        };
+    };
+    v1_repair_cases_list: {
+        parameters: {
+            query?: {
+                equipment_model?: number;
+                equipment_revision?: number;
+                fault_code?: number;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                part?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedRepairCaseList"];
                 };
             };
         };

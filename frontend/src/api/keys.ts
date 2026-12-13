@@ -48,6 +48,15 @@ export const keys = {
     versions: (order: number, entry: number, page: number) =>
       ["diagnostics", order, "versions", entry, page] as const,
   },
+  quality: {
+    protocols: (order: number, page?: number) =>
+      page === undefined
+        ? (["quality", order, "protocols"] as const)
+        : (["quality", order, "protocols", page] as const),
+    templates: ["quality", "templates"] as const,
+    cases: ["quality", "cases"] as const,
+    casesList: (params: Record<string, unknown>) => ["quality", "cases", params] as const,
+  },
   orders: {
     all: ["orders"] as const,
     list: (params?: Record<string, unknown>) => ["orders", "list", params] as const,

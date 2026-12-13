@@ -31,6 +31,7 @@ from tests.factories import (
     make_receptionist,
     service_main_warehouse,
 )
+from tests.factories.orders import record_passed_quality
 
 
 def _assert_lot_balances_non_negative() -> None:
@@ -117,9 +118,11 @@ def test_integrity_after_mixed_scenario_flow() -> None:
         OrderStatus.DIAGNOSTICS,
         OrderStatus.APPROVAL,
         OrderStatus.IN_REPAIR,
-        OrderStatus.READY,
+        OrderStatus.QUALITY_CHECK,
     ):
         order = orders_service.transition(order=order, to_status=to_status, user=receptionist)
+    record_passed_quality(order)
+    order = orders_service.transition(order=order, to_status=OrderStatus.READY, user=receptionist)
     money = order_selectors.order_money(order=order)
     payments_service.pay_order(
         order=order,

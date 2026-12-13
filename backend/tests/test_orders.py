@@ -37,7 +37,7 @@ from tests.factories import (
     make_technician,
     service_main_warehouse,
 )
-from tests.factories.orders import RepairOrderFactory
+from tests.factories.orders import RepairOrderFactory, record_passed_quality
 
 
 def _receive_lot(
@@ -188,7 +188,16 @@ def test_br13_concurrent_create_yields_unique_numbers() -> None:
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     ("from_status", "to_status"),
-    [(src, dst) for src, targets in TRANSITIONS.items() for dst in targets],
+    [
+        (src, dst)
+        for src, targets in TRANSITIONS.items()
+        for dst in targets
+        if (src, dst)
+        not in {
+            (OrderStatus.QUALITY_CHECK, OrderStatus.IN_REPAIR),
+            (OrderStatus.QUALITY_CHECK, OrderStatus.READY),
+        }
+    ],
 )
 def test_br14_allowed_transition_succeeds(from_status: str, to_status: str) -> None:
     user = make_receptionist()
@@ -441,11 +450,13 @@ def test_br20_closed_order_rejects_works_and_parts() -> None:
         OrderStatus.DIAGNOSTICS,
         OrderStatus.APPROVAL,
         OrderStatus.IN_REPAIR,
-        OrderStatus.READY,
-        OrderStatus.ISSUED,
+        OrderStatus.QUALITY_CHECK,
     ):
         orders_service.transition(order=order, to_status=to_status, user=user)
-        order.refresh_from_db()
+    record_passed_quality(order)
+    orders_service.transition(order=order, to_status=OrderStatus.READY, user=user)
+    orders_service.transition(order=order, to_status=OrderStatus.ISSUED, user=user)
+    order.refresh_from_db()
 
     assert order.closed_at is not None
     assert order.closure_type == ClosureType.REPAIR

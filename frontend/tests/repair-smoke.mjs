@@ -38,6 +38,18 @@ try {
   await post(orderPath + "/transition/", { to_status: "in_repair" }, 200);
   await post(orderPath + "/works/", { work_type: fixture.work, quantity: "1" }, 201);
   await post(orderPath + "/parts/", { lot: fixture.lot, quantity: "1", price: "50.00" }, 201);
+  await post(orderPath + "/transition/", { to_status: "quality_check" }, 200);
+  const templates = await page.request.get(origin + api + "/quality/templates/", { headers });
+  assert.equal(templates.status(), 200);
+  const basic = (await templates.json()).results.find((row) => row.code === "basic");
+  await post(
+    orderPath + "/quality/",
+    {
+      template: basic.id,
+      results: basic.items.map(({ code }) => ({ item_code: code, status: "pass" })),
+    },
+    201,
+  );
   await post(orderPath + "/transition/", { to_status: "ready" }, 200);
 
   const payments = await payAfterGatewayError(openOrder.id);

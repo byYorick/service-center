@@ -12,6 +12,7 @@ import { OrderCreatePage } from "@/pages/orders/OrderCreatePage";
 import { OrderIssuePage } from "@/pages/orders/OrderIssuePage";
 import { OrdersPage } from "@/pages/orders/OrdersPage";
 import { PartsPage } from "@/pages/parts/PartsPage";
+import { RepairCasesPage } from "@/pages/knowledge/RepairCasesPage";
 import { EquipmentPage } from "@/pages/equipment/EquipmentPage";
 import { ProcurementPage } from "@/pages/procurement/ProcurementPage";
 import { PurchaseDetailPage } from "@/pages/purchases/PurchaseDetailPage";
@@ -113,6 +114,7 @@ export default function App() {
             <Route path="orders/:id" element={<OrderDetailPage />} />
             <Route path="procurement" element={<ProcurementPage />} />
             <Route path="equipment" element={<EquipmentPage />} />
+            <Route path="knowledge" element={<RepairCasesPage />} />
             {/* Закупки (контракт 05). */}
             <Route
               path="purchases"
