@@ -14,6 +14,7 @@ import {
 } from "antd";
 import dayjs from "dayjs";
 import { useState } from "react";
+import type { OfferFeedCandidate } from "@/api/hooks/useIntegrationPreview";
 import { getApiErrorDetail } from "@/api/errors";
 import {
   type SupplierOffer,
@@ -24,10 +25,20 @@ import {
 import { EntitySelect } from "@/components/EntitySelect";
 import { notification } from "@/shared/feedback";
 
+import { OfferFeedDialog } from "./OfferFeedDialog";
+
 const CURRENCIES = ["RUB", "USD", "EUR", "CNY"];
 const AVAILABILITY = { enough: "Достаточно", shortfall: "Не хватает", unknown: "Неизвестно" };
 
-function OfferForm({ offer, onClose }: { offer?: SupplierOffer; onClose: () => void }) {
+function OfferForm({
+  offer,
+  draft,
+  onClose,
+}: {
+  offer?: SupplierOffer;
+  draft?: OfferFeedCandidate;
+  onClose: () => void;
+}) {
   const [form] = Form.useForm<SupplierOffer>();
   const save = useSaveOffer();
   return (
@@ -45,7 +56,8 @@ function OfferForm({ offer, onClose }: { offer?: SupplierOffer; onClose: () => v
         form={form}
         layout="vertical"
         initialValues={
-          offer ?? { currency: "RUB", pack_size: "1", minimum_quantity: "1", order_multiple: "1" }
+          offer ??
+          draft ?? { currency: "RUB", pack_size: "1", minimum_quantity: "1", order_multiple: "1" }
         }
         onFinish={async (data) => {
           try {
@@ -66,6 +78,11 @@ function OfferForm({ offer, onClose }: { offer?: SupplierOffer; onClose: () => v
           }
         }}
       >
+        {(offer?.observed_at || draft?.observed_at) && (
+          <Form.Item name="observed_at" hidden>
+            <Input />
+          </Form.Item>
+        )}
         <Row gutter={12}>
           <Col xs={24} sm={12}>
             <Form.Item name="supplier" label="Поставщик" rules={[{ required: true }]}>
@@ -201,6 +218,8 @@ export function OffersPanel({ editable }: { editable: boolean }) {
   const [search, setSearch] = useState("");
   const list = useProcurementList("/supplier-offers/", { search, page });
   const [editing, setEditing] = useState<SupplierOffer | "new">();
+  const [feed, setFeed] = useState(false);
+  const [draft, setDraft] = useState<OfferFeedCandidate>();
   const [comparing, setComparing] = useState(false);
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
@@ -214,6 +233,7 @@ export function OffersPanel({ editable }: { editable: boolean }) {
           }}
         />
         {editable && <Button onClick={() => setEditing("new")}>Добавить предложение</Button>}
+        {editable && <Button onClick={() => setFeed(true)}>Проверить выгрузку API</Button>}
         <Button onClick={() => setComparing(true)}>Сравнить предложения</Button>
       </Space>
       {list.error && <Alert type="error" message={getApiErrorDetail(list.error)} />}
@@ -272,6 +292,16 @@ export function OffersPanel({ editable }: { editable: boolean }) {
           onClose={() => setEditing(undefined)}
         />
       )}
+      {feed && (
+        <OfferFeedDialog
+          close={() => setFeed(false)}
+          review={(row) => {
+            setDraft(row);
+            setFeed(false);
+          }}
+        />
+      )}
+      {draft && <OfferForm draft={draft} onClose={() => setDraft(undefined)} />}
       {comparing && <Comparison onClose={() => setComparing(false)} />}
     </Space>
   );

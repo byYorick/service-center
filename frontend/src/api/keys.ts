@@ -1,4 +1,14 @@
 export const keys = {
+  boardMap: {
+    photos: (board: number) => ["board-map", board, "photos"] as const,
+    image: (board: number, image: number) => ["board-map", board, image, "content"] as const,
+    markers: (board: number, image: number) => ["board-map", board, image, "markers"] as const,
+  },
+  repairCatalog: {
+    all: ["repair-catalog"] as const,
+    list: (path: string, params: Record<string, unknown>) =>
+      ["repair-catalog", path, params] as const,
+  },
   reports: {
     all: ["reports"] as const,
     dashboard: ["reports", "dashboard"] as const,
@@ -55,6 +65,7 @@ export const keys = {
         : (["quality", order, "protocols", page] as const),
     templates: ["quality", "templates"] as const,
     cases: ["quality", "cases"] as const,
+    caseHistory: (id: number, page: number) => ["quality", "cases", id, "history", page] as const,
     casesList: (params: Record<string, unknown>) => ["quality", "cases", params] as const,
   },
   orders: {

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 
 from apps.common.exceptions import BusinessRuleViolation
-from apps.knowledge.models import RepairCase
+from apps.knowledge.models import CaseState, RepairCase, RepairCaseRevision
 from apps.orders.models import ClosureType, OrderStatus, RepairOrder
 from apps.quality.models import ProtocolOutcome
 
@@ -56,9 +56,32 @@ def publish_case(*, order: RepairOrder, user: User, content: dict) -> RepairCase
             code="case_part_mismatch",
             rule="D05",
         )
-    text = " ".join(
-        content[field] for field in ("symptom", "cause", "action", "outcome")
-    ).casefold()
+    anonymize_check(order=order, values=content.values())
+    case = RepairCase.objects.create(
+        source_order=order,
+        published_by=user,
+        equipment_model_id=order.equipment_model_id,
+        equipment_revision_id=order.equipment_revision_id,
+        fault_code_id=order.fault_code_id,
+        **content,
+    )
+    revision = RepairCaseRevision.objects.create(
+        case=case,
+        version=1,
+        state=CaseState.PUBLISHED,
+        source="Подтверждённый ремонт",
+        author=user,
+        reviewer=user,
+        published_at=case.published_at,
+        **{field: content[field] for field in ("symptom", "cause", "action", "outcome")},
+    )
+    case.published_revision = revision
+    case.save(update_fields=("published_revision",))
+    return case
+
+
+def anonymize_check(*, order, values):
+    text = " ".join(value for value in values if isinstance(value, str)).casefold()
     identifiers = (order.client.name, order.client.email, order.device.serial_number, order.number)
     digits = re.sub(r"\D", "", order.client.phone)
     if (
@@ -71,11 +94,3 @@ def publish_case(*, order: RepairOrder, user: User, content: dict) -> RepairCase
             code="case_identifying_data",
             rule="D05",
         )
-    return RepairCase.objects.create(
-        source_order=order,
-        published_by=user,
-        equipment_model_id=order.equipment_model_id,
-        equipment_revision_id=order.equipment_revision_id,
-        fault_code_id=order.fault_code_id,
-        **content,
-    )

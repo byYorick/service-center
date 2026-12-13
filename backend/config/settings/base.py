@@ -23,6 +23,7 @@ if _env_file.is_file():
 SECRET_KEY = env("SECRET_KEY")
 DEBUG = env("DEBUG")
 ALLOWED_HOSTS = env("ALLOWED_HOSTS")
+OCR_TESSERACT_BIN = env("OCR_TESSERACT_BIN", default="")
 
 INSTALLED_APPS = [
     "django.contrib.auth",

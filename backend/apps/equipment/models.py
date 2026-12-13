@@ -100,3 +100,72 @@ class FaultCode(TimeStampedModel):
                 name="equipment_fault_by_model",
             ),
         ]
+
+
+class BoardImage(models.Model):
+    board = models.ForeignKey(BoardRevision, on_delete=models.PROTECT, related_name="images")
+    version = models.PositiveIntegerField()
+    filename = models.CharField(max_length=180)
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    mime_type = models.CharField(max_length=32)
+    storage_key = models.UUIDField(unique=True, editable=False)
+    size = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+    source = models.CharField(max_length=255)
+    author = models.ForeignKey(
+        "accounts.User", on_delete=models.PROTECT, related_name="board_images"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Фото платы"
+        verbose_name_plural = "Фото плат"
+        ordering = ("-version",)
+        constraints = [
+            models.UniqueConstraint(fields=("board", "version"), name="board_image_version_unique"),
+            models.CheckConstraint(
+                condition=models.Q(version__gt=0, width__gt=0, height__gt=0, size__gt=0),
+                name="board_image_positive",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.board_id} · фото {self.version}"
+
+
+class BoardComponent(models.Model):
+    image = models.ForeignKey(BoardImage, on_delete=models.PROTECT, related_name="components")
+    position = models.CharField(max_length=32)
+    x = models.DecimalField(max_digits=7, decimal_places=6)
+    y = models.DecimalField(max_digits=7, decimal_places=6)
+    part = models.ForeignKey(
+        "warehouse.Part", on_delete=models.PROTECT, null=True, related_name="board_positions"
+    )
+    measurement = models.ForeignKey(
+        "diagnostics.Measurement",
+        on_delete=models.PROTECT,
+        null=True,
+        related_name="board_positions",
+    )
+    author = models.ForeignKey(
+        "accounts.User", on_delete=models.PROTECT, related_name="board_positions"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Позиция компонента на плате"
+        verbose_name_plural = "Позиции компонентов на плате"
+        ordering = ("position",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("image", "position"), name="board_image_position_unique"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(x__gte=0, x__lte=1, y__gte=0, y__lte=1),
+                name="board_coordinates_range",
+            ),
+        ]
+
+    def __str__(self):
+        return self.position

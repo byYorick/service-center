@@ -1,19 +1,40 @@
-import { Alert, Card, Descriptions, Input, Pagination, Space, Tag, Typography } from "antd";
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  Descriptions,
+  Input,
+  Pagination,
+  Space,
+  Tag,
+  Typography,
+} from "antd";
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
-import { useRepairCases } from "@/api/hooks/useQuality";
+import { useRepairCases, type RepairCase } from "@/api/hooks/useQuality";
 import { useAuth } from "@/auth/useAuth";
 import { EntitySelect } from "@/components/EntitySelect";
 import { EquipmentSelect } from "@/pages/equipment/EquipmentSelect";
 import { PERM_VIEW_REPAIR_ORDER } from "@/shared/permissions";
 
+import { CaseHistory } from "./CaseHistory";
+
 function CasesList() {
+  const { role } = useAuth();
+  const [history, setHistory] = useState<RepairCase>();
+  const [includeRetired, setIncludeRetired] = useState(false);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [model, setModel] = useState<number | null>(null);
   const [revision, setRevision] = useState<number | null>(null);
   const [fault, setFault] = useState<number | null>(null);
-  const [part, setPart] = useState<number | null>(null);
+  const [params] = useSearchParams();
+  const [part, setPart] = useState<number | null>(() => {
+    const raw = params.get("part");
+    return raw && /^\d+$/.test(raw) ? Number(raw) : null;
+  });
   const cases = useRepairCases({
     page,
     search,
@@ -21,6 +42,7 @@ function CasesList() {
     equipment_revision: revision,
     fault_code: fault,
     part,
+    include_retired: includeRetired ? 1 : undefined,
   });
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
@@ -85,6 +107,17 @@ function CasesList() {
           />
         </div>
       </Space>
+      {role === "admin" && (
+        <Checkbox
+          checked={includeRetired}
+          onChange={({ target }) => {
+            setIncludeRetired(target.checked);
+            setPage(1);
+          }}
+        >
+          Включить снятые с публикации
+        </Checkbox>
+      )}
       {cases.error && <Alert type="error" message={getApiErrorDetail(cases.error)} />}
       {cases.isFetching && <Typography.Text>Загрузка…</Typography.Text>}
       {cases.data?.count === 0 && (
@@ -95,6 +128,11 @@ function CasesList() {
           key={entry.id}
           title={<span style={{ whiteSpace: "normal" }}>{entry.symptom}</span>}
           size="small"
+          extra={
+            <Button type="link" onClick={() => setHistory(entry)}>
+              Версии и файлы
+            </Button>
+          }
         >
           <Space wrap style={{ marginBottom: 8 }}>
             {[
@@ -102,6 +140,7 @@ function CasesList() {
               entry.equipment_revision_code,
               entry.fault_code_label,
               entry.part_article,
+              ...entry.tags,
             ]
               .filter(Boolean)
               .map((tag, index) => (
@@ -115,6 +154,13 @@ function CasesList() {
           </Descriptions>
         </Card>
       ))}
+      {history && (
+        <CaseHistory
+          entry={cases.data?.results.find((row) => row.id === history.id) ?? history}
+          admin={role === "admin"}
+          close={() => setHistory(undefined)}
+        />
+      )}
       <Pagination
         current={page}
         total={cases.data?.count}

@@ -2,6 +2,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from apps.orders.requirement_views import (
+    KitApplyView,
     QuickConsumeView,
     RequirementCancelView,
     RequirementListView,
@@ -15,6 +16,9 @@ router.register("work-types", WorkTypeViewSet, basename="work-type")
 router.register("orders", RepairOrderViewSet, basename="order")
 
 urlpatterns = [
+    path(
+        "orders/<int:order_id>/repair-kits/", KitApplyView.as_view(), name="order-apply-repair-kit"
+    ),
     path(
         "orders/<int:order_id>/part-requirements/",
         RequirementListView.as_view(),

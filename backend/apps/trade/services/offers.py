@@ -29,7 +29,7 @@ def is_fresh(offer: SupplierOffer) -> bool:
     return offer.valid_until >= timezone.localdate() and offer.supplier.is_active
 
 
-def _validate(offer: SupplierOffer) -> None:
+def validate_offer(offer: SupplierOffer) -> None:
     if offer.observed_at > timezone.now():
         raise procurement_error("Дата проверки предложения находится в будущем.", status=400)
     if offer.valid_until < timezone.localtime(offer.observed_at).date():
@@ -78,7 +78,7 @@ def save_offer(*, data: dict, offer_id: int | None = None) -> SupplierOffer:
         offer = SupplierOffer()
     for field, value in data.items():
         setattr(offer, field, value)
-    _validate(offer)
+    validate_offer(offer)
     try:
         with transaction.atomic():
             offer.save()
