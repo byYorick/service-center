@@ -47,15 +47,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core poppler-utils tesseract-ocr tesseract-ocr-eng
-      - name: Install backend
-        run: |
-          python -m venv backend/.venv
-          backend/.venv/bin/pip install -c backend/constraints.txt -e "./backend[dev]"
-          backend/.venv/bin/pip check
-      - name: Install frontend
-        run: npm ci --prefix frontend
+      - name: Install development dependencies
+        run: make install-dev
       - run: make lint
       - run: make test
+      - name: Check service and selector coverage
+        working-directory: backend
+        run: .venv/bin/coverage report --include='*/services/*.py,*/selectors.py,*/selectors/*.py,*_selectors.py' --fail-under=85
+      - name: Check frontend money formatting
+        working-directory: frontend
+        run: node tests/money-smoke.mjs
       - name: Check migrations
         working-directory: backend
         run: .venv/bin/python manage.py makemigrations --check --dry-run --settings=config.settings.test

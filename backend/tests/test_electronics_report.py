@@ -72,7 +72,7 @@ def test_electronics_report_reconciles_cash_stock_and_warranty(api_client):
     )
 
 
-def test_electronics_export_shows_repeated_intervals_and_all_stock_rows(api_client):
+def test_electronics_export_shows_repeated_intervals_and_all_stock_rows(api_client, monkeypatch):
     from io import BytesIO
 
     from openpyxl import load_workbook
@@ -82,6 +82,7 @@ def test_electronics_export_shows_repeated_intervals_and_all_stock_rows(api_clie
 
     admin = make_admin()
     now = timezone.now()
+    monkeypatch.setattr(timezone, "now", lambda: now)
     order = RepairOrderFactory(accepted_at=now - timedelta(hours=5), status=OrderStatus.IN_REPAIR)
     stages = ("in_repair", "quality_check", "in_repair", "quality_check", "in_repair")
     for offset, state in enumerate(stages):

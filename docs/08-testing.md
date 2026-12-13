@@ -70,8 +70,9 @@ def test_br02_cannot_write_off_more_than_stock():
 ## Фронтенд
 
 Юнит-тесты фронтенда не обязательны, кроме двух мест, где ошибка молчаливая и дорогая:
-арифметика денег в `src/lib/money.ts` и разбор кода в `ScannerListener`.
-Проверяются через `vitest`.
+арифметика денег в `frontend/src/shared/money.ts` и разбор кода в `ScannerListener`.
+Текущий CI проверяет деньги через `node tests/money-smoke.mjs` из каталога
+`frontend`, а сканирование проверяется в Chromium в складском сценарии.
 
 ## Критерий готовности
 
