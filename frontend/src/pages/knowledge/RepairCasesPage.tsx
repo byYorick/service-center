@@ -3,9 +3,12 @@ import {
   Button,
   Card,
   Checkbox,
+  Col,
   Descriptions,
   Input,
+  Modal,
   Pagination,
+  Row,
   Space,
   Tag,
   Typography,
@@ -21,9 +24,24 @@ import { PERM_VIEW_REPAIR_ORDER } from "@/shared/permissions";
 
 import { CaseHistory } from "./CaseHistory";
 
+function Outcome({ entry }: { entry: RepairCase }) {
+  return (
+    <Descriptions size="small" column={1}>
+      <Descriptions.Item label="Причина">{entry.cause}</Descriptions.Item>
+      <Descriptions.Item label="Решение">{entry.action}</Descriptions.Item>
+      <Descriptions.Item label="Результат">{entry.outcome}</Descriptions.Item>
+      <Descriptions.Item label="Источник">
+        {entry.source || "Источник не указан"} · версия {entry.version}
+      </Descriptions.Item>
+    </Descriptions>
+  );
+}
+
 function CasesList() {
   const { role } = useAuth();
   const [history, setHistory] = useState<RepairCase>();
+  const [selected, setSelected] = useState<number[]>([]);
+  const [showComparison, setShowComparison] = useState(false);
   const [includeRetired, setIncludeRetired] = useState(false);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -44,6 +62,10 @@ function CasesList() {
     part,
     include_retired: includeRetired ? 1 : undefined,
   });
+  const comparison =
+    cases.data?.results.filter(
+      (entry) => entry.state === "published" && selected.includes(entry.id),
+    ) ?? [];
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
       <Space wrap>
@@ -123,15 +145,40 @@ function CasesList() {
       {cases.data?.count === 0 && (
         <Typography.Text type="secondary">Подходящих случаев ремонта нет</Typography.Text>
       )}
+      {comparison.length > 0 && (
+        <Button disabled={comparison.length < 2} onClick={() => setShowComparison(true)}>
+          Сравнить исходы ({comparison.length})
+        </Button>
+      )}
       {cases.data?.results.map((entry) => (
         <Card
           key={entry.id}
           title={<span style={{ whiteSpace: "normal" }}>{entry.symptom}</span>}
           size="small"
           extra={
-            <Button type="link" onClick={() => setHistory(entry)}>
-              Версии и файлы
-            </Button>
+            <Space wrap>
+              {entry.state === "published" && (
+                <Checkbox
+                  checked={comparison.includes(entry)}
+                  disabled={comparison.length >= 3 && !comparison.includes(entry)}
+                  onChange={({ target }) =>
+                    setSelected((previous) =>
+                      target.checked
+                        ? [
+                            ...previous.filter((id) => comparison.some((row) => row.id === id)),
+                            entry.id,
+                          ]
+                        : previous.filter((id) => id !== entry.id),
+                    )
+                  }
+                >
+                  Сравнить
+                </Checkbox>
+              )}
+              <Button type="link" onClick={() => setHistory(entry)}>
+                Версии и файлы
+              </Button>
+            </Space>
           }
         >
           <Space wrap style={{ marginBottom: 8 }}>
@@ -147,11 +194,7 @@ function CasesList() {
                 <Tag key={index}>{tag}</Tag>
               ))}
           </Space>
-          <Descriptions size="small" column={1}>
-            <Descriptions.Item label="Причина">{entry.cause}</Descriptions.Item>
-            <Descriptions.Item label="Решение">{entry.action}</Descriptions.Item>
-            <Descriptions.Item label="Результат">{entry.outcome}</Descriptions.Item>
-          </Descriptions>
+          <Outcome entry={entry} />
         </Card>
       ))}
       {history && (
@@ -161,6 +204,26 @@ function CasesList() {
           close={() => setHistory(undefined)}
         />
       )}
+      <Modal
+        title="Сравнить исходы ремонтов"
+        open={showComparison && comparison.length >= 2}
+        onCancel={() => setShowComparison(false)}
+        footer={null}
+        width={1080}
+      >
+        <Row gutter={[12, 12]}>
+          {comparison.map((entry) => (
+            <Col key={entry.id} xs={24} md={24 / comparison.length}>
+              <Card
+                size="small"
+                title={<span style={{ whiteSpace: "normal" }}>{entry.symptom}</span>}
+              >
+                <Outcome entry={entry} />
+              </Card>
+            </Col>
+          ))}
+        </Row>
+      </Modal>
       <Pagination
         current={page}
         total={cases.data?.count}

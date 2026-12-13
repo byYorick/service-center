@@ -479,6 +479,38 @@ export interface paths {
         patch: operations["v1_devices_partial_update"];
         trace?: never;
     };
+    "/api/v1/document-imports/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_document_imports_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document-imports/template/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_document_imports_template_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_type}/{object_id}.pdf": {
         parameters: {
             query?: never;
@@ -606,6 +638,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["v1_fault_codes_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/global-search/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_global_search_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/health/": {
@@ -1186,6 +1234,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{order_id}/diagnostics/templates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_diagnostics_templates_list"];
+        put?: never;
+        post: operations["v1_orders_diagnostics_templates_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{order_id}/part-requirements/": {
         parameters: {
             query?: never;
@@ -1440,6 +1504,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/parts/{part_id}/alternative/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["v1_orders_parts_alternative_partial_update"];
         trace?: never;
     };
     "/api/v1/orders/{id}/payments/": {
@@ -2679,6 +2759,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/supplier-offers/compare-baskets/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_supplier_offers_compare_baskets_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/suppliers/": {
         parameters: {
             query?: never;
@@ -3014,11 +3110,11 @@ export interface components {
         };
         /**
          * @description * `enough` - enough
-         *     * `shortfall` - shortfall
          *     * `unknown` - unknown
+         *     * `shortfall` - shortfall
          * @enum {string}
          */
-        AvailabilityEnum: "enough" | "shortfall" | "unknown";
+        AvailabilityEnum: "enough" | "unknown" | "shortfall";
         AvgRepairTimeReport: {
             results: components["schemas"]["AvgRepairTimeRow"][];
         };
@@ -3026,6 +3122,43 @@ export interface components {
             device_kind: string;
             orders_count: number;
             avg_days: string;
+        };
+        BasketQuote: {
+            supplier: number;
+            supplier_name: string;
+            currency: string;
+            lines: components["schemas"]["BasketQuoteLine"][];
+            missing: number[];
+            /** Format: decimal */
+            goods_total: string;
+            /** Format: decimal */
+            delivery_cost: string | null;
+            /** Format: decimal */
+            total: string | null;
+            lead_days: number | null;
+            at_risk: boolean;
+        };
+        BasketQuoteLine: {
+            part: number;
+            part_article: string;
+            offer: number;
+            vendor_sku: string;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            goods_total: string;
+            availability: components["schemas"]["AvailabilityEnum"];
+            fresh: boolean;
+            lead_days: number | null;
+        };
+        BasketRequest: {
+            items: components["schemas"]["BasketRequestItem"][];
+        };
+        BasketRequestItem: {
+            /** Format: int64 */
+            part: number;
+            /** Format: decimal */
+            quantity: string;
         };
         BelowMinStockReport: {
             results: components["schemas"]["BelowMinStockRow"][];
@@ -3037,6 +3170,9 @@ export interface components {
             quantity: string;
             min_stock: string;
             deficit: string;
+            available_quantity: string;
+            reserved_quantity: string;
+            available_deficit: string;
         };
         /** @enum {unknown} */
         BlankEnum: "";
@@ -3658,6 +3794,12 @@ export interface components {
             /** Format: decimal */
             target: string;
             /** Format: decimal */
+            issued: string;
+            /** Format: decimal */
+            quarantine: string;
+            /** Format: decimal */
+            minimum_shortage: string;
+            /** Format: decimal */
             physical: string;
             /** Format: decimal */
             available: string;
@@ -3748,6 +3890,8 @@ export interface components {
             result?: components["schemas"]["ResultEnum"];
             text: string;
             measurements?: components["schemas"]["Measurement"][];
+            /** Format: int64 */
+            template?: number | null;
             kind: components["schemas"]["DiagnosticCreateKindEnum"];
         };
         /**
@@ -3791,6 +3935,8 @@ export interface components {
             readonly text: string;
             readonly reason: string;
             readonly measurements: components["schemas"]["Measurement"][];
+            readonly template_name: string | null;
+            readonly template_version: number | null;
         };
         /**
          * @description * `hypothesis` - Гипотеза
@@ -3802,12 +3948,49 @@ export interface components {
          * @enum {string}
          */
         DiagnosticRevisionKindEnum: "hypothesis" | "check" | "cause" | "action" | "conclusion" | "addendum";
+        DiagnosticTemplate: {
+            readonly id: number;
+            readonly code: string;
+            readonly name: string;
+            readonly equipment_kind: string;
+            readonly version: number;
+            readonly check_type: string;
+            readonly conditions: string;
+            readonly reference: string;
+        };
+        DiagnosticTemplateWrite: {
+            code: string;
+            name: string;
+            equipment_kind?: string;
+            check_type?: string;
+            conditions?: string;
+            reference?: string;
+        };
         /**
          * @description * `in` - Приход
          *     * `out` - Расход
          * @enum {string}
          */
         DirectionEnum: "in" | "out";
+        ElectronicsActivity: {
+            irreparable: number;
+            declined: number;
+            repeated_90d: number;
+            labor_minutes: number | null;
+            work_lines_with_duration: number;
+            work_lines_without_duration: number;
+            alternative_lines: number;
+            alternative_orders: number;
+            stages: components["schemas"]["ElectronicsStage"][];
+            workload: components["schemas"]["ElectronicsWorkload"][];
+            defects: components["schemas"]["ElectronicsDefect"][];
+        };
+        ElectronicsDefect: {
+            reason: string;
+            unit: string;
+            /** Format: decimal */
+            quantity: string;
+        };
         ElectronicsRepair: {
             issued: number;
             warranty: number;
@@ -3833,6 +4016,7 @@ export interface components {
             /** Format: decimal */
             gross_margin: string;
             repairs: components["schemas"]["ElectronicsRepair"];
+            activity: components["schemas"]["ElectronicsActivity"];
             stock_rows: number;
             stale_parts: number;
             /** Format: decimal */
@@ -3842,6 +4026,11 @@ export interface components {
             /** Format: decimal */
             stock_turnover: string | null;
             stock: components["schemas"]["ElectronicsStock"][];
+        };
+        ElectronicsStage: {
+            status: string;
+            interval_count: number;
+            seconds: number;
         };
         ElectronicsStock: {
             article: string;
@@ -3865,6 +4054,12 @@ export interface components {
             written_off: string;
             /** Format: date-time */
             last_movement: string | null;
+        };
+        ElectronicsWorkload: {
+            technician: number | null;
+            name: string;
+            active: number;
+            issued: number;
         };
         EquipmentModel: {
             readonly id: number;
@@ -3897,11 +4092,21 @@ export interface components {
             /** Format: date */
             source_date?: string | null;
         };
+        GlobalSearch: {
+            orders: components["schemas"]["SearchHit"][];
+            parts: components["schemas"]["SearchHit"][];
+            locations: components["schemas"]["SearchHit"][];
+            equipment: components["schemas"]["SearchHit"][];
+        };
         GrossMarginReport: {
             directions: components["schemas"]["MarginDirectionRow"][];
             total_revenue: string;
             total_cost: string;
             total_margin: string;
+        };
+        ImportIssue: {
+            row: number;
+            message: string;
         };
         ImportReport: {
             headers: string[];
@@ -4508,6 +4713,8 @@ export interface components {
             owner_name: string | null;
             /** Format: decimal */
             quantity: string;
+            /** Format: decimal */
+            available_quantity: string;
         };
         LotPlacement: {
             warehouse_id: number;
@@ -4665,6 +4872,20 @@ export interface components {
          * @enum {string}
          */
         OperationEnum: "review" | "publish" | "retire";
+        OperationsImportReport: {
+            headers: string[];
+            fields: string[];
+            total: number;
+            applied: number;
+            repeated: boolean;
+            errors: components["schemas"]["ImportIssue"][];
+            token?: string;
+        };
+        OperationsImportUpload: {
+            /** Format: uri */
+            file: string;
+            config: string;
+        };
         OrderAttachment: {
             readonly id: number;
             readonly revision_id: number | null;
@@ -4693,6 +4914,7 @@ export interface components {
             readonly is_consignment: boolean;
             readonly warehouse: number;
             readonly reservation: number | null;
+            readonly alternative: number | null;
             readonly line_total: string;
         };
         OrderPartBulkWrite: {
@@ -4711,6 +4933,8 @@ export interface components {
             readonly id: number;
             readonly work_type: number;
             readonly work_type_name: string;
+            /** Затраченное время, мин */
+            readonly duration_minutes: number | null;
             /** Format: decimal */
             quantity: string;
             /** Format: decimal */
@@ -4725,6 +4949,7 @@ export interface components {
         };
         OrderWorkWrite: {
             work_type: number;
+            duration_minutes?: number | null;
             /**
              * Format: decimal
              * @default 1.000
@@ -4985,6 +5210,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["DiagnosticRevision"][];
+        };
+        PaginatedDiagnosticTemplateList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["DiagnosticTemplate"][];
         };
         PaginatedEquipmentModelList: {
             /** @example 123 */
@@ -5896,6 +6136,10 @@ export interface components {
             board_revision?: number | null;
             fault_code?: number | null;
         };
+        PatchedOrderPartAlternative: {
+            /** Format: int64 */
+            alternative?: number | null;
+        };
         PatchedPartCategoryUpdate: {
             name?: string;
             parent_id?: number | null;
@@ -6371,6 +6615,7 @@ export interface components {
             readonly code: string;
             readonly name: string;
             readonly version: number;
+            readonly equipment_kind: string;
             readonly items: components["schemas"]["TemplateItem"][];
         };
         QuarantineRelease: {
@@ -6457,6 +6702,7 @@ export interface components {
             readonly cause: string;
             readonly action: string;
             readonly outcome: string;
+            readonly source: string;
             /** Format: date-time */
             readonly published_at: string;
             readonly version: number;
@@ -6873,6 +7119,12 @@ export interface components {
             url: string;
             barcode: string;
         };
+        SearchHit: {
+            id: number;
+            title: string;
+            detail: string;
+            url: string;
+        };
         /**
          * @description * `purchase` - Закупка
          *     * `teardown` - Разборка
@@ -7091,6 +7343,11 @@ export interface components {
             /** Format: decimal */
             quarantine_quantity: string;
             below_min: boolean;
+            below_available_min: boolean;
+            /** Format: decimal */
+            available_deficit: string | null;
+            /** Format: decimal */
+            consignment_quantity: string;
             unit_cost_avg?: string | null;
         };
         StockTransfer: {
@@ -7369,11 +7626,13 @@ export interface components {
             code: string;
             name: string;
             version: number;
+            equipment_kind?: string;
             items: components["schemas"]["TemplateItem"][];
         };
         TemplateWrite: {
             code: string;
             name: string;
+            equipment_kind?: string;
             items: components["schemas"]["TemplateItem"][];
         };
         /**
@@ -8717,6 +8976,56 @@ export interface operations {
             };
         };
     };
+    v1_document_imports_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["OperationsImportUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationsImportReport"];
+                };
+            };
+        };
+    };
+    v1_document_imports_template_retrieve: {
+        parameters: {
+            query: {
+                /**
+                 * @description * `opening` - opening
+                 *     * `purchase` - purchase
+                 *     * `offer` - offer
+                 *     * `alternative` - alternative
+                 */
+                kind: "opening" | "purchase" | "offer" | "alternative";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+        };
+    };
     "v1_documents_.pdf_retrieve": {
         parameters: {
             query?: {
@@ -9072,6 +9381,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FaultCode"];
+                };
+            };
+        };
+    };
+    v1_global_search_retrieve: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlobalSearch"];
                 };
             };
         };
@@ -10416,6 +10746,63 @@ export interface operations {
             };
         };
     };
+    v1_orders_diagnostics_templates_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedDiagnosticTemplateList"];
+                };
+            };
+        };
+    };
+    v1_orders_diagnostics_templates_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagnosticTemplateWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["DiagnosticTemplateWrite"];
+                "multipart/form-data": components["schemas"]["DiagnosticTemplateWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticTemplate"];
+                };
+            };
+        };
+    };
     v1_orders_part_requirements_list: {
         parameters: {
             query?: never;
@@ -11070,6 +11457,35 @@ export interface operations {
             };
         };
     };
+    v1_orders_parts_alternative_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+                part_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedOrderPartAlternative"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedOrderPartAlternative"];
+                "multipart/form-data": components["schemas"]["PatchedOrderPartAlternative"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPart"];
+                };
+            };
+        };
+    };
     v1_orders_payments_list: {
         parameters: {
             query?: {
@@ -11420,6 +11836,7 @@ export interface operations {
                 /** @description Number of results to return per page. */
                 page_size?: number;
                 part?: number;
+                replacement?: number;
                 /**
                  * @description * `candidate` - Кандидат
                  *     * `conditional` - Условная замена
@@ -11748,6 +12165,7 @@ export interface operations {
     v1_parts_list: {
         parameters: {
             query?: {
+                available_only?: boolean;
                 category?: number;
                 identifier?: string;
                 is_active?: boolean;
@@ -11766,6 +12184,7 @@ export interface operations {
                 parameter_value?: string;
                 /** @description A search term. */
                 search?: string;
+                stock_location?: number;
             };
             header?: never;
             path?: never;
@@ -12575,6 +12994,8 @@ export interface operations {
     v1_quality_templates_list: {
         parameters: {
             query?: {
+                /** @description Номер записи заказа */
+                order?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /** @description A page number within the paginated result set. */
@@ -12974,6 +13395,13 @@ export interface operations {
             query?: {
                 date_from?: string;
                 date_to?: string;
+                /**
+                 * @description * `json` - json
+                 *     * `xlsx` - xlsx
+                 */
+                format?: "json" | "xlsx";
+                page?: number;
+                page_size?: number;
             };
             header?: never;
             path?: never;
@@ -12987,6 +13415,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ElectronicsReport"];
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
         };
@@ -13327,10 +13756,12 @@ export interface operations {
                 category?: number;
                 condition?: string;
                 location?: number;
+                only_below_available_min?: boolean;
                 only_below_min?: boolean;
                 owner?: string;
                 page?: number;
                 page_size?: number;
+                part?: number;
                 search?: string;
                 warehouse?: number;
             };
@@ -13800,6 +14231,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedOfferComparisonList"];
+                };
+            };
+        };
+    };
+    v1_supplier_offers_compare_baskets_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BasketRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["BasketRequest"];
+                "multipart/form-data": components["schemas"]["BasketRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BasketQuote"][];
                 };
             };
         };

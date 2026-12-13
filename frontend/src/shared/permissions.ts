@@ -71,6 +71,7 @@ export const PERM_VOID_DOCUMENT = "trade.void_document";
 /** Заказы: просмотр / приём / правка (контракт 06). */
 export const PERM_VIEW_REPAIR_ORDER = "orders.view_repairorder";
 export const PERM_ADD_REPAIR_ORDER = "orders.add_repairorder";
+export const PERM_ADD_ORDER_PART = "orders.add_orderpart";
 /** Заказы: приём оплаты / возврат (контракт 08). */
 export const PERM_CHANGE_REPAIR_ORDER = "orders.change_repairorder";
 /** Выдача с долгом — admin (BR-17). */

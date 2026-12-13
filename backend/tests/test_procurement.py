@@ -287,3 +287,57 @@ def test_postgresql_serializes_competing_requests_and_receipt_drafts():
     assert sum(isinstance(result, BusinessRuleViolation) for result in drafts) == 1
     assert Purchase.objects.count() == 1
     assert StockMovement.objects.count() == CashTransaction.objects.count() == 0
+
+
+def test_compare_baskets_rounds_quantities_and_counts_shipping_once(api_client):
+    first, second = PartFactory.create_batch(2)
+    supplier, competitor = SupplierFactory.create_batch(2)
+    date = timezone.localdate() + timedelta(days=1)
+    for part in (first, second):
+        SupplierOffer.objects.create(
+            part=part,
+            supplier=supplier,
+            vendor_sku=f"SKU-{part.pk}",
+            currency="RUB",
+            unit_price=Decimal("3.00"),
+            delivery_cost=Decimal("7.50"),
+            pack_size=Decimal("2"),
+            order_multiple=Decimal("2"),
+            minimum_quantity=Decimal("2"),
+            available_quantity=Decimal("10"),
+            observed_at=timezone.now(),
+            valid_until=date,
+            source="Контрольный прайс",
+        )
+    SupplierOffer.objects.create(
+        part=first,
+        supplier=competitor,
+        vendor_sku="USD-1",
+        currency="USD",
+        unit_price=Decimal("20.00"),
+        delivery_cost=None,
+        available_quantity=Decimal("1"),
+        observed_at=timezone.now(),
+        valid_until=date,
+        source="Контрольный прайс",
+    )
+    api_client.force_authenticate(make_storekeeper())
+    endpoint = BASE + "/supplier-offers/compare-baskets/"
+    rows = api_client.post(
+        endpoint,
+        {"items": [{"part": part.pk, "quantity": "3"} for part in (first, second)]},
+        format="json",
+    )
+    assert rows.status_code == 200
+    complete, incomplete = rows.data
+    assert [line["quantity"] for line in complete["lines"]] == ["4.000", "4.000"]
+    assert (complete["goods_total"], complete["delivery_cost"], complete["total"]) == (
+        "24.00",
+        "7.50",
+        "31.50",
+    )
+    assert not complete["at_risk"]
+    assert incomplete["missing"] == [second.pk] and incomplete["at_risk"]
+    assert incomplete["lines"][0]["availability"] == "shortfall"
+    assert incomplete["delivery_cost"] is None and incomplete["total"] is None
+    assert not StockMovement.objects.exists() and not CashTransaction.objects.exists()

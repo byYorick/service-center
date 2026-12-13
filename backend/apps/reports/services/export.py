@@ -274,8 +274,31 @@ def export_report_xlsx(
         data = below_min_stock(warehouse=warehouse)
         return workbook_bytes(
             title="below-min-stock",
-            headers=["part_id", "article", "name", "quantity", "min_stock", "deficit"],
-            rows=[(r.part_id, r.article, r.name, r.quantity, r.min_stock, r.deficit) for r in data],
+            headers=[
+                "part_id",
+                "article",
+                "name",
+                "quantity",
+                "min_stock",
+                "deficit",
+                "available_quantity",
+                "reserved_quantity",
+                "available_deficit",
+            ],
+            rows=[
+                (
+                    r.part_id,
+                    r.article,
+                    r.name,
+                    r.quantity,
+                    r.min_stock,
+                    r.deficit,
+                    r.available_quantity,
+                    r.reserved_quantity,
+                    r.available_deficit,
+                )
+                for r in data
+            ],
         )
     if name == "stale-lots":
         data = stale_lots(days=days, warehouse=warehouse)

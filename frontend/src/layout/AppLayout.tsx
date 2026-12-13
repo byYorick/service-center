@@ -1,4 +1,4 @@
-import { Breadcrumb, Button, Flex, Layout, Menu, Typography, theme } from "antd";
+import { Breadcrumb, Button, Flex, Layout, Menu, Spin, Typography, theme } from "antd";
 import type { MenuProps } from "antd";
 import {
   AppstoreOutlined,
@@ -21,7 +21,7 @@ import {
   WalletOutlined,
 } from "@ant-design/icons";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useMemo, type ReactNode } from "react";
+import { Suspense, useMemo, type ReactNode } from "react";
 import { useAuth } from "@/auth/useAuth";
 import { ScannerListener } from "@/components/ScannerListener";
 import {
@@ -34,6 +34,8 @@ import {
   PERM_VIEW_USERS,
   ROLE_LABELS,
 } from "@/shared/permissions";
+
+import { GlobalSearch } from "./GlobalSearch";
 
 const { Header, Sider, Content } = Layout;
 
@@ -438,6 +440,7 @@ export function AppLayout() {
           <Flex align="center" justify="space-between">
             <Breadcrumb items={breadcrumbsFor(location.pathname)} />
             <Flex align="center" gap="middle">
+              <GlobalSearch />
               <Flex align="center" gap="small">
                 <UserOutlined />
                 <Typography.Text>
@@ -466,7 +469,9 @@ export function AppLayout() {
               borderRadius: borderRadiusLG,
             }}
           >
-            <Outlet />
+            <Suspense fallback={<Spin aria-label="Загрузка страницы" />}>
+              <Outlet />
+            </Suspense>
           </div>
         </Content>
       </Layout>

@@ -84,6 +84,7 @@ class OrderWorkSerializer(serializers.ModelSerializer):
             "id",
             "work_type",
             "work_type_name",
+            "duration_minutes",
             "quantity",
             "price",
             "discount",
@@ -121,6 +122,7 @@ class OrderPartSerializer(serializers.ModelSerializer):
             "is_consignment",
             "warehouse",
             "reservation",
+            "alternative",
             "line_total",
         )
         read_only_fields = fields
@@ -615,6 +617,9 @@ class TransitionResponseSerializer(serializers.Serializer):
 
 class OrderWorkWriteSerializer(serializers.Serializer):
     work_type = serializers.IntegerField()
+    duration_minutes = serializers.IntegerField(
+        min_value=0, max_value=32767, required=False, allow_null=True
+    )
     quantity = serializers.DecimalField(
         max_digits=12,
         decimal_places=3,
@@ -671,6 +676,10 @@ class OrderPartBulkWriteSerializer(serializers.Serializer):
         if not value:
             raise serializers.ValidationError("Добавьте хотя бы одну позицию")
         return value
+
+
+class OrderPartAlternativeSerializer(serializers.Serializer):
+    alternative = serializers.IntegerField(min_value=1, max_value=2**63 - 1, allow_null=True)
 
 
 class BulkTransitionSerializer(serializers.Serializer):

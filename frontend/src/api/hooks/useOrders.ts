@@ -273,6 +273,17 @@ export function useRemoveOrderPart(orderId: number) {
   });
 }
 
+export function useSetOrderPartAlternative(orderId: number, lineId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (alternative: number | null) =>
+      apiClient.patch<OrderPart>(`/orders/${orderId}/parts/${lineId}/alternative/`, {
+        alternative,
+      }),
+    onSuccess: () => invalidateOrder(queryClient, orderId),
+  });
+}
+
 export function useBulkTransitionOrders() {
   const queryClient = useQueryClient();
   return useMutation({

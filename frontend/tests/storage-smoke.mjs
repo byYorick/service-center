@@ -76,8 +76,17 @@ try {
   const dialog = page.getByRole("dialog", { name: "Перемещение из ячейки" });
   const toLocation = dialog.getByLabel("Адрес назначения");
   await toLocation.click();
-  await toLocation.fill(second.code);
-  await page.locator(".ant-select-item-option-content").filter({ hasText: second.code }).click();
+  const [pickedAddress] = await Promise.all([
+    wait(`/scan/${second.barcode}/`),
+    toLocation.evaluate((input, code) => {
+      for (const key of [...code, "Enter"]) {
+        input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      }
+    }, second.barcode),
+  ]);
+  assert.equal(pickedAddress.status(), 200);
+  await dialog.getByText(new RegExp(second.code)).waitFor();
+  assert.equal(new URL(page.url()).pathname, `/stock/locations/${first.id}`);
   await dialog.getByLabel("Количество").fill("2");
   const [posted] = await Promise.all([
     wait("/stock/transfers/", "POST"),

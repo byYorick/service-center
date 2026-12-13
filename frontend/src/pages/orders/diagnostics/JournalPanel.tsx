@@ -10,7 +10,9 @@ import {
   type Diagnostic,
 } from "@/api/hooks/useDiagnostics";
 import { JournalEditor } from "./JournalEditor";
+import { DiagnosticTemplateForm } from "./DiagnosticTemplateForm";
 import { ENTRY_KINDS, RESULTS } from "./labels";
+import { useAuth } from "@/auth/useAuth";
 
 function RevisionDetails({ revision }: { revision: Diagnostic }) {
   const fields: [string, React.ReactNode][] = [
@@ -25,6 +27,10 @@ function RevisionDetails({ revision }: { revision: Diagnostic }) {
     ["Тип проверки", revision.check_type],
     ["Условия и режим", revision.conditions],
     ["Источник", revision.reference],
+    [
+      "Шаблон диагностики",
+      revision.template_name && `${revision.template_name} · версия ${revision.template_version}`,
+    ],
     ["Причина изменения", revision.reason],
   ];
   return (
@@ -136,13 +142,20 @@ export function JournalPanel({
   const [editor, setEditor] = useState<Diagnostic | "new" | "addendum">();
   const [versions, setVersions] = useState<Diagnostic>();
   const [files, setFiles] = useState<Diagnostic>();
+  const [publishTemplate, setPublishTemplate] = useState(false);
+  const { role } = useAuth();
   const journal = useTechnicalList(order, "diagnostics", page);
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
       {canWrite && (
-        <Button type="primary" onClick={() => setEditor("new")}>
-          Добавить запись
-        </Button>
+        <Space wrap>
+          <Button type="primary" onClick={() => setEditor("new")}>
+            Добавить запись
+          </Button>
+          {role === "admin" && (
+            <Button onClick={() => setPublishTemplate(true)}>Шаблон диагностики</Button>
+          )}
+        </Space>
       )}
       {canAddendum && (
         <Button onClick={() => setEditor("addendum")}>Дополнить закрытый заказ</Button>
@@ -188,6 +201,9 @@ export function JournalPanel({
           entry={typeof editor === "object" ? editor : undefined}
           addendum={editor === "addendum"}
         />
+      )}
+      {publishTemplate && (
+        <DiagnosticTemplateForm order={order} close={() => setPublishTemplate(false)} />
       )}
       {versions && (
         <Versions

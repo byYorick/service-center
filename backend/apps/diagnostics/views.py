@@ -8,7 +8,12 @@ from rest_framework.response import Response
 
 from apps.common.idempotency import replayable
 from apps.diagnostics import selectors
-from apps.diagnostics.permissions import CanAddendum, CanRecordApproval, CanWriteJournal
+from apps.diagnostics.permissions import (
+    CanAddendum,
+    CanPublishDiagnosticTemplate,
+    CanRecordApproval,
+    CanWriteJournal,
+)
 from apps.diagnostics.serializers import (
     ApprovalSerializer,
     ApprovalWriteSerializer,
@@ -18,6 +23,8 @@ from apps.diagnostics.serializers import (
     DiagnosticCreateSerializer,
     DiagnosticEditSerializer,
     DiagnosticRevisionSerializer,
+    DiagnosticTemplateSerializer,
+    DiagnosticTemplateWriteSerializer,
     OrderAttachmentSerializer,
 )
 from apps.diagnostics.services import approvals, files, journal
@@ -52,6 +59,29 @@ class OrderTechnicalView(generics.GenericAPIView):
 
     def created(self, row):
         return Response(self.get_serializer(row).data, status=status.HTTP_201_CREATED)
+
+
+class DiagnosticTemplatesView(OrderTechnicalView):
+    serializer_class = DiagnosticTemplateSerializer
+    write_permission = CanPublishDiagnosticTemplate
+
+    @extend_schema(responses=DiagnosticTemplateSerializer(many=True), tags=["diagnostics"])
+    def get(self, request, order_id):
+        return self.list_rows(selectors.templates_for(self.get_order()))
+
+    @extend_schema(
+        request=DiagnosticTemplateWriteSerializer,
+        responses={201: DiagnosticTemplateSerializer},
+        tags=["diagnostics"],
+    )
+    @replayable(access="get_order")
+    def post(self, request, order_id):
+        self.get_order()
+        return self.created(
+            journal.publish_template(
+                user=request.user, data=self.validated(DiagnosticTemplateWriteSerializer)
+            )
+        )
 
 
 class JournalView(OrderTechnicalView):

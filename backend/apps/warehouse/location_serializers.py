@@ -72,6 +72,7 @@ class LotLocationSerializer(serializers.Serializer):
     owner_id = serializers.IntegerField(allow_null=True)
     owner_name = serializers.CharField(source="owner__name", allow_null=True)
     quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
+    available_quantity = serializers.DecimalField(max_digits=12, decimal_places=3)
 
 
 class QuarantineReleaseSerializer(serializers.Serializer):

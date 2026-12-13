@@ -1,6 +1,6 @@
 import { Alert, Button, Form, Input, Modal, Space, Table, Tabs, Typography } from "antd";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import {
   useEquipmentList,
@@ -156,13 +156,15 @@ function CatalogTable({
   path,
   editable,
   history,
+  initialSearch,
 }: {
   path: CatalogPath;
   editable: boolean;
   history: boolean;
+  initialSearch: string;
 }) {
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [model, setModel] = useState<number | null>(null);
   const [revision, setRevision] = useState<number | null>(null);
   const [mapBoard, setMapBoard] = useState<number>();
@@ -180,6 +182,7 @@ function CatalogTable({
         <Input.Search
           allowClear
           placeholder="Поиск по каталогу"
+          defaultValue={initialSearch}
           onSearch={(value) => {
             setSearch(value);
             setPage(1);
@@ -281,19 +284,27 @@ function CatalogTable({
 
 export function EquipmentPage() {
   const { hasPermission } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("tab");
+  const tab = requested && Object.hasOwn(sections, requested) ? requested : "equipment-models";
+  const initialSearch = params.get("search") ?? "";
   if (!hasPermission(PERM_VIEW_DEVICE))
     return <Alert type="error" message="Недостаточно прав для просмотра оборудования" />;
   return (
     <>
       <Typography.Title level={3}>Каталог оборудования</Typography.Title>
       <Tabs
+        activeKey={tab}
+        onChange={(next) => setParams({ tab: next })}
         destroyOnHidden
         items={(Object.keys(sections) as CatalogPath[]).map((path) => ({
           key: path,
           label: sections[path].title,
           children: (
             <CatalogTable
+              key={`${path}:${path === tab ? initialSearch : ""}`}
               path={path}
+              initialSearch={path === tab ? initialSearch : ""}
               editable={hasPermission(PERM_CHANGE_DEVICE)}
               history={hasPermission(PERM_VIEW_REPAIR_ORDER)}
             />

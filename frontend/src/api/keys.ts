@@ -1,4 +1,5 @@
 export const keys = {
+  globalSearch: (term: string) => ["global-search", term] as const,
   boardMap: {
     photos: (board: number) => ["board-map", board, "photos"] as const,
     image: (board: number, image: number) => ["board-map", board, image, "content"] as const,
@@ -52,7 +53,9 @@ export const keys = {
       ["procurement", "comparison", part, quantity] as const,
   },
   diagnostics: {
+    all: ["diagnostics"] as const,
     order: (order: number) => ["diagnostics", order] as const,
+    templates: (order: number) => ["diagnostics", order, "templates"] as const,
     list: (order: number, section: string, page: number, revision?: number) =>
       ["diagnostics", order, section, page, revision] as const,
     versions: (order: number, entry: number, page: number) =>
@@ -64,6 +67,7 @@ export const keys = {
         ? (["quality", order, "protocols"] as const)
         : (["quality", order, "protocols", page] as const),
     templates: ["quality", "templates"] as const,
+    templatesFor: (order: number) => ["quality", "templates", order] as const,
     cases: ["quality", "cases"] as const,
     caseHistory: (id: number, page: number) => ["quality", "cases", id, "history", page] as const,
     casesList: (params: Record<string, unknown>) => ["quality", "cases", params] as const,

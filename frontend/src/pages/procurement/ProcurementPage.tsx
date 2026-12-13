@@ -22,6 +22,7 @@ import {
   useProcurementList,
   usePurchaseRequestMutation,
 } from "@/api/hooks/useProcurement";
+import { DocumentImportDialog } from "@/components/DocumentImportDialog";
 import { notification } from "@/shared/feedback";
 import {
   PERM_ADD_PURCHASE,
@@ -54,7 +55,7 @@ function DeficitPanel({ onOrder }: { onOrder?: (row: Deficit) => void }) {
         rowKey="part"
         dataSource={list.data?.results}
         loading={list.isFetching}
-        scroll={{ x: 1060 }}
+        scroll={{ x: 1370 }}
         locale={{ emptyText: "Дефицита нет" }}
         pagination={{
           current: page,
@@ -65,9 +66,12 @@ function DeficitPanel({ onOrder }: { onOrder?: (row: Deficit) => void }) {
         }}
         columns={[
           { title: "Номенклатура", render: (_, row) => `${row.article} · ${row.name}` },
-          { title: "На складе", dataIndex: "physical", render: formatQuantity },
+          { title: "Физически своё", dataIndex: "physical", render: formatQuantity },
           { title: "Свободно", dataIndex: "available", render: formatQuantity },
           { title: "В резерве", dataIndex: "reserved", render: formatQuantity },
+          { title: "Выдано", dataIndex: "issued", render: formatQuantity },
+          { title: "Карантин", dataIndex: "quarantine", render: formatQuantity },
+          { title: "До минимума", dataIndex: "minimum_shortage", render: formatQuantity },
           { title: "Ожидается", dataIndex: "expected", render: formatQuantity },
           { title: "Потребность", dataIndex: "demand", render: formatQuantity },
           { title: "Для ремонта", dataIndex: "repair_shortage", render: formatQuantity },
@@ -229,7 +233,8 @@ function RequestsPanel({ editable, canCreate }: { editable: boolean; canCreate: 
 }
 
 export function ProcurementPage() {
-  const { hasPermission } = useAuth();
+  const { hasPermission, role } = useAuth();
+  const [showImport, setShowImport] = useState(false);
   const [params, setParams] = useSearchParams();
   const [request, setRequest] = useState<Deficit | true>();
   const canCreate = hasPermission(PERM_ADD_PURCHASE);
@@ -244,6 +249,10 @@ export function ProcurementPage() {
         <Typography.Title level={3} style={{ margin: 0 }}>
           Снабжение
         </Typography.Title>
+        {role === "admin" && <Button onClick={() => setShowImport(true)}>Импорт документов</Button>}
+        {showImport && (
+          <DocumentImportDialog initialKind="purchase" close={() => setShowImport(false)} />
+        )}
         {canCreate && (
           <Button type="primary" onClick={() => setRequest(true)}>
             Новая заявка

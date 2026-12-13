@@ -27,7 +27,7 @@ from apps.warehouse.services import stock as stock_service
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
-    from apps.warehouse.models import Part
+    from apps.warehouse.models import Part, StorageLocation
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +46,7 @@ class ClientReceiptLineInput:
     client_unit_price: Decimal | str = "0.00"
     condition: str = LotCondition.NEW
     note: str = ""
+    location: StorageLocation | None = None
 
 
 class ConsignmentNotSellable(BusinessRuleViolation):
@@ -195,6 +196,7 @@ def _normalize_line(item: ClientReceiptLineInput | dict) -> ClientReceiptLineInp
         client_unit_price=item.get("client_unit_price", "0.00"),
         condition=item.get("condition", LotCondition.NEW),
         note=item.get("note", ""),
+        location=item.get("location"),
     )
 
 
@@ -229,6 +231,7 @@ def _post_receipt_line(
     stock_service.receive(
         lot=lot,
         warehouse=warehouse,
+        location=line.location,
         quantity=qty,
         kind=MovementKind.CLIENT_IN,
         document_ref=document_ref,

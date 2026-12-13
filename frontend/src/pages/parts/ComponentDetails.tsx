@@ -30,6 +30,8 @@ import {
 import type { Part } from "@/api/types";
 import { notification } from "@/shared/feedback";
 
+import { useAuth } from "@/auth/useAuth";
+import { ComponentStock } from "./ComponentStock";
 import { ComponentAlternatives } from "./ComponentAlternatives";
 import { valueLabel } from "./parameterValue";
 
@@ -143,6 +145,7 @@ export function ComponentDetails({
   editable: boolean;
   onClose: () => void;
 }) {
+  const { hasPermission } = useAuth();
   const includeInactive = !part.is_active;
   const detail = useComponent(part.id, includeInactive);
   const manufacturers = useCatalogRegistry("manufacturers");
@@ -242,6 +245,9 @@ export function ComponentDetails({
             </Space>
           )}
 
+          {hasPermission("warehouse.view_stocklot") && part.is_active && (
+            <ComponentStock part={part.id} />
+          )}
           <ComponentAlternatives part={part.id} base={component.parameters} />
           <Table
             title={() => "Datasheet и фото"}

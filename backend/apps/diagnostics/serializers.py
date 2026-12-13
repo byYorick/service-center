@@ -7,12 +7,38 @@ from apps.diagnostics.models import (
     AttachmentKind,
     DiagnosticResult,
     DiagnosticRevision,
+    DiagnosticTemplate,
     EntryKind,
     Measurement,
     OrderAttachment,
     RepairApproval,
 )
 from apps.warehouse.models import Part
+
+
+class DiagnosticTemplateWriteSerializer(serializers.Serializer):
+    code = serializers.SlugField(max_length=48)
+    name = serializers.CharField(max_length=128)
+    equipment_kind = serializers.CharField(max_length=128, required=False, allow_blank=True)
+    check_type = serializers.CharField(max_length=128, required=False, allow_blank=True)
+    conditions = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    reference = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
+class DiagnosticTemplateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = DiagnosticTemplate
+        fields = (
+            "id",
+            "code",
+            "name",
+            "equipment_kind",
+            "version",
+            "check_type",
+            "conditions",
+            "reference",
+        )
+        read_only_fields = fields
 
 
 class MeasurementSerializer(serializers.ModelSerializer):
@@ -32,6 +58,10 @@ class DiagnosticRevisionSerializer(serializers.ModelSerializer):
     author_name = serializers.CharField(source="author.full_name", read_only=True)
     part_article = serializers.CharField(source="part.article", read_only=True, allow_null=True)
     measurements = MeasurementSerializer(many=True, read_only=True)
+    template_name = serializers.CharField(source="template.name", allow_null=True, read_only=True)
+    template_version = serializers.IntegerField(
+        source="template.version", allow_null=True, read_only=True
+    )
 
     class Meta:
         model = DiagnosticRevision
@@ -53,6 +83,8 @@ class DiagnosticRevisionSerializer(serializers.ModelSerializer):
             "text",
             "reason",
             "measurements",
+            "template_name",
+            "template_version",
         )
         read_only_fields = fields
 
@@ -72,6 +104,9 @@ class DiagnosticWriteSerializer(serializers.Serializer):
 
 
 class DiagnosticCreateSerializer(DiagnosticWriteSerializer):
+    template = serializers.IntegerField(
+        min_value=1, max_value=2**63 - 1, allow_null=True, required=False
+    )
     kind = serializers.ChoiceField(
         choices=[option for option in EntryKind.choices if option[0] != EntryKind.ADDENDUM]
     )

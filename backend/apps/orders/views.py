@@ -3,9 +3,11 @@ from __future__ import annotations
 import django_filters
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -55,6 +57,7 @@ from apps.orders.serializers import (
     DeviceLocationOptionSerializer,
     OpenWarrantyReturnSerializer,
     OrderEquipmentWriteSerializer,
+    OrderPartAlternativeSerializer,
     OrderPartBulkWriteSerializer,
     OrderPartSerializer,
     OrderPartWriteSerializer,
@@ -232,6 +235,7 @@ def _resolve_work_item(data: dict) -> dict:
         "price": data.get("price"),
         "discount": data.get("discount"),
         "performer": performer,
+        "duration_minutes": data.get("duration_minutes"),
     }
 
 
@@ -252,6 +256,16 @@ def _resolve_part_item(data: dict) -> dict:
     }
 
 
+class OrderSearchFilter(SearchFilter):
+    def filter_queryset(self, request, queryset, view):
+        terms = self.get_search_terms(request)
+        if len(terms) == 1:
+            return selectors.match_order_term(
+                queryset, term=terms[0], fields=self.get_search_fields(view, request)
+            )
+        return super().filter_queryset(request, queryset, view)
+
+
 @extend_schema_view(
     list=extend_schema(responses={200: RepairOrderListSerializer}, tags=["orders"]),
     retrieve=extend_schema(responses={200: RepairOrderDetailSerializer}, tags=["orders"]),
@@ -268,6 +282,7 @@ def _resolve_part_item(data: dict) -> dict:
 )
 class RepairOrderViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    filter_backends = (DjangoFilterBackend, OrderSearchFilter, OrderingFilter)
     filterset_class = RepairOrderFilter
     search_fields = (
         "number",
@@ -316,7 +331,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             if self.request.method in ("GET", "HEAD", "OPTIONS"):
                 return [CanViewOrder()]
             return [CanWriteOrderWorks()]
-        if self.action in ("parts", "destroy_part"):
+        if self.action in ("parts", "destroy_part", "part_alternative"):
             if self.request.method in ("GET", "HEAD", "OPTIONS"):
                 return [CanViewOrder()]
             return [CanWriteOrderParts()]
@@ -763,6 +778,22 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         order_part = get_object_or_404(OrderPart, pk=part_id, order=order)
         parts_service.remove_part(order_part=order_part, user=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(
+        request=OrderPartAlternativeSerializer, responses=OrderPartSerializer, tags=["orders"]
+    )
+    @action(detail=True, methods=["patch"], url_path=r"parts/(?P<part_id>[0-9]+)/alternative")
+    def part_alternative(
+        self, request: Request, pk: str | None = None, part_id: str | None = None
+    ) -> Response:
+        order = self.get_object()
+        line = get_object_or_404(OrderPart.objects.select_related("lot"), pk=part_id, order=order)
+        change = OrderPartAlternativeSerializer(data=request.data)
+        change.is_valid(raise_exception=True)
+        row = parts_service.set_used_alternative(
+            order_part=line, user=request.user, alternative_id=change.validated_data["alternative"]
+        )
+        return Response(OrderPartSerializer(row, context={"request": request}).data)
 
     @extend_schema(
         methods=["GET"],

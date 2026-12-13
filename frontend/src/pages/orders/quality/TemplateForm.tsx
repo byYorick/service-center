@@ -44,6 +44,13 @@ export function TemplateForm({ close }: { close: () => void }) {
         <Form.Item name="name" label="Название" rules={[{ required: true, whitespace: true }]}>
           <Input maxLength={128} />
         </Form.Item>
+        <Form.Item
+          name="equipment_kind"
+          label="Вид оборудования"
+          extra="Укажите вид из карточки оборудования. Пустое поле делает шаблон общим."
+        >
+          <Input maxLength={128} />
+        </Form.Item>
         <Form.List name="items">
           {(fields, { add, remove }) => (
             <>

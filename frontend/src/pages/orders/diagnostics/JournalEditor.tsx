@@ -1,7 +1,8 @@
 import { Button, Col, Form, Input, Modal, Row, Select, Space } from "antd";
+import { useState } from "react";
 import type { Diagnostic, DiagnosticCreate, DiagnosticEdit } from "@/api/hooks/useDiagnostics";
 import { getApiErrorDetail } from "@/api/errors";
-import { useWriteTechnical } from "@/api/hooks/useDiagnostics";
+import { useDiagnosticTemplates, useWriteTechnical } from "@/api/hooks/useDiagnostics";
 import { EntitySelect } from "@/components/EntitySelect";
 import { applyApiFieldErrors } from "@/shared/form";
 import { notification } from "@/shared/feedback";
@@ -21,6 +22,9 @@ export function JournalEditor({
   addendum?: boolean;
 }) {
   const [form] = Form.useForm<EditorValues>();
+  const [template, setTemplate] = useState<number>();
+  const kind = Form.useWatch("kind", form);
+  const templates = useDiagnosticTemplates(order, !entry && !addendum && kind === "check");
   const save = useWriteTechnical(order);
   return (
     <Modal
@@ -70,7 +74,10 @@ export function JournalEditor({
                 };
                 await save.mutateAsync({ type: "revision", entry: entry.entry_id, data: edit });
               } else {
-                await save.mutateAsync({ type: "entry", data: { ...data, kind } });
+                await save.mutateAsync({
+                  type: "entry",
+                  data: { ...data, kind, template: kind === "check" ? template : undefined },
+                });
               }
             }
             close();
@@ -88,6 +95,29 @@ export function JournalEditor({
               options={Object.entries(ENTRY_KINDS)
                 .filter(([value]) => value !== "addendum")
                 .map(([value, label]) => ({ value, label }))}
+            />
+          </Form.Item>
+        )}
+        {!entry && !addendum && kind === "check" && (
+          <Form.Item label="Шаблон диагностики">
+            <Select
+              allowClear
+              value={template}
+              loading={templates.isFetching}
+              options={templates.data?.results.map((row) => ({
+                value: row.id,
+                label: `${row.name} · версия ${row.version}`,
+              }))}
+              onChange={(id) => {
+                setTemplate(id);
+                const row = templates.data?.results.find((item) => item.id === id);
+                if (row)
+                  form.setFieldsValue({
+                    check_type: row.check_type,
+                    conditions: row.conditions,
+                    reference: row.reference,
+                  });
+              }}
             />
           </Form.Item>
         )}

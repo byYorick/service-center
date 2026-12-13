@@ -214,6 +214,9 @@ class BelowMinStockRowSerializer(serializers.Serializer):
     quantity = serializers.CharField()
     min_stock = serializers.CharField()
     deficit = serializers.CharField()
+    available_quantity = serializers.CharField()
+    reserved_quantity = serializers.CharField()
+    available_deficit = serializers.CharField()
 
 
 class BelowMinStockReportSerializer(serializers.Serializer):
@@ -472,6 +475,9 @@ def serialize_below_min_stock(rows: list[BelowMinStockRow]) -> dict[str, Any]:
                 "quantity": qty_str(row.quantity),
                 "min_stock": qty_str(row.min_stock),
                 "deficit": qty_str(row.deficit),
+                "available_quantity": qty_str(row.available_quantity),
+                "reserved_quantity": qty_str(row.reserved_quantity),
+                "available_deficit": qty_str(row.available_deficit),
             }
             for row in rows
         ]

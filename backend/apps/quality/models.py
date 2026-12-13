@@ -17,6 +17,7 @@ class TestTemplate(models.Model):
     code = models.SlugField(max_length=48)
     version = models.PositiveIntegerField()
     name = models.CharField(max_length=128)
+    equipment_kind = models.CharField(max_length=128, blank=True)
     items = models.JSONField()
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True)
     created_at = models.DateTimeField(auto_now_add=True)

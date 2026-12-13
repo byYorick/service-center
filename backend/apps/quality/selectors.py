@@ -2,16 +2,20 @@ import json
 from hashlib import sha256
 
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db.models import OuterRef, QuerySet, Subquery
+from django.db.models import OuterRef, Q, QuerySet, Subquery
 
 from apps.diagnostics.models import EntryKind
 from apps.orders.models import OrderStatus, RepairOrder, StatusChange
 from apps.quality.models import TestProtocol, TestTemplate
 
 
-def current_templates() -> QuerySet[TestTemplate]:
+def current_templates(*, order: RepairOrder | None = None) -> QuerySet[TestTemplate]:
     latest = TestTemplate.objects.filter(code=OuterRef("code")).order_by("-version")
-    return TestTemplate.objects.filter(pk=Subquery(latest.values("pk")[:1]))
+    templates = TestTemplate.objects.filter(pk=Subquery(latest.values("pk")[:1]))
+    if order is not None:
+        kind = order.equipment_model.kind if order.equipment_model_id else order.device.kind
+        templates = templates.filter(Q(equipment_kind="") | Q(equipment_kind__iexact=kind))
+    return templates
 
 
 def latest_cycle(order: RepairOrder) -> StatusChange | None:
@@ -39,5 +43,12 @@ def repair_digest(order: RepairOrder) -> str:
             .values_list("revisions__pk", flat=True)
         ),
     }
+    alternatives = list(
+        order.parts.filter(alternative__isnull=False)
+        .order_by("pk")
+        .values_list("pk", "alternative_id")
+    )
+    if alternatives:
+        snapshot["alternatives"] = alternatives
     payload = json.dumps(snapshot, cls=DjangoJSONEncoder, sort_keys=True)
     return sha256(payload.encode()).hexdigest()

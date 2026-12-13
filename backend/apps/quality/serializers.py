@@ -12,6 +12,7 @@ class TemplateItemSerializer(serializers.Serializer):
 class TemplateWriteSerializer(serializers.Serializer):
     code = serializers.SlugField(max_length=48)
     name = serializers.CharField(max_length=128)
+    equipment_kind = serializers.CharField(max_length=128, allow_blank=True, required=False)
     items = TemplateItemSerializer(many=True, allow_empty=False, max_length=30)
 
 
@@ -20,7 +21,7 @@ class QualityTemplateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TestTemplate
-        fields = ("id", "code", "name", "version", "items")
+        fields = ("id", "code", "name", "version", "equipment_kind", "items")
         read_only_fields = fields
 
 
@@ -57,6 +58,7 @@ class TemplateSnapshotSerializer(serializers.Serializer):
     code = serializers.CharField()
     name = serializers.CharField()
     version = serializers.IntegerField()
+    equipment_kind = serializers.CharField(required=False, allow_blank=True)
     items = TemplateItemSerializer(many=True)
 
 

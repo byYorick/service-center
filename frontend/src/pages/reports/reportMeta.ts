@@ -144,7 +144,7 @@ export const REPORT_METAS: ReportMeta[] = [
   {
     name: "below-min-stock",
     title: "Ниже минимума",
-    description: "Позиции с остатком меньше min_stock",
+    description: "Позиции со свободным собственным остатком ниже минимума",
     group: "warehouse",
     requiresViewCost: false,
     requiresClient: false,

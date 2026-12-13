@@ -43,6 +43,42 @@ def _basic():
     return QualityTemplate.objects.get(code="basic", version=1)
 
 
+def test_equipment_template_only_lists_and_accepts_matching_orders(api_client):
+    admin = make_admin()
+    api_client.force_authenticate(admin)
+    template_url = BASE + "/quality/templates/"
+    items = [{"code": "visual", "label": "Осмотр"}]
+    publication = api_client.post(
+        template_url,
+        {"code": "ups", "name": "Осмотр ИБП", "equipment_kind": "ИБП", "items": items},
+        format="json",
+    )
+    assert publication.status_code == 201, publication.data
+    template = publication.data["id"]
+    ups = RepairOrderFactory(device__kind="ИБП", status=OrderStatus.IN_REPAIR)
+    other = RepairOrderFactory(device__kind="Инвертор", status=OrderStatus.IN_REPAIR)
+    for order, expected in ((ups, {template, _basic().pk}), (other, {_basic().pk})):
+        listed = api_client.get(template_url, {"order": order.pk})
+        assert {row["id"] for row in listed.data["results"]} == expected
+
+    for order, expected_status in ((ups, 201), (other, 409)):
+        order_url = BASE + f"/orders/{order.pk}/"
+        assert _send(api_client, order_url, "quality_check").status_code == 200
+        response = api_client.post(
+            order_url + "quality/",
+            {"template": template, "results": [{"item_code": "visual", "status": "pass"}]},
+            format="json",
+        )
+        assert response.status_code == expected_status, response.data
+        if expected_status == 201:
+            assert response.data["template_snapshot"]["equipment_kind"] == "ИБП"
+        else:
+            assert response.data["code"] == "quality_template_equipment"
+
+    api_client.force_authenticate(make_technician())
+    assert api_client.get(template_url, {"order": ups.pk}).status_code == 404
+
+
 def test_failed_protocol_returns_order_and_current_pass_required_for_ready_and_issue():
     api = APIClient()
     user = make_admin()

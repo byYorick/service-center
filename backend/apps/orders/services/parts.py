@@ -10,6 +10,7 @@ from apps.common.exceptions import BusinessRuleViolation
 from apps.orders.models import OrderPart
 from apps.orders.services.orders import lock_editable_order
 from apps.warehouse.models import LotSource, MovementKind, StockLot
+from apps.warehouse.repair_catalog_models import AlternativeStatus, PartAlternative
 from apps.warehouse.services import reservations
 from apps.warehouse.services import stock as stock_service
 from apps.warehouse.services.consignment import ForeignPartInOrder, lot_owner_client
@@ -281,3 +282,36 @@ def remove_part(*, order_part: OrderPart, user: User) -> None:
         owner=owner,
     )
     order_part.delete()
+
+
+@transaction.atomic
+def set_used_alternative(
+    *, order_part: OrderPart, user: User, alternative_id: int | None
+) -> OrderPart:
+    order = lock_editable_order(order=order_part.order, user=user)
+    if alternative_id is not None:
+        alternative = (
+            PartAlternative.objects.select_for_update()
+            .filter(
+                pk=alternative_id,
+                status__in=(AlternativeStatus.VERIFIED, AlternativeStatus.CONDITIONAL),
+                replacement_id=order_part.lot.part_id,
+            )
+            .first()
+        )
+        if alternative is None or alternative.board_id not in {None, order.board_revision_id}:
+            raise BusinessRuleViolation(
+                "Укажите проверенный аналог, применимый к детали и плате этого ремонта.",
+                code="alternative_not_applicable",
+                rule="D05",
+                fields={"alternative": ["Аналог неприменим."]},
+            )
+    row = OrderPart.objects.filter(pk=order_part.pk, order=order).first()
+    if row is None:
+        raise BusinessRuleViolation(
+            "Позиция запчасти уже удалена.", code="order_part_not_found", rule="", status_code=404
+        )
+    if row.alternative_id != alternative_id:
+        row.alternative_id = alternative_id
+        row.save(update_fields=("alternative", "updated_at"))
+    return row

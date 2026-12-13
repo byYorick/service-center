@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "@/auth/AuthProvider";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
@@ -7,14 +8,9 @@ import { HomePage } from "@/pages/HomePage";
 import { LoginPage } from "@/pages/LoginPage";
 import { ClientDetailPage } from "@/pages/clients/ClientDetailPage";
 import { ClientsPage } from "@/pages/clients/ClientsPage";
-import { OrderDetailPage } from "@/pages/orders/OrderDetailPage";
 import { OrderCreatePage } from "@/pages/orders/OrderCreatePage";
 import { OrderIssuePage } from "@/pages/orders/OrderIssuePage";
 import { OrdersPage } from "@/pages/orders/OrdersPage";
-import { PartsPage } from "@/pages/parts/PartsPage";
-import { RepairCasesPage } from "@/pages/knowledge/RepairCasesPage";
-import { EquipmentPage } from "@/pages/equipment/EquipmentPage";
-import { ProcurementPage } from "@/pages/procurement/ProcurementPage";
 import { PurchaseDetailPage } from "@/pages/purchases/PurchaseDetailPage";
 import { PurchasesPage } from "@/pages/purchases/PurchasesPage";
 import { CompanySettingsPage } from "@/pages/settings/CompanySettingsPage";
@@ -54,7 +50,29 @@ import { TeardownsPage } from "@/pages/teardowns/TeardownsPage";
 import { PrintJobsPage } from "@/pages/printing/PrintJobsPage";
 import { PrintSettingsPage } from "@/pages/printing/PrintSettingsPage";
 import { ReportsPage } from "@/pages/reports/ReportsPage";
-import { ReportViewPage } from "@/pages/reports/ReportViewPage";
+
+const OrderDetailPage = lazy(() =>
+  import("@/pages/orders/OrderDetailPage").then((module) => ({ default: module.OrderDetailPage })),
+);
+const PartsPage = lazy(() =>
+  import("@/pages/parts/PartsPage").then((module) => ({ default: module.PartsPage })),
+);
+const RepairCasesPage = lazy(() =>
+  import("@/pages/knowledge/RepairCasesPage").then((module) => ({
+    default: module.RepairCasesPage,
+  })),
+);
+const EquipmentPage = lazy(() =>
+  import("@/pages/equipment/EquipmentPage").then((module) => ({ default: module.EquipmentPage })),
+);
+const ProcurementPage = lazy(() =>
+  import("@/pages/procurement/ProcurementPage").then((module) => ({
+    default: module.ProcurementPage,
+  })),
+);
+const ReportViewPage = lazy(() =>
+  import("@/pages/reports/ReportViewPage").then((module) => ({ default: module.ReportViewPage })),
+);
 
 export default function App() {
   return (

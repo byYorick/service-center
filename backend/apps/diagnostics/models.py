@@ -18,6 +18,26 @@ class DiagnosticResult(models.TextChoices):
     INCONCLUSIVE = "inconclusive", "Недостаточно данных"
 
 
+class DiagnosticTemplate(models.Model):
+    code = models.SlugField(max_length=48)
+    version = models.PositiveIntegerField()
+    name = models.CharField(max_length=128)
+    equipment_kind = models.CharField(max_length=128, blank=True)
+    check_type = models.CharField(max_length=128, blank=True)
+    conditions = models.CharField(max_length=500, blank=True)
+    reference = models.CharField(max_length=500, blank=True)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name", "code", "-version")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("code", "version"), name="diagnostic_template_version_unique"
+            ),
+        ]
+
+
 class DiagnosticEntry(models.Model):
     order = models.ForeignKey(
         "orders.RepairOrder",
@@ -37,6 +57,9 @@ class DiagnosticRevision(models.Model):
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
     part = models.ForeignKey("warehouse.Part", on_delete=models.PROTECT, null=True, blank=True)
+    template = models.ForeignKey(
+        DiagnosticTemplate, on_delete=models.PROTECT, null=True, blank=True
+    )
     functional_block = models.CharField(max_length=128, blank=True)
     position = models.CharField(max_length=64, blank=True)
     check_type = models.CharField(max_length=128, blank=True)

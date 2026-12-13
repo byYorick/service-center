@@ -20,6 +20,7 @@ class RepairCaseSerializer(serializers.ModelSerializer):
     cause = serializers.CharField(source="published_revision.cause", read_only=True)
     action = serializers.CharField(source="published_revision.action", read_only=True)
     outcome = serializers.CharField(source="published_revision.outcome", read_only=True)
+    source = serializers.CharField(source="published_revision.source", read_only=True)
     published_at = serializers.DateTimeField(
         source="published_revision.published_at", read_only=True
     )
@@ -56,6 +57,7 @@ class RepairCaseSerializer(serializers.ModelSerializer):
             "cause",
             "action",
             "outcome",
+            "source",
             "published_at",
             "version",
             "state",

@@ -3,7 +3,12 @@ import { apiClient } from "../client";
 import type { components } from "../generated/schema";
 import { keys } from "../keys";
 
-export function useElectronicsReport(period: { date_from?: string; date_to?: string }) {
+export function useElectronicsReport(period: {
+  date_from?: string;
+  date_to?: string;
+  page?: number;
+  page_size?: number;
+}) {
   return useQuery({
     queryKey: keys.reports.detail("electronics", period),
     queryFn: async ({ signal }) =>

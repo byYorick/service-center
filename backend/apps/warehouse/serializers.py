@@ -354,6 +354,9 @@ class StockRowSerializer(serializers.Serializer):
         max_digits=12, decimal_places=3, coerce_to_string=True
     )
     below_min = serializers.BooleanField()
+    below_available_min = serializers.BooleanField()
+    available_deficit = serializers.DecimalField(max_digits=12, decimal_places=3, allow_null=True)
+    consignment_quantity = serializers.DecimalField(max_digits=12, decimal_places=3)
     unit_cost_avg = serializers.CharField(required=False, allow_null=True)
 
 

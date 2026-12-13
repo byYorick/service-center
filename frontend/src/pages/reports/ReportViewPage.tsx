@@ -691,8 +691,18 @@ function BelowMinStockBody({ data }: { data: BelowMinStockReport }) {
     },
     { title: "Наименование", dataIndex: "name" },
     {
-      title: "Остаток",
+      title: "Физически",
       dataIndex: "quantity",
+      render: (v: string) => formatQuantity(v),
+    },
+    {
+      title: "Свободно",
+      dataIndex: "available_quantity",
+      render: (v: string) => formatQuantity(v),
+    },
+    {
+      title: "В резерве",
+      dataIndex: "reserved_quantity",
       render: (v: string) => formatQuantity(v),
     },
     {
@@ -701,8 +711,8 @@ function BelowMinStockBody({ data }: { data: BelowMinStockReport }) {
       render: (v: string) => formatQuantity(v),
     },
     {
-      title: "Дефицит",
-      dataIndex: "deficit",
+      title: "Не хватает свободных",
+      dataIndex: "available_deficit",
       render: (v: string) => formatQuantity(v),
     },
   ];

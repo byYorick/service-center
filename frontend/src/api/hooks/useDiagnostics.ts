@@ -10,6 +10,8 @@ export type DiagnosticEdit = Schemas["DiagnosticEdit"];
 export type Approval = Schemas["Approval"];
 export type ApprovalWrite = Schemas["ApprovalWrite"];
 export type OrderAttachment = Schemas["OrderAttachment"];
+export type DiagnosticTemplate = Schemas["DiagnosticTemplate"];
+export type DiagnosticTemplateWrite = Schemas["DiagnosticTemplateWrite"];
 
 type Collections = {
   diagnostics: Diagnostic;
@@ -18,6 +20,29 @@ type Collections = {
 };
 
 type Page<T> = { results: T[]; count: number };
+
+export function useDiagnosticTemplates(order: number, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.diagnostics.templates(order),
+    enabled,
+    queryFn: async ({ signal }) =>
+      (
+        await apiClient.get<Page<DiagnosticTemplate>>(`/orders/${order}/diagnostics/templates/`, {
+          params: { page_size: 200 },
+          signal,
+        })
+      ).data,
+  });
+}
+
+export function usePublishDiagnosticTemplate(order: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (data: DiagnosticTemplateWrite) =>
+      apiClient.post(`/orders/${order}/diagnostics/templates/`, data),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.diagnostics.all }),
+  });
+}
 
 export function useTechnicalList<T extends keyof Collections>(
   order: number,

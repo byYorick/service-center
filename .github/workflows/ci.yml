@@ -46,16 +46,17 @@ jobs:
       - name: Install PDF test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core poppler-utils
-      - name: Install backend
-        run: |
-          python -m venv backend/.venv
-          backend/.venv/bin/pip install -c backend/constraints.txt -e "./backend[dev]"
-          backend/.venv/bin/pip check
-      - name: Install frontend
-        run: npm ci --prefix frontend
+          sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core poppler-utils tesseract-ocr tesseract-ocr-eng
+      - name: Install development dependencies
+        run: make install-dev
       - run: make lint
       - run: make test
+      - name: Check service and selector coverage
+        working-directory: backend
+        run: .venv/bin/coverage report --include='*/services/*.py,*/selectors.py,*/selectors/*.py,*_selectors.py' --fail-under=85
+      - name: Check frontend money formatting
+        working-directory: frontend
+        run: node tests/money-smoke.mjs
       - name: Check migrations
         working-directory: backend
         run: .venv/bin/python manage.py makemigrations --check --dry-run --settings=config.settings.test
@@ -69,6 +70,15 @@ jobs:
           python -m venv "$RUNNER_TEMP/dependency-audit"
           "$RUNNER_TEMP/dependency-audit/bin/pip" install pip-audit==2.10.0
           "$RUNNER_TEMP/dependency-audit/bin/pip-audit" --disable-pip --no-deps -r backend/constraints.txt
+      - name: Measure API on 100000 synthetic stock movements
+        timeout-minutes: 12
+        run: make --no-print-directory load-smoke | tee "$RUNNER_TEMP/2.0-load.txt"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: api-load
+          path: ${{ runner.temp }}/2.0-load.txt
+          if-no-files-found: ignore
 
   compose:
     runs-on: ubuntu-latest
@@ -86,6 +96,7 @@ jobs:
           cp .env.example .env
           docker compose config --quiet
           docker compose -f docker-compose.dev.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.ocr.yml config --quiet
       - name: Start clean stack
         run: |
           docker compose up --build --wait --wait-timeout 120
@@ -130,6 +141,13 @@ jobs:
           CHROMIUM_EXECUTABLE="$(command -v chromium || command -v google-chrome)"
           export CHROMIUM_EXECUTABLE
           node frontend/tests/electronics-smoke.mjs
+      - name: Check scheduled backup and restart
+        run: |
+          scheduled="$(mktemp -d)"
+          mkdir "$scheduled/second"
+          BACKUP_DIR="$scheduled/primary" BACKUP_COPY_DIR="$scheduled/second" BACKUP_MIN_FREE_MIB=0 make backup-scheduled
+          diff -r "$scheduled/primary"/full_* "$scheduled/second"/full_*
+          curl --fail http://localhost/api/v1/health/
       - name: Check backup and isolated restore
         run: |
           make backup-smoke
@@ -161,6 +179,8 @@ jobs:
           started="$(date +%s)"
           bundle="$(make --no-print-directory backup-full)"
           echo "Бэкап на стенде занял $(($(date +%s) - started)) с."
+          test -d "$bundle"
+          printf '%s\n' "$bundle" > "$RUNNER_TEMP/sc-verified-bundle"
           restored="$(mktemp -d)"
           started="$(date +%s)"
           make restore-full FILE="$bundle" RESTORE_DB=ci_restore_full RESTORE_MEDIA_DIR="$restored/media"
@@ -191,6 +211,8 @@ jobs:
             echo "Повреждённый комплект создал базу данных" >&2
             exit 1
           fi
+      - name: Open files through the restored application
+        run: ./scripts/check_restored_app.sh "$(cat "$RUNNER_TEMP/sc-verified-bundle")"
       - name: Check HTTPS and secure refresh cookie
         run: |
           export TLS_CERT_DIR="$(mktemp -d)"

@@ -25,6 +25,7 @@ import {
 import { EntitySelect } from "@/components/EntitySelect";
 import { notification } from "@/shared/feedback";
 
+import { BasketComparison } from "./BasketComparison";
 import { OfferFeedDialog } from "./OfferFeedDialog";
 
 const CURRENCIES = ["RUB", "USD", "EUR", "CNY"];
@@ -220,6 +221,7 @@ export function OffersPanel({ editable }: { editable: boolean }) {
   const [editing, setEditing] = useState<SupplierOffer | "new">();
   const [feed, setFeed] = useState(false);
   const [draft, setDraft] = useState<OfferFeedCandidate>();
+  const [basket, setBasket] = useState(false);
   const [comparing, setComparing] = useState(false);
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
@@ -234,6 +236,7 @@ export function OffersPanel({ editable }: { editable: boolean }) {
         />
         {editable && <Button onClick={() => setEditing("new")}>Добавить предложение</Button>}
         {editable && <Button onClick={() => setFeed(true)}>Проверить выгрузку API</Button>}
+        <Button onClick={() => setBasket(true)}>Сравнить корзину</Button>
         <Button onClick={() => setComparing(true)}>Сравнить предложения</Button>
       </Space>
       {list.error && <Alert type="error" message={getApiErrorDetail(list.error)} />}
@@ -302,6 +305,7 @@ export function OffersPanel({ editable }: { editable: boolean }) {
         />
       )}
       {draft && <OfferForm draft={draft} onClose={() => setDraft(undefined)} />}
+      {basket && <BasketComparison close={() => setBasket(false)} />}
       {comparing && <Comparison onClose={() => setComparing(false)} />}
     </Space>
   );

@@ -1,5 +1,6 @@
 import {
   Alert,
+  Button,
   Col,
   DatePicker,
   Descriptions,
@@ -14,22 +15,37 @@ import {
 import Decimal from "decimal.js";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
+import { useDownloadReportXlsx } from "@/api/hooks/useReports";
 import { useElectronicsReport } from "@/api/hooks/useElectronicsReport";
+import { ORDER_STATUS_LABELS } from "@/shared/labels";
+import type { OrderStatus } from "@/api/types";
 import { formatMoney } from "@/shared/money";
 import { formatQuantity } from "@/shared/quantity";
 
 export function ElectronicsReportDialog({ close }: { close: () => void }) {
   const [period, setPeriod] = useState<{ date_from?: string; date_to?: string }>({});
-  const report = useElectronicsReport(period);
+  const [page, setPage] = useState(1);
+  const xlsx = useDownloadReportXlsx();
+  const report = useElectronicsReport({ ...period, page, page_size: 25 });
   const data = report.data;
   return (
     <Modal title="Аналитика ремонтов и склада" open width={1100} onCancel={close} footer={null}>
       <Space direction="vertical" size="middle">
-        <DatePicker.RangePicker
-          onChange={(_, [from, to]) =>
-            setPeriod({ date_from: from || undefined, date_to: to || undefined })
-          }
-        />
+        <Space wrap>
+          <DatePicker.RangePicker
+            onChange={(_, [from, to]) => {
+              setPeriod({ date_from: from || undefined, date_to: to || undefined });
+              setPage(1);
+            }}
+          />
+          <Button
+            loading={xlsx.isPending}
+            onClick={() => xlsx.mutate({ name: "electronics", params: period })}
+          >
+            Выгрузить Excel
+          </Button>
+        </Space>
+        {xlsx.error && <Alert type="error" message={getApiErrorDetail(xlsx.error)} />}
         {report.isLoading && <Spin />}
         {report.error && <Alert type="error" message={getApiErrorDetail(report.error)} />}
         {data && (
@@ -71,12 +87,77 @@ export function ElectronicsReportDialog({ close }: { close: () => void }) {
                   <Descriptions.Item label="Среднее время ремонта, ч">
                     {(data.repairs.average_seconds / 3600).toFixed(1)}
                   </Descriptions.Item>
+                  <Descriptions.Item label="Повторные за 90 дней">
+                    {data.activity.repeated_90d}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Неремонтопригодные / отказ">
+                    {data.activity.irreparable} / {data.activity.declined}
+                  </Descriptions.Item>
                   <Descriptions.Item label="Протоколы успешно / неуспешно">
                     {data.repairs.passed} / {data.repairs.failed}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Зафиксированный труд, мин">
+                    {data.activity.labor_minutes ?? "Нет данных"}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Строки работ со временем / без времени">
+                    {data.activity.work_lines_with_duration} /{" "}
+                    {data.activity.work_lines_without_duration}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Зафиксированные аналоги · заказы / строки">
+                    {data.activity.alternative_orders} / {data.activity.alternative_lines}
                   </Descriptions.Item>
                 </Descriptions>
               </Col>
             </Row>
+            <Row gutter={[16, 16]}>
+              <Col xs={24} lg={12}>
+                <Table
+                  size="small"
+                  title={() => "Время по этапам"}
+                  rowKey="status"
+                  pagination={false}
+                  dataSource={data.activity.stages}
+                  columns={[
+                    {
+                      title: "Этап",
+                      render: (_, item) =>
+                        ORDER_STATUS_LABELS[item.status as OrderStatus] ?? item.status,
+                    },
+                    { title: "Интервалы", dataIndex: "interval_count" },
+                    { title: "Часы", render: (_, item) => (item.seconds / 3600).toFixed(1) },
+                  ]}
+                />
+              </Col>
+              <Col xs={24} lg={12}>
+                <Table
+                  size="small"
+                  title={() => "Загрузка мастеров"}
+                  rowKey={(row) => row.technician ?? "unassigned"}
+                  pagination={false}
+                  dataSource={data.activity.workload}
+                  columns={[
+                    { title: "Мастер", dataIndex: "name" },
+                    { title: "Сейчас в работе", dataIndex: "active" },
+                    { title: "Выдано за период", dataIndex: "issued" },
+                  ]}
+                />
+              </Col>
+            </Row>
+            {data.activity.defects.length > 0 && (
+              <Table
+                size="small"
+                title={() => "Брак по причинам"}
+                rowKey={(row) => `${row.reason}:${row.unit}`}
+                dataSource={data.activity.defects}
+                columns={[
+                  { title: "Причина", dataIndex: "reason" },
+                  {
+                    title: "Количество",
+                    render: (_, row) => `${formatQuantity(row.quantity)} ${row.unit}`,
+                  },
+                ]}
+              />
+            )}
             <Typography.Title level={5}>Основной склад</Typography.Title>
             <Descriptions size="small" column={{ xs: 1, lg: 2 }}>
               <Descriptions.Item label="Оборот запаса за период">
@@ -92,16 +173,17 @@ export function ElectronicsReportDialog({ close }: { close: () => void }) {
                 {formatMoney(data.consumed_stock_cost)}
               </Descriptions.Item>
             </Descriptions>
-            {data.stock_rows > data.stock.length && (
-              <Alert
-                type="info"
-                message={`Показано ${data.stock.length} из ${data.stock_rows} позиций. Сначала позиции ниже минимального остатка.`}
-              />
-            )}
             <Table
               size="small"
               rowKey="article"
               dataSource={data.stock}
+              pagination={{
+                current: page,
+                total: data.stock_rows,
+                pageSize: 25,
+                onChange: setPage,
+                showSizeChanger: false,
+              }}
               scroll={{ x: 810 }}
               columns={[
                 {

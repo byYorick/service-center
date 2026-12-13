@@ -21,6 +21,8 @@ export type CategoryOption = { value: number; label: string };
 
 import { CATALOG_FILTER_KEYS } from "./componentFilters";
 
+import { StorageLocationSelect } from "@/pages/stock/StorageLocationSelect";
+
 export function ComponentFilter({
   values,
   onChange,
@@ -66,7 +68,7 @@ export function ComponentFilter({
         onFinish={(fields) =>
           onChange(
             Object.fromEntries(
-              CATALOG_FILTER_KEYS.map((key) => [key, fields[key]?.trim() || null]),
+              CATALOG_FILTER_KEYS.map((key) => [key, String(fields[key] ?? "").trim() || null]),
             ),
           )
         }
@@ -87,6 +89,19 @@ export function ComponentFilter({
         </Form.Item>
         <Form.Item name="package" label="Корпус">
           <Input maxLength={80} />
+        </Form.Item>
+        <Form.Item name="available_only" label="Наличие">
+          <Select
+            allowClear
+            options={[{ value: "true", label: "Есть свободный собственный остаток" }]}
+          />
+        </Form.Item>
+        <Form.Item
+          name="stock_location"
+          label="Место хранения"
+          getValueProps={(id?: string) => ({ value: id ? Number(id) : undefined })}
+        >
+          <StorageLocationSelect />
         </Form.Item>
         <Form.Item name="parameter" label="Технический параметр">
           <Select
