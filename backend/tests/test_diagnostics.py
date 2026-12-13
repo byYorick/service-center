@@ -1,0 +1,301 @@
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from io import BytesIO
+from threading import Barrier
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import close_old_connections, connection
+from django.utils import timezone
+from PIL import Image, PngImagePlugin
+from rest_framework.test import APIClient
+
+from apps.common.exceptions import BusinessRuleViolation
+from apps.diagnostics.models import EntryKind, OrderAttachment
+from apps.diagnostics.services import files, journal
+from apps.finance.models import CashTransaction
+from apps.orders.models import OrderStatus
+from tests.factories import (
+    PartFactory,
+    RepairOrderFactory,
+    make_admin,
+    make_receptionist,
+    make_technician,
+)
+
+pytestmark = pytest.mark.django_db
+BASE = "/api/v1"
+
+
+def _image() -> bytes:
+    buffer = BytesIO()
+    metadata = PngImagePlugin.PngInfo()
+    metadata.add_text("Owner", "Условный клиент")
+    Image.new("RGB", (6, 6), color="red").save(buffer, format="PNG", pnginfo=metadata)
+    return buffer.getvalue()
+
+
+def test_technician_journal_revisions_measurements_and_search():
+    tech = make_technician()
+    order = RepairOrderFactory(technician=tech, status=OrderStatus.DIAGNOSTICS)
+    unrelated = RepairOrderFactory()
+    part = PartFactory()
+    api = APIClient()
+    api.force_authenticate(tech)
+    endpoint = BASE + f"/orders/{order.pk}/diagnostics/"
+    payload = {
+        "kind": "check",
+        "text": "Проверка конденсатора К-77",
+        "result": "fail",
+        "part": part.pk,
+        "functional_block": "Вспомогательное питание",
+        "position": "C17",
+        "conditions": "Профиль A",
+        "measurements": [
+            {"name": "Тестовая величина", "actual": "0", "unit": "В", "expected": "См. схему"}
+        ],
+    }
+    missing_source = api.post(endpoint, payload, format="json")
+    assert missing_source.status_code == 400 and not order.diagnostic_entries.exists()
+    payload["reference"] = "Учебная схема, версия A"
+    created = api.post(endpoint, payload, format="json", HTTP_IDEMPOTENCY_KEY="diagnostics-write")
+    assert created.status_code == 201, created.data
+    assert (
+        api.post(endpoint, payload, format="json", HTTP_IDEMPOTENCY_KEY="diagnostics-write").data
+        == created.data
+    )
+    assert created.data["measurements"][0]["actual"] == "0.000000"
+    entry_id = created.data["entry_id"]
+    history = endpoint + f"{entry_id}/versions/"
+    edit = {
+        "base_version": 1,
+        "reason": "Повторная проверка",
+        "text": "Измерение с другой настройкой",
+        "result": "pass",
+        "part": part.pk,
+    }
+    updated = api.post(history, edit, format="json")
+    assert updated.status_code == 201, updated.data
+    assert api.post(history, edit, format="json").status_code == 409
+    assert api.get(endpoint).data["results"][0]["version"] == 2
+    versions = api.get(history).data["results"]
+    assert [row["result"] for row in versions] == ["pass", "fail"]
+    assert versions[1]["measurements"][0]["expected"] == "См. схему"
+    assert api.get(BASE + "/orders/?search=К-77").data["count"] == 1
+    assert api.get(BASE + f"/orders/?diagnostic_part={part.pk}").data["count"] == 1
+    assert api.get(BASE + f"/orders/{unrelated.pk}/diagnostics/").status_code == 404
+    api.force_authenticate(make_receptionist())
+    assert api.get(endpoint).status_code == 200
+    assert api.post(endpoint, payload, format="json").status_code == 403
+
+
+def test_order_attachment_validates_owner_type_metadata_and_private_storage(settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    tech = make_technician()
+    order = RepairOrderFactory(technician=tech)
+    other = RepairOrderFactory(technician=tech)
+    api = APIClient()
+    api.force_authenticate(tech)
+    revision = journal.create_entry(
+        order=other, user=tech, kind=EntryKind.CHECK, data={"text": "Другой заказ"}
+    )
+    base = BASE + f"/orders/{order.pk}/attachments/"
+    invalid = api.post(
+        base, {"kind": "intake", "file": SimpleUploadedFile("report.svg", b"<svg />")}
+    )
+    assert invalid.status_code == 400, invalid.data
+    invalid = api.post(
+        base, {"kind": "intake", "file": SimpleUploadedFile("image.png", b"not an image")}
+    )
+    assert invalid.status_code == 400, invalid.data
+    misplaced = api.post(
+        base,
+        {
+            "kind": "diagnostic",
+            "revision": revision.pk,
+            "file": SimpleUploadedFile("photo.png", _image()),
+        },
+    )
+    assert misplaced.status_code == 400, misplaced.data
+    created = api.post(base, {"kind": "intake", "file": SimpleUploadedFile("photo.png", _image())})
+    assert created.status_code == 201, created.data
+    same = api.post(base, {"kind": "intake", "file": SimpleUploadedFile("photo.png", _image())})
+    assert same.data["id"] == created.data["id"]
+    attachment = OrderAttachment.objects.get()
+    download = base + f"{attachment.pk}/download/"
+    response = api.get(download)
+    assert response.status_code == 200
+    assert response["Cache-Control"] == "private, no-store"
+    assert response["Content-Disposition"].startswith("attachment")
+    assert response["X-Content-Type-Options"] == "nosniff"
+    raw = b"".join(response.streaming_content)
+    assert sha256(raw).hexdigest() == attachment.sha256
+    assert Image.open(BytesIO(raw)).info == {}
+    assert api.get(f"/media/private/orders/{attachment.storage_key.hex}").status_code == 404
+    assert (
+        api.get(BASE + f"/orders/{other.pk}/attachments/{attachment.pk}/download/").status_code
+        == 404
+    )
+    files.attachment_path(attachment.storage_key).unlink()
+    assert api.get(download).status_code == 404
+    retried = api.post(base, {"kind": "intake", "file": SimpleUploadedFile("photo.png", _image())})
+    assert retried.status_code == 201 and retried.data["id"] == attachment.pk
+    assert api.get(download).status_code == 200
+    own = journal.create_entry(
+        order=order, user=tech, kind=EntryKind.CHECK, data={"text": "Фото измерения"}
+    )
+    linked = api.post(
+        base,
+        {
+            "kind": "diagnostic",
+            "revision": own.pk,
+            "file": SimpleUploadedFile("measurement.png", _image()),
+        },
+    )
+    assert linked.status_code == 201 and linked.data["revision_id"] == own.pk
+    assert [row["id"] for row in api.get(base + f"?revision={own.pk}").data["results"]] == [
+        linked.data["id"]
+    ]
+    assert api.get(base + f"?revision={revision.pk}").data["count"] == 0
+    api.force_authenticate(make_technician())
+    assert api.get(download).status_code == 404
+    unauthorized = APIClient()
+    assert unauthorized.get(download).status_code == 401
+    assert files.attachment_path(attachment.storage_key).is_file()
+
+
+def test_approval_snapshots_and_blocks_work_until_current_consent():
+    api = APIClient()
+    user, tech = make_receptionist(), make_technician()
+    order = RepairOrderFactory(technician=tech, status=OrderStatus.APPROVAL, estimate="150.00")
+    base = BASE + f"/orders/{order.pk}/"
+    api.force_authenticate(user)
+    first = api.post(
+        base + "approvals/", {"decision": "requested", "comment": "Звонок"}, format="json"
+    )
+    assert first.status_code == 201, first.data
+    assert first.data["amount"] == "150.00"
+    assert (
+        api.post(base + "transition/", {"to_status": "in_repair"}, format="json").data["code"]
+        == "repair_approval_required"
+    )
+    new = api.post(
+        base + "approvals/",
+        {"decision": "requested", "comment": "Смета обновлена", "amount": "210.00"},
+        format="json",
+    )
+    assert new.status_code == 201, new.data
+    accept = {"decision": "approved", "quote_id": new.data["id"], "comment": "Согласие по телефону"}
+    api.force_authenticate(tech)
+    assert api.post(base + "approvals/", accept, format="json").status_code == 403
+    api.force_authenticate(user)
+    stale = api.post(base + "approvals/", {**accept, "quote_id": first.data["id"]}, format="json")
+    assert stale.status_code == 409
+    approved = api.post(base + "approvals/", accept, format="json")
+    assert approved.status_code == 201 and approved.data["amount"] == "210.00"
+    assert (
+        api.post(base + "transition/", {"to_status": "in_repair"}, format="json").status_code == 200
+    )
+    assert not CashTransaction.objects.exists()
+
+
+def test_new_quote_after_ready_blocks_issue_but_declined_order_can_be_returned():
+    api = APIClient()
+    api.force_authenticate(make_receptionist())
+    order = RepairOrderFactory(status=OrderStatus.READY)
+    base = BASE + f"/orders/{order.pk}/"
+    quote = api.post(
+        base + "approvals/", {"decision": "requested", "comment": "Новая смета"}, format="json"
+    )
+    assert quote.status_code == 201, quote.data
+    issued = api.post(base + "transition/", {"to_status": "issued"}, format="json")
+    assert issued.status_code == 409 and issued.data["code"] == "repair_approval_required"
+    order.refresh_from_db()
+    assert order.status == OrderStatus.READY and order.closed_at is None
+    response = api.post(
+        base + "approvals/",
+        {
+            "decision": "approved",
+            "quote_id": quote.data["id"],
+            "comment": "Клиент подтвердил новую смету",
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.data
+    assert api.post(base + "transition/", {"to_status": "issued"}, format="json").status_code == 200
+
+    cancelled = RepairOrderFactory(status=OrderStatus.DECLINED)
+    cancelled_base = BASE + f"/orders/{cancelled.pk}/"
+    assert (
+        api.post(
+            cancelled_base + "approvals/",
+            {"decision": "requested", "comment": "Старая смета"},
+            format="json",
+        ).status_code
+        == 201
+    )
+    assert (
+        api.post(cancelled_base + "transition/", {"to_status": "issued"}, format="json").status_code
+        == 200
+    )
+
+
+def test_closed_order_journal_unchanged_admin_can_append_reasoned_addendum():
+    order = RepairOrderFactory(status=OrderStatus.ACCEPTED)
+    admin = make_admin()
+    original = journal.create_entry(
+        order=order, user=admin, kind=EntryKind.CONCLUSION, data={"text": "Прежнее заключение"}
+    )
+    order.status = OrderStatus.ISSUED
+    order.closed_at = timezone.now()
+    order.save(update_fields=["status", "closed_at"])
+    api = APIClient()
+    api.force_authenticate(admin)
+    base = BASE + f"/orders/{order.pk}/diagnostics/"
+    assert (
+        api.post(base, {"kind": "check", "text": "Новое наблюдение"}, format="json").data["code"]
+        == "order_closed"
+    )
+    payload = {"text": "Уточнение маркировки", "reason": "Версия документации обновилась"}
+    api.force_authenticate(make_receptionist())
+    assert api.post(base + "addendum/", payload, format="json").status_code == 403
+    api.force_authenticate(admin)
+    added = api.post(base + "addendum/", payload, format="json")
+    assert added.status_code == 201 and added.data["kind"] == "addendum"
+    original.refresh_from_db()
+    assert original.text == "Прежнее заключение" and original.version == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_revisions_of_same_base_only_one_succeeds():
+    if connection.vendor != "postgresql":
+        pytest.skip("Проверка блокировок строк требует PostgreSQL.")
+    user = make_admin()
+    order = RepairOrderFactory()
+    revision = journal.create_entry(
+        order=order, user=user, kind=EntryKind.CHECK, data={"text": "Исходная проверка"}
+    )
+    barrier = Barrier(2, timeout=10)
+
+    def revise(text):
+        close_old_connections()
+        try:
+            barrier.wait()
+            return journal.revise_entry(
+                order=order,
+                user=user,
+                entry_id=revision.entry_id,
+                base_version=1,
+                data={"text": text, "reason": "Повторная проверка"},
+            ).version
+        except BusinessRuleViolation as error:
+            return error.code
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(revise, ("Первая версия", "Вторая версия")))
+    assert set(results) == {2, "stale_diagnostic_revision"}
+    assert revision.entry.revisions.count() == 2

@@ -1,0 +1,139 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright";
+
+const origin = new URL(process.env.BROWSER_BASE_URL ?? "http://localhost").origin;
+assert.ok(["localhost", "127.0.0.1"].includes(new URL(origin).hostname));
+const fixture = JSON.parse(await readFile(process.env.BROWSER_FIXTURE, "utf-8"));
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+const root = "/api/v1";
+
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(15000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const postResponse = (path) =>
+    page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === root + path && response.request().method() === "POST",
+    );
+  await page.goto(origin + "/login");
+  await page.getByLabel("Логин", { exact: true }).fill("browser_ci");
+  await page.getByLabel("Пароль", { exact: true }).fill("browser-ci-test-password");
+  const [login] = await Promise.all([
+    postResponse("/auth/login/"),
+    page.getByRole("button", { name: "Войти", exact: true }).click(),
+  ]);
+  assert.equal(login.status(), 200);
+  const { access } = await login.json();
+  const headers = { Authorization: `Bearer ${access}` };
+  await page.waitForURL(origin + "/");
+
+  const repair = await post("/orders/", {
+    client: fixture.client_id,
+    device: fixture.device_id,
+    defect_declared: "Сценарий диагностики",
+    estimate: "350.00",
+  });
+  const order = `/orders/${repair.id}/`;
+  await post(order + "transition/", { to_status: "diagnostics" }, 200);
+  await post(order + "transition/", { to_status: "approval" }, 200);
+  await page.goto(origin + `/orders/${repair.id}`);
+  await page.getByRole("tab", { name: "Диагностика", exact: true }).click();
+  await page.getByRole("button", { name: "Добавить запись", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Запись диагностики" });
+  await editor.getByLabel("Наблюдение или вывод").fill("Первая проверка завершилась неудачно");
+  await editor.getByLabel("Блок платы").fill("Вспомогательное питание");
+  await editor.getByLabel("Результат", { exact: true }).press("ArrowDown");
+  await page
+    .locator(".ant-select-item-option-content")
+    .getByText("Неуспешно", { exact: true })
+    .click();
+  await editor.getByRole("button", { name: "Добавить измерение" }).click();
+  await editor.getByLabel("Величина", { exact: true }).fill("Тестовое значение");
+  await editor.getByLabel("Измерено", { exact: true }).fill("0");
+  await editor.getByLabel("Единица", { exact: true }).fill("В");
+  const [created] = await Promise.all([
+    postResponse(order + "diagnostics/"),
+    editor.getByRole("button", { name: "Сохранить", exact: true }).click(),
+  ]);
+  assert.equal(created.status(), 201, await created.text());
+  const first = await created.json();
+  assert.equal(first.measurements[0].actual, "0.000000");
+  assert.ok(created.request().headers()["idempotency-key"]);
+  await page.getByRole("button", { name: "Исправить", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Исправить запись" });
+  await edit.getByLabel("Наблюдение или вывод").fill("Уточнены условия проверки");
+  await edit.getByLabel("Причина изменения").fill("Повтор с тем же результатом");
+  const [updated] = await Promise.all([
+    postResponse(order + `diagnostics/${first.entry_id}/versions/`),
+    edit.getByRole("button", { name: "Сохранить", exact: true }).click(),
+  ]);
+  assert.equal(updated.status(), 201, await updated.text());
+  await page.getByRole("button", { name: "Версии", exact: true }).click();
+  const versions = page.getByRole("dialog", { name: "Версии записи" });
+  await versions.getByText("Первая проверка завершилась неудачно", { exact: true }).waitFor();
+  await versions.getByText("Уточнены условия проверки", { exact: true }).waitFor();
+  await versions.locator(".ant-modal-close").click();
+  await versions.waitFor({ state: "hidden" });
+
+  await page.getByRole("tab", { name: "Фото и документы", exact: true }).click();
+  await page.getByRole("button", { name: "Прикрепить файл" }).click();
+  const upload = page.getByRole("dialog", { name: "Прикрепить файл" });
+  await upload.getByLabel("Файл", { exact: true }).setInputFiles({
+    name: "intake-photo.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAYAAAAGCAIAAABvrngfAAAAEklEQVR4nGP8z4AOmDBEqCoEAHOtAQvMuQmAAAAAAElFTkSuQmCC",
+      "base64",
+    ),
+  });
+  const [photo] = await Promise.all([
+    postResponse(order + "attachments/"),
+    upload.getByRole("button", { name: "Загрузить", exact: true }).click(),
+  ]);
+  assert.equal(photo.status(), 201, await photo.text());
+  const { id } = await photo.json();
+  const denied = await page.request.get(origin + root + order + `attachments/${id}/download/`);
+  assert.equal(denied.status(), 401);
+  await page.getByRole("button", { name: "Просмотр", exact: true }).click();
+  await page.getByRole("img", { name: "intake-photo.png" }).waitFor();
+  const preview = page.getByRole("dialog", { name: "intake-photo.png" });
+  await preview.locator(".ant-modal-close").click();
+  await preview.waitFor({ state: "hidden" });
+
+  await page.getByRole("tab", { name: "Согласование", exact: true }).click();
+  await page.getByRole("button", { name: "Запросить согласование", exact: true }).click();
+  const request = page.getByRole("dialog", { name: "Запрошено" });
+  await request.getByLabel("Канал связи и комментарий").fill("Позвонили клиенту");
+  const [quote] = await Promise.all([
+    postResponse(order + "approvals/"),
+    request.getByRole("button", { name: "Сохранить", exact: true }).click(),
+  ]);
+  assert.equal(quote.status(), 201, await quote.text());
+  await request.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Ремонт", exact: true }).waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Записать согласие", exact: true }).click();
+  const approval = page.getByRole("dialog", { name: "Согласовано" });
+  await approval.getByLabel("Канал связи и комментарий").fill("Клиент подтвердил смету");
+  const [accepted] = await Promise.all([
+    postResponse(order + "approvals/"),
+    approval.getByRole("button", { name: "Сохранить", exact: true }).click(),
+  ]);
+  assert.equal(accepted.status(), 201, await accepted.text());
+  assert.equal((await accepted.json()).amount, "350.00");
+  await page.getByRole("button", { name: "Ремонт", exact: true }).waitFor();
+  assert.deepEqual(errors, []);
+  console.log(
+    "Chromium подтвердил диагностику с измерением и версиями, приватное фото и согласование сметы.",
+  );
+
+  async function post(path, data, status = 201) {
+    const response = await page.request.post(origin + root + path, { headers, data });
+    assert.equal(response.status(), status, await response.text());
+    return response.json();
+  }
+} finally {
+  await browser.close();
+}

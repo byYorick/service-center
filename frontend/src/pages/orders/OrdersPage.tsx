@@ -20,6 +20,7 @@ const HISTORY_FILTERS = {
   equipment_revision: "История ревизии",
   board_revision: "История платы",
   fault_code: "История кода ошибки",
+  diagnostic_part: "История компонента",
 };
 const FILTER_KEYS = [
   "status",
@@ -69,6 +70,7 @@ export function OrdersPage() {
     equipment_revision: listParams.equipment_revision,
     board_revision: listParams.board_revision,
     fault_code: listParams.fault_code,
+    diagnostic_part: listParams.diagnostic_part,
     overdue: listParams.overdue,
     search: listParams.search,
     ordering: listParams.ordering,
@@ -107,7 +109,7 @@ export function OrdersPage() {
       )}
       <Input.Search
         allowClear
-        placeholder="Номер, клиент, S/N, ревизия, код ошибки"
+        placeholder="Номер, S/N, симптом, ревизия, компонент"
         defaultValue={params.search}
         onSearch={setSearch}
         style={{ width: 320 }}

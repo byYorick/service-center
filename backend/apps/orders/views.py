@@ -164,6 +164,10 @@ class RepairOrderFilter(django_filters.FilterSet):
     equipment_revision = django_filters.NumberFilter(field_name="equipment_revision_id")
     board_revision = django_filters.NumberFilter(field_name="board_revision_id")
     fault_code = django_filters.NumberFilter(field_name="fault_code_id")
+    diagnostic_part = django_filters.NumberFilter(
+        field_name="diagnostic_entries__revisions__part_id",
+        distinct=True,
+    )
     overdue = django_filters.BooleanFilter(method="filter_overdue")
     accepted_from = django_filters.IsoDateTimeFilter(field_name="accepted_at", lookup_expr="gte")
     accepted_to = django_filters.IsoDateTimeFilter(field_name="accepted_at", lookup_expr="lte")
@@ -180,6 +184,7 @@ class RepairOrderFilter(django_filters.FilterSet):
             "equipment_revision",
             "board_revision",
             "fault_code",
+            "diagnostic_part",
             "overdue",
             "accepted_from",
             "accepted_to",
@@ -274,6 +279,10 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         "equipment_revision__code",
         "board_revision__pcb_code",
         "fault_code__code",
+        "defect_declared",
+        "diagnosis",
+        "diagnostic_entries__revisions__text",
+        "diagnostic_entries__revisions__part__article",
         "barcode",
     )
     ordering_fields = ("accepted_at", "promised_at", "number", "status")

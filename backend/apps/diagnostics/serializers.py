@@ -1,0 +1,142 @@
+from decimal import Decimal
+
+from rest_framework import serializers
+
+from apps.diagnostics.models import (
+    ApprovalDecision,
+    AttachmentKind,
+    DiagnosticResult,
+    DiagnosticRevision,
+    EntryKind,
+    Measurement,
+    OrderAttachment,
+    RepairApproval,
+)
+from apps.warehouse.models import Part
+
+
+class MeasurementSerializer(serializers.ModelSerializer):
+    name = serializers.CharField(max_length=128)
+    actual = serializers.DecimalField(
+        max_digits=18, decimal_places=6, coerce_to_string=True, required=False, allow_null=True
+    )
+
+    class Meta:
+        model = Measurement
+        fields = ("name", "actual", "unit", "expected")
+
+
+class DiagnosticRevisionSerializer(serializers.ModelSerializer):
+    entry_id = serializers.IntegerField(read_only=True)
+    kind = serializers.ChoiceField(source="entry.kind", choices=EntryKind.choices, read_only=True)
+    author_name = serializers.CharField(source="author.full_name", read_only=True)
+    part_article = serializers.CharField(source="part.article", read_only=True, allow_null=True)
+    measurements = MeasurementSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = DiagnosticRevision
+        fields = (
+            "id",
+            "entry_id",
+            "kind",
+            "version",
+            "author_name",
+            "created_at",
+            "part",
+            "part_article",
+            "functional_block",
+            "position",
+            "check_type",
+            "conditions",
+            "reference",
+            "result",
+            "text",
+            "reason",
+            "measurements",
+        )
+        read_only_fields = fields
+
+
+class DiagnosticWriteSerializer(serializers.Serializer):
+    part = serializers.PrimaryKeyRelatedField(
+        queryset=Part.objects.all(), required=False, allow_null=True
+    )
+    functional_block = serializers.CharField(max_length=128, required=False, allow_blank=True)
+    position = serializers.CharField(max_length=64, required=False, allow_blank=True)
+    check_type = serializers.CharField(max_length=128, required=False, allow_blank=True)
+    conditions = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    reference = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    result = serializers.ChoiceField(choices=DiagnosticResult.choices, required=False)
+    text = serializers.CharField(max_length=6000)
+    measurements = MeasurementSerializer(required=False, many=True, max_length=30)
+
+
+class DiagnosticCreateSerializer(DiagnosticWriteSerializer):
+    kind = serializers.ChoiceField(
+        choices=[option for option in EntryKind.choices if option[0] != EntryKind.ADDENDUM]
+    )
+
+
+class DiagnosticEditSerializer(DiagnosticWriteSerializer):
+    base_version = serializers.IntegerField(min_value=1)
+    reason = serializers.CharField(max_length=500)
+
+
+class DiagnosticAddendumSerializer(serializers.Serializer):
+    text = serializers.CharField(max_length=6000)
+    reason = serializers.CharField(max_length=500)
+
+
+class ApprovalWriteSerializer(serializers.Serializer):
+    decision = serializers.ChoiceField(choices=ApprovalDecision.choices)
+    quote_id = serializers.IntegerField(required=False, min_value=1)
+    amount = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        coerce_to_string=True,
+        min_value=Decimal("0"),
+        required=False,
+        allow_null=True,
+    )
+    comment = serializers.CharField(max_length=500)
+
+
+class ApprovalSerializer(serializers.ModelSerializer):
+    quote_id = serializers.IntegerField(read_only=True, allow_null=True)
+    author_name = serializers.CharField(source="author.full_name", read_only=True)
+
+    class Meta:
+        model = RepairApproval
+        fields = ("id", "quote_id", "decision", "amount", "comment", "author_name", "created_at")
+        read_only_fields = fields
+
+
+class AttachmentQuerySerializer(serializers.Serializer):
+    revision = serializers.IntegerField(required=False, min_value=1)
+
+
+class AttachmentWriteSerializer(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=AttachmentKind.choices)
+    revision = serializers.IntegerField(required=False, min_value=1)
+    file = serializers.FileField()
+
+
+class OrderAttachmentSerializer(serializers.ModelSerializer):
+    revision_id = serializers.IntegerField(read_only=True, allow_null=True)
+    uploaded_by_name = serializers.CharField(source="uploaded_by.full_name", read_only=True)
+
+    class Meta:
+        model = OrderAttachment
+        fields = (
+            "id",
+            "revision_id",
+            "kind",
+            "filename",
+            "mime_type",
+            "size",
+            "sha256",
+            "version",
+            "uploaded_by_name",
+            "created_at",
+        )
+        read_only_fields = fields
