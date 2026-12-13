@@ -191,7 +191,16 @@ erDiagram
 - `Purchase`: `supplier`, `date`, `document_number` — номер документа поставщика,
   `total` — вычисляется, `cash_transaction` — проводка расхода, `note`
 - `PurchaseItem`: `part`, `condition`, `quantity`, `unit_cost`, `sale_price`,
-  `reserved_for_order` — заказ-наряд, ожидающий эту запчасть, необязательно, `lot` — созданная партия
+  `reserved_for_order` — заказ-наряд, ожидающий эту запчасть, необязательно, `lot` — созданная партия,
+  `request_item` — необязательная позиция заявки на закупку (D03)
+
+### SupplierOffer, PurchaseRequest, PurchaseRequestItem
+
+- `SupplierOffer` хранит номенклатуру, артикул поставщика, условия заказа, цену в валюте
+  поставщика, наличие и срок актуальности сведений.
+- `PurchaseRequest` хранит поставщика, ожидаемую дату поставки и состояние заявки.
+- `PurchaseRequestItem` хранит количество, необязательную потребность ремонта и условия
+  выбранного предложения. Полученное количество рассчитывается по проведённым закупкам.
 
 ### Sale, SaleItem
 

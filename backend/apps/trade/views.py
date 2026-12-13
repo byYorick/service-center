@@ -175,7 +175,7 @@ def _build_item_inputs(raw_items: list[dict]) -> list[PurchaseItemInput]:
         result.append(
             PurchaseItemInput(
                 part=part,
-                condition=raw["condition"],
+                condition=raw.get("condition", "new"),
                 quantity=raw["quantity"],
                 unit_cost=raw["unit_cost"],
                 sale_price=raw.get("sale_price"),

@@ -26,6 +26,7 @@ import { useAuth } from "@/auth/useAuth";
 import { ScannerListener } from "@/components/ScannerListener";
 import {
   canViewLoanerFund,
+  PERM_VIEW_COST,
   PERM_VIEW_PURCHASE,
   PERM_VIEW_SALE,
   PERM_VIEW_USERS,
@@ -50,7 +51,11 @@ type MenuGroup = {
   items: MenuLeaf[];
 };
 
-function buildMenuGroups(canSeeLoaners: boolean, isAdmin: boolean): MenuGroup[] {
+function buildMenuGroups(
+  canSeeLoaners: boolean,
+  isAdmin: boolean,
+  canViewProcurement: boolean,
+): MenuGroup[] {
   return [
     {
       key: "grp-home",
@@ -110,6 +115,13 @@ function buildMenuGroups(canSeeLoaners: boolean, isAdmin: boolean): MenuGroup[] 
       key: "grp-trade",
       label: "Торговля",
       items: [
+        {
+          key: "procurement",
+          label: "Снабжение",
+          icon: <ShoppingCartOutlined />,
+          path: "/procurement",
+          visible: canViewProcurement,
+        },
         {
           key: "purchases",
           label: "Закупки",
@@ -260,6 +272,9 @@ function breadcrumbsFor(pathname: string): { title: string }[] {
   if (pathname.startsWith("/orders")) {
     return [{ title: "Главная" }, { title: "Заказы" }];
   }
+  if (pathname.startsWith("/procurement")) {
+    return [{ title: "Главная" }, { title: "Снабжение" }];
+  }
   if (pathname.startsWith("/purchases")) {
     return [{ title: "Главная" }, { title: "Закупки" }];
   }
@@ -332,11 +347,12 @@ export function AppLayout() {
     token: { colorBgContainer, borderRadiusLG },
   } = theme.useToken();
 
+  const canViewProcurement = hasPermission(PERM_VIEW_PURCHASE) && hasPermission(PERM_VIEW_COST);
   const canSeeLoaners = canViewLoanerFund(role, permissions);
   const isAdmin = role === "admin";
   const menuGroups = useMemo(
-    () => buildMenuGroups(canSeeLoaners, isAdmin),
-    [canSeeLoaners, isAdmin],
+    () => buildMenuGroups(canSeeLoaners, isAdmin, canViewProcurement),
+    [canSeeLoaners, isAdmin, canViewProcurement],
   );
 
   const menuLeaves = useMemo(() => menuGroups.flatMap((group) => group.items), [menuGroups]);

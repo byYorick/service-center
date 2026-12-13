@@ -130,3 +130,8 @@ class CanVoidTeardown(RolePermission):
 
     message = "Недостаточно прав для отмены проведённой разборки."
     permission_codenames = ("trade.void_document",)
+
+
+class CanViewProcurement(RolePermission):
+    message = "Недостаточно прав для просмотра снабжения."
+    permission_codenames = ("trade.view_purchase", "warehouse.view_cost")

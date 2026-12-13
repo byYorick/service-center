@@ -58,6 +58,7 @@ export function useRequirementMutation(orderId: number) {
         client.invalidateQueries({ queryKey: keys.lots.all }),
         client.invalidateQueries({ queryKey: keys.parts.all }),
         client.invalidateQueries({ queryKey: keys.storageLocations.all }),
+        client.invalidateQueries({ queryKey: keys.procurement.all }),
       ]);
     },
   });

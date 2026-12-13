@@ -59,6 +59,7 @@ export function useCreatePurchase() {
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: keys.purchases.all });
+      await queryClient.invalidateQueries({ queryKey: keys.procurement.all });
     },
   });
 }
@@ -72,6 +73,7 @@ export function useUpdatePurchase(purchaseId: number) {
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: keys.purchases.all });
+      await queryClient.invalidateQueries({ queryKey: keys.procurement.all });
       await queryClient.invalidateQueries({
         queryKey: keys.purchases.detail(purchaseId),
       });
@@ -87,6 +89,7 @@ export function useDeletePurchase() {
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: keys.purchases.all });
+      await queryClient.invalidateQueries({ queryKey: keys.procurement.all });
     },
   });
 }
@@ -100,6 +103,7 @@ export function usePostPurchase() {
     },
     onSuccess: async (_data, id) => {
       await queryClient.invalidateQueries({ queryKey: keys.purchases.all });
+      await queryClient.invalidateQueries({ queryKey: keys.procurement.all });
       await queryClient.invalidateQueries({ queryKey: keys.purchases.detail(id) });
       await queryClient.invalidateQueries({ queryKey: keys.stock.all });
       await queryClient.invalidateQueries({ queryKey: keys.lots.all });
@@ -117,6 +121,7 @@ export function useVoidPurchase() {
     },
     onSuccess: async (_data, { id }) => {
       await queryClient.invalidateQueries({ queryKey: keys.purchases.all });
+      await queryClient.invalidateQueries({ queryKey: keys.procurement.all });
       await queryClient.invalidateQueries({ queryKey: keys.purchases.detail(id) });
       await queryClient.invalidateQueries({ queryKey: keys.stock.all });
       await queryClient.invalidateQueries({ queryKey: keys.lots.all });

@@ -12,7 +12,7 @@ from apps.finance.models import CashTransaction, Payment
 from apps.loaners.models import LoanerIssue
 from apps.orders.models import OrderPart, RepairOrder, StatusChange
 from apps.orders.selectors import order_money
-from apps.trade.models import Purchase, Sale
+from apps.trade.models import Purchase, PurchaseItem, Sale
 from apps.warehouse.models import Part, StockLot, StockMovement
 
 
@@ -61,6 +61,15 @@ data = {
     "payments": rows(Payment, "order_id", "sale_id", "cash_transaction_id", "amount", "kind"),
     "cash": rows(CashTransaction, "direction", "kind", "amount", "method", "document_ref"),
     "purchases": rows(Purchase, "document_number", "status", "cash_transaction_id"),
+    "purchase_items": rows(
+        PurchaseItem,
+        "purchase_id",
+        "part_id",
+        "lot_id",
+        "quantity",
+        "unit_cost",
+        "reserved_for_order_id",
+    ),
     "sales": rows(Sale, "number", "status", "discount"),
     "loaners": rows(LoanerIssue, "order_id", "item_id", "resolution", "deposit_amount"),
 }
@@ -90,4 +99,12 @@ if any(field.name == "reservation" for field in OrderPart._meta.fields):
     data["reservation_records"] = StockReservation.objects.count()
     data["requirement_records"] = RepairPartRequirement.objects.count()
     data["rewritten_order_parts"] = OrderPart.objects.filter(reservation__isnull=False).count()
+if any(field.name == "request_item" for field in PurchaseItem._meta.fields):
+    from apps.trade.models import PurchaseRequest, SupplierOffer
+
+    data["purchase_requests"] = PurchaseRequest.objects.count()
+    data["supplier_offers"] = SupplierOffer.objects.count()
+    data["rewritten_purchase_items"] = PurchaseItem.objects.filter(
+        request_item__isnull=False
+    ).count()
 json.dump(data, sys.stdout, cls=DjangoJSONEncoder)

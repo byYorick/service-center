@@ -11,6 +11,8 @@ const replayablePosts = [
   /^\/orders\/\d+\/(?:payments|refund|parts|works|loaners|transition)\/$/,
   /^\/(?:purchases|sales|teardowns|loaner-repairs)\/\d+\/(?:post|void)\/$/,
   /^\/orders\/\d+\/part-requirements\/(?:\d+\/(?:cancel|reserve|reserve-and-use|reservations\/\d+\/(?:issue|use|release|return|scrap|quarantine))\/)?$/,
+  /^\/(?:supplier-offers|purchase-requests)\/$/,
+  /^\/purchase-requests\/\d+\/(?:confirm|cancel|receipts)\/$/,
   /^\/sales\/\d+\/returns\/$/,
   /^\/cash\/(?:manual|\d+\/reverse)\/$/,
   /^\/loaner-issues\/\d+\/(?:return|exchange|lost)\/$/,
