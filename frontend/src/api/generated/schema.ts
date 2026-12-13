@@ -850,6 +850,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/manufacturers/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_manufacturers_list"];
+        put?: never;
+        post: operations["v1_manufacturers_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/": {
         parameters: {
             query?: never;
@@ -1139,6 +1155,70 @@ export interface paths {
         patch: operations["v1_part_categories_partial_update"];
         trace?: never;
     };
+    "/api/v1/part-imports/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_part_imports_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/part-imports/template/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_part_imports_template_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/part-parameter-definitions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_part_parameter_definitions_list"];
+        put?: never;
+        post: operations["v1_part_parameter_definitions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/part-parameter-units/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_part_parameter_units_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/parts/": {
         parameters: {
             query?: never;
@@ -1153,6 +1233,54 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/{part_id}/attachments/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_parts_attachments_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/{part_id}/attachments/{attachment_id}/download/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_parts_attachments_download_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/{part_id}/component/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_parts_component_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["v1_parts_component_partial_update"];
         trace?: never;
     };
     "/api/v1/parts/{id}/": {
@@ -1912,6 +2040,24 @@ export interface components {
         AssignTechnician: {
             technician: number;
         };
+        Attachment: {
+            readonly id: number;
+            readonly filename: string;
+            readonly mime_type: string;
+            readonly size: number;
+            readonly sha256: string;
+            readonly version: number;
+            readonly uploaded_by: number;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+        };
+        AttachmentUpload: {
+            /** Format: binary */
+            file: string;
+        };
         AvgRepairTimeReport: {
             results: components["schemas"]["AvgRepairTimeRow"][];
         };
@@ -1931,6 +2077,8 @@ export interface components {
             min_stock: string;
             deficit: string;
         };
+        /** @enum {unknown} */
+        BlankEnum: "";
         BoardColumn: {
             status: string;
             label: string;
@@ -2047,6 +2195,9 @@ export interface components {
          * @enum {string}
          */
         CashTransactionKindEnum: "repair_revenue" | "sale_revenue" | "deposit_in" | "deposit_out" | "deposit_applied" | "purchase_expense" | "other_in" | "other_out";
+        CatalogUnits: {
+            units?: (components["schemas"]["UnitsEnum"] | components["schemas"]["BlankEnum"])[];
+        };
         Client: {
             readonly id: number;
             /** Вид */
@@ -2357,6 +2508,26 @@ export interface components {
              */
             readonly updated_at: string;
         };
+        ComponentDetail: {
+            manufacturer_id: number | null;
+            mpn: string;
+            package: string;
+            /** Format: decimal */
+            target_stock: string | null;
+            markings: string[];
+            parameters: components["schemas"]["ParameterValue"][];
+            definitions: components["schemas"]["ParameterDefinition"][];
+            attachments: components["schemas"]["Attachment"][];
+        };
+        /**
+         * @description * `number` - Число
+         *     * `range` - Диапазон
+         *     * `enum` - Список
+         *     * `boolean` - Да/нет
+         *     * `text` - Текст
+         * @enum {string}
+         */
+        ComponentParameterKindEnum: "number" | "range" | "enum" | "boolean" | "text";
         /**
          * @description * `new` - Новая
          *     * `used` - Б/У
@@ -2449,6 +2620,27 @@ export interface components {
             total_revenue: string;
             total_cost: string;
             total_margin: string;
+        };
+        ImportReport: {
+            headers: string[];
+            available_fields: string[];
+            total: number;
+            created: number;
+            updated: number;
+            unchanged: number;
+            errors: components["schemas"]["ImportRowError"][];
+            token?: string;
+        };
+        ImportRowError: {
+            row: number;
+            sku: string;
+            field: string;
+            message: string;
+        };
+        ImportUpload: {
+            /** Format: binary */
+            file: string;
+            config: string;
         };
         Inventory: {
             readonly id: number;
@@ -2943,6 +3135,14 @@ export interface components {
             /** Format: decimal */
             quantity: string;
         };
+        Manufacturer: {
+            readonly id: number;
+            /** Наименование */
+            readonly name: string;
+        };
+        ManufacturerWrite: {
+            name: string;
+        };
         MarginDirectionRow: {
             direction: string;
             revenue: string;
@@ -3289,6 +3489,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["LotList"][];
         };
+        PaginatedManufacturerList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Manufacturer"][];
+        };
         PaginatedOrderPartList: {
             /** @example 123 */
             count: number;
@@ -3318,6 +3533,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["OrderWork"][];
+        };
+        PaginatedParameterDefinitionList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["ParameterDefinition"][];
         };
         PaginatedPartCategoryList: {
             /** @example 123 */
@@ -3567,12 +3797,63 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["WorkType"][];
         };
+        ParameterDefinition: {
+            readonly id: number;
+            readonly code: string;
+            /** Наименование */
+            readonly name: string;
+            readonly kind: components["schemas"]["ComponentParameterKindEnum"];
+            readonly unit: string;
+            readonly compatible_units: string[];
+            readonly options: string[];
+            readonly category_id: number | null;
+        };
+        ParameterDefinitionWrite: {
+            code: string;
+            name: string;
+            kind: components["schemas"]["ComponentParameterKindEnum"];
+            /** @default  */
+            unit: string;
+            options?: string[];
+            /** Format: int64 */
+            category_id?: number | null;
+        };
+        ParameterValue: {
+            definition: components["schemas"]["ParameterDefinition"];
+            /** Format: decimal */
+            number: string | null;
+            /** Format: decimal */
+            range_end: string | null;
+            readonly text: string;
+            readonly boolean: boolean | null;
+            readonly source: string;
+            readonly conditions: string;
+            readonly confidence: number | null;
+        };
+        ParameterValueWrite: {
+            code: string;
+            remove?: boolean;
+            number?: string | null;
+            range_end?: string | null;
+            text?: string;
+            boolean?: boolean | null;
+            unit?: string;
+            source?: string;
+            conditions?: string;
+            confidence?: number | null;
+        };
         Part: {
             readonly id: number;
             readonly category_id: number | null;
             readonly category_name: string | null;
             /** Артикул */
             readonly article: string;
+            readonly sku: string;
+            readonly manufacturer_id: number | null;
+            readonly manufacturer_name: string | null;
+            readonly mpn: string;
+            /** Корпус */
+            readonly package: string;
             /** Наименование */
             readonly name: string;
             /** Ед. изм. */
@@ -3701,6 +3982,16 @@ export interface components {
             storage_terms?: string;
             default_warranty_days?: number;
             loaner_obligations_text?: string;
+        };
+        PatchedComponentUpdate: {
+            /** Format: int64 */
+            manufacturer_id?: number | null;
+            mpn?: string;
+            package?: string;
+            /** Format: decimal */
+            target_stock?: string | null;
+            markings?: string[];
+            parameters?: components["schemas"]["ParameterValueWrite"][];
         };
         PatchedDeviceUpdate: {
             kind?: string;
@@ -4831,6 +5122,51 @@ export interface components {
          * @enum {string}
          */
         TypeEnum: "order" | "lot" | "loaner_item" | "warehouse";
+        /**
+         * @description * `` -
+         *     * `V` - V
+         *     * `mV` - mV
+         *     * `kV` - kV
+         *     * `A` - A
+         *     * `mA` - mA
+         *     * `µA` - µA
+         *     * `Ω` - Ω
+         *     * `mΩ` - mΩ
+         *     * `kΩ` - kΩ
+         *     * `MΩ` - MΩ
+         *     * `F` - F
+         *     * `mF` - mF
+         *     * `µF` - µF
+         *     * `nF` - nF
+         *     * `pF` - pF
+         *     * `H` - H
+         *     * `mH` - mH
+         *     * `µH` - µH
+         *     * `nH` - nH
+         *     * `Hz` - Hz
+         *     * `kHz` - kHz
+         *     * `MHz` - MHz
+         *     * `GHz` - GHz
+         *     * `W` - W
+         *     * `mW` - mW
+         *     * `kW` - kW
+         *     * `s` - s
+         *     * `ms` - ms
+         *     * `µs` - µs
+         *     * `ns` - ns
+         *     * `C` - C
+         *     * `mC` - mC
+         *     * `µC` - µC
+         *     * `nC` - nC
+         *     * `mm` - mm
+         *     * `cm` - cm
+         *     * `m` - m
+         *     * `°C` - °C
+         *     * `%` - %
+         *     * `°C/W` - °C/W
+         * @enum {string}
+         */
+        UnitsEnum: "V" | "mV" | "kV" | "A" | "mA" | "µA" | "Ω" | "mΩ" | "kΩ" | "MΩ" | "F" | "mF" | "µF" | "nF" | "pF" | "H" | "mH" | "µH" | "nH" | "Hz" | "kHz" | "MHz" | "GHz" | "W" | "mW" | "kW" | "s" | "ms" | "µs" | "ns" | "C" | "mC" | "µC" | "nC" | "mm" | "cm" | "m" | "°C" | "%" | "°C/W";
         /**
          * @description * `normal` - Обычная
          *     * `urgent` - Срочная
@@ -6785,6 +7121,59 @@ export interface operations {
             };
         };
     };
+    v1_manufacturers_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedManufacturerList"];
+                };
+            };
+        };
+    };
+    v1_manufacturers_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManufacturerWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["ManufacturerWrite"];
+                "multipart/form-data": components["schemas"]["ManufacturerWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Manufacturer"];
+                };
+            };
+        };
+    };
     v1_orders_list: {
         parameters: {
             query?: {
@@ -7592,17 +7981,147 @@ export interface operations {
             };
         };
     };
-    v1_parts_list: {
+    v1_part_imports_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ImportUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReport"];
+                };
+            };
+        };
+    };
+    v1_part_imports_template_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
+    v1_part_parameter_definitions_list: {
         parameters: {
             query?: {
-                category?: number;
-                is_active?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /** @description A page number within the paginated result set. */
                 page?: number;
                 /** @description Number of results to return per page. */
                 page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedParameterDefinitionList"];
+                };
+            };
+        };
+    };
+    v1_part_parameter_definitions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ParameterDefinitionWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["ParameterDefinitionWrite"];
+                "multipart/form-data": components["schemas"]["ParameterDefinitionWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParameterDefinition"];
+                };
+            };
+        };
+    };
+    v1_part_parameter_units_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogUnits"];
+                };
+            };
+        };
+    };
+    v1_parts_list: {
+        parameters: {
+            query?: {
+                category?: number;
+                identifier?: string;
+                is_active?: boolean;
+                manufacturer?: number;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                package?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                parameter?: string;
+                parameter_max?: string;
+                parameter_min?: string;
+                parameter_unit?: string;
+                parameter_value?: string;
                 /** @description A search term. */
                 search?: string;
             };
@@ -7643,6 +8162,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Part"];
+                };
+            };
+        };
+    };
+    v1_parts_attachments_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                part_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["AttachmentUpload"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attachment"];
+                };
+            };
+        };
+    };
+    v1_parts_attachments_download_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attachment_id: number;
+                part_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+        };
+    };
+    v1_parts_component_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                part_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentDetail"];
+                };
+            };
+        };
+    };
+    v1_parts_component_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                part_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedComponentUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedComponentUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedComponentUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentDetail"];
                 };
             };
         };
@@ -7723,11 +8337,14 @@ export interface operations {
             query?: {
                 category?: number;
                 condition?: string;
+                identifier?: string;
                 is_active?: boolean;
+                manufacturer?: number;
                 only_positive?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 owner?: string;
+                package?: string;
                 /** @description A page number within the paginated result set. */
                 page?: number;
                 /** @description Number of results to return per page. */

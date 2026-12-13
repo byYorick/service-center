@@ -64,4 +64,10 @@ data = {
     "sales": rows(Sale, "number", "status", "discount"),
     "loaners": rows(LoanerIssue, "order_id", "item_id", "resolution", "deposit_amount"),
 }
+if any(field.name == "sku" for field in Part._meta.fields):
+    from apps.warehouse.zip_catalog import load_fixture
+
+    zip_articles = [item["article"] for item in load_fixture()["parts"]]
+    data["component_skus"] = rows(Part, "sku")
+    data["zip_skus"] = list(Part.objects.filter(sku__in=zip_articles).values_list("sku", flat=True))
 json.dump(data, sys.stdout, cls=DjangoJSONEncoder)

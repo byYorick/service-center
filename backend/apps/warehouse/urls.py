@@ -6,6 +6,16 @@ from apps.warehouse.client_stock_views import (
     ClientReceiptViewSet,
     ClientStockViewSet,
 )
+from apps.warehouse.component_views import (
+    ComponentAttachmentDownloadView,
+    ComponentAttachmentUploadView,
+    ComponentImportTemplateView,
+    ComponentImportView,
+    ComponentUnitsView,
+    ManufacturerViewSet,
+    ParameterDefinitionViewSet,
+    PartComponentView,
+)
 from apps.warehouse.views import (
     InventoryViewSet,
     LotViewSet,
@@ -15,6 +25,10 @@ from apps.warehouse.views import (
 )
 
 router = DefaultRouter()
+router.register("manufacturers", ManufacturerViewSet, basename="manufacturer")
+router.register(
+    "part-parameter-definitions", ParameterDefinitionViewSet, basename="part-parameter-definition"
+)
 router.register("part-categories", PartCategoryViewSet, basename="part-category")
 router.register("parts", PartViewSet, basename="part")
 router.register("lots", LotViewSet, basename="lot")
@@ -29,6 +43,22 @@ client_stock_return = ClientStockViewSet.as_view({"post": "return_to_client"})
 client_stock_receive_removed = ClientStockViewSet.as_view({"post": "receive_removed"})
 
 urlpatterns = [
+    path("parts/<int:part_id>/component/", PartComponentView.as_view(), name="part-component"),
+    path(
+        "parts/<int:part_id>/attachments/",
+        ComponentAttachmentUploadView.as_view(),
+        name="part-attachment-upload",
+    ),
+    path(
+        "parts/<int:part_id>/attachments/<int:attachment_id>/download/",
+        ComponentAttachmentDownloadView.as_view(),
+        name="part-attachment-download",
+    ),
+    path("part-parameter-units/", ComponentUnitsView.as_view(), name="part-parameter-units"),
+    path("part-imports/", ComponentImportView.as_view(), name="part-import"),
+    path(
+        "part-imports/template/", ComponentImportTemplateView.as_view(), name="part-import-template"
+    ),
     path(
         "clients/<int:client_pk>/stock/",
         client_stock_list,

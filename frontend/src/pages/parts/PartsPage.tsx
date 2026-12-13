@@ -39,7 +39,12 @@ import {
   PERM_DELETE_PART_CATEGORY,
 } from "@/shared/permissions";
 
-const FILTER_KEYS = ["category", "is_active"];
+import { ComponentFilter, ComponentRegistries } from "./ComponentCatalogControls";
+import { CATALOG_FILTER_KEYS } from "./componentFilters";
+import { ComponentDetails } from "./ComponentDetails";
+import { ComponentImport } from "./ComponentImport";
+
+const FILTER_KEYS = ["category", "is_active", ...CATALOG_FILTER_KEYS];
 
 function buildCategoryTree(categories: PartCategory[]): DataNode[] {
   const byParent = new Map<number | null, PartCategory[]>();
@@ -93,9 +98,10 @@ function PartFormFields({
 
 export function PartsPage() {
   const { hasPermission } = useAuth();
-  const { params, apiParams, setPage, setOrdering, setSearch, setFilter } = useDataTableParams({
-    filterKeys: FILTER_KEYS,
-  });
+  const { params, apiParams, setPage, setOrdering, setSearch, setFilter, patchParams } =
+    useDataTableParams({
+      filterKeys: FILTER_KEYS,
+    });
 
   const categoriesQuery = usePartCategories({ page_size: 200 });
   const partsQuery = useParts(apiParams);
@@ -106,6 +112,11 @@ export function PartsPage() {
   const createCategory = useCreatePartCategory();
   const updateCategory = useUpdatePartCategory();
   const deactivateCategory = useDeactivatePartCategory();
+
+  const [component, setComponent] = useState<Part | null>(null);
+  const [catalogModal, setCatalogModal] = useState<"registry" | "import" | "filter">();
+  const hasCatalogFilter = CATALOG_FILTER_KEYS.some((filter) => params.filters[filter]);
+  const canEditComponents = hasPermission(PERM_CHANGE_PART);
 
   const [partCreateOpen, setPartCreateOpen] = useState(false);
   const [editPart, setEditPart] = useState<Part | null>(null);
@@ -164,7 +175,13 @@ export function PartsPage() {
         <Typography.Title level={3} style={{ margin: 0 }}>
           Номенклатура
         </Typography.Title>
-        <Space>
+        <Space wrap>
+          {canEditComponents && (
+            <Button onClick={() => setCatalogModal("registry")}>Справочники</Button>
+          )}
+          {canEditComponents && hasPermission(PERM_ADD_PART) && (
+            <Button onClick={() => setCatalogModal("import")}>Импорт Excel/CSV</Button>
+          )}
           <RoleGate permission={PERM_ADD_PART_CATEGORY}>
             <Button
               onClick={() => {
@@ -263,16 +280,38 @@ export function PartsPage() {
               <Space wrap style={{ marginBottom: 16 }}>
                 <Input.Search
                   allowClear
-                  placeholder="Артикул или наименование"
+                  placeholder="Артикул, SKU, MPN или маркировка"
+                  aria-label="Поиск по каталогу"
                   defaultValue={params.search}
                   onSearch={setSearch}
-                  style={{ width: 280 }}
+                  style={{ width: 300 }}
                 />
+                <Button
+                  type={hasCatalogFilter ? "primary" : "default"}
+                  onClick={() => setCatalogModal("filter")}
+                >
+                  Фильтры компонентов
+                </Button>
               </Space>
             }
             columns={[
               { title: "Артикул", dataIndex: "article", sorter: true },
-              { title: "Наименование", dataIndex: "name", sorter: true },
+              {
+                title: "Наименование",
+                dataIndex: "name",
+                sorter: true,
+                render: (name: string, record) => (
+                  <Button
+                    type="link"
+                    style={{ paddingInline: 0 }}
+                    onClick={() => setComponent(record)}
+                  >
+                    {name}
+                  </Button>
+                ),
+              },
+              { title: "MPN", dataIndex: "mpn" },
+              { title: "Производитель", dataIndex: "manufacturer_name" },
               { title: "Категория", dataIndex: "category_name" },
               { title: "Ед.", dataIndex: "unit" },
               {
@@ -339,6 +378,31 @@ export function PartsPage() {
         </Space>
       </Space>
 
+      {component && (
+        <ComponentDetails
+          key={component.id}
+          part={component}
+          editable={canEditComponents}
+          onClose={() => setComponent(null)}
+        />
+      )}
+      {catalogModal === "registry" && (
+        <ComponentRegistries
+          categories={categoryOptions}
+          onClose={() => setCatalogModal(undefined)}
+        />
+      )}
+      {catalogModal === "import" && <ComponentImport onClose={() => setCatalogModal(undefined)} />}
+      {catalogModal === "filter" && (
+        <ComponentFilter
+          values={params.filters}
+          onClose={() => setCatalogModal(undefined)}
+          onChange={(filters) => {
+            patchParams({ filters, page: 1 });
+            setCatalogModal(undefined);
+          }}
+        />
+      )}
       <Modal
         title="Новая позиция"
         open={partCreateOpen}

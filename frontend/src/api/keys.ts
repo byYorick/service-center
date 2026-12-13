@@ -94,6 +94,13 @@ export const keys = {
     all: ["parts"] as const,
     list: (params?: Record<string, unknown>) => ["parts", "list", params] as const,
     detail: (id: number) => ["parts", "detail", id] as const,
+    component: (id: number, includeInactive: boolean) =>
+      ["parts", "detail", id, "component", includeInactive] as const,
+  },
+  componentRegistry: {
+    all: ["component-registry"] as const,
+    list: (registry: string) => ["component-registry", registry] as const,
+    units: ["part-parameter-units"] as const,
   },
   workTypes: {
     all: ["work-types"] as const,

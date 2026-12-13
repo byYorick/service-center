@@ -5,6 +5,24 @@ from django.db import models
 from django.db.models import Q
 
 from apps.common.models import DocumentModel, TimeStampedModel
+from apps.warehouse.component_models import (
+    Attachment as Attachment,
+)
+from apps.warehouse.component_models import (
+    Manufacturer as Manufacturer,
+)
+from apps.warehouse.component_models import (
+    ParameterKind as ParameterKind,
+)
+from apps.warehouse.component_models import (
+    PartMarking as PartMarking,
+)
+from apps.warehouse.component_models import (
+    PartParameterDefinition as PartParameterDefinition,
+)
+from apps.warehouse.component_models import (
+    PartParameterValue as PartParameterValue,
+)
 
 # Партии, движения и инвентаризация — слой 04. Остаток на модели не хранится (AR-10, BR-01).
 
@@ -77,6 +95,22 @@ class Part(TimeStampedModel):
         blank=True,
     )
     article = models.CharField("Артикул", max_length=64, unique=True)
+    sku = models.CharField("SKU", max_length=64, unique=True, editable=False)
+    manufacturer = models.ForeignKey(
+        "warehouse.Manufacturer",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+    )
+    mpn = models.CharField("MPN", max_length=128, blank=True, default="")
+    package = models.CharField("Корпус", max_length=80, blank=True, default="")
+    target_stock = models.DecimalField(
+        "Целевой остаток",
+        max_digits=12,
+        decimal_places=3,
+        null=True,
+        blank=True,
+    )
     name = models.CharField("Наименование", max_length=255)
     unit = models.CharField("Ед. изм.", max_length=16, default="шт")
     sale_price = models.DecimalField(
@@ -101,6 +135,11 @@ class Part(TimeStampedModel):
             # Поиск номенклатуры по наименованию (артикул уже уникален).
             models.Index(fields=["name"], name="warehouse_part_name_idx"),
         ]
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and not self.sku:
+            self.sku = self.article
+        return super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"{self.article} — {self.name}"

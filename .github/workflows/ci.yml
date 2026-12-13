@@ -92,7 +92,7 @@ jobs:
           docker compose exec -T api python manage.py migrate --noinput
           curl --fail --retry 10 --retry-connrefused http://localhost/api/v1/health/
           curl --fail --retry 10 --retry-connrefused http://localhost/orders/issue --output /dev/null
-      - name: Browser repair workflow
+      - name: Browser repair and component workflows
         timeout-minutes: 3
         run: |
           export BROWSER_FIXTURE="$RUNNER_TEMP/repair-fixture.json"
@@ -111,7 +111,10 @@ jobs:
           docker compose exec -T db sh -ec 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d ci_restore -c "SELECT app FROM django_migrations LIMIT 1"'
       - name: Check database and media backup
         run: |
-          docker compose exec -T api sh -ec 'mkdir -p /app/media/smoke; printf "media-smoke\n" > /app/media/smoke/check.txt'
+          read -r component_key component_hash <<< "$(docker compose exec -T db sh -ec 'psql -v ON_ERROR_STOP=1 -At -F " " -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT storage_key, sha256 FROM warehouse_attachment LIMIT 1"')"
+          test -n "$component_key" && test -n "$component_hash"
+          raw_url="http://localhost/media/private/components/${component_key//-/}"
+          test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$raw_url")" = 404
           if make backup-full; then
             echo "Бэкап принял запрос при запущенном API" >&2
             exit 1
@@ -123,7 +126,10 @@ jobs:
           restored="$(mktemp -d)"
           started="$(date +%s)"
           make restore-full FILE="$bundle" RESTORE_DB=ci_restore_full RESTORE_MEDIA_DIR="$restored/media"
-          printf 'media-smoke\n' | cmp - "$restored/media/smoke/check.txt"
+          restored_file="$restored/media/private/components/${component_key//-/}"
+          printf '%s  %s\n' "$component_hash" "$restored_file" | sha256sum --check
+          restored_hash="$(docker compose exec -T db sh -ec 'psql -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" -d ci_restore_full -c "SELECT sha256 FROM warehouse_attachment LIMIT 1"')"
+          test "$restored_hash" = "$component_hash"
           docker compose exec -T db sh -ec 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d ci_restore_full -c "SELECT app FROM django_migrations LIMIT 1"'
           echo "Восстановление БД и медиа на стенде заняло $(($(date +%s) - started)) с."
           cp -a "$bundle" "$restored/damaged"
