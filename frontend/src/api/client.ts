@@ -1,7 +1,37 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { getAccessToken, setAccessToken } from "./token";
 
-type RetriableConfig = InternalAxiosRequestConfig & { _retry?: boolean };
+type RetriableConfig = InternalAxiosRequestConfig & {
+  _retry?: boolean;
+  _retryWrite?: boolean;
+};
+
+const replayablePosts = [
+  /^\/(?:orders|loaner-items|client-receipts)\/$/,
+  /^\/orders\/\d+\/(?:payments|refund|parts|works|loaners|transition)\/$/,
+  /^\/(?:purchases|sales|teardowns|loaner-repairs)\/\d+\/(?:post|void)\/$/,
+  /^\/sales\/\d+\/returns\/$/,
+  /^\/cash\/(?:manual|\d+\/reverse)\/$/,
+  /^\/loaner-issues\/\d+\/(?:return|exchange|lost)\/$/,
+  /^\/loaner-items\/\d+\/write-off\/$/,
+  /^\/stock\/(?:transfers|write-offs|openings)\/$/,
+  /^\/inventories\/\d+\/apply\/$/,
+  /^\/clients\/\d+\/stock\/(?:take-for-repair|return|receive-removed)\/$/,
+];
+
+function isReplayableWrite(method: string | undefined, url: string | undefined): boolean {
+  const path = url?.split("?", 1)[0] ?? "";
+  if (method === "post") {
+    return replayablePosts.some((pattern) => pattern.test(path));
+  }
+  return method === "delete" && /^\/orders\/\d+\/(?:parts|works)\/\d+\/$/.test(path);
+}
+
+function newReplayKey(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
 
 /**
  * Shared axios client (docs/06-frontend-conventions.md).
@@ -18,6 +48,9 @@ export const apiClient = axios.create({
 apiClient.interceptors.request.use((config) => {
   if (config.method && ["post", "put", "patch", "delete"].includes(config.method)) {
     config.headers.set("X-Requested-With", "XMLHttpRequest");
+  }
+  if (isReplayableWrite(config.method, config.url) && !config.headers.has("Idempotency-Key")) {
+    config.headers.set("Idempotency-Key", newReplayKey());
   }
   const token = getAccessToken();
   if (token) {
@@ -59,6 +92,20 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
     const original = error.config as RetriableConfig | undefined;
+    const transient = error.response
+      ? [502, 503, 504].includes(error.response.status)
+      : ["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT"].includes(error.code ?? "");
+    if (
+      original &&
+      isReplayableWrite(original.method, original.url) &&
+      original.headers.has("Idempotency-Key") &&
+      !original._retryWrite &&
+      transient
+    ) {
+      original._retryWrite = true;
+      return apiClient(original);
+    }
+
     if (
       !original ||
       error.response?.status !== 401 ||

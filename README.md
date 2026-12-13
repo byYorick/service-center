@@ -44,6 +44,9 @@ make restore FILE=backups/….sql RESTORE_DB=service_center_restored
 make backup-smoke                    # проверка: дамп создаётся и похож на pg_dump
 ```
 
+Для согласованного бэкапа БД и медиа используйте `make backup-full` в окно обслуживания.
+Инструкция описывает проверку комплекта, изолированное восстановление и включение HTTPS.
+
 Пример cron: [scripts/backup.cron.example](scripts/backup.cron.example).
 Подробности: [docs/13-operations.md](docs/13-operations.md).
 

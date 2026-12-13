@@ -9,7 +9,7 @@ from django.core.management import call_command
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.warehouse.models import LotCondition, LotSource, MovementKind, Part
+from apps.warehouse.models import LotCondition, LotSource, MovementKind, Part, StockMovement
 from apps.warehouse.services import stock as stock_service
 from tests.factories import (
     ClientFactory,
@@ -246,6 +246,27 @@ def test_br05_transfer_creates_pair(api: APIClient, warehouse_perms) -> None:
     assert kinds == {"transfer_out", "transfer_in"}
     qty_sum = sum(Decimal(m["quantity"]) for m in response.data["movements"])
     assert qty_sum == Decimal("0")
+
+
+@pytest.mark.django_db
+def test_br05_transfer_replay_creates_only_one_movement_pair(api: APIClient, warehouse_perms):
+    lot = _receive_lot(quantity=Decimal("10"))
+    user = make_storekeeper()
+    payload = {
+        "lot": lot.pk,
+        "from_warehouse": service_main_warehouse().pk,
+        "to_warehouse": exchange_fund_warehouse().pk,
+        "quantity": "3",
+    }
+    headers = {**_auth(user), "HTTP_IDEMPOTENCY_KEY": "stock-transfer-1"}
+    url = "/api/v1/stock/transfers/"
+    first = api.post(url, payload, format="json", **headers)
+    assert first.status_code == 201, first.data
+    replay = api.post(url, payload, format="json", **headers)
+    assert replay.status_code == 201
+    assert replay.json() == first.json()
+    assert StockMovement.objects.filter(lot=lot, kind=MovementKind.TRANSFER_IN).count() == 1
+    assert StockMovement.objects.filter(lot=lot, kind=MovementKind.TRANSFER_OUT).count() == 1
 
 
 @pytest.mark.django_db

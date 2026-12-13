@@ -1,0 +1,15 @@
+services:
+  api:
+    environment:
+      HTTPS_ENABLED: "true"
+  nginx:
+    ports:
+      - "443:443"
+    volumes:
+      - ./nginx/https.conf:/etc/nginx/conf.d/default.conf:ro
+      - type: bind
+        source: ${TLS_CERT_DIR:?Укажите каталог TLS_CERT_DIR с сертификатом и ключом}
+        target: /etc/nginx/tls
+        read_only: true
+        bind:
+          create_host_path: false

@@ -13,6 +13,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.common.dates import parse_query_boundary
+from apps.common.idempotency import replayable
 from apps.finance.models import CashTransaction
 from apps.finance.permissions import CanManualCash, CanReverseCash, CanViewCash
 from apps.finance.serializers import (
@@ -121,8 +122,8 @@ class CashTransactionViewSet(viewsets.ReadOnlyModelViewSet):
         tags=["cash"],
     )
     @action(detail=False, methods=["post"], url_path="manual")
+    @replayable()
     def manual(self, request: Request) -> Response:
-        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
         serializer = CashManualSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -148,8 +149,8 @@ class CashTransactionViewSet(viewsets.ReadOnlyModelViewSet):
         tags=["cash"],
     )
     @action(detail=True, methods=["post"], url_path="reverse")
+    @replayable(access="get_object")
     def reverse(self, request: Request, pk: str | None = None) -> Response:
-        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
         original = self.get_object()
         serializer = CashReverseSerializer(data=request.data or {})
         serializer.is_valid(raise_exception=True)

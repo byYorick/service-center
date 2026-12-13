@@ -60,3 +60,27 @@ class CompanySettings(TimeStampedModel):
         from apps.common.services.company_settings import get_company_settings
 
         return get_company_settings()
+
+
+class RequestReplay(models.Model):
+    """Техническая запись результата операции с ключом идемпотентности."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="+",
+    )
+    key_digest = models.CharField("Хеш ключа", max_length=64)
+    request_digest = models.CharField("Хеш запроса", max_length=64)
+    access_digest = models.CharField("Хеш прав", max_length=64)
+    status_code = models.PositiveSmallIntegerField("Код ответа", default=0)
+    body = models.JSONField("Ответ", null=True)
+    location = models.TextField("Адрес созданного ресурса", blank=True)
+    created_at = models.DateTimeField("Создано", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "запись повтора запроса"
+        verbose_name_plural = "записи повторов запросов"
+        constraints = [
+            models.UniqueConstraint(fields=["user", "key_digest"], name="common_replay_user_key"),
+        ]

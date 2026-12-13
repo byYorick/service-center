@@ -19,6 +19,7 @@ from rest_framework.views import APIView
 
 from apps.clients.models import Client, Warehouse
 from apps.common.dates import parse_query_boundary
+from apps.common.idempotency import replayable
 from apps.common.pagination import StandardPagination
 from apps.reports.serializers import serialize_client_consignment
 from apps.reports.services.export import export_client_consignment
@@ -104,6 +105,7 @@ class ClientReceiptViewSet(viewsets.ModelViewSet):
             return qs.prefetch_related("items__part", "items__lot")
         return qs
 
+    @replayable()
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = ClientReceiptCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -241,6 +243,7 @@ class ClientStockViewSet(viewsets.ViewSet):
         responses={201: ConsignmentTransferResponseSerializer},
     )
     @action(detail=False, methods=["post"], url_path="take-for-repair")
+    @replayable(access="_client")
     def take_for_repair(self, request: Request, client_pk: int | None = None) -> Response:
         client = self._client()
         serializer = TakeForRepairSerializer(data=request.data)
@@ -272,6 +275,7 @@ class ClientStockViewSet(viewsets.ViewSet):
         responses={201: ConsignmentTransferResponseSerializer},
     )
     @action(detail=False, methods=["post"], url_path="return")
+    @replayable(access="_client")
     def return_to_client(self, request: Request, client_pk: int | None = None) -> Response:
         client = self._client()
         serializer = ReturnToClientSerializer(data=request.data)
@@ -303,6 +307,7 @@ class ClientStockViewSet(viewsets.ViewSet):
         responses={201: RemovedLotSerializer},
     )
     @action(detail=False, methods=["post"], url_path="receive-removed")
+    @replayable(access="_client")
     def receive_removed(self, request: Request, client_pk: int | None = None) -> Response:
         client = self._client()
         serializer = ReceiveRemovedSerializer(data=request.data)

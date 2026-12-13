@@ -11,6 +11,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.common.models import RequestReplay
 from apps.finance.models import CashDirection, CashKind, CashTransaction, Payment, PaymentMethod
 from apps.finance.services import cash as cash_service
 from apps.orders.models import OrderStatus, RepairOrder
@@ -143,6 +144,60 @@ def test_pay_and_list_payments(api: APIClient, finance_perms) -> None:
     assert detail.data["debt"] == "600.00"
     assert detail.data["deposit_applied"] == "0.00"
     assert detail.data["issued_with_debt"] is False
+
+
+@pytest.mark.django_db
+def test_payment_replay_preserves_one_transaction_and_checks_current_permissions(
+    api: APIClient, finance_perms
+) -> None:
+    user, order = _order_with_work()
+    url = f"/api/v1/orders/{order.pk}/payments/"
+    payload = {"amount": "100.00", "method": "cash", "kind": "advance"}
+    headers = {**_auth(user), "HTTP_IDEMPOTENCY_KEY": "payment-replay-1"}
+
+    first = api.post(url, payload, format="json", **headers)
+    assert first.status_code == 201, first.data
+    replay = api.post(url, payload, format="json", **headers)
+    assert replay.status_code == first.status_code
+    assert replay.json() == first.json()
+
+    conflict = api.post(url, {**payload, "amount": "200.00"}, format="json", **headers)
+    assert conflict.status_code == 409
+    assert conflict.data["code"] == "idempotency_conflict"
+
+    other = make_receptionist()
+    assert api.post(url, payload, format="json", **{**headers, **_auth(other)}).status_code == 201
+    assert Payment.objects.filter(order=order).count() == 2
+    assert CashTransaction.objects.count() == 2
+
+    unrelated = Permission.objects.get(content_type__app_label="warehouse", codename="view_cost")
+    user.user_permissions.add(unrelated)
+    changed = api.post(url, payload, format="json", **headers)
+    assert changed.status_code == 409
+    assert changed.data["code"] == "idempotency_access_changed"
+    user.groups.clear()
+    assert api.post(url, payload, format="json", **headers).status_code == 403
+    assert Payment.objects.filter(order=order).count() == 2
+
+
+@pytest.mark.django_db
+def test_rejected_payment_does_not_consume_replay_key(api: APIClient, finance_perms) -> None:
+    user, order = _order_with_work()
+    url = f"/api/v1/orders/{order.pk}/payments/"
+    payload = {"amount": "100.00", "method": "cash", "kind": "advance"}
+    auth = _auth(user)
+    invalid = api.post(url, payload, format="json", HTTP_IDEMPOTENCY_KEY="bad key", **auth)
+    assert invalid.status_code == 400
+    assert invalid.data["code"] == "invalid_idempotency_key"
+
+    headers = {**auth, "HTTP_IDEMPOTENCY_KEY": "corrected-payment"}
+    rejected = api.post(url, {**payload, "amount": "2000.00"}, format="json", **headers)
+    assert rejected.status_code == 400
+    assert rejected.data["code"] == "order_overpay"
+    assert not RequestReplay.objects.exists()
+
+    assert api.post(url, payload, format="json", **headers).status_code == 201
+    assert Payment.objects.filter(order=order).count() == 1
 
 
 @pytest.mark.django_db

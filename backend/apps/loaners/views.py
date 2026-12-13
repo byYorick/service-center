@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.clients.models import Warehouse
+from apps.common.idempotency import replayable
 from apps.common.pagination import StandardPagination
 from apps.loaners.models import (
     DepositAction,
@@ -180,6 +181,7 @@ class LoanerItemViewSet(viewsets.ModelViewSet):
             return LoanerItemDetailSerializer
         return LoanerItemListSerializer
 
+    @replayable()
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = LoanerItemCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -218,6 +220,7 @@ class LoanerItemViewSet(viewsets.ModelViewSet):
         tags=["loaner-items"],
     )
     @action(detail=True, methods=["post"], url_path="write-off")
+    @replayable(access="get_object")
     def write_off(self, request: Request, pk: str | None = None) -> Response:
         item = self.get_object()
         serializer = WriteOffSerializer(data=request.data)
@@ -406,6 +409,7 @@ class LoanerRepairViewSet(viewsets.ModelViewSet):
         tags=["loaner-repairs"],
     )
     @action(detail=True, methods=["post"], url_path="post")
+    @replayable(access="get_object")
     def post_document(self, request: Request, pk: str | None = None) -> Response:
         repair = self.get_object()
         posted = repairs_service.post(repair=repair, user=request.user)
@@ -417,6 +421,7 @@ class LoanerRepairViewSet(viewsets.ModelViewSet):
         tags=["loaner-repairs"],
     )
     @action(detail=True, methods=["post"], url_path="void")
+    @replayable(access="get_object")
     def void(self, request: Request, pk: str | None = None) -> Response:
         repair = self.get_object()
         voided = repairs_service.void(repair=repair, user=request.user)
@@ -439,8 +444,8 @@ class LoanerIssueViewSet(viewsets.GenericViewSet):
         tags=["loaner-issues"],
     )
     @action(detail=True, methods=["post"], url_path="return")
+    @replayable(access="get_object")
     def resolve_return(self, request: Request, pk: str | None = None) -> Response:
-        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
         issue = self.get_object()
         serializer = LoanerReturnSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -465,8 +470,8 @@ class LoanerIssueViewSet(viewsets.GenericViewSet):
         tags=["loaner-issues"],
     )
     @action(detail=True, methods=["post"], url_path="exchange")
+    @replayable(access="get_object")
     def resolve_exchange(self, request: Request, pk: str | None = None) -> Response:
-        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
         issue = self.get_object()
         serializer = LoanerExchangeSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -494,8 +499,8 @@ class LoanerIssueViewSet(viewsets.GenericViewSet):
         tags=["loaner-issues"],
     )
     @action(detail=True, methods=["post"], url_path="lost")
+    @replayable(access="get_object")
     def resolve_lost(self, request: Request, pk: str | None = None) -> Response:
-        # Idempotency-Key: TODO(общий слой) — механизм ещё не реализован в проекте.
         issue = self.get_object()
         serializer = LoanerLostSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
