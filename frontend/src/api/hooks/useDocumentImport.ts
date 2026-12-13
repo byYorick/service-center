@@ -1,11 +1,17 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
-import type { components } from "../generated/schema";
+import type { components, paths } from "../generated/schema";
 import { keys } from "../keys";
 import { downloadCatalogFile } from "./useComponents";
 
-export type DocumentImportConfig = components["schemas"]["OperationsImportConfig"];
-export type DocumentImportKind = DocumentImportConfig["kind"];
+export type DocumentImportKind =
+  paths["/api/v1/document-imports/template/"]["get"]["parameters"]["query"]["kind"];
+export type DocumentImportConfig = {
+  kind: DocumentImportKind;
+  mode: "inspect" | "preview" | "apply";
+  mapping?: Record<string, string>;
+  token?: string;
+};
 type Report = components["schemas"]["OperationsImportReport"];
 
 export function downloadImportTemplate(kind: DocumentImportKind) {

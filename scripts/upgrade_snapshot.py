@@ -197,6 +197,7 @@ def check_addressed_balances(stock_balances):
 
 
 def current_data(*, mode):
+    from apps.common.models import DocumentImport
     from apps.diagnostics.models import OrderAttachment
     from apps.equipment.models import BoardComponent, BoardImage
     from apps.finance.services.cash import balance, deposits_on_hand
@@ -280,6 +281,9 @@ def current_data(*, mode):
         del data["parts"]
     else:
         data["components"] = rows(Part, "sku", "name", "manufacturer_id", "mpn", "package", "unit")
+        data["document_imports"] = rows(
+            DocumentImport, "digest", "kind", "applied_by_id", "applied_at", "result"
+        )
     return data
 
 

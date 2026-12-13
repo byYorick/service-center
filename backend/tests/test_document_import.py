@@ -8,9 +8,11 @@ from django.utils import timezone
 from apps.finance.models import CashTransaction
 from apps.trade.models import Purchase, PurchaseStatus, SupplierOffer
 from apps.warehouse.models import PartAlternative, StockMovement
+from apps.warehouse.services.storage_locations import create_location
 from tests.factories import (
     PartFactory,
     SupplierFactory,
+    WarehouseFactory,
     make_admin,
     make_technician,
     service_main_warehouse,
@@ -96,6 +98,29 @@ def test_purchase_offer_and_alternative_imports_do_not_change_stock(api_client):
     assert _apply(api_client, alternatives, "alternative").status_code == 200
     assert PartAlternative.objects.get().status == "candidate"
     assert not StockMovement.objects.exists() and not CashTransaction.objects.exists()
+
+
+def test_client_opening_import_keeps_owner_and_address(api_client):
+    api_client.force_authenticate(make_admin())
+    part = PartFactory()
+    warehouse = WarehouseFactory()
+    location = create_location(
+        warehouse=warehouse, code="CL-01", name="Клиентская ячейка", kind="cell", parent=None
+    )
+    csv = (
+        "sku,warehouse,location,owner,quantity\n"
+        f"{part.sku},{warehouse.code},{location.code},{warehouse.client_id},2\n"
+    )
+    result = _apply(api_client, csv, "opening")
+    assert result.status_code == 200, result.data
+    movement = StockMovement.objects.get()
+    assert (movement.lot.part, movement.warehouse, movement.location, movement.owner) == (
+        part,
+        warehouse,
+        location,
+        warehouse.client,
+    )
+    assert not CashTransaction.objects.exists()
 
 
 def test_import_rejects_catalog_change_after_preview(api_client):

@@ -23,7 +23,7 @@ export function ProtocolForm({
 }) {
   const [form] = Form.useForm<FormValues>();
   const [templateId, setTemplateId] = useState<number>();
-  const templates = useQualityTemplates();
+  const templates = useQualityTemplates(order);
   const save = useSaveProtocol(order);
   const template = templates.data?.results.find((row) => row.id === templateId);
   return (

@@ -27,13 +27,13 @@ export function useQualityProtocols(order: number, page: number) {
   });
 }
 
-export function useQualityTemplates() {
+export function useQualityTemplates(order: number) {
   return useQuery({
-    queryKey: keys.quality.templates,
+    queryKey: [...keys.quality.templates, order],
     queryFn: async ({ signal }) =>
       (
         await apiClient.get<Page<QualityTemplate>>("/quality/templates/", {
-          params: { page_size: 200 },
+          params: { page_size: 200, order },
           signal,
         })
       ).data,

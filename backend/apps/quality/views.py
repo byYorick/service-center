@@ -1,10 +1,13 @@
-from drf_spectacular.utils import extend_schema
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import generics, status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from apps.common.idempotency import replayable
 from apps.diagnostics.permissions import CanWriteJournal
 from apps.diagnostics.views import OrderTechnicalView
+from apps.orders.selectors import orders_visible_to
 from apps.quality import selectors
 from apps.quality.permissions import CanReadOrManageTemplates
 from apps.quality.serializers import (
@@ -16,12 +19,29 @@ from apps.quality.serializers import (
 from apps.quality.services import protocols
 
 
+@extend_schema_view(
+    get=extend_schema(
+        parameters=[OpenApiParameter("order", int, description="Номер записи заказа")]
+    )
+)
 class TemplateView(generics.ListAPIView):
     serializer_class = QualityTemplateSerializer
     permission_classes = [CanReadOrManageTemplates]
 
     def get_queryset(self):
-        return selectors.current_templates()
+        if (order_id := self.request.query_params.get("order")) is None:
+            return selectors.current_templates()
+        try:
+            order_id = int(order_id)
+        except ValueError as exc:
+            raise ValidationError({"order": ["Укажите целочисленный ID заказа."]}) from exc
+        if not 0 < order_id < 2**63:
+            raise ValidationError({"order": ["Укажите допустимый ID заказа."]})
+        order = get_object_or_404(
+            orders_visible_to(user=self.request.user).select_related("equipment_model", "device"),
+            pk=order_id,
+        )
+        return selectors.current_templates(order=order)
 
     @extend_schema(
         request=TemplateWriteSerializer,

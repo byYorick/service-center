@@ -28,7 +28,9 @@ def quality_error(code: str, message: str, status: int = 409) -> BusinessRuleVio
 
 
 @transaction.atomic
-def publish_template(*, user: User, code: str, name: str, items: list[dict]) -> TestTemplate:
+def publish_template(
+    *, user: User, code: str, name: str, items: list[dict], equipment_kind: str = ""
+) -> TestTemplate:
     codes = {item["code"] for item in items}
     if len(codes) != len(items) or not any(item["required"] for item in items):
         raise quality_error(
@@ -42,7 +44,12 @@ def publish_template(*, user: User, code: str, name: str, items: list[dict]) -> 
     try:
         with transaction.atomic():
             return TestTemplate.objects.create(
-                code=code, name=name, version=current + 1, items=items, author=user
+                code=code,
+                name=name,
+                version=current + 1,
+                items=items,
+                author=user,
+                equipment_kind=equipment_kind,
             )
     except IntegrityError as exc:
         if TestTemplate.objects.filter(code=code, version=current + 1).exists():
@@ -107,6 +114,11 @@ def record_protocol(
         raise quality_error("quality_order_stage", "Переведите заказ на контроль качества.")
     if not selectors.current_templates().filter(pk=template.pk).exists():
         raise quality_error("quality_template_outdated", "Выберите актуальную версию шаблона.")
+    if not selectors.current_templates(order=order).filter(pk=template.pk).exists():
+        raise quality_error(
+            "quality_template_equipment",
+            "Выбранный шаблон не применяется к этому виду оборудования.",
+        )
     outcome = _get_outcome(template=template, results=results, user=user)
     protocol = TestProtocol.objects.create(
         order=order,
@@ -118,6 +130,7 @@ def record_protocol(
             "code": template.code,
             "name": template.name,
             "version": template.version,
+            "equipment_kind": template.equipment_kind,
             "items": template.items,
         },
         equipment_label=_equipment_label(order),

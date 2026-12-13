@@ -6533,6 +6533,7 @@ export interface components {
             readonly code: string;
             readonly name: string;
             readonly version: number;
+            readonly equipment_kind: string;
             readonly items: components["schemas"]["TemplateItem"][];
         };
         QuarantineRelease: {
@@ -7542,11 +7543,13 @@ export interface components {
             code: string;
             name: string;
             version: number;
+            equipment_kind?: string;
             items: components["schemas"]["TemplateItem"][];
         };
         TemplateWrite: {
             code: string;
             name: string;
+            equipment_kind?: string;
             items: components["schemas"]["TemplateItem"][];
         };
         /**
@@ -12821,6 +12824,8 @@ export interface operations {
     v1_quality_templates_list: {
         parameters: {
             query?: {
+                /** @description Номер записи заказа */
+                order?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /** @description A page number within the paginated result set. */
