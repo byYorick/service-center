@@ -178,7 +178,7 @@ export function StorageLocationDetailPage() {
               {location.code} — {location.name}
             </Typography.Title>
             <PrintLabelButton template="location" objectId={location.id} />
-            {canOperate && !["unplaced", "quarantine"].includes(location.kind) && (
+            {canOperate && !["unplaced", "quarantine", "repair"].includes(location.kind) && (
               <Button onClick={() => setRenaming(true)}>Переименовать</Button>
             )}
             {renaming && <RenameLocation location={location} onClose={() => setRenaming(false)} />}
@@ -221,7 +221,7 @@ export function StorageLocationDetailPage() {
               {
                 title: "",
                 render: (_, row) =>
-                  canOperate ? (
+                  canOperate && location.kind !== "repair" ? (
                     <Button onClick={() => setMoving(row)}>
                       {location.kind === "quarantine" ? "Допустить к использованию" : "Переместить"}
                     </Button>

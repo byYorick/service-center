@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test:browser": "node tests/repair-smoke.mjs && node tests/component-smoke.mjs && node tests/storage-smoke.mjs",
+    "test:browser": "node tests/repair-smoke.mjs && node tests/component-smoke.mjs && node tests/storage-smoke.mjs && node tests/reservation-smoke.mjs",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "api-types": "openapi-typescript http://localhost/api/schema/ -o src/api/generated/schema.ts"

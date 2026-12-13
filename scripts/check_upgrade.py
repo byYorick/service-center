@@ -70,6 +70,9 @@ def check_upgrade(old: Path, db_url: str) -> None:
         raise SystemExit("Часть исторических движений не перенесена в UNPLACED своего склада.")
     if after.get("addressed_balances") != before["stock_balances"]:
         raise SystemExit("Агрегация адресных остатков отличается от прежних остатков.")
+    for key in ("reservation_records", "requirement_records", "rewritten_order_parts"):
+        if after.get(key) != 0:
+            raise SystemExit("Миграция изменила историю расхода или создала резервы.")
     changed = [section for section in before if before[section] != after.get(section)]
     if changed:
         raise SystemExit(f"После обновления изменились данные: {', '.join(changed)}")

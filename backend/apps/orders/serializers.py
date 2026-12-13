@@ -118,6 +118,7 @@ class OrderPartSerializer(serializers.ModelSerializer):
             "unit_cost",
             "is_consignment",
             "warehouse",
+            "reservation",
             "line_total",
         )
         read_only_fields = fields

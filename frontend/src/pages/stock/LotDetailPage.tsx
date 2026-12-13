@@ -210,8 +210,10 @@ export function LotDetailPage() {
               render: (_, row) =>
                 row.location_kind === "quarantine" ? (
                   <Tag color="warning">Карантин</Tag>
+                ) : row.location_kind === "repair" ? (
+                  "Выдано в ремонт"
                 ) : (
-                  "Доступно"
+                  "Допущено"
                 ),
             },
           ]}

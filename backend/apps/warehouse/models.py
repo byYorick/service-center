@@ -218,6 +218,7 @@ class StorageLocationKind(models.TextChoices):
     CELL = "cell", "Ячейка"
     UNPLACED = "unplaced", "Без размещения"
     QUARANTINE = "quarantine", "Карантин"
+    REPAIR = "repair", "Зона ремонта"
 
 
 class StorageLocation(TimeStampedModel):
@@ -261,6 +262,78 @@ class StorageLocation(TimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.code} — {self.name}"
+
+
+class StockReservation(TimeStampedModel):
+    """Распределение партии для документа вызывающего приложения (AR-03, D02)."""
+
+    document_ref = models.CharField(max_length=128, db_index=True)
+    lot = models.ForeignKey(StockLot, on_delete=models.PROTECT, related_name="reservations")
+    location = models.ForeignKey(
+        StorageLocation, on_delete=models.PROTECT, related_name="reservations"
+    )
+    owner = models.ForeignKey(
+        "clients.Client",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+    )
+    repair_location = models.ForeignKey(
+        StorageLocation,
+        on_delete=models.PROTECT,
+        related_name="repair_reservations",
+        null=True,
+        blank=True,
+    )
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    quantity = models.DecimalField(max_digits=12, decimal_places=3)
+    reserved = models.DecimalField(max_digits=12, decimal_places=3)
+    issued = models.DecimalField(max_digits=12, decimal_places=3, default=0)
+    used = models.DecimalField(max_digits=12, decimal_places=3, default=0)
+    returned = models.DecimalField(max_digits=12, decimal_places=3, default=0)
+    scrapped = models.DecimalField(max_digits=12, decimal_places=3, default=0)
+    released = models.DecimalField(max_digits=12, decimal_places=3, default=0)
+
+    class Meta:
+        ordering = ("id",)
+        indexes = [
+            models.Index(
+                fields=("lot", "location", "owner"),
+                condition=Q(reserved__gt=0),
+                name="stock_reservation_active_slice",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    quantity__gt=0,
+                    reserved__gte=0,
+                    issued__gte=0,
+                    used__gte=0,
+                    returned__gte=0,
+                    scrapped__gte=0,
+                    released__gte=0,
+                ),
+                name="stock_reservation_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    quantity=(
+                        models.F("reserved")
+                        + models.F("issued")
+                        + models.F("used")
+                        + models.F("returned")
+                        + models.F("scrapped")
+                        + models.F("released")
+                    )
+                ),
+                name="stock_reservation_quantity_sum",
+            ),
+            models.CheckConstraint(
+                condition=Q(issued=0) | Q(repair_location__isnull=False),
+                name="stock_reserved_issue_location",
+            ),
+        ]
 
 
 class StockMovement(TimeStampedModel):

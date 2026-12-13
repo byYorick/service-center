@@ -439,6 +439,10 @@ def transition(
         )
 
     _run_preconditions(order=order, to_status=to_status, user=user, context=context)
+    from apps.orders.services import requirements
+
+    if to_status in requirements.CANCEL_STATUSES:
+        requirements.cancel_for_failed_order(order=order, user=user)
 
     from_status = order.status
     order.status = to_status

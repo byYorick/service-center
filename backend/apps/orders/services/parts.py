@@ -9,7 +9,8 @@ from apps.clients.models import Warehouse, WarehouseKind
 from apps.common.exceptions import BusinessRuleViolation
 from apps.orders.models import OrderPart
 from apps.orders.services.orders import lock_editable_order
-from apps.warehouse.models import LotSource, MovementKind
+from apps.warehouse.models import LotSource, MovementKind, StockLot
+from apps.warehouse.services import reservations
 from apps.warehouse.services import stock as stock_service
 from apps.warehouse.services.consignment import ForeignPartInOrder, lot_owner_client
 
@@ -18,7 +19,7 @@ if TYPE_CHECKING:
 
     from apps.accounts.models import User
     from apps.orders.models import RepairOrder
-    from apps.warehouse.models import Part, StockLot
+    from apps.warehouse.models import Part, StockReservation
 
 
 class PartItemInput(TypedDict, total=False):
@@ -41,23 +42,11 @@ def _as_money(value: Decimal | str, *, field: str) -> Decimal:
     return amount
 
 
-def _as_positive_quantity(value: Decimal | str) -> Decimal:
-    qty = value if isinstance(value, Decimal) else Decimal(str(value))
-    if qty <= Decimal("0"):
-        raise BusinessRuleViolation(
-            "Количество должно быть больше нуля",
-            code="non_positive_quantity",
-            rule="",
-            fields={"quantity": ["Укажите количество больше нуля"]},
-        )
-    return qty
-
-
-def _default_warehouse() -> Warehouse:
+def default_warehouse() -> Warehouse:
     return Warehouse.objects.get(kind=WarehouseKind.SERVICE_MAIN)
 
 
-def _default_consignment_warehouse() -> Warehouse:
+def default_consignment_warehouse() -> Warehouse:
     return Warehouse.objects.get(kind=WarehouseKind.CONSIGNMENT_ZONE)
 
 
@@ -69,7 +58,7 @@ def _resolve_price(*, lot: StockLot, price: Decimal | str | None) -> Decimal:
     return lot.part.sale_price
 
 
-def _document_ref(order_part: OrderPart) -> str:
+def order_part_ref(order_part: OrderPart) -> str:
     return f"orderpart:{order_part.pk}"
 
 
@@ -84,6 +73,38 @@ def _ensure_consignment_owner(*, lot: StockLot, order: RepairOrder) -> None:
         raise ForeignPartInOrder()
 
 
+def record_part(
+    *,
+    order: RepairOrder,
+    lot: StockLot,
+    quantity: Decimal,
+    warehouse: Warehouse,
+    price: Decimal | str | None,
+    reservation: StockReservation | None = None,
+) -> OrderPart:
+    is_consignment = _is_consignment_lot(lot)
+    if is_consignment:
+        # BR-10 / BR-11: чужой клиент — отказ; цена и себестоимость принудительно 0.
+        if reservation is None:
+            _ensure_consignment_owner(lot=lot, order=order)
+        line_price = Decimal("0.00")
+        unit_cost = Decimal("0.00")
+    else:
+        line_price = _resolve_price(lot=lot, price=price)
+        unit_cost = lot.unit_cost
+
+    return OrderPart.objects.create(
+        order=order,
+        reservation=reservation,
+        lot=lot,
+        quantity=quantity,
+        price=line_price,
+        unit_cost=unit_cost,
+        is_consignment=is_consignment,
+        warehouse=warehouse,
+    )
+
+
 def _issue_one(
     *,
     order: RepairOrder,
@@ -93,35 +114,21 @@ def _issue_one(
     price: Decimal | str | None,
     user: User,
 ) -> OrderPart:
-    is_consignment = _is_consignment_lot(lot)
-    if is_consignment:
-        # BR-10 / BR-11: чужой клиент — отказ; цена и себестоимость принудительно 0.
-        _ensure_consignment_owner(lot=lot, order=order)
-        line_price = Decimal("0.00")
-        unit_cost = Decimal("0.00")
-        owner = order.client
-    else:
-        line_price = _resolve_price(lot=lot, price=price)
-        unit_cost = lot.unit_cost
-        owner = None
-
-    order_part = OrderPart.objects.create(
+    order_part = record_part(
         order=order,
         lot=lot,
         quantity=quantity,
-        price=line_price,
-        unit_cost=unit_cost,
-        is_consignment=is_consignment,
         warehouse=warehouse,
+        price=price,
     )
     stock_service.issue(
         lot=lot,
         warehouse=warehouse,
         quantity=quantity,
         kind=MovementKind.ORDER_OUT,
-        document_ref=_document_ref(order_part),
+        document_ref=order_part_ref(order_part),
         user=user,
-        owner=owner,
+        owner=order.client if order_part.is_consignment else None,
     )
     return order_part
 
@@ -139,10 +146,10 @@ def add_part(
 ) -> list[OrderPart]:
     """Списание запчасти в заказ через stock.issue (AR-02). Без lot — FIFO по номенклатуре."""
     order = lock_editable_order(order=order, user=user)
-    qty = _as_positive_quantity(quantity)
+    qty = stock_service.positive_quantity(quantity)
 
     if lot is not None and _is_consignment_lot(lot):
-        wh = warehouse or _default_consignment_warehouse()
+        wh = warehouse or default_consignment_warehouse()
         return [
             _issue_one(
                 order=order,
@@ -154,7 +161,7 @@ def add_part(
             )
         ]
 
-    wh = warehouse or _default_warehouse()
+    wh = warehouse or default_warehouse()
     if lot is not None:
         return [
             _issue_one(
@@ -214,6 +221,18 @@ def add_parts(
             rule="",
             fields={"items": ["Добавьте хотя бы одну позицию"]},
         )
+    order = lock_editable_order(order=order, user=user)
+    candidates = {item["lot"].pk for item in items if item.get("lot") is not None}
+    part_ids = {
+        item["part"].pk
+        for item in items
+        if item.get("part") is not None and item.get("lot") is None
+    }
+    if part_ids:
+        candidates.update(
+            StockLot.objects.filter(part_id__in=part_ids).values_list("pk", flat=True)
+        )
+    stock_service.lock_lots(candidates)
     created: list[OrderPart] = []
     for item in items:
         created.extend(
@@ -232,19 +251,32 @@ def add_parts(
 
 @transaction.atomic
 def remove_part(*, order_part: OrderPart, user: User) -> None:
-    lock_editable_order(order=order_part.order, user=user)
+    order = lock_editable_order(order=order_part.order, user=user)
     current = OrderPart.objects.filter(pk=order_part.pk).first()
     if current is None:
         return
     order_part = current
+    if order_part.reservation_id is not None:
+        from apps.orders.services.requirements import ACTIVE_STATUSES
+
+        if order.status not in ACTIVE_STATUSES:
+            raise reservations.reservation_conflict("Заказ завершил этап работы с запчастями.")
+        reservations.undo_consume(
+            reservation=order_part.reservation,
+            quantity=order_part.quantity,
+            user=user,
+            document_ref=order_part_ref(order_part),
+        )
+        order_part.delete()
+        return
     owner = order_part.order.client if order_part.is_consignment else None
     stock_service.restore_issued(
         lot=order_part.lot,
         warehouse=order_part.warehouse,
         original_kind=MovementKind.ORDER_OUT,
-        original_ref=_document_ref(order_part),
+        original_ref=order_part_ref(order_part),
         kind=MovementKind.ORDER_RETURN,
-        document_ref=_document_ref(order_part),
+        document_ref=order_part_ref(order_part),
         user=user,
         owner=owner,
     )

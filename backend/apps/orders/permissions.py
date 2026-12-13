@@ -4,7 +4,8 @@ from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
-from apps.accounts.roles import ROLE_ADMIN, ROLE_RECEPTIONIST
+from apps.accounts.roles import ROLE_ADMIN, ROLE_RECEPTIONIST, ROLE_STOREKEEPER, ROLE_TECHNICIAN
+from apps.accounts.services.permissions import user_role
 from apps.common.permissions import RolePermission
 
 
@@ -92,3 +93,18 @@ class CanWriteOrderWorks(RolePermission):
 class CanWriteOrderParts(RolePermission):
     message = "Недостаточно прав для изменения запчастей заказа."
     permission_codenames = ("orders.add_orderpart",)
+
+
+class CanReserveForOrder(CanWriteOrderParts):
+    message = "Недостаточно прав для резервирования запчастей в заказе."
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return super().has_permission(request, view) and (
+            request.user.is_superuser
+            or user_role(request.user)
+            in (
+                ROLE_ADMIN,
+                ROLE_STOREKEEPER,
+                ROLE_TECHNICIAN,
+            )
+        )
