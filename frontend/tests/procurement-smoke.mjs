@@ -120,11 +120,7 @@ try {
   await page.goto(origin + "/procurement");
   await page.getByRole("button", { name: "Импорт документов", exact: true }).click();
   const importDialog = page.getByRole("dialog", { name: "Импорт документов и справочников" });
-  await importDialog.getByRole("combobox", { name: "Вид импорта" }).click();
-  await page
-    .locator(".ant-select-item-option-content")
-    .getByText("Черновики закупок", { exact: true })
-    .click();
+  await importDialog.getByText("Черновики закупок", { exact: true }).waitFor();
   const importPath = "/document-imports/";
   const csv = Buffer.from(
     "sku,supplier,document_number,date,unit_cost,quantity\n" +

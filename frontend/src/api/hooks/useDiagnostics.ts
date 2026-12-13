@@ -23,7 +23,7 @@ type Page<T> = { results: T[]; count: number };
 
 export function useDiagnosticTemplates(order: number, enabled: boolean) {
   return useQuery({
-    queryKey: [...keys.diagnostics.order(order), "templates"],
+    queryKey: keys.diagnostics.templates(order),
     enabled,
     queryFn: async ({ signal }) =>
       (

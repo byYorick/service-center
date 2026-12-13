@@ -29,7 +29,7 @@ export function useQualityProtocols(order: number, page: number) {
 
 export function useQualityTemplates(order: number) {
   return useQuery({
-    queryKey: [...keys.quality.templates, order],
+    queryKey: keys.quality.templatesFor(order),
     queryFn: async ({ signal }) =>
       (
         await apiClient.get<Page<QualityTemplate>>("/quality/templates/", {
