@@ -1,23 +1,24 @@
+import { IssueQueue } from "./IssueQueue";
+import { useRestoreOrders } from "./useRestoreOrders";
 import {
   Alert,
   Button,
   Card,
   Form,
+  Grid,
   Input,
   Modal,
   Select,
   Space,
   Switch,
-  Table,
-  Tag,
   Typography,
 } from "antd";
 import { notification, modal } from "@/shared/feedback";
-import type { Key } from "react";
-import dayjs from "dayjs";
+import { PaymentReview } from "./PaymentReview";
+import { useIssueBatch } from "./useIssueBatch";
 import Decimal from "decimal.js";
-import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import {
   fetchClosureDocumentTarget,
@@ -25,13 +26,11 @@ import {
   useOpenDocument,
 } from "@/api/hooks/useDocuments";
 import { useBulkTransitionOrders, useOrders } from "@/api/hooks/useOrders";
-import { usePayAnyOrder } from "@/api/hooks/usePayments";
-import type { OrderListItem, PaymentMethod } from "@/api/types";
+import type { PaymentMethod } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
 import { EntitySelect } from "@/components/EntitySelect";
-import { applyApiFieldErrors } from "@/shared/form";
 import { formatMoney, isPositiveMoney } from "@/shared/money";
-import { ORDER_URGENCY_LABELS, PAYMENT_METHOD_OPTIONS } from "@/shared/labels";
+import { PAYMENT_METHOD_OPTIONS } from "@/shared/labels";
 import { PERM_CLOSE_ORDER_WITH_DEBT, canIssueOrders, canPayOrder } from "@/shared/permissions";
 import { OrdersTabs } from "./OrdersTabs";
 
@@ -58,11 +57,19 @@ export function OrderIssuePage() {
   const clientId = clientParam ? Number.parseInt(clientParam, 10) : null;
   const search = searchParams.get("search") ?? "";
 
-  const [page, setPage] = useState(1);
-  const [selectedKeys, setSelectedKeys] = useState<Key[]>([]);
-  const [comment, setComment] = useState("");
-  const [issuedWithDebt, setIssuedWithDebt] = useState(false);
-  const [payOpen, setPayOpen] = useState(false);
+  const page = Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1);
+  function setPage(value: number) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value === 1) next.delete("page");
+        else next.set("page", String(value));
+        return next;
+      },
+      { replace: true },
+    );
+  }
+  const wide = Grid.useBreakpoint().lg;
   const [payForm] = Form.useForm<PayFormValues>();
 
   const listQuery = useOrders({
@@ -73,17 +80,34 @@ export function OrderIssuePage() {
     search: search || undefined,
     client: clientId && Number.isFinite(clientId) ? clientId : undefined,
   });
+  useRestoreOrders(listQuery.isSuccess);
   const bulkTransition = useBulkTransitionOrders();
-  const payAny = usePayAnyOrder();
+
   const openDocument = useOpenDocument();
 
   const rows = listQuery.data?.results ?? [];
-  const selectedOrders = useMemo(() => {
-    const source = listQuery.data?.results ?? [];
-    const idSet = new Set(selectedKeys.map(Number));
-    return source.filter((row) => idSet.has(row.id));
-  }, [listQuery.data?.results, selectedKeys]);
-
+  const {
+    selectedKeys,
+    setSelectedKeys,
+    selectedOrders,
+    comment,
+    setComment,
+    issuedWithDebt,
+    setIssuedWithDebt,
+    payOpen,
+    setPayOpen,
+    results,
+    setResults,
+    busy,
+    pendingReview,
+    confirmReview,
+    checked,
+    paySelected,
+  } = useIssueBatch(rows, JSON.stringify([page, clientId, search]), async () => {
+    const result = await listQuery.refetch();
+    return result.isSuccess ? result.data.results : undefined;
+  });
+  const blocked = busy || !listQuery.isSuccess || listQuery.isFetching;
   const selectedTotal = useMemo(
     () => sumMoney(selectedOrders.map((row) => row.total)),
     [selectedOrders],
@@ -98,15 +122,17 @@ export function OrderIssuePage() {
   );
   const hasSelectedDebt = selectedWithDebt.length > 0;
   const canConfirmIssue =
+    !pendingReview &&
+    !blocked &&
     selectedOrders.length > 0 &&
     (!hasSelectedDebt || (canIssueWithDebt && issuedWithDebt && Boolean(comment.trim())));
 
   const setClient = (value: number | null) => {
     setSelectedKeys([]);
-    setPage(1);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
+        next.delete("page");
         if (value != null) {
           next.set("client", String(value));
         } else {
@@ -120,10 +146,10 @@ export function OrderIssuePage() {
 
   const setSearch = (value: string) => {
     setSelectedKeys([]);
-    setPage(1);
     setSearchParams(
       (prev) => {
         const next = new URLSearchParams(prev);
+        next.delete("page");
         const trimmed = value.trim();
         if (trimmed) {
           next.set("search", trimmed);
@@ -143,7 +169,7 @@ export function OrderIssuePage() {
     }
     if (hasSelectedDebt && !(canIssueWithDebt && issuedWithDebt)) {
       notification.error({
-        message: "Сначала погасите долг или отметьте выдачу с долгом (BR-17)",
+        message: "Сначала погасите долг или отметьте выдачу с долгом",
       });
       return;
     }
@@ -160,18 +186,19 @@ export function OrderIssuePage() {
       });
       const ok = result.succeeded.length;
       const fail = result.failed.length;
-      if (fail === 0) {
-        notification.success({ message: `Выдано заказов: ${ok}` });
-      } else {
-        notification.warning({
-          message: `Выдано: ${ok}, ошибок: ${fail}`,
-          description: result.failed
-            .slice(0, 5)
-            .map((row) => `#${row.id}: ${row.detail}`)
-            .join("\n"),
-          duration: 8,
-        });
-      }
+      setResults(
+        selectedOrders.map((row) => {
+          const failure = result.failed.find((f) => f.id === row.id);
+          return (
+            row.number +
+            " · " +
+            (result.succeeded.includes(row.id) ? "Выдан" : (failure?.detail ?? "Нужна сверка"))
+          );
+        }),
+      );
+      notification[fail ? "warning" : "success"]({
+        message: `Выдано заказов: ${ok}, ошибок: ${fail}`,
+      });
       setSelectedKeys([]);
       setPage(1);
       setComment("");
@@ -202,6 +229,9 @@ export function OrderIssuePage() {
         });
       }
     } catch (error) {
+      setResults(selectedOrders.map((row) => row.number + " · Проверьте статус выдачи"));
+      setSelectedKeys([]);
+      await listQuery.refetch();
       notification.error({
         message: getApiErrorDetail(error, "Не удалось выполнить выдачу"),
       });
@@ -231,23 +261,25 @@ export function OrderIssuePage() {
 
       <Card size="small">
         <Space wrap style={{ width: "100%" }} size="middle">
-          <div style={{ minWidth: 280, flex: 1 }}>
+          <div style={{ width: wide ? 280 : "100%", flex: 1 }}>
             <Typography.Text type="secondary" style={{ display: "block", marginBottom: 4 }}>
               Клиент
             </Typography.Text>
             <EntitySelect
               entity="client"
+              disabled={busy}
               value={clientId && Number.isFinite(clientId) ? clientId : null}
               onChange={setClient}
               placeholder="Все клиенты или выберите"
             />
           </div>
-          <div style={{ minWidth: 280, flex: 1 }}>
+          <div style={{ width: wide ? 280 : "100%", flex: 1 }}>
             <Typography.Text type="secondary" style={{ display: "block", marginBottom: 4 }}>
               Поиск
             </Typography.Text>
             <Input.Search
               allowClear
+              disabled={busy}
               placeholder="Номер, телефон, S/N, штрихкод"
               defaultValue={search}
               onSearch={setSearch}
@@ -257,106 +289,54 @@ export function OrderIssuePage() {
         </Space>
       </Card>
 
+      {results.length > 0 && (
+        <Alert
+          type="info"
+          message="Результаты операции"
+          description={results.map((line) => (
+            <div key={line}>{line}</div>
+          ))}
+          closable
+          onClose={() => setResults([])}
+        />
+      )}
+      {pendingReview && (
+        <PaymentReview
+          key={pendingReview.id}
+          row={pendingReview}
+          confirm={async () => {
+            const result = await listQuery.refetch();
+            if (result.isSuccess) confirmReview(pendingReview.id);
+          }}
+        />
+      )}
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "minmax(0, 1fr) minmax(280px, 340px)",
+          gridTemplateColumns: wide ? "minmax(0, 1fr) minmax(280px, 340px)" : "minmax(0,1fr)",
           gap: 16,
           alignItems: "start",
         }}
       >
-        <Card size="small" title={`Готовы к выдаче · ${listQuery.data?.count ?? rows.length}`}>
-          <Table<OrderListItem>
-            rowKey="id"
-            size="small"
-            loading={listQuery.isLoading || listQuery.isFetching}
-            dataSource={rows}
-            pagination={{
-              current: page,
-              pageSize: 50,
-              total: listQuery.data?.count ?? 0,
-              showSizeChanger: false,
-              onChange: (nextPage) => {
-                setSelectedKeys([]);
-                setPage(nextPage);
-              },
-            }}
-            locale={{
-              emptyText: clientId
-                ? "У клиента нет готовых заказов"
-                : "Нет готовых к выдаче заказов",
-            }}
-            rowSelection={{
-              selectedRowKeys: selectedKeys,
-              onChange: (keys) => setSelectedKeys(keys),
-            }}
-            columns={[
-              {
-                title: "Номер",
-                dataIndex: "number",
-                render: (number: string, record) => (
-                  <Link to={`/orders/${record.id}`}>{number}</Link>
-                ),
-              },
-              {
-                title: "Клиент",
-                dataIndex: "client_name",
-              },
-              {
-                title: "Оборудование",
-                dataIndex: "device_label",
-              },
-              {
-                title: "Срок",
-                dataIndex: "promised_at",
-                render: (value: string | null, record) => {
-                  if (!value) {
-                    return "—";
-                  }
-                  return (
-                    <Typography.Text type={record.is_overdue ? "danger" : undefined}>
-                      {dayjs(value).format("DD.MM.YYYY HH:mm")}
-                    </Typography.Text>
-                  );
-                },
-              },
-              {
-                title: "",
-                dataIndex: "urgency",
-                width: 100,
-                render: (urgency: OrderListItem["urgency"], record) => (
-                  <Space size={4} wrap>
-                    {urgency === "urgent" ? (
-                      <Tag color="magenta">{ORDER_URGENCY_LABELS.urgent}</Tag>
-                    ) : null}
-                    {record.is_overdue ? <Tag color="error">Просрочен</Tag> : null}
-                  </Space>
-                ),
-              },
-              {
-                title: "Сумма",
-                dataIndex: "total",
-                align: "right",
-                render: (total: string) => formatMoney(total),
-              },
-              {
-                title: "Долг",
-                dataIndex: "debt",
-                align: "right",
-                render: (debt: string) => (
-                  <Typography.Text type={isPositiveMoney(debt) ? "danger" : undefined}>
-                    {formatMoney(debt)}
-                  </Typography.Text>
-                ),
-              },
-            ]}
-          />
-        </Card>
-
+        <IssueQueue
+          listQuery={listQuery}
+          selectedKeys={selectedKeys}
+          setSelectedKeys={setSelectedKeys}
+          page={page}
+          setPage={setPage}
+          blocked={blocked}
+          clientId={clientId}
+          wide={Boolean(wide)}
+        />
         <Card
           size="small"
           title="Выдача"
-          style={{ position: "sticky", top: 16 }}
+          id="issue-review"
+          style={{
+            position: wide ? "sticky" : undefined,
+            top: wide ? 16 : undefined,
+            marginBottom: wide || !selectedOrders.length ? 0 : 96,
+          }}
           actions={[
             <Space
               key="actions"
@@ -366,7 +346,7 @@ export function OrderIssuePage() {
               {canPay && hasSelectedDebt ? (
                 <Button
                   block
-                  loading={payAny.isPending}
+                  disabled={blocked || Boolean(pendingReview)}
                   onClick={() => {
                     payForm.setFieldsValue({ method: "cash" });
                     setPayOpen(true);
@@ -379,8 +359,8 @@ export function OrderIssuePage() {
                 type="primary"
                 block
                 disabled={!canConfirmIssue}
-                loading={bulkTransition.isPending}
-                onClick={() => void issueSelected()}
+                loading={busy && !payOpen}
+                onClick={() => void checked(issueSelected)}
               >
                 Выдать{selectedOrders.length > 0 ? ` (${selectedOrders.length})` : ""}
               </Button>
@@ -411,10 +391,15 @@ export function OrderIssuePage() {
 
             {selectedOrders.length > 0 ? (
               <Typography.Paragraph type="secondary" style={{ marginBottom: 0, fontSize: 12 }}>
-                {selectedOrders.map((row) => row.number).join(", ")}
+                {selectedOrders.map((row) => (
+                  <span key={row.id}>
+                    {row.number} · {row.client_name} · долг {formatMoney(row.debt)}
+                    <br />
+                  </span>
+                ))}
               </Typography.Paragraph>
             ) : (
-              <Alert type="info" showIcon message="Отметьте заказы в таблице слева" />
+              <Alert type="info" showIcon message="Отметьте заказы в таблице" />
             )}
 
             {hasSelectedDebt ? (
@@ -422,7 +407,7 @@ export function OrderIssuePage() {
                 type="warning"
                 showIcon
                 message={`Долг по ${selectedWithDebt.length} заказ(ам)`}
-                description="Обычная выдача заблокирована (BR-17). Погасите долг или выдайте с долгом (admin)."
+                description="Погасите долг. Выдачу с долгом может разрешить администратор."
               />
             ) : null}
 
@@ -430,11 +415,15 @@ export function OrderIssuePage() {
               <Space direction="vertical" size="small" style={{ width: "100%" }}>
                 <Space>
                   <Switch
+                    aria-label="Выдать с долгом"
                     checked={issuedWithDebt}
-                    onChange={setIssuedWithDebt}
-                    disabled={!hasSelectedDebt}
+                    onChange={(value) => {
+                      setIssuedWithDebt(value);
+                      setComment("");
+                    }}
+                    disabled={blocked || !hasSelectedDebt}
                   />
-                  <span>Выдать с долгом (BR-17)</span>
+                  <span>Выдать с долгом</span>
                 </Space>
                 {issuedWithDebt ? (
                   <Alert
@@ -453,6 +442,7 @@ export function OrderIssuePage() {
               <Input.TextArea
                 rows={3}
                 placeholder={issuedWithDebt ? "Обязателен при выдаче с долгом" : "Необязательно"}
+                disabled={busy}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
               />
@@ -468,15 +458,26 @@ export function OrderIssuePage() {
         </Card>
       </div>
 
+      {!wide && selectedOrders.length > 0 && (
+        <Card size="small" style={{ position: "fixed", bottom: 0, left: 8, right: 8, zIndex: 10 }}>
+          <Button block onClick={() => document.getElementById("issue-review")?.scrollIntoView()}>
+            Проверить ({selectedOrders.length}) · долг {formatMoney(selectedDebt)}
+          </Button>
+        </Card>
+      )}
       <Modal
         title="Оплатить долг выбранных"
         open={payOpen}
+        maskClosable={!busy}
+        closable={!busy}
+        cancelButtonProps={{ disabled: busy }}
         onCancel={() => {
           setPayOpen(false);
           payForm.resetFields();
         }}
         onOk={() => payForm.submit()}
-        confirmLoading={payAny.isPending}
+        confirmLoading={busy}
+        okButtonProps={{ disabled: blocked }}
         destroyOnHidden
         okText="Принять оплату"
         cancelText="Отмена"
@@ -484,39 +485,13 @@ export function OrderIssuePage() {
         <Typography.Paragraph type="secondary">
           Будет принята финальная оплата по каждому выбранному заказу с долгом. Итого:{" "}
           <Typography.Text strong>{formatMoney(selectedDebt)}</Typography.Text>. Сверх суммы сервер
-          отклонит (BR-31).
+          отклонит.
         </Typography.Paragraph>
         <Form<PayFormValues>
           form={payForm}
           layout="vertical"
           initialValues={{ method: "cash" }}
-          onFinish={async (values) => {
-            try {
-              for (const order of selectedWithDebt) {
-                await payAny.mutateAsync({
-                  orderId: order.id,
-                  amount: order.debt,
-                  method: values.method,
-                  kind: "final",
-                  comment: "Оплата при выдаче",
-                });
-              }
-              notification.success({
-                message:
-                  selectedWithDebt.length === 1
-                    ? "Оплата принята"
-                    : `Оплачено заказов: ${selectedWithDebt.length}`,
-              });
-              setPayOpen(false);
-              payForm.resetFields();
-              setIssuedWithDebt(false);
-            } catch (error) {
-              applyApiFieldErrors(payForm, error);
-              notification.error({
-                message: getApiErrorDetail(error, "Не удалось принять оплату"),
-              });
-            }
-          }}
+          onFinish={(values) => paySelected(values.method)}
         >
           <Form.Item
             name="method"

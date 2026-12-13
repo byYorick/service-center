@@ -57,6 +57,7 @@ try {
   const requirement = await post(base, { part: fixture.part, quantity: "3" });
   const path = base + `${requirement.id}/`;
   await page.goto(origin + `/orders/${order.id}`);
+  await page.getByRole("tab", { name: "Работы и детали" }).click();
   await page.getByRole("button", { name: "Резерв", exact: true }).click();
   const reserveDialog = page.getByRole("dialog", { name: "Зарезервировать" });
   const address = reserveDialog.getByLabel("Адрес источника");
@@ -94,6 +95,7 @@ try {
   await tech.getByRole("button", { name: "Войти", exact: true }).click();
   await tech.waitForURL(origin + "/");
   await tech.goto(origin + `/orders/${order.id}`);
+  await tech.getByRole("tab", { name: "Работы и детали" }).click();
   await tech.getByText("В резерве 3", { exact: true }).waitFor();
   assert.equal(await tech.getByRole("button", { name: "Выдать в ремонт", exact: true }).count(), 0);
   await tech.close();

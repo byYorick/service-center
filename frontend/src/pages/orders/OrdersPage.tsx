@@ -1,3 +1,5 @@
+import { useRestoreOrders } from "./useRestoreOrders";
+import { OrderLink } from "./OrderLink";
 import { PlusOutlined } from "@ant-design/icons";
 import { Button, Input, Segmented, Select, Space, Tag, Typography } from "antd";
 import dayjs from "dayjs";
@@ -25,6 +27,8 @@ const HISTORY_FILTERS = {
 const FILTER_KEYS = [
   "status",
   "status_group",
+  "urgency",
+  "issued_with_debt",
   "technician",
   "client",
   "overdue",
@@ -62,6 +66,8 @@ export function OrdersPage() {
   const listParams = isTechnician ? { ...apiParams, technician: me?.id } : apiParams;
   const boardParams = {
     status: listParams.status,
+    urgency: listParams.urgency,
+    issued_with_debt: listParams.issued_with_debt,
     status_group: listParams.status_group,
     technician: listParams.technician,
     client: listParams.client,
@@ -79,6 +85,7 @@ export function OrdersPage() {
   const listQuery = useOrders(listParams, { enabled: view === "table" });
   const boardQuery = useOrderBoard(boardParams, { enabled: view === "board" });
 
+  useRestoreOrders(view === "board" ? boardQuery.isSuccess : listQuery.isSuccess);
   const techniciansQuery = useTechnicians({ enabled: !isTechnician });
   const technicians = techniciansQuery.data ?? [];
 
@@ -130,6 +137,24 @@ export function OrdersPage() {
         options={[{ value: "open", label: "В работе" }]}
         onChange={(value) => setFilter("status_group", value)}
       />
+      <Select
+        allowClear
+        placeholder="Срочность"
+        style={{ width: 155 }}
+        value={params.filters.urgency}
+        options={Object.entries(ORDER_URGENCY_LABELS).map(([value, label]) => ({ value, label }))}
+        onChange={(value) => setFilter("urgency", value)}
+      />
+      {role === "admin" && (
+        <Select
+          allowClear
+          placeholder="Выдача с долгом"
+          style={{ width: 190 }}
+          value={params.filters.issued_with_debt}
+          options={[{ value: "true", label: "Выданы с долгом" }]}
+          onChange={(value) => setFilter("issued_with_debt", value)}
+        />
+      )}
       {!isTechnician ? (
         <Select
           allowClear
@@ -224,7 +249,9 @@ export function OrdersPage() {
               title: "Номер",
               dataIndex: "number",
               sorter: true,
-              render: (number: string, record) => <Link to={`/orders/${record.id}`}>{number}</Link>,
+              render: (number: string, record) => (
+                <OrderLink to={`/orders/${record.id}`}>{number}</OrderLink>
+              ),
             },
             {
               title: "Статус",

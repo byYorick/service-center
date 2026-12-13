@@ -88,6 +88,7 @@ try {
   }
 
   async function expectPdf(button, type, id) {
+    await page.getByRole("button", { name: "Печать", exact: true }).click();
     const [response] = await Promise.all([
       responseFor(`/documents/${type}/${id}.pdf`, "GET"),
       page.getByRole("button").filter({ hasText: button }).click(),

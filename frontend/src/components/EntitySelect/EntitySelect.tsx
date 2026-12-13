@@ -8,6 +8,7 @@ import {
 
 type EntitySelectProps = {
   id?: string;
+  autoFocus?: boolean;
   entity: EntitySearchKind;
   value?: number | null;
   onChange?: (value: number | null) => void;
@@ -25,6 +26,7 @@ type EntitySelectProps = {
  */
 export function EntitySelect({
   id,
+  autoFocus,
   entity,
   value,
   onChange,
@@ -57,6 +59,7 @@ export function EntitySelect({
   return (
     <Select
       id={id}
+      autoFocus={autoFocus}
       showSearch
       filterOption={false}
       allowClear={allowClear}

@@ -92,7 +92,7 @@ function PartLotsExpand({
         row.placements
           .map((p) => {
             const ownerLabel = p.owner_name ?? "сервис";
-            return `${p.warehouse_name}: ${formatQuantity(p.quantity)} (${ownerLabel})`;
+            return `${p.warehouse_name} · ${formatQuantity(p.quantity)} (${ownerLabel})`;
           })
           .join("; ") || "—",
     },
@@ -100,6 +100,7 @@ function PartLotsExpand({
 
   return (
     <Table<PartLot>
+      scroll={{ x: "max-content" }}
       size="small"
       rowKey="id"
       loading={lotsQuery.isFetching}
@@ -125,24 +126,32 @@ export function StockPage() {
   const warehousesQuery = useWarehouses({ page_size: 200, is_active: true });
 
   const columns: ColumnsType<StockRow> = [
-    { title: "Артикул", dataIndex: "article", key: "article", sorter: true },
+    {
+      title: "Артикул",
+      fixed: "left",
+      width: 120,
+      ellipsis: true,
+      dataIndex: "article",
+      key: "article",
+      sorter: true,
+    },
     { title: "Наименование", dataIndex: "name", key: "name", sorter: true },
+    {
+      title: "Свободно своё",
+      dataIndex: "available_quantity",
+      key: "available_quantity",
+      render: (v: string) => <Typography.Text strong>{formatQuantity(v)}</Typography.Text>,
+    },
+    {
+      title: "В резерве",
+      dataIndex: "reserved_quantity",
+      render: (v: string) => formatQuantity(v),
+    },
     { title: "Ед.", dataIndex: "unit", key: "unit", width: 72 },
     {
       title: "Физически",
       dataIndex: "quantity",
       key: "quantity",
-      render: (v: string) => formatQuantity(v),
-    },
-    {
-      title: "Свободно своё",
-      dataIndex: "available_quantity",
-      key: "available_quantity",
-      render: (v: string) => formatQuantity(v),
-    },
-    {
-      title: "В резерве",
-      dataIndex: "reserved_quantity",
       render: (v: string) => formatQuantity(v),
     },
     {

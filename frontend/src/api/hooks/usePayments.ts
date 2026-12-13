@@ -15,7 +15,8 @@ async function invalidateOrderPayments(
   orderId: number,
 ) {
   await queryClient.invalidateQueries({ queryKey: keys.orders.detail(orderId) });
-  await queryClient.invalidateQueries({ queryKey: keys.orders.all });
+  await queryClient.invalidateQueries({ queryKey: keys.orders.lists });
+  await queryClient.invalidateQueries({ queryKey: keys.orders.boards });
   await queryClient.invalidateQueries({ queryKey: keys.orders.paymentsAll(orderId) });
   await queryClient.invalidateQueries({ queryKey: keys.cash.all });
   await queryClient.invalidateQueries({ queryKey: keys.reports.all });

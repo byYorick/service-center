@@ -28,3 +28,8 @@ export function getApiFieldErrors(error: unknown): Record<string, string[]> {
   const body = error.response?.data as ApiErrorBody | undefined;
   return body?.fields ?? {};
 }
+
+export function isRequestRejected(error: unknown): boolean {
+  const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+  return status !== undefined && status >= 400 && status < 500 && status !== 408;
+}

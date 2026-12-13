@@ -1,3 +1,4 @@
+import { DocumentLayout } from "@/components/DocumentLayout";
 import {
   Alert,
   Button,
@@ -10,7 +11,6 @@ import {
   Popconfirm,
   Radio,
   Row,
-  Select,
   Space,
   Spin,
   Table,
@@ -20,7 +20,6 @@ import {
 import { notification } from "@/shared/feedback";
 import type { InputRef } from "antd/es/input";
 import type { ColumnsType } from "antd/es/table";
-import Decimal from "decimal.js";
 import dayjs from "dayjs";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -39,14 +38,7 @@ import {
   useVoidSale,
 } from "@/api/hooks/useSales";
 import { useWarehouses } from "@/api/hooks/useWarehouses";
-import type {
-  LotCondition,
-  PaymentMethod,
-  Sale,
-  SaleItem,
-  SaleReturnBrief,
-  SaleStatus,
-} from "@/api/types";
+import type { LotCondition, PaymentMethod, SaleItem, SaleStatus } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
 import { EntitySelect } from "@/components/EntitySelect";
 import { LotPicker, type LotAllocation } from "@/components/LotPicker";
@@ -57,7 +49,6 @@ import {
   LOT_CONDITION_LABELS,
   PAYMENT_KIND_LABELS,
   PAYMENT_METHOD_LABELS,
-  PAYMENT_METHOD_OPTIONS,
   SALE_STATUS_LABELS,
 } from "@/shared/labels";
 import { formatMoney } from "@/shared/money";
@@ -70,7 +61,9 @@ import {
   PERM_VOID_DOCUMENT,
 } from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
-
+import { isPositiveQuantity } from "./saleQuantity";
+import { SaleTotals } from "./SaleTotals";
+import { SaleReturnModal } from "./SaleReturnModal";
 type HeaderFormValues = {
   client?: number | null;
   date?: string;
@@ -84,8 +77,6 @@ type AddFormValues = {
   price?: string;
 };
 
-type ReturnQtyMap = Record<number, string>;
-
 function statusColor(status: SaleStatus): string {
   switch (status) {
     case "posted":
@@ -95,216 +86,6 @@ function statusColor(status: SaleStatus): string {
     default:
       return "processing";
   }
-}
-
-function isPositiveQuantity(value: string): boolean {
-  try {
-    return new Decimal(value || "0").greaterThan(0);
-  } catch {
-    return false;
-  }
-}
-
-function remainingReturnQty(item: SaleItem, returns: SaleReturnBrief[]): string {
-  let returned = new Decimal(0);
-  for (const saleReturn of returns) {
-    for (const row of saleReturn.items) {
-      if (row.sale_item === item.id) {
-        try {
-          returned = returned.plus(row.quantity);
-        } catch {
-          // ignore
-        }
-      }
-    }
-  }
-  try {
-    return new Decimal(item.quantity).minus(returned).toFixed();
-  } catch {
-    return item.quantity;
-  }
-}
-
-function TotalsPanel({
-  sale,
-  canViewCost,
-  paymentMethod,
-  onPaymentMethodChange,
-  showPayment,
-}: {
-  sale: Sale;
-  canViewCost: boolean;
-  paymentMethod: PaymentMethod;
-  onPaymentMethodChange: (method: PaymentMethod) => void;
-  showPayment: boolean;
-}) {
-  return (
-    <Card title="Итоги" size="small">
-      <Descriptions column={1} size="small">
-        <Descriptions.Item label="Позиций">{sale.items.length}</Descriptions.Item>
-        {sale.items_total != null ? (
-          <Descriptions.Item label="Сумма позиций">
-            {formatMoney(sale.items_total)}
-          </Descriptions.Item>
-        ) : null}
-        <Descriptions.Item label="Скидка">{formatMoney(sale.discount)}</Descriptions.Item>
-        <Descriptions.Item label="К оплате">
-          <Typography.Text strong style={{ fontSize: 18 }}>
-            {formatMoney(sale.total)}
-          </Typography.Text>
-        </Descriptions.Item>
-        {canViewCost ? (
-          <>
-            <Descriptions.Item label="Себестоимость">
-              {sale.cost_total != null ? formatMoney(sale.cost_total) : "—"}
-            </Descriptions.Item>
-            <Descriptions.Item label="Маржа">
-              {sale.margin != null ? formatMoney(sale.margin) : "—"}
-            </Descriptions.Item>
-          </>
-        ) : null}
-        {sale.paid != null ? (
-          <Descriptions.Item label="Оплачено">{formatMoney(sale.paid)}</Descriptions.Item>
-        ) : null}
-        {sale.refunded != null ? (
-          <Descriptions.Item label="Возвращено">{formatMoney(sale.refunded)}</Descriptions.Item>
-        ) : null}
-      </Descriptions>
-      {showPayment ? (
-        <Form.Item label="Способ оплаты" style={{ marginTop: 12, marginBottom: 0 }}>
-          <Select
-            value={paymentMethod}
-            options={PAYMENT_METHOD_OPTIONS}
-            onChange={onPaymentMethodChange}
-            style={{ width: "100%" }}
-          />
-        </Form.Item>
-      ) : null}
-    </Card>
-  );
-}
-
-function SaleReturnModal({
-  open,
-  sale,
-  loading,
-  onCancel,
-  onSubmit,
-}: {
-  open: boolean;
-  sale: Sale;
-  loading: boolean;
-  onCancel: () => void;
-  onSubmit: (payload: {
-    items: { sale_item: number; quantity: string }[];
-    method: PaymentMethod;
-    comment?: string;
-  }) => Promise<void>;
-}) {
-  const [method, setMethod] = useState<PaymentMethod>("cash");
-  const [comment, setComment] = useState("");
-  const [qtyMap, setQtyMap] = useState<ReturnQtyMap>({});
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const next: ReturnQtyMap = {};
-    for (const item of sale.items) {
-      const remaining = remainingReturnQty(item, sale.returns);
-      if (isPositiveQuantity(remaining)) {
-        next[item.id] = remaining;
-      }
-    }
-    setQtyMap(next);
-    setMethod("cash");
-    setComment("");
-  }, [open, sale]);
-
-  const rows = sale.items
-    .map((item) => {
-      const remaining = remainingReturnQty(item, sale.returns);
-      return { item, remaining };
-    })
-    .filter((row) => isPositiveQuantity(row.remaining));
-
-  return (
-    <Modal
-      title="Возврат от покупателя"
-      open={open}
-      onCancel={onCancel}
-      onOk={() => {
-        const items = Object.entries(qtyMap)
-          .filter(([, qty]) => isPositiveQuantity(qty))
-          .map(([saleItemId, quantity]) => ({
-            sale_item: Number(saleItemId),
-            quantity,
-          }));
-        if (items.length === 0) {
-          notification.error({ message: "Укажите количество хотя бы по одной позиции" });
-          return;
-        }
-        void onSubmit({
-          items,
-          method,
-          comment: comment.trim() || undefined,
-        });
-      }}
-      confirmLoading={loading}
-      okText="Оформить возврат"
-      destroyOnHidden
-      width={720}
-    >
-      <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-          Деньги вернутся из кассы, партии — с исходной себестоимостью (BR-36).
-        </Typography.Paragraph>
-        <Table
-          size="small"
-          rowKey={(row) => row.item.id}
-          pagination={false}
-          dataSource={rows}
-          locale={{ emptyText: "Нечего возвращать" }}
-          columns={[
-            {
-              title: "Позиция",
-              key: "name",
-              render: (_, row) =>
-                `${row.item.part_article} · ${row.item.part_name} · ${row.item.lot_barcode}`,
-            },
-            {
-              title: "Доступно",
-              key: "remaining",
-              width: 100,
-              render: (_, row) => formatQuantity(row.remaining),
-            },
-            {
-              title: "Вернуть",
-              key: "qty",
-              width: 120,
-              render: (_, row) => (
-                <Input
-                  value={qtyMap[row.item.id] ?? ""}
-                  onChange={(e) =>
-                    setQtyMap((prev) => ({ ...prev, [row.item.id]: e.target.value }))
-                  }
-                />
-              ),
-            },
-          ]}
-        />
-        <Form.Item label="Способ возврата" style={{ marginBottom: 0 }}>
-          <Select value={method} options={PAYMENT_METHOD_OPTIONS} onChange={setMethod} />
-        </Form.Item>
-        <Input.TextArea
-          rows={2}
-          placeholder="Комментарий (необязательно)"
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-        />
-      </Space>
-    </Modal>
-  );
 }
 
 function ExistingSalePage({ saleId }: { saleId: number }) {
@@ -635,69 +416,70 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
         </Space>
 
         {sale ? (
-          <Row gutter={16}>
-            <Col xs={24} lg={16}>
-              {isDraft && canChange ? (
-                <Form form={headerForm} layout="vertical">
-                  <Row gutter={16}>
-                    <Col xs={24} md={12}>
-                      <Form.Item name="client" label="Клиент (необязательно)">
-                        <EntitySelect entity="client" allowClear />
-                      </Form.Item>
-                    </Col>
-                    <Col xs={24} md={6}>
-                      <Form.Item name="date" label="Дата">
-                        <Input type="date" />
-                      </Form.Item>
-                    </Col>
-                    <Col xs={24} md={6}>
-                      <Form.Item name="discount" label="Скидка">
-                        <Input placeholder="0.00" />
-                      </Form.Item>
-                    </Col>
-                    <Col span={24}>
-                      <Form.Item name="comment" label="Комментарий">
-                        <Input.TextArea rows={2} />
-                      </Form.Item>
-                    </Col>
-                  </Row>
-                </Form>
-              ) : (
-                <Descriptions bordered size="small" column={{ xs: 1, md: 2 }}>
-                  <Descriptions.Item label="Клиент">
-                    {sale.client_name || "Розница"}
+          <DocumentLayout
+            summary={
+              <>
+                <SaleTotals
+                  sale={sale}
+                  canViewCost={canViewCost}
+                  paymentMethod={paymentMethod}
+                  onPaymentMethodChange={setPaymentMethod}
+                  showPayment={Boolean(isDraft && canChange)}
+                />
+              </>
+            }
+          >
+            {isDraft && canChange ? (
+              <Form form={headerForm} layout="vertical">
+                <Row gutter={16}>
+                  <Col xs={24} md={12}>
+                    <Form.Item name="client" label="Клиент (необязательно)">
+                      <EntitySelect entity="client" allowClear />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} md={6}>
+                    <Form.Item name="date" label="Дата">
+                      <Input type="date" />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} md={6}>
+                    <Form.Item name="discount" label="Скидка">
+                      <Input placeholder="0.00" />
+                    </Form.Item>
+                  </Col>
+                  <Col span={24}>
+                    <Form.Item name="comment" label="Комментарий">
+                      <Input.TextArea rows={2} />
+                    </Form.Item>
+                  </Col>
+                </Row>
+              </Form>
+            ) : (
+              <Descriptions bordered size="small" column={{ xs: 1, md: 2 }}>
+                <Descriptions.Item label="Клиент">
+                  {sale.client_name || "Розница"}
+                </Descriptions.Item>
+                <Descriptions.Item label="Дата">
+                  {dayjs(sale.date).format("DD.MM.YYYY")}
+                </Descriptions.Item>
+                <Descriptions.Item label="Скидка">{formatMoney(sale.discount)}</Descriptions.Item>
+                <Descriptions.Item label="Сотрудник">{sale.created_by_name}</Descriptions.Item>
+                {sale.posted_at ? (
+                  <Descriptions.Item label="Проведена">
+                    {dayjs(sale.posted_at).format("DD.MM.YYYY HH:mm")}
                   </Descriptions.Item>
-                  <Descriptions.Item label="Дата">
-                    {dayjs(sale.date).format("DD.MM.YYYY")}
+                ) : null}
+                {sale.voided_at ? (
+                  <Descriptions.Item label="Отменена">
+                    {dayjs(sale.voided_at).format("DD.MM.YYYY HH:mm")}
                   </Descriptions.Item>
-                  <Descriptions.Item label="Скидка">{formatMoney(sale.discount)}</Descriptions.Item>
-                  <Descriptions.Item label="Сотрудник">{sale.created_by_name}</Descriptions.Item>
-                  {sale.posted_at ? (
-                    <Descriptions.Item label="Проведена">
-                      {dayjs(sale.posted_at).format("DD.MM.YYYY HH:mm")}
-                    </Descriptions.Item>
-                  ) : null}
-                  {sale.voided_at ? (
-                    <Descriptions.Item label="Отменена">
-                      {dayjs(sale.voided_at).format("DD.MM.YYYY HH:mm")}
-                    </Descriptions.Item>
-                  ) : null}
-                  <Descriptions.Item label="Комментарий" span={2}>
-                    {sale.comment || "—"}
-                  </Descriptions.Item>
-                </Descriptions>
-              )}
-            </Col>
-            <Col xs={24} lg={8}>
-              <TotalsPanel
-                sale={sale}
-                canViewCost={canViewCost}
-                paymentMethod={paymentMethod}
-                onPaymentMethodChange={setPaymentMethod}
-                showPayment={Boolean(isDraft && canChange)}
-              />
-            </Col>
-          </Row>
+                ) : null}
+                <Descriptions.Item label="Комментарий" span={2}>
+                  {sale.comment || "—"}
+                </Descriptions.Item>
+              </Descriptions>
+            )}
+          </DocumentLayout>
         ) : null}
 
         <Space wrap>
@@ -839,6 +621,7 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
         ) : null}
 
         <Table
+          scroll={{ x: "max-content" }}
           rowKey="id"
           size="middle"
           pagination={false}
@@ -851,6 +634,7 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
         {sale && sale.payments.length > 0 ? (
           <Card size="small" title="Оплаты">
             <Table
+              scroll={{ x: "max-content" }}
               rowKey="id"
               size="small"
               pagination={false}
@@ -885,6 +669,7 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
         {sale && sale.returns.length > 0 ? (
           <Card size="small" title="Возвраты">
             <Table
+              scroll={{ x: "max-content" }}
               rowKey="id"
               size="small"
               pagination={false}

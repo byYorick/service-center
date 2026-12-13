@@ -50,9 +50,10 @@ async function invalidateOrderLoaners(
   await queryClient.invalidateQueries({ queryKey: keys.lots.all });
 }
 
-export function useLoanerItems(params?: ListQueryParams) {
+export function useLoanerItems(params?: ListQueryParams, enabled = true) {
   return useQuery({
     queryKey: keys.loanerItems.list(params),
+    enabled,
     queryFn: async (): Promise<PaginatedLoanerItemList> => {
       const { data } = await apiClient.get<PaginatedLoanerItemList>("/loaner-items/", {
         params: toSearchParams(params),

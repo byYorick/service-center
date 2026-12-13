@@ -10414,6 +10414,7 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -10426,6 +10427,7 @@ export interface operations {
                 status?: string;
                 status_group?: string;
                 technician?: number;
+                urgency?: string;
             };
             header?: never;
             path?: never;
@@ -11209,6 +11211,7 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -11221,6 +11224,7 @@ export interface operations {
                 status?: string;
                 status_group?: string;
                 technician?: number;
+                urgency?: string;
             };
             header?: never;
             path: {
@@ -11253,6 +11257,7 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -11265,6 +11270,7 @@ export interface operations {
                 status?: string;
                 status_group?: string;
                 technician?: number;
+                urgency?: string;
             };
             header?: never;
             path: {
@@ -11353,6 +11359,7 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -11365,6 +11372,7 @@ export interface operations {
                 status?: string;
                 status_group?: string;
                 technician?: number;
+                urgency?: string;
             };
             header?: never;
             path: {
@@ -11397,6 +11405,7 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -11409,6 +11418,7 @@ export interface operations {
                 status?: string;
                 status_group?: string;
                 technician?: number;
+                urgency?: string;
             };
             header?: never;
             path: {
@@ -11498,6 +11508,7 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -11510,6 +11521,7 @@ export interface operations {
                 status?: string;
                 status_group?: string;
                 technician?: number;
+                urgency?: string;
             };
             header?: never;
             path: {
@@ -11626,6 +11638,7 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -11638,6 +11651,7 @@ export interface operations {
                 status?: string;
                 status_group?: string;
                 technician?: number;
+                urgency?: string;
             };
             header?: never;
             path: {
@@ -11764,6 +11778,7 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -11774,6 +11789,7 @@ export interface operations {
                 status?: string;
                 status_group?: string;
                 technician?: number;
+                urgency?: string;
             };
             header?: never;
             path?: never;
@@ -11803,6 +11819,7 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -11811,6 +11828,7 @@ export interface operations {
                 status?: string;
                 status_group?: string;
                 technician?: number;
+                urgency?: string;
             };
             header?: never;
             path?: never;

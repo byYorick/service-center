@@ -1,3 +1,4 @@
+import { DocumentLayout } from "@/components/DocumentLayout";
 import {
   Alert,
   Button,
@@ -8,9 +9,7 @@ import {
   Input,
   Modal,
   Popconfirm,
-  Radio,
   Row,
-  Select,
   Space,
   Spin,
   Switch,
@@ -26,11 +25,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { offerDocumentPrint, useOpenDocument } from "@/api/hooks/useDocuments";
-import { useLoanerItems } from "@/api/hooks/useLoaners";
-import { useLots } from "@/api/hooks/useLots";
 import {
   useAddTeardownItem,
-  useCreateTeardown,
   useDeleteTeardown,
   useDeleteTeardownItem,
   usePostTeardown,
@@ -47,13 +43,11 @@ import {
 import { useAuth } from "@/auth/useAuth";
 import { EntitySelect } from "@/components/EntitySelect";
 import { PrintDocumentButton } from "@/components/PrintDocumentButton";
-import { RoleGate } from "@/components/RoleGate";
 import { applyApiFieldErrors } from "@/shared/form";
 import { formatMoney } from "@/shared/money";
 import { PERM_VIEW_COST, PERM_VOID_DOCUMENT } from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
-
-const PERM_ADD_TEARDOWN = "trade.add_teardown";
+import { NewTeardownPage } from "./NewTeardownPage";
 const PERM_CHANGE_TEARDOWN = "trade.change_teardown";
 const PERM_DELETE_TEARDOWN = "trade.delete_teardown";
 
@@ -61,16 +55,6 @@ const TEARDOWN_STATUS_LABELS: Record<TeardownStatus, string> = {
   draft: "Черновик",
   posted: "Проведена",
   voided: "Отменена",
-};
-
-type SourceKind = "lot" | "loaner";
-
-type CreateFormValues = {
-  source_kind: SourceKind;
-  source_lot?: number;
-  source_loaner_item?: number;
-  date?: string;
-  comment?: string;
 };
 
 type HeaderFormValues = {
@@ -144,142 +128,6 @@ function TotalsPanel({
         Распределение себестоимости — с сервера (allocation-preview), без пересчёта в браузере.
       </Typography.Paragraph>
     </Card>
-  );
-}
-
-function NewTeardownPage() {
-  const navigate = useNavigate();
-  const createTeardown = useCreateTeardown();
-  const [form] = Form.useForm<CreateFormValues>();
-  const sourceKind = Form.useWatch("source_kind", form) as SourceKind | undefined;
-
-  const [lotSearch, setLotSearch] = useState("");
-  const lotsQuery = useLots(
-    { search: lotSearch || undefined, page_size: 30 },
-    sourceKind === "lot",
-  );
-  const loanersQuery = useLoanerItems({ page_size: 100 });
-
-  const loanerOptions = useMemo(() => {
-    return (loanersQuery.data?.results ?? [])
-      .filter((item) => item.state === "in_fund" || item.state === "repairing")
-      .map((item) => ({
-        value: item.id,
-        label: `${item.inventory_no} — ${item.part_article} ${item.part_name}`.trim(),
-      }));
-  }, [loanersQuery.data]);
-
-  const onCreate = async () => {
-    try {
-      const values = await form.validateFields();
-      const payload =
-        values.source_kind === "lot"
-          ? {
-              source_lot: values.source_lot,
-              source_loaner_item: null,
-              date: values.date || undefined,
-              comment: values.comment || "",
-            }
-          : {
-              source_lot: null,
-              source_loaner_item: values.source_loaner_item,
-              date: values.date || undefined,
-              comment: values.comment || "",
-            };
-      const created = await createTeardown.mutateAsync(payload);
-      notification.success({ message: "Черновик разборки создан" });
-      navigate(`/teardowns/${created.id}`, { replace: true });
-    } catch (error) {
-      if (!applyApiFieldErrors(form, error)) {
-        notification.error({
-          message: getApiErrorDetail(error, "Не удалось создать разборку"),
-        });
-      }
-    }
-  };
-
-  return (
-    <Space direction="vertical" size="large" style={{ width: "100%" }}>
-      <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
-        <Typography.Title level={3} style={{ margin: 0 }}>
-          Новая разборка
-        </Typography.Title>
-        <Link to="/teardowns">← К списку</Link>
-      </Space>
-
-      <Form
-        form={form}
-        layout="vertical"
-        style={{ maxWidth: 640 }}
-        initialValues={{
-          source_kind: "lot",
-          date: dayjs().format("YYYY-MM-DD"),
-        }}
-      >
-        <Form.Item name="source_kind" label="Тип донора" rules={[{ required: true }]}>
-          <Radio.Group
-            options={[
-              { value: "lot", label: "Партия на складе" },
-              { value: "loaner", label: "Подменная единица" },
-            ]}
-            onChange={() => {
-              form.setFieldsValue({
-                source_lot: undefined,
-                source_loaner_item: undefined,
-              });
-            }}
-          />
-        </Form.Item>
-
-        {sourceKind === "lot" ? (
-          <Form.Item
-            name="source_lot"
-            label="Партия-донор"
-            rules={[{ required: true, message: "Выберите партию" }]}
-          >
-            <Select
-              showSearch
-              filterOption={false}
-              placeholder="Поиск по штрихкоду или номенклатуре"
-              loading={lotsQuery.isFetching}
-              onSearch={setLotSearch}
-              options={(lotsQuery.data?.results ?? []).map((lot) => ({
-                value: lot.id,
-                label:
-                  `${lot.barcode || `#${lot.id}`} — ${lot.part_article ?? ""} ${lot.part_name ?? ""} · ост. ${formatQuantity(lot.balance)}`.trim(),
-              }))}
-            />
-          </Form.Item>
-        ) : (
-          <Form.Item
-            name="source_loaner_item"
-            label="Подменная единица"
-            rules={[{ required: true, message: "Выберите единицу" }]}
-          >
-            <Select
-              showSearch
-              optionFilterProp="label"
-              placeholder="В фонде или на восстановлении"
-              loading={loanersQuery.isFetching}
-              options={loanerOptions}
-            />
-          </Form.Item>
-        )}
-
-        <Form.Item name="date" label="Дата">
-          <Input type="date" />
-        </Form.Item>
-        <Form.Item name="comment" label="Комментарий">
-          <Input.TextArea rows={2} />
-        </Form.Item>
-      </Form>
-
-      <RoleGate permission={PERM_ADD_TEARDOWN}>
-        <Button type="primary" loading={createTeardown.isPending} onClick={() => void onCreate()}>
-          Создать черновик
-        </Button>
-      </RoleGate>
-    </Space>
   );
 }
 
@@ -655,59 +503,60 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
         </Space>
 
         {teardown ? (
-          <Row gutter={16}>
-            <Col xs={24} lg={16}>
-              {isDraft && canChange ? (
-                <Form form={headerForm} layout="vertical">
-                  <Row gutter={16}>
-                    <Col xs={24} md={12}>
-                      <Form.Item label="Донор">
-                        <Typography.Text>{sourceDescription}</Typography.Text>
-                      </Form.Item>
-                    </Col>
-                    <Col xs={24} md={12}>
-                      <Form.Item name="date" label="Дата">
-                        <Input type="date" />
-                      </Form.Item>
-                    </Col>
-                    <Col span={24}>
-                      <Form.Item name="comment" label="Комментарий">
-                        <Input.TextArea rows={2} />
-                      </Form.Item>
-                    </Col>
-                  </Row>
-                </Form>
-              ) : (
-                <Descriptions bordered size="small" column={{ xs: 1, md: 2 }}>
-                  <Descriptions.Item label="Донор">{sourceDescription}</Descriptions.Item>
-                  <Descriptions.Item label="Дата">
-                    {dayjs(teardown.date).format("DD.MM.YYYY")}
+          <DocumentLayout
+            summary={
+              <>
+                <TotalsPanel
+                  teardown={teardown}
+                  canViewCost={canViewCost}
+                  previewSourceCost={previewQuery.data?.source_cost}
+                />
+              </>
+            }
+          >
+            {isDraft && canChange ? (
+              <Form form={headerForm} layout="vertical">
+                <Row gutter={16}>
+                  <Col xs={24} md={12}>
+                    <Form.Item label="Донор">
+                      <Typography.Text>{sourceDescription}</Typography.Text>
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24} md={12}>
+                    <Form.Item name="date" label="Дата">
+                      <Input type="date" />
+                    </Form.Item>
+                  </Col>
+                  <Col span={24}>
+                    <Form.Item name="comment" label="Комментарий">
+                      <Input.TextArea rows={2} />
+                    </Form.Item>
+                  </Col>
+                </Row>
+              </Form>
+            ) : (
+              <Descriptions bordered size="small" column={{ xs: 1, md: 2 }}>
+                <Descriptions.Item label="Донор">{sourceDescription}</Descriptions.Item>
+                <Descriptions.Item label="Дата">
+                  {dayjs(teardown.date).format("DD.MM.YYYY")}
+                </Descriptions.Item>
+                <Descriptions.Item label="Автор">{teardown.created_by_name}</Descriptions.Item>
+                {teardown.posted_at ? (
+                  <Descriptions.Item label="Проведена">
+                    {dayjs(teardown.posted_at).format("DD.MM.YYYY HH:mm")}
                   </Descriptions.Item>
-                  <Descriptions.Item label="Автор">{teardown.created_by_name}</Descriptions.Item>
-                  {teardown.posted_at ? (
-                    <Descriptions.Item label="Проведена">
-                      {dayjs(teardown.posted_at).format("DD.MM.YYYY HH:mm")}
-                    </Descriptions.Item>
-                  ) : null}
-                  {teardown.voided_at ? (
-                    <Descriptions.Item label="Отменена">
-                      {dayjs(teardown.voided_at).format("DD.MM.YYYY HH:mm")}
-                    </Descriptions.Item>
-                  ) : null}
-                  <Descriptions.Item label="Комментарий" span={2}>
-                    {teardown.comment || "—"}
+                ) : null}
+                {teardown.voided_at ? (
+                  <Descriptions.Item label="Отменена">
+                    {dayjs(teardown.voided_at).format("DD.MM.YYYY HH:mm")}
                   </Descriptions.Item>
-                </Descriptions>
-              )}
-            </Col>
-            <Col xs={24} lg={8}>
-              <TotalsPanel
-                teardown={teardown}
-                canViewCost={canViewCost}
-                previewSourceCost={previewQuery.data?.source_cost}
-              />
-            </Col>
-          </Row>
+                ) : null}
+                <Descriptions.Item label="Комментарий" span={2}>
+                  {teardown.comment || "—"}
+                </Descriptions.Item>
+              </Descriptions>
+            )}
+          </DocumentLayout>
         ) : null}
 
         {previewQuery.isError && previewEnabled ? (
@@ -767,6 +616,7 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
         <div>
           <Typography.Title level={5}>Снятые детали</Typography.Title>
           <Table<TeardownItem>
+            scroll={{ x: "max-content" }}
             size="middle"
             rowKey="id"
             pagination={false}

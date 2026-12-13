@@ -1,9 +1,9 @@
-import { Button, Card, Col, Form, Input, Modal, Row, Select, Space, Typography } from "antd";
-import { notification } from "@/shared/feedback";
+import { Button, Grid, Card, Col, Form, Input, Modal, Row, Select, Space, Typography } from "antd";
+import { modal, notification } from "@/shared/feedback";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useMemo, useState, useRef } from "react";
+import { useNavigate, useBeforeUnload, useBlocker } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { useCreateClient } from "@/api/hooks/useClients";
 import { useClientDevices, useCreateClientDevice } from "@/api/hooks/useDevices";
@@ -51,6 +51,8 @@ const TABLE_COLUMNS =
  */
 export function OrderCreatePage() {
   const navigate = useNavigate();
+  const compact = !Grid.useBreakpoint().lg;
+  const submitted = useRef(false);
   const [form] = Form.useForm<OrderFormValues>();
   const [clientForm] = Form.useForm<ClientWrite>();
   const [deviceForm] = Form.useForm<DeviceWrite>();
@@ -62,6 +64,43 @@ export function OrderCreatePage() {
   const clientId = Form.useWatch("client", form) as number | undefined;
   const clientKind = Form.useWatch("kind", clientForm) as ClientKind | undefined;
 
+  const dirty = () =>
+    !submitted.current && (form.isFieldsTouched() || Boolean(form.getFieldValue("client")));
+  const blocker = useBlocker(({ nextLocation }) => nextLocation.pathname !== "/login" && dirty());
+  useBeforeUnload((event) => {
+    if (dirty()) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  });
+  function changeClient(value: number | null, option?: EntityOption) {
+    const items: IntakeItem[] = form.getFieldValue("items") ?? [];
+    const change = () => {
+      setSelectedClientOption(option ?? null);
+      form.setFieldsValue({
+        client: value ?? undefined,
+        items: [{ defect_declared: "", completeness: "", appearance: "" }],
+      });
+    };
+    if (
+      clientId &&
+      value !== clientId &&
+      (items.length > 1 || items.some((item) => Object.values(item).some(Boolean)))
+    ) {
+      modal.confirm({
+        title: "Сменить клиента?",
+        content: `Заполненные строки оборудования будут удалены. Количество строк — ${items.length}.`,
+        okText: "Сменить и очистить",
+        cancelText: "Отмена",
+        onOk: change,
+      });
+    } else if (clientId !== value) {
+      if (!clientId) {
+        setSelectedClientOption(option ?? null);
+        form.setFieldValue("client", value);
+      } else change();
+    }
+  }
   const createOrders = useCreateOrdersBulk();
   const createClient = useCreateClient();
   const createDevice = useCreateClientDevice(clientId ?? 0);
@@ -92,6 +131,16 @@ export function OrderCreatePage() {
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <OrdersTabs />
+      <Modal
+        open={blocker.state === "blocked"}
+        title="Покинуть приёмку?"
+        okText="Уйти без сохранения"
+        cancelText="Остаться"
+        onCancel={() => blocker.reset?.()}
+        onOk={() => blocker.proceed?.()}
+      >
+        Введённые данные будут потеряны.
+      </Modal>
       <Typography.Title level={3} style={{ margin: 0 }}>
         Приёмка
       </Typography.Title>
@@ -126,6 +175,7 @@ export function OrderCreatePage() {
             };
             try {
               const result = await createOrders.mutateAsync(payload);
+              submitted.current = true;
               const created = result.items;
               if (created.length === 1) {
                 notification.success({ message: `Заказ ${created[0].number} принят` });
@@ -151,33 +201,21 @@ export function OrderCreatePage() {
                 <Space.Compact style={{ width: "100%" }}>
                   <Form.Item
                     name="client"
+                    trigger="onSelectClient"
                     noStyle
                     rules={[{ required: true, message: "Выберите клиента" }]}
                   >
                     <EntitySelect
                       entity="client"
+                      autoFocus
                       placeholder="Поиск по имени или телефону"
                       extraOptions={selectedClientOption ? [selectedClientOption] : undefined}
-                      onChange={(value) => {
-                        if (value == null) {
-                          setSelectedClientOption(null);
-                        }
-                        form.setFieldsValue({
-                          client: value ?? undefined,
-                          items: [
-                            {
-                              device: undefined,
-                              defect_declared: "",
-                              completeness: "",
-                              appearance: "",
-                            },
-                          ],
-                        });
-                      }}
+                      onChange={(value) => changeClient(value)}
                     />
                   </Form.Item>
                   <RoleGate permission={PERM_ADD_CLIENT}>
                     <Button
+                      aria-label="Новый клиент"
                       icon={<PlusOutlined />}
                       onClick={() => {
                         clientForm.setFieldsValue({
@@ -250,7 +288,7 @@ export function OrderCreatePage() {
               <Space direction="vertical" style={{ width: "100%" }} size="small">
                 <div
                   style={{
-                    display: "grid",
+                    display: compact ? "none" : "grid",
                     gridTemplateColumns: TABLE_COLUMNS,
                     gap: 8,
                     padding: "4px 0",
@@ -269,11 +307,12 @@ export function OrderCreatePage() {
                     key={field.key}
                     style={{
                       display: "grid",
-                      gridTemplateColumns: TABLE_COLUMNS,
+                      gridTemplateColumns: compact ? "minmax(0,1fr)" : TABLE_COLUMNS,
                       gap: 8,
                       alignItems: "start",
                     }}
                   >
+                    {compact && <Typography.Text strong>Аппарат {index + 1}</Typography.Text>}
                     <Space.Compact style={{ width: "100%" }}>
                       <Form.Item
                         name={[field.name, "device"]}
@@ -297,6 +336,7 @@ export function OrderCreatePage() {
                       <RoleGate permission={PERM_ADD_DEVICE}>
                         <Button
                           icon={<PlusOutlined />}
+                          aria-label="Новое оборудование"
                           disabled={!clientId}
                           onClick={() => {
                             setDeviceTargetIndex(index);
@@ -316,22 +356,37 @@ export function OrderCreatePage() {
                         />
                       </RoleGate>
                     </Space.Compact>
-                    <Form.Item name={[field.name, "defect_declared"]} style={{ marginBottom: 0 }}>
+                    <Form.Item
+                      label={compact ? "Неисправность" : undefined}
+                      name={[field.name, "defect_declared"]}
+                      style={{ marginBottom: 0 }}
+                    >
                       <Input.TextArea
                         rows={1}
                         autoSize={{ minRows: 1, maxRows: 3 }}
                         placeholder="Необязательно"
-                        autoFocus={index === 0}
                       />
                     </Form.Item>
-                    <Form.Item name={[field.name, "completeness"]} style={{ marginBottom: 0 }}>
+                    <Form.Item
+                      label={compact ? "Комплектность" : undefined}
+                      name={[field.name, "completeness"]}
+                      style={{ marginBottom: 0 }}
+                    >
                       <Input placeholder="БП, сумка…" />
                     </Form.Item>
                     <Space direction="vertical" style={{ width: "100%" }}>
-                      <Form.Item name={[field.name, "appearance"]} style={{ marginBottom: 0 }}>
+                      <Form.Item
+                        label={compact ? "Внешний вид" : undefined}
+                        name={[field.name, "appearance"]}
+                        style={{ marginBottom: 0 }}
+                      >
                         <Input placeholder="Царапины…" />
                       </Form.Item>
-                      <Form.Item name={[field.name, "device_location"]} style={{ marginBottom: 0 }}>
+                      <Form.Item
+                        label={compact ? "Место хранения" : undefined}
+                        name={[field.name, "device_location"]}
+                        style={{ marginBottom: 0 }}
+                      >
                         <EquipmentSelect
                           path="orders/device-locations"
                           placeholder="Место хранения"
@@ -400,13 +455,7 @@ export function OrderCreatePage() {
             try {
               const client = await createClient.mutateAsync(values);
               const label = client.phone ? `${client.name} (${client.phone})` : client.name;
-              setSelectedClientOption({ value: client.id, label });
-              form.setFieldsValue({
-                client: client.id,
-                items: [
-                  { device: undefined, defect_declared: "", completeness: "", appearance: "" },
-                ],
-              });
+              changeClient(client.id, { value: client.id, label });
               notification.success({ message: "Клиент создан" });
               setClientModalOpen(false);
               clientForm.resetFields();

@@ -26,13 +26,20 @@ import type {
   TechnicianOption,
 } from "../types";
 
-async function invalidateOrder(queryClient: ReturnType<typeof useQueryClient>, id: number) {
-  await queryClient.invalidateQueries({ queryKey: keys.orders.all });
-  await queryClient.invalidateQueries({ queryKey: keys.orders.detail(id) });
-  await queryClient.invalidateQueries({ queryKey: keys.orders.history(id) });
-  // Списание в заказ меняет остатки (AR-02 / склад).
-  await queryClient.invalidateQueries({ queryKey: keys.stock.all });
-  await queryClient.invalidateQueries({ queryKey: keys.lots.all });
+async function invalidateOrder(
+  queryClient: ReturnType<typeof useQueryClient>,
+  id: number,
+  stock = false,
+) {
+  const affected = [
+    keys.orders.detail(id),
+    keys.orders.lists,
+    keys.orders.boards,
+    keys.orders.history(id),
+    keys.reports.all,
+    ...(stock ? [keys.orders.requirements(id), keys.stock.all, keys.lots.all] : []),
+  ];
+  await Promise.all(affected.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
 export function useOrders(params?: ListQueryParams, options?: { enabled?: boolean }) {
@@ -110,7 +117,11 @@ export function useCreateOrder() {
       return data;
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.orders.all });
+      await Promise.all(
+        [keys.orders.all, keys.reports.all].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
   });
 }
@@ -123,7 +134,11 @@ export function useCreateOrdersBulk() {
       return data;
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.orders.all });
+      await Promise.all(
+        [keys.orders.all, keys.reports.all].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
   });
 }
@@ -152,7 +167,7 @@ export function useTransitionOrder() {
       return data;
     },
     onSuccess: async (_data, variables) => {
-      await invalidateOrder(queryClient, variables.id);
+      await invalidateOrder(queryClient, variables.id, true);
     },
   });
 }
@@ -170,7 +185,6 @@ export function useOpenWarrantyReturn() {
     onSuccess: async (data, variables) => {
       await invalidateOrder(queryClient, variables.id);
       await queryClient.invalidateQueries({ queryKey: keys.orders.detail(data.id) });
-      await queryClient.invalidateQueries({ queryKey: keys.orders.all });
     },
   });
 }
@@ -241,7 +255,7 @@ export function useAddOrderPart(orderId: number) {
       return data;
     },
     onSuccess: async () => {
-      await invalidateOrder(queryClient, orderId);
+      await invalidateOrder(queryClient, orderId, true);
     },
   });
 }
@@ -256,7 +270,7 @@ export function useAddOrderParts(orderId: number) {
       return data;
     },
     onSuccess: async () => {
-      await invalidateOrder(queryClient, orderId);
+      await invalidateOrder(queryClient, orderId, true);
     },
   });
 }
@@ -268,7 +282,7 @@ export function useRemoveOrderPart(orderId: number) {
       await apiClient.delete(`/orders/${orderId}/parts/${partId}/`);
     },
     onSuccess: async () => {
-      await invalidateOrder(queryClient, orderId);
+      await invalidateOrder(queryClient, orderId, true);
     },
   });
 }
@@ -280,7 +294,7 @@ export function useSetOrderPartAlternative(orderId: number, lineId: number) {
       apiClient.patch<OrderPart>(`/orders/${orderId}/parts/${lineId}/alternative/`, {
         alternative,
       }),
-    onSuccess: () => invalidateOrder(queryClient, orderId),
+    onSuccess: () => invalidateOrder(queryClient, orderId, true),
   });
 }
 
@@ -295,7 +309,11 @@ export function useBulkTransitionOrders() {
       return data;
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.orders.all });
+      await Promise.all(
+        [keys.orders.all, keys.reports.all].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
   });
 }

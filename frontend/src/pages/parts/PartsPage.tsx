@@ -1,6 +1,9 @@
 import {
   Button,
   Dropdown,
+  Popover,
+  Collapse,
+  Grid,
   Form,
   Input,
   Modal,
@@ -14,7 +17,7 @@ import {
 import { notification } from "@/shared/feedback";
 import type { MenuProps } from "antd";
 import type { DataNode } from "antd/es/tree";
-import { PlusOutlined } from "@ant-design/icons";
+import { PlusOutlined, MoreOutlined } from "@ant-design/icons";
 import { useMemo, useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
 import {
@@ -99,6 +102,7 @@ function PartFormFields({
 }
 
 export function PartsPage() {
+  const desktop = Grid.useBreakpoint().xl;
   const { hasPermission } = useAuth();
   const [showRecognition, setShowRecognition] = useState(false);
   const [showKits, setShowKits] = useState(false);
@@ -175,7 +179,7 @@ export function PartsPage() {
 
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
-      <Space style={{ width: "100%", justifyContent: "space-between" }}>
+      <Space wrap style={{ width: "100%", justifyContent: "space-between" }}>
         <Typography.Title level={3} style={{ margin: 0 }}>
           Номенклатура
         </Typography.Title>
@@ -235,48 +239,67 @@ export function PartsPage() {
         </Space>
       </Space>
 
-      <Space align="start" size="large" style={{ width: "100%" }}>
-        <Space direction="vertical" style={{ width: 260 }}>
-          <Typography.Text strong>Категории</Typography.Text>
-          {categoriesQuery.isError ? (
-            <Typography.Text type="danger">
-              {getApiErrorDetail(categoriesQuery.error, "Не удалось загрузить категории")}
-            </Typography.Text>
-          ) : (
-            <Tree
-              treeData={[{ key: "all", title: "Все категории", children: treeData }]}
-              selectedKeys={selectedCategory ? [selectedCategory] : ["all"]}
-              defaultExpandAll
-              onSelect={(keys) => {
-                const key = keys[0];
-                if (!key || key === "all") {
-                  setFilter("category", null);
-                  return;
-                }
-                setFilter("category", String(key));
-              }}
-              titleRender={(node) => {
-                if (node.key === "all") {
-                  return <>{node.title}</>;
-                }
-                const category = categories.find((c) => String(c.id) === String(node.key));
-                if (!category) {
-                  return <>{node.title}</>;
-                }
-                const items = categoryMenu(category);
-                if (!items?.length) {
-                  return <span>{node.title as string}</span>;
-                }
-                return (
-                  <Dropdown trigger={["contextMenu"]} menu={{ items }}>
-                    <span>{node.title as string}</span>
-                  </Dropdown>
-                );
-              }}
-            />
-          )}
-          <Typography.Text type="secondary">ПКМ по категории — действия</Typography.Text>
-        </Space>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: desktop ? "240px minmax(0,1fr)" : "minmax(0,1fr)",
+          gap: 16,
+        }}
+      >
+        <Collapse
+          key={desktop ? "wide" : "small"}
+          defaultActiveKey={desktop ? ["categories"] : []}
+          items={[
+            {
+              key: "categories",
+              label: "Категории",
+              children: (
+                <Space direction="vertical" style={{ width: "100%" }}>
+                  {categoriesQuery.isError ? (
+                    <Typography.Text type="danger">
+                      {getApiErrorDetail(categoriesQuery.error, "Не удалось загрузить категории")}
+                    </Typography.Text>
+                  ) : (
+                    <Tree
+                      treeData={[{ key: "all", title: "Все категории", children: treeData }]}
+                      selectedKeys={selectedCategory ? [selectedCategory] : ["all"]}
+                      defaultExpandAll
+                      onSelect={(keys) => {
+                        const key = keys[0];
+                        if (!key || key === "all") {
+                          setFilter("category", null);
+                          return;
+                        }
+                        setFilter("category", String(key));
+                      }}
+                      titleRender={(node) => {
+                        if (node.key === "all") {
+                          return <>{node.title}</>;
+                        }
+                        const category = categories.find((c) => String(c.id) === String(node.key));
+                        if (!category) {
+                          return <>{node.title}</>;
+                        }
+                        const items = categoryMenu(category);
+                        if (!items?.length) {
+                          return <span>{node.title as string}</span>;
+                        }
+                        return (
+                          <Dropdown trigger={["contextMenu"]} menu={{ items }}>
+                            <span>{node.title as string}</span>
+                          </Dropdown>
+                        );
+                      }}
+                    />
+                  )}
+                  <Typography.Text type="secondary">
+                    Правый клик по категории открывает действия
+                  </Typography.Text>
+                </Space>
+              ),
+            },
+          ]}
+        />
 
         <Space direction="vertical" style={{ flex: 1, minWidth: 0, width: "100%" }}>
           <DataTable<Part>
@@ -300,7 +323,7 @@ export function PartsPage() {
                   aria-label="Поиск по каталогу"
                   defaultValue={params.search}
                   onSearch={setSearch}
-                  style={{ width: 300 }}
+                  style={{ width: desktop ? 300 : 246 }}
                 />
                 <Button
                   type={hasCatalogFilter ? "primary" : "default"}
@@ -327,9 +350,9 @@ export function PartsPage() {
                 ),
               },
               { title: "MPN", dataIndex: "mpn" },
-              { title: "Производитель", dataIndex: "manufacturer_name" },
-              { title: "Категория", dataIndex: "category_name" },
-              { title: "Ед.", dataIndex: "unit" },
+              { title: "Производитель", responsive: ["lg"], dataIndex: "manufacturer_name" },
+              { title: "Категория", responsive: ["lg"], dataIndex: "category_name" },
+              { title: "Ед.", responsive: ["md"], dataIndex: "unit" },
               {
                 title: "Цена",
                 dataIndex: "sale_price",
@@ -345,54 +368,73 @@ export function PartsPage() {
               {
                 title: "",
                 key: "actions",
-                render: (_, record) => (
-                  <Space>
-                    <RoleGate permission={PERM_CHANGE_PART}>
+                fixed: "right",
+                width: 56,
+                render: (_, record) =>
+                  hasPermission(PERM_CHANGE_PART) ||
+                  (record.is_active && hasPermission(PERM_DELETE_PART)) ? (
+                    <Popover
+                      trigger="click"
+                      placement="bottomRight"
+                      content={
+                        <Space direction="vertical">
+                          <RoleGate permission={PERM_CHANGE_PART}>
+                            <Button
+                              type="link"
+                              onClick={() => {
+                                setEditPart(record);
+                                partEditForm.setFieldsValue({
+                                  article: record.article,
+                                  name: record.name,
+                                  category_id: record.category_id,
+                                  unit: record.unit,
+                                  sale_price: record.sale_price,
+                                  min_stock: record.min_stock,
+                                  is_active: record.is_active,
+                                });
+                              }}
+                            >
+                              Изменить
+                            </Button>
+                          </RoleGate>
+                          {record.is_active ? (
+                            <RoleGate permission={PERM_DELETE_PART}>
+                              <Button
+                                type="link"
+                                danger
+                                onClick={async () => {
+                                  try {
+                                    await deactivatePart.mutateAsync(record.id);
+                                    notification.success({ message: "Позиция деактивирована" });
+                                  } catch (error) {
+                                    notification.error({
+                                      message: getApiErrorDetail(
+                                        error,
+                                        "Не удалось деактивировать",
+                                      ),
+                                    });
+                                  }
+                                }}
+                              >
+                                Деактивировать
+                              </Button>
+                            </RoleGate>
+                          ) : null}
+                        </Space>
+                      }
+                    >
                       <Button
-                        type="link"
-                        onClick={() => {
-                          setEditPart(record);
-                          partEditForm.setFieldsValue({
-                            article: record.article,
-                            name: record.name,
-                            category_id: record.category_id,
-                            unit: record.unit,
-                            sale_price: record.sale_price,
-                            min_stock: record.min_stock,
-                            is_active: record.is_active,
-                          });
-                        }}
-                      >
-                        Изменить
-                      </Button>
-                    </RoleGate>
-                    {record.is_active ? (
-                      <RoleGate permission={PERM_DELETE_PART}>
-                        <Button
-                          type="link"
-                          danger
-                          onClick={async () => {
-                            try {
-                              await deactivatePart.mutateAsync(record.id);
-                              notification.success({ message: "Позиция деактивирована" });
-                            } catch (error) {
-                              notification.error({
-                                message: getApiErrorDetail(error, "Не удалось деактивировать"),
-                              });
-                            }
-                          }}
-                        >
-                          Деактивировать
-                        </Button>
-                      </RoleGate>
-                    ) : null}
-                  </Space>
-                ),
+                        type="text"
+                        aria-label={`Действия — ${record.article}`}
+                        icon={<MoreOutlined />}
+                      />
+                    </Popover>
+                  ) : null,
               },
             ]}
           />
         </Space>
-      </Space>
+      </div>
 
       {component && (
         <ComponentDetails

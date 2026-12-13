@@ -1,7 +1,20 @@
-import { Breadcrumb, Button, Flex, Layout, Menu, Spin, Typography, theme } from "antd";
+import {
+  Breadcrumb,
+  Button,
+  Drawer,
+  Grid,
+  Dropdown,
+  Flex,
+  Layout,
+  Menu,
+  Spin,
+  Typography,
+  theme,
+} from "antd";
 import type { MenuProps } from "antd";
 import {
   AppstoreOutlined,
+  MenuOutlined,
   BarChartOutlined,
   DatabaseOutlined,
   FileTextOutlined,
@@ -21,7 +34,7 @@ import {
   WalletOutlined,
 } from "@ant-design/icons";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Suspense, useMemo, type ReactNode } from "react";
+import { Suspense, useState, useMemo, type ReactNode } from "react";
 import { useAuth } from "@/auth/useAuth";
 import { ScannerListener } from "@/components/ScannerListener";
 import {
@@ -418,52 +431,97 @@ export function AppLayout() {
     return matches[0]?.key ?? "home";
   }, [hasPermission, location.pathname, menuLeaves]);
 
+  const [menuOpen, setMenuOpen] = useState(false);
+  const mobile = !Grid.useBreakpoint().lg;
   const displayName = me?.full_name || me?.username || "Сотрудник";
   const roleLabel = me?.role ? (ROLE_LABELS[me.role] ?? me.role) : "";
 
   return (
     <Layout style={{ minHeight: "100vh" }}>
       <ScannerListener />
-      <Sider breakpoint="lg" collapsedWidth={64}>
-        <Flex vertical gap={4} style={{ padding: 16 }}>
-          <Typography.Text strong style={{ color: "#fff" }}>
-            Сервисный центр
-          </Typography.Text>
-          <Typography.Text style={{ color: "rgba(255,255,255,0.65)", fontSize: 12 }}>
-            Учётная система
-          </Typography.Text>
-        </Flex>
-        <Menu theme="dark" mode="inline" selectedKeys={[selectedKey]} items={items} />
-      </Sider>
-      <Layout>
-        <Header style={{ background: colorBgContainer, paddingInline: 24 }}>
-          <Flex align="center" justify="space-between">
-            <Breadcrumb items={breadcrumbsFor(location.pathname)} />
-            <Flex align="center" gap="middle">
+      {mobile ? (
+        <Drawer
+          title="Сервисный центр"
+          placement="left"
+          width={300}
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+        >
+          <Menu
+            mode="inline"
+            selectedKeys={[selectedKey]}
+            items={items}
+            onClick={() => setMenuOpen(false)}
+          />
+        </Drawer>
+      ) : (
+        <Sider>
+          <Flex vertical gap={4} style={{ padding: 16 }}>
+            <Typography.Text strong style={{ color: "#fff" }}>
+              Сервисный центр
+            </Typography.Text>
+            <Typography.Text style={{ color: "rgba(255,255,255,0.65)", fontSize: 12 }}>
+              Учётная система
+            </Typography.Text>
+          </Flex>
+          <Menu theme="dark" mode="inline" selectedKeys={[selectedKey]} items={items} />
+        </Sider>
+      )}
+      <Layout style={{ minWidth: 0 }}>
+        <Header style={{ background: colorBgContainer, paddingInline: mobile ? 12 : 24 }}>
+          {mobile ? (
+            <Flex align="center" justify="space-between" style={{ height: "100%" }}>
+              <Button aria-label="Меню" icon={<MenuOutlined />} onClick={() => setMenuOpen(true)} />
               <GlobalSearch />
-              <Flex align="center" gap="small">
-                <UserOutlined />
-                <Typography.Text>
-                  {displayName}
-                  {roleLabel ? ` · ${roleLabel}` : ""}
-                </Typography.Text>
-              </Flex>
-              <Button
-                icon={<LogoutOutlined />}
-                onClick={async () => {
-                  await logout();
-                  navigate("/login", { replace: true });
+              <Dropdown
+                trigger={["click"]}
+                menu={{
+                  items: [
+                    { key: "name", label: displayName + " · " + roleLabel, disabled: true },
+                    {
+                      key: "logout",
+                      label: "Выйти",
+                      icon: <LogoutOutlined />,
+                      onClick: async () => {
+                        await logout();
+                        navigate("/login", { replace: true });
+                      },
+                    },
+                  ],
                 }}
               >
-                Выйти
-              </Button>
+                <Button aria-label="Профиль" icon={<UserOutlined />} />
+              </Dropdown>
             </Flex>
-          </Flex>
+          ) : (
+            <Flex align="center" justify="space-between">
+              <Breadcrumb items={breadcrumbsFor(location.pathname)} />
+              <Flex align="center" gap="middle">
+                <GlobalSearch />
+                <Flex align="center" gap="small">
+                  <UserOutlined />
+                  <Typography.Text>
+                    {displayName}
+                    {roleLabel ? ` · ${roleLabel}` : ""}
+                  </Typography.Text>
+                </Flex>
+                <Button
+                  icon={<LogoutOutlined />}
+                  onClick={async () => {
+                    await logout();
+                    navigate("/login", { replace: true });
+                  }}
+                >
+                  Выйти
+                </Button>
+              </Flex>
+            </Flex>
+          )}
         </Header>
-        <Content style={{ margin: 24 }}>
+        <Content style={{ margin: mobile ? 8 : 24 }}>
           <div
             style={{
-              padding: 24,
+              padding: mobile ? 12 : 24,
               minHeight: 360,
               background: colorBgContainer,
               borderRadius: borderRadiusLG,

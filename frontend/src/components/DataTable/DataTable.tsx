@@ -7,6 +7,7 @@ import { withServerSort } from "./sort";
 
 export type DataTableProps<T extends object> = {
   columns: ColumnsType<T>;
+  scroll?: TableProps<T>["scroll"];
   dataSource: T[] | undefined;
   rowKey: keyof T | ((record: T) => Key);
   loading?: boolean;
@@ -42,6 +43,7 @@ function orderingFromSorter<T>(sorter: SorterResult<T> | SorterResult<T>[]): str
  */
 export function DataTable<T extends object>({
   columns,
+  scroll = { x: "max-content" },
   dataSource,
   rowKey,
   loading,
@@ -99,26 +101,29 @@ export function DataTable<T extends object>({
           message={getApiErrorDetail(error, "Не удалось загрузить список")}
         />
       ) : null}
-      <Table<T>
-        rowKey={rowKey as string | ((record: T) => Key)}
-        columns={sortedColumns}
-        dataSource={dataSource}
-        loading={loading}
-        pagination={pagination}
-        onChange={handleChange}
-        onRow={onRow}
-        size={size}
-        expandable={expandable}
-        rowClassName={rowClassName}
-        rowSelection={rowSelection}
-        locale={{
-          emptyText: (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText}>
-              {emptyDescription}
-            </Empty>
-          ),
-        }}
-      />
+      {!error || dataSource?.length ? (
+        <Table<T>
+          scroll={scroll}
+          rowKey={rowKey as string | ((record: T) => Key)}
+          columns={sortedColumns}
+          dataSource={dataSource}
+          loading={loading}
+          pagination={pagination}
+          onChange={handleChange}
+          onRow={onRow}
+          size={size}
+          expandable={expandable}
+          rowClassName={rowClassName}
+          rowSelection={rowSelection}
+          locale={{
+            emptyText: (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText}>
+                {emptyDescription}
+              </Empty>
+            ),
+          }}
+        />
+      ) : null}
     </>
   );
 }

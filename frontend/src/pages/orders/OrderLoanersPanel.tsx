@@ -156,11 +156,6 @@ export function OrderLoanersPanel({ order }: Props) {
   const canIssue = canIssueLoaner(role, permissions);
 
   const loanersQuery = useOrderLoaners(order.id);
-  const fundItemsQuery = useLoanerItems({
-    state: "in_fund",
-    page_size: 100,
-    ordering: "inventory_no",
-  });
   const issueLoaner = useIssueOrderLoaner(order.id);
   const returnIssue = useReturnLoanerIssue(order.id);
   const exchangeIssue = useExchangeLoanerIssue(order.id);
@@ -170,6 +165,14 @@ export function OrderLoanersPanel({ order }: Props) {
   const [issueOpen, setIssueOpen] = useState(false);
   const [returnIssueRow, setReturnIssueRow] = useState<OrderLoanerIssue | null>(null);
   const [exchangeIssueRow, setExchangeIssueRow] = useState<OrderLoanerIssue | null>(null);
+  const fundItemsQuery = useLoanerItems(
+    {
+      state: "in_fund",
+      page_size: 100,
+      ordering: "inventory_no",
+    },
+    issueOpen || Boolean(exchangeIssueRow),
+  );
   const [lostIssueRow, setLostIssueRow] = useState<OrderLoanerIssue | null>(null);
   const [itemSearch, setItemSearch] = useState("");
 
@@ -356,6 +359,7 @@ export function OrderLoanersPanel({ order }: Props) {
         ) : null}
 
         <Table<OrderLoanerIssue>
+          scroll={{ x: "max-content" }}
           size="small"
           rowKey="id"
           loading={loanersQuery.isFetching}

@@ -1,15 +1,4 @@
-import {
-  Button,
-  Card,
-  Descriptions,
-  Form,
-  Input,
-  Modal,
-  Select,
-  Space,
-  Table,
-  Typography,
-} from "antd";
+import { Button, Card, Form, Input, Modal, Select, Space, Table, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
@@ -136,21 +125,8 @@ export function OrderPaymentsPanel({ order }: Props) {
           ) : null
         }
       >
-        <Descriptions column={1} size="small" style={{ marginBottom: 12 }}>
-          <Descriptions.Item label="Оплачено">
-            <Typography.Text strong>{formatMoney(order.paid)}</Typography.Text>
-          </Descriptions.Item>
-          <Descriptions.Item label="Зачтено залогом">
-            {formatMoney(order.deposit_applied)}
-          </Descriptions.Item>
-          <Descriptions.Item label="Долг">
-            <Typography.Text type={isPositiveMoney(order.debt) ? "danger" : undefined} strong>
-              {formatMoney(order.debt)}
-            </Typography.Text>
-          </Descriptions.Item>
-        </Descriptions>
-
         <Table<OrderPayment>
+          scroll={{ x: "max-content" }}
           size="small"
           rowKey="id"
           loading={paymentsQuery.isFetching}
@@ -160,7 +136,7 @@ export function OrderPaymentsPanel({ order }: Props) {
           locale={{ emptyText: "Платежей пока нет" }}
         />
         <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
-          Суммы и долг — с сервера (BR-19), без пересчёта в браузере.
+          Суммы учитывают проведённые платежи и возвраты.
         </Typography.Paragraph>
       </Card>
 

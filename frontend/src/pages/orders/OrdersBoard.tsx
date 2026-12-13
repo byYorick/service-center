@@ -1,6 +1,6 @@
+import { OrderLink } from "./OrderLink";
 import { Alert, Card, Empty, Flex, Space, Spin, Tag, Typography } from "antd";
 import dayjs from "dayjs";
-import { Link } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import type { BoardColumn, BoardOrder, OrderStatus, OrderUrgency } from "@/api/types";
 import { ORDER_STATUS_LABELS, ORDER_URGENCY_LABELS } from "@/shared/labels";
@@ -17,7 +17,7 @@ const CLOSED_BOARD_STATUSES = new Set<string>(["issued", "declined", "irreparabl
 
 function BoardCard({ order }: { order: BoardOrder }) {
   return (
-    <Link to={`/orders/${order.id}`} style={{ display: "block", color: "inherit" }}>
+    <OrderLink to={`/orders/${order.id}`} style={{ display: "block", color: "inherit" }}>
       <Card
         size="small"
         hoverable
@@ -46,7 +46,7 @@ function BoardCard({ order }: { order: BoardOrder }) {
           </Typography.Text>
         </Space>
       </Card>
-    </Link>
+    </OrderLink>
   );
 }
 
@@ -105,7 +105,7 @@ export function OrdersBoard({ columns, loading, error, hideClosedColumns = false
     : columns;
 
   return (
-    <div style={{ overflowX: "auto", paddingBottom: 8 }}>
+    <div id="orders-board" style={{ overflowX: "auto", paddingBottom: 8 }}>
       <Flex gap={12} align="flex-start">
         {visible.map((column) => (
           <BoardColumnView key={column.status} column={column} />

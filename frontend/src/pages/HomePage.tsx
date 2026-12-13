@@ -1,12 +1,19 @@
-import { Alert, Button, Card, Col, Row, Space, Spin, Statistic, Typography } from "antd";
+import { Alert, Card, Col, Row, Space, Spin, Statistic, Typography } from "antd";
 import { CheckCircleOutlined, InboxOutlined, ToolOutlined } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
+import { useOrders } from "@/api/hooks/useOrders";
 import { useDashboard } from "@/api/hooks/useReports";
 import { useHealth } from "@/api/hooks/useHealth";
 import { useAuth } from "@/auth/useAuth";
-import { ROLE_LABELS, canCreateOrder, canIssueOrders, canWorkOrders } from "@/shared/permissions";
+import {
+  ROLE_LABELS,
+  PERM_VIEW_PURCHASE,
+  canCreateOrder,
+  canIssueOrders,
+  canWorkOrders,
+} from "@/shared/permissions";
 import { formatMoney } from "@/shared/money";
 
 function tileDisplayValue(key: string, value: string): string {
@@ -36,7 +43,27 @@ export function HomePage() {
 
   const tileByKey = new Map((dashboard.data?.tiles ?? []).map((tile) => [tile.key, tile]));
 
+  const personal = useOrders(
+    { technician: me?.id, status_group: "open", page_size: 1 },
+    { enabled: role === "technician" && !!me?.id },
+  );
   const actions: QuickAction[] = [];
+  function shortcut(title: string, description: string, href: string) {
+    actions.push({
+      key: href,
+      title,
+      description,
+      href,
+      icon: <InboxOutlined style={{ fontSize: 28 }} />,
+    });
+  }
+  if (role === "storekeeper") {
+    shortcut("Номенклатура", "Поиск по артикулу или MPN", "/parts");
+    shortcut("Остатки", "Наличие, резервы и хранение", "/stock");
+    if (permissions.includes(PERM_VIEW_PURCHASE))
+      shortcut("Закупки", "Поступления на склад", "/purchases");
+  }
+  if (role === "receptionist") shortcut("Клиенты", "Найти клиента и оборудование", "/clients");
   if (canCreateOrder(role, permissions)) {
     actions.push({
       key: "intake",
@@ -46,15 +73,29 @@ export function HomePage() {
       icon: <InboxOutlined style={{ fontSize: 28 }} />,
     });
   }
-  if (canWorkOrders(role, permissions)) {
+  if (role !== "storekeeper" && canWorkOrders(role, permissions)) {
     actions.push({
       key: "repair",
       title: "Ремонт",
       description: role === "technician" ? "Мои заказы в работе" : "Очередь ремонта",
       href: "/orders?view=board&status_group=open",
       icon: <ToolOutlined style={{ fontSize: 28 }} />,
-      count: tileByKey.get("orders_in_progress")?.value,
+      count:
+        role === "technician"
+          ? personal.data?.count.toString()
+          : tileByKey.get("orders_in_progress")?.value,
     });
+  }
+  if (role === "admin") {
+    shortcut("Выданы с долгом", "Заказы с разрешением на выдачу", "/orders?issued_with_debt=true");
+    shortcut("Просрочено", "Проверить сроки", "/orders?overdue=true");
+    shortcut("Дефицит", "Позиции ниже минимума", "/reports/below-min-stock");
+  }
+  if (role === "technician") {
+    shortcut("Срочные", "Мои срочные заказы", "/orders?urgency=urgent&status_group=open");
+    shortcut("Просрочено", "Мои заказы сверх срока", "/orders?overdue=true&status_group=open");
+    shortcut("Ожидание запчастей", "Проверить потребности", "/orders?status=awaiting_parts");
+    shortcut("Испытания", "Заказы на контроле качества", "/orders?status=quality_check");
   }
   if (canIssueOrders(role, permissions)) {
     actions.push({
@@ -75,7 +116,7 @@ export function HomePage() {
           {me?.full_name || me?.username ? `, ${me.full_name || me.username}` : ""}
         </Typography.Title>
         <Typography.Paragraph type="secondary">
-          Роль: {roleLabel}. Выберите действие ниже или раздел в меню слева.
+          Роль: {roleLabel}. Выберите действие или откройте меню.
         </Typography.Paragraph>
       </div>
 
@@ -107,7 +148,6 @@ export function HomePage() {
                         </Typography.Title>
                         <Typography.Text type="secondary">{action.description}</Typography.Text>
                       </div>
-                      <Button type="primary">{action.title}</Button>
                     </Space>
                   </Card>
                 </Link>
@@ -133,15 +173,24 @@ export function HomePage() {
             Сводка
           </Typography.Title>
           <Row gutter={[16, 16]}>
-            {dashboard.data.tiles.map((tile) => (
-              <Col key={tile.key} xs={24} sm={12} lg={8}>
-                <Link to={tile.href} style={{ display: "block", height: "100%" }}>
-                  <Card hoverable size="small" style={{ height: "100%" }}>
-                    <Statistic title={tile.title} value={tileDisplayValue(tile.key, tile.value)} />
-                  </Card>
-                </Link>
-              </Col>
-            ))}
+            {dashboard.data.tiles
+              .filter((tile) => role !== "technician" || !tile.key.startsWith("orders_"))
+              .map((tile) => (
+                <Col key={tile.key} xs={24} sm={12} lg={8}>
+                  <Link to={tile.href} style={{ display: "block", height: "100%" }}>
+                    <Card hoverable size="small" style={{ height: "100%" }}>
+                      <Statistic
+                        title={
+                          tile.key === "orders_in_progress"
+                            ? "Все заказы центра в работе"
+                            : tile.title
+                        }
+                        value={tileDisplayValue(tile.key, tile.value)}
+                      />
+                    </Card>
+                  </Link>
+                </Col>
+              ))}
           </Row>
         </div>
       ) : null}

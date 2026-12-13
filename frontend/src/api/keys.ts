@@ -74,6 +74,8 @@ export const keys = {
   },
   orders: {
     all: ["orders"] as const,
+    lists: ["orders", "list"] as const,
+    boards: ["orders", "board"] as const,
     list: (params?: Record<string, unknown>) => ["orders", "list", params] as const,
     detail: (id: number) => ["orders", "detail", id] as const,
     history: (id: number) => ["orders", id, "history"] as const,

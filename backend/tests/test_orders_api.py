@@ -844,3 +844,19 @@ def test_br18_order_issue_list_includes_exchange_price(api: APIClient, order_per
     assert detail.status_code == 200
     assert row["total"] == detail.data["total"] == "100.00"
     assert row["debt"] == detail.data["debt"] == "100.00"
+
+
+@pytest.mark.django_db
+def test_dashboard_filters_match_list_and_board(api: APIClient, order_perms) -> None:
+    headers = _auth(make_admin(username="adm-queue"))
+    urgent = RepairOrderFactory(urgency="urgent")
+    debt = RepairOrderFactory(status=OrderStatus.ISSUED, issued_with_debt=True)
+    RepairOrderFactory(status=OrderStatus.ISSUED)
+    for filters, expected in [
+        ("urgency=urgent&status_group=open", urgent.pk),
+        ("issued_with_debt=true", debt.pk),
+    ]:
+        listing = api.get(f"/api/v1/orders/?{filters}", **headers)
+        board = api.get(f"/api/v1/orders/board/?{filters}", **headers)
+        assert [row["id"] for row in listing.data["results"]] == [expected]
+        assert [o["id"] for c in board.data["columns"] for o in c["orders"]] == [expected]

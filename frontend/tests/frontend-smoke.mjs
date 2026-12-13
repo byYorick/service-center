@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+const origin = new URL(process.env.BROWSER_BASE_URL ?? "http://localhost").origin;
+assert.ok(["localhost", "127.0.0.1"].includes(new URL(origin).hostname));
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.goto(origin + "/login");
+  await page.getByLabel("Логин", { exact: true }).fill("browser_ci");
+  await page.getByLabel("Пароль", { exact: true }).fill("browser-ci-test-password");
+  await button("Войти").click();
+  await page.waitForURL(origin + "/");
+  const orders = [1, 2, 3].map((id) => ({
+    id,
+    number: "TEST-0" + id,
+    client: id,
+    client_name: "Клиент " + id,
+    device_label: "Аппарат",
+    total: "500.00",
+    debt: "100.00",
+    status: "ready",
+  }));
+  let fail = true;
+  await page.route("**/api/v1/orders/?**", (route) =>
+    route.fulfill(
+      fail
+        ? { status: 503, json: { detail: "Ошибка" } }
+        : { json: { count: orders.length, results: orders } },
+    ),
+  );
+  await page.goto(origin + "/orders/issue");
+  await page.getByText("Не удалось загрузить очередь", { exact: true }).waitFor();
+  assert.equal(await page.getByText("Нет готовых к выдаче заказов").count(), 0);
+  fail = false;
+  await button("Повторить").click();
+  const marks = page.locator("tbody tr[data-row-key] input[type=checkbox]");
+  await marks.first().check();
+  const sw = page.getByRole("switch");
+  await sw.click();
+  await page.locator("main textarea").fill("Только первый заказ");
+  await marks.nth(1).check();
+  assert.equal(await sw.isChecked(), false);
+  assert.equal(await page.locator("main textarea").inputValue(), "");
+  await marks.first().uncheck();
+  assert.ok(await button("Выдать (1)").isDisabled());
+  await sw.click();
+  await page.locator("main textarea").fill("Только второй заказ");
+  orders[1].debt = "90.00";
+  await button("Выдать (1)").click();
+  await page.getByText("Данные изменились. Проверьте выбор заново.").first().waitFor();
+  assert.equal(await sw.isChecked(), false);
+  await marks.first().check();
+  await marks.nth(2).check();
+  const payments = [];
+  await page.route("**/api/v1/orders/*/payments/", (route) => {
+    const id = Number(new URL(route.request().url()).pathname.split("/").at(-3));
+    payments.push(id);
+    if (id === 1) {
+      orders[0].debt = "0.00";
+      return route.fulfill({ status: 201, json: {} });
+    }
+    return route.fulfill({ status: 400, json: { detail: "Ошибка оплаты" } });
+  });
+  await page.getByRole("button", { name: /Оплатить долг/ }).click();
+  await button("Принять оплату").click();
+  await page.getByText(/TEST-02.*Отклонён/).waitFor();
+  await page.getByText(/TEST-03.*Не отправлен/).waitFor();
+  assert.deepEqual(payments, [1, 2]);
+  await page.unroute("**/api/v1/orders/*/payments/");
+  const replay = [];
+  await page.route("**/api/v1/orders/*/payments/", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: [] });
+    replay.push(route.request().headers()["idempotency-key"]);
+    return route.fulfill({ status: 503, json: { detail: "Связь прервана" } });
+  });
+  await page.getByRole("button", { name: /Оплатить долг/ }).click();
+  await button("Принять оплату").click();
+  await page.getByText("Сверьте оплату заказа TEST-02").waitFor();
+  assert.ok(await page.getByRole("button", { name: /Оплатить долг/ }).isDisabled());
+  assert.equal(replay.length, 2);
+  assert.ok(replay[0] && replay[0] === replay[1]);
+  await page.unroute("**/api/v1/orders/*/payments/");
+  await page.unroute("**/api/v1/orders/?**");
+
+  await page.goto(origin + "/orders/intake");
+  const client = page.locator("main .ant-select").first();
+  await client.click();
+  await page.locator(".ant-select-item-option-content").first().click();
+  await page.getByRole("button", { name: /Ещё аппарат/ }).click();
+  const notes = page.getByPlaceholder("БП, сумка…");
+  await notes.first().fill("Первый аппарат");
+  await notes.nth(1).fill("Второй аппарат");
+  await client.hover();
+  await client.locator(".ant-select-clear").click();
+  await button("Отмена").click();
+  assert.equal(await notes.nth(1).inputValue(), "Второй аппарат");
+  await button("К заказам").click();
+  await button("Остаться").click();
+  assert.equal(await notes.first().inputValue(), "Первый аппарат");
+  await button("К заказам").click();
+  await button("Уйти без сохранения").click();
+  await page.waitForURL(origin + "/orders");
+
+  const board = "/orders?view=board&status_group=open";
+  await page.goto(origin + board);
+  await page.locator("#orders-board a").first().click();
+  await page.getByRole("tab", { name: "Диагностика", exact: true }).click();
+  await page.waitForURL(/tab=diagnostics/);
+  const detail = new URL(page.url()).pathname;
+  await page.getByRole("link", { name: /К списку заказов/ }).click();
+  await page.waitForURL(origin + board);
+
+  for (const route of ["/orders/intake", "/orders/issue", "/parts", "/stock", "/orders", detail]) {
+    await page.goto(origin + route);
+    await page.waitForLoadState("networkidle");
+    await page.locator("main").waitFor();
+    for (const width of [390, 768, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      const measured = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(measured <= width, route + " " + width + " → " + measured);
+    }
+  }
+  assert.deepEqual(errors, []);
+  console.log("Проверены очередь, подтверждение долга, частичная оплата и четыре ширины.");
+} finally {
+  await browser.close();
+}

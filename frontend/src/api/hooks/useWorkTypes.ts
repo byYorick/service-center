@@ -4,9 +4,10 @@ import { keys } from "../keys";
 import { toSearchParams, type ListQueryParams } from "../listParams";
 import type { PaginatedWorkTypeList, WorkType, WorkTypeUpdate, WorkTypeWrite } from "../types";
 
-export function useWorkTypes(params?: ListQueryParams) {
+export function useWorkTypes(params?: ListQueryParams, enabled = true) {
   return useQuery({
     queryKey: keys.workTypes.list(params),
+    enabled,
     queryFn: async (): Promise<PaginatedWorkTypeList> => {
       const { data } = await apiClient.get<PaginatedWorkTypeList>("/work-types/", {
         params: toSearchParams(params),

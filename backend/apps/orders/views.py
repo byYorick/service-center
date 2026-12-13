@@ -160,6 +160,8 @@ class WorkTypeViewSet(viewsets.ModelViewSet):
 class RepairOrderFilter(django_filters.FilterSet):
     status = django_filters.CharFilter()
     status_group = django_filters.CharFilter(method="filter_status_group")
+    urgency = django_filters.CharFilter()
+    issued_with_debt = django_filters.BooleanFilter()
     technician = django_filters.NumberFilter(field_name="technician_id")
     client = django_filters.NumberFilter(field_name="client_id")
     device = django_filters.NumberFilter(field_name="device_id")
@@ -180,6 +182,8 @@ class RepairOrderFilter(django_filters.FilterSet):
         fields = (
             "status",
             "status_group",
+            "urgency",
+            "issued_with_debt",
             "technician",
             "client",
             "device",

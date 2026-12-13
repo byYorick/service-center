@@ -1,0 +1,217 @@
+import { Alert, Card, Col, Descriptions, Row, Space, Table, Typography } from "antd";
+import type { ColumnsType } from "antd/es/table";
+import type {
+  CashPeriodReport,
+  GrossMarginReport,
+  PurchaseExpensesReport,
+  RevenueReport,
+} from "@/api/types";
+import { formatMoney } from "@/shared/money";
+import { BreakdownChart } from "./BreakdownChart";
+import { MARGIN_DIRECTION_LABELS } from "./reportMeta";
+
+export function RevenueBody({ data }: { data: RevenueReport }) {
+  const chartItems = [
+    { key: "works", label: "Работы", value: data.works },
+    { key: "parts", label: "Запчасти", value: data.parts },
+    { key: "exchange", label: "Обмен", value: data.exchange },
+    { key: "sales", label: "Продажи", value: data.sales },
+  ];
+  return (
+    <Row gutter={[24, 24]}>
+      <Col xs={24} lg={12}>
+        <Card size="small" title="Документная выручка">
+          <Descriptions column={1} size="small">
+            <Descriptions.Item label="Работы">{formatMoney(data.works)}</Descriptions.Item>
+            <Descriptions.Item label="Запчасти">{formatMoney(data.parts)}</Descriptions.Item>
+            <Descriptions.Item label="Обмен">{formatMoney(data.exchange)}</Descriptions.Item>
+            <Descriptions.Item label="Продажи">{formatMoney(data.sales)}</Descriptions.Item>
+            <Descriptions.Item label="Скидки по заказам">
+              {formatMoney(data.order_discounts)}
+            </Descriptions.Item>
+            <Descriptions.Item label="Итого по документам">
+              <Typography.Text strong>{formatMoney(data.document_total)}</Typography.Text>
+            </Descriptions.Item>
+          </Descriptions>
+        </Card>
+      </Col>
+      <Col xs={24} lg={12}>
+        <Card size="small" title="Кассовая выручка (BR-29)">
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message="Залоги в кассовую выручку не входят."
+          />
+          <Descriptions column={1} size="small">
+            <Descriptions.Item label="Итого">
+              <Typography.Text strong>{formatMoney(data.cash_revenue)}</Typography.Text>
+            </Descriptions.Item>
+            <Descriptions.Item label="Ремонт">{formatMoney(data.cash_repair)}</Descriptions.Item>
+            <Descriptions.Item label="Продажи">{formatMoney(data.cash_sale)}</Descriptions.Item>
+          </Descriptions>
+        </Card>
+      </Col>
+      <Col span={24}>
+        <Card size="small" title="Структура документной выручки">
+          <BreakdownChart items={chartItems} />
+        </Card>
+      </Col>
+    </Row>
+  );
+}
+
+export function GrossMarginBody({
+  data,
+  canViewCost,
+}: {
+  data: GrossMarginReport;
+  canViewCost: boolean;
+}) {
+  if (!canViewCost) {
+    return null;
+  }
+  const columns: ColumnsType<GrossMarginReport["directions"][number]> = [
+    {
+      title: "Направление",
+      dataIndex: "direction",
+      render: (v: string) => MARGIN_DIRECTION_LABELS[v] ?? v,
+    },
+    {
+      title: "Выручка",
+      dataIndex: "revenue",
+      render: (v: string) => formatMoney(v),
+    },
+    {
+      title: "Себестоимость",
+      dataIndex: "cost",
+      render: (v: string) => formatMoney(v),
+    },
+    {
+      title: "Маржа",
+      dataIndex: "margin",
+      render: (v: string) => formatMoney(v),
+    },
+  ];
+  const chartItems = data.directions.map((row) => ({
+    key: row.direction,
+    label: MARGIN_DIRECTION_LABELS[row.direction] ?? row.direction,
+    value: row.margin,
+  }));
+  return (
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Descriptions column={3} size="small">
+        <Descriptions.Item label="Выручка">{formatMoney(data.total_revenue)}</Descriptions.Item>
+        <Descriptions.Item label="Себестоимость">{formatMoney(data.total_cost)}</Descriptions.Item>
+        <Descriptions.Item label="Маржа">
+          <Typography.Text strong>{formatMoney(data.total_margin)}</Typography.Text>
+        </Descriptions.Item>
+      </Descriptions>
+      <Row gutter={[24, 24]}>
+        <Col xs={24} lg={14}>
+          <Table
+            scroll={{ x: "max-content" }}
+            rowKey="direction"
+            size="middle"
+            pagination={false}
+            columns={columns}
+            dataSource={data.directions}
+          />
+        </Col>
+        <Col xs={24} lg={10}>
+          <Card size="small" title="Структура маржи">
+            <BreakdownChart items={chartItems} />
+          </Card>
+        </Col>
+      </Row>
+    </Space>
+  );
+}
+
+export function CashBody({ data }: { data: CashPeriodReport }) {
+  return (
+    <Row gutter={[24, 24]}>
+      <Col xs={24} lg={12}>
+        <Card size="small" title="Выручка (без залогов)">
+          <Descriptions column={1} size="small">
+            <Descriptions.Item label="Итого">
+              <Typography.Text strong>{formatMoney(data.revenue)}</Typography.Text>
+            </Descriptions.Item>
+            <Descriptions.Item label="Ремонт">
+              {formatMoney(data.revenue_by_kind.repair_revenue ?? "0")}
+            </Descriptions.Item>
+            <Descriptions.Item label="Продажи">
+              {formatMoney(data.revenue_by_kind.sale_revenue ?? "0")}
+            </Descriptions.Item>
+            <Descriptions.Item label="Наличные">
+              {formatMoney(data.revenue_by_method.cash ?? "0")}
+            </Descriptions.Item>
+            <Descriptions.Item label="Карта">
+              {formatMoney(data.revenue_by_method.card ?? "0")}
+            </Descriptions.Item>
+            <Descriptions.Item label="Перевод">
+              {formatMoney(data.revenue_by_method.transfer ?? "0")}
+            </Descriptions.Item>
+          </Descriptions>
+        </Card>
+      </Col>
+      <Col xs={24} lg={12}>
+        <Card size="small" title="Залоги и прочее">
+          <Descriptions column={1} size="small">
+            <Descriptions.Item label="Залоги приход">
+              {formatMoney(data.deposits_in)}
+            </Descriptions.Item>
+            <Descriptions.Item label="Залоги возврат">
+              {formatMoney(data.deposits_out)}
+            </Descriptions.Item>
+            <Descriptions.Item label="Залоги в оплату">
+              {formatMoney(data.deposits_applied)}
+            </Descriptions.Item>
+            <Descriptions.Item label="Залоги на руках">
+              <Typography.Text type="warning">{formatMoney(data.deposits_on_hand)}</Typography.Text>
+            </Descriptions.Item>
+            <Descriptions.Item label="Расходы на закупки">
+              {formatMoney(data.purchase_expenses)}
+            </Descriptions.Item>
+            <Descriptions.Item label="Прочий приход">
+              {formatMoney(data.other_in)}
+            </Descriptions.Item>
+            <Descriptions.Item label="Прочий расход">
+              {formatMoney(data.other_out)}
+            </Descriptions.Item>
+            <Descriptions.Item label="Баланс кассы">
+              <Typography.Text strong>{formatMoney(data.balance)}</Typography.Text>
+            </Descriptions.Item>
+          </Descriptions>
+        </Card>
+      </Col>
+    </Row>
+  );
+}
+
+export function PurchaseExpensesBody({ data }: { data: PurchaseExpensesReport }) {
+  const columns: ColumnsType<PurchaseExpensesReport["results"][number]> = [
+    { title: "Поставщик", dataIndex: "supplier_name" },
+    {
+      title: "Сумма",
+      dataIndex: "amount",
+      render: (v: string) => formatMoney(v),
+    },
+  ];
+  return (
+    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+      <Typography.Text>
+        Итого: <Typography.Text strong>{formatMoney(data.total)}</Typography.Text>
+      </Typography.Text>
+      <Table
+        scroll={{ x: "max-content" }}
+        rowKey="supplier_id"
+        size="middle"
+        pagination={false}
+        columns={columns}
+        dataSource={data.results}
+        locale={{ emptyText: "Нет закупок за период" }}
+      />
+    </Space>
+  );
+}
