@@ -630,25 +630,34 @@ class StockViewSet(viewsets.ViewSet):
         search = request.query_params.get("search", "")
         can_cost = user_can_view_cost(request.user)
 
-        can_filter_min = owner is None and (warehouse is not None or location is not None)
-        rows = selectors.stock_by_part(
+        scope = dict(
             warehouse=warehouse,
             owner=owner,
-            only_below_min=only_below_min,
-            only_below_available_min=only_below_available_min,
             condition=condition,
             category_id=category_id,
             search=search,
             part_ids=part_ids,
-            with_cost_avg=can_cost,
             location=location,
         )
-        if only_below_available_min and not can_filter_min:
-            rows = []
-        value = selectors.stock_value(warehouse=warehouse, location=location) if can_cost else None
         paginator = self.get_paginator()
+        can_filter_min = owner is None and (warehouse is not None or location is not None)
+        if only_below_available_min and not can_filter_min:
+            page = paginator.paginate_queryset([], request, view=self)
+        elif only_below_min or only_below_available_min:
+            rows = selectors.stock_by_part(
+                **scope,
+                only_below_min=only_below_min,
+                only_below_available_min=only_below_available_min,
+                with_cost_avg=can_cost,
+            )
+            page = paginator.paginate_queryset(rows, request, view=self)
+        else:
+            scope["part_ids"] = paginator.paginate_queryset(
+                selectors.stock_part_ids(**scope), request, view=self
+            )
+            page = selectors.stock_by_part(**scope, with_cost_avg=can_cost)
+        value = selectors.stock_value(warehouse=warehouse, location=location) if can_cost else None
         paginator.stock_value = f"{value:.2f}" if value is not None else None
-        page = paginator.paginate_queryset(rows, request, view=self)
 
         payload = []
         for row in page:

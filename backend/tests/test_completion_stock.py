@@ -125,3 +125,34 @@ def test_stock_search_reuses_component_identifiers_without_counting_movements_tw
     assert [(row["part"], row["quantity"]) for row in response.data["results"]] == [
         (part.pk, "5.000")
     ]
+
+
+def test_stock_pages_unique_parts_and_keeps_exact_total_stock_value(api_client):
+    user = make_admin()
+    warehouse = service_main_warehouse()
+    parts = PartFactory.create_batch(3)
+    receipts = (
+        (parts[0], "1.25", "2"),
+        (parts[0], "2.00", "1"),
+        (parts[1], "4.20", "3"),
+    )
+    for part, cost, quantity in receipts:
+        stock.receive(
+            lot=StockLotFactory(part=part, unit_cost=cost),
+            warehouse=warehouse,
+            quantity=quantity,
+            kind=MovementKind.OPENING_IN,
+            document_ref="opening:stock-list",
+            user=user,
+        )
+    api_client.force_authenticate(user)
+    for page, part, expected_cost in ((1, parts[0], "1.50"), (2, parts[1], "4.20")):
+        result = api_client.get("/api/v1/stock/", {"page": page, "page_size": 1})
+        assert result.status_code == 200 and result.data["count"] == 2, result.data
+        assert result.data["stock_value"] == "17.10"
+        (row,) = result.data["results"]
+        assert (row["part"], row["quantity"], row["unit_cost_avg"]) == (
+            part.pk,
+            "3.000",
+            expected_cost,
+        )

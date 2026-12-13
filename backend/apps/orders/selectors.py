@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
+from functools import reduce
+from operator import or_
 from typing import TYPE_CHECKING
 
 from django.db.models import (
     DecimalField,
+    Exists,
     ExpressionWrapper,
     F,
     OuterRef,
@@ -293,6 +296,25 @@ def annotate_list_totals(qs: QuerySet[RepairOrder]) -> QuerySet[RepairOrder]:
 
 def status_history(*, order: RepairOrder) -> QuerySet:
     return order.status_changes.select_related("user").order_by("created_at", "id")
+
+
+def match_order_term(
+    qs: QuerySet[RepairOrder], *, term: str, fields: tuple[str, ...]
+) -> QuerySet[RepairOrder]:
+    from apps.diagnostics.models import DiagnosticRevision
+
+    criteria = reduce(
+        or_,
+        (
+            Q(**{f"{field}__icontains": term})
+            for field in fields
+            if not field.startswith("diagnostic_entries__")
+        ),
+    )
+    revisions = DiagnosticRevision.objects.filter(entry__order_id=OuterRef("pk")).filter(
+        Q(text__icontains=term) | Q(part__article__icontains=term)
+    )
+    return qs.filter(criteria | Exists(revisions))
 
 
 def search_orders(

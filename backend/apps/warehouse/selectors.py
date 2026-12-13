@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from django.db.models import OuterRef, Q, QuerySet, Subquery, Sum, Value
+from django.db.models import F, OuterRef, Q, QuerySet, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 
 from apps.clients.models import Warehouse, WarehouseKind
@@ -273,21 +273,16 @@ def replenishment_warehouse() -> Warehouse | None:
     return Warehouse.objects.filter(kind=WarehouseKind.SERVICE_MAIN, is_active=True).first()
 
 
-def stock_by_part(
+def _stock_scope(
     *,
     warehouse: Warehouse | None = None,
     owner: Client | None | object = _OWNER_ANY,
-    only_below_min: bool = False,
-    only_below_available_min: bool = False,
-    include_unstocked_min: bool = False,
     condition: str | None = None,
     category_id: int | None = None,
     search: str = "",
-    with_cost_avg: bool = False,
     location: StorageLocation | None = None,
     part_ids: list[int] | None = None,
-) -> list[PartStockRow]:
-    """Остатки, свёрнутые по номенклатуре."""
+) -> tuple[QuerySet[Part], QuerySet[StockMovement]]:
     catalog = Part.objects.all()
     term = search.strip()
     if term:
@@ -308,7 +303,38 @@ def stock_by_part(
         qs = qs.filter(location=location)
     if condition is not None:
         qs = qs.filter(lot__condition=condition)
+    return catalog, qs
 
+
+def stock_part_ids(**scope) -> QuerySet:
+    _, movements = _stock_scope(**scope)
+    return movements.values_list("lot__part_id", flat=True).order_by("lot__part_id").distinct()
+
+
+def stock_by_part(
+    *,
+    warehouse: Warehouse | None = None,
+    owner: Client | None | object = _OWNER_ANY,
+    only_below_min: bool = False,
+    only_below_available_min: bool = False,
+    include_unstocked_min: bool = False,
+    condition: str | None = None,
+    category_id: int | None = None,
+    search: str = "",
+    with_cost_avg: bool = False,
+    location: StorageLocation | None = None,
+    part_ids: list[int] | None = None,
+) -> list[PartStockRow]:
+    """Остатки, свёрнутые по номенклатуре."""
+    catalog, qs = _stock_scope(
+        warehouse=warehouse,
+        owner=owner,
+        condition=condition,
+        category_id=category_id,
+        search=search,
+        location=location,
+        part_ids=part_ids,
+    )
     rows = (
         qs.values("lot__part_id")
         .annotate(
@@ -420,11 +446,9 @@ def stock_value(
         qs.values("lot_id", "lot__unit_cost")
         .annotate(balance=Coalesce(Sum("quantity"), Value(Decimal("0"))))
         .filter(balance__gt=0)
+        .annotate(cost=F("balance") * F("lot__unit_cost"))
     )
-    total = Decimal("0.00")
-    for row in per_lot:
-        total += row["balance"] * row["lot__unit_cost"]
-    return total
+    return per_lot.aggregate(total=Sum("cost", default=Decimal("0.00")))["total"]
 
 
 def movement_history(

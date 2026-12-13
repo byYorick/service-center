@@ -128,7 +128,14 @@ def test_technician_journal_revisions_measurements_and_search():
     versions = api.get(history).data["results"]
     assert [row["result"] for row in versions] == ["pass", "fail"]
     assert versions[1]["measurements"][0]["expected"] == "См. схему"
-    assert api.get(BASE + "/orders/?search=К-77").data["count"] == 1
+    for target in (order, unrelated):
+        journal.create_entry(
+            order=target, user=make_admin(), kind=EntryKind.CHECK, data={"text": "Повтор К-77"}
+        )
+    for term in ("К-77", "Проверка конденсатора"):
+        matching = api.get(BASE + "/orders/", {"search": term})
+        assert matching.data["count"] == 1
+        assert matching.data["results"][0]["id"] == order.pk
     assert api.get(BASE + f"/orders/?diagnostic_part={part.pk}").data["count"] == 1
     assert api.get(BASE + f"/orders/{unrelated.pk}/diagnostics/").status_code == 404
     api.force_authenticate(make_receptionist())
