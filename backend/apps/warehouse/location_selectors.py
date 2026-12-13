@@ -25,8 +25,8 @@ def location_contents(location: StorageLocation) -> QuerySet:
     )
 
 
-def lot_locations(lot: StockLot) -> list[dict]:
-    rows = (
+def lot_locations(lot: StockLot) -> QuerySet:
+    return (
         StockMovement.objects.filter(lot=lot)
         .values(
             "location_id",
@@ -41,6 +41,9 @@ def lot_locations(lot: StockLot) -> list[dict]:
         .filter(quantity__gt=0)
         .order_by("warehouse__name", "location__code", "owner_id")
     )
+
+
+def lot_location_availability(lot: StockLot) -> list[dict]:
     reserved = {
         (row["location_id"], row["owner_id"]): row["quantity"]
         for row in active_reservations(all_owners=True)
@@ -50,7 +53,7 @@ def lot_locations(lot: StockLot) -> list[dict]:
     }
     zero = Decimal("0")
     result = []
-    for row in rows:
+    for row in lot_locations(lot):
         held = reserved.get((row["location_id"], row["owner_id"]), zero)
         available = zero if row["location__kind"] in UNAVAILABLE_KINDS else row["quantity"] - held
         result.append({**row, "available_quantity": available})

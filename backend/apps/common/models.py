@@ -84,3 +84,22 @@ class RequestReplay(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["user", "key_digest"], name="common_replay_user_key"),
         ]
+
+
+class DocumentImport(models.Model):
+    """Фиксирует однократное применение подготовленной таблицы."""
+
+    digest = models.CharField(max_length=64, unique=True)
+    kind = models.CharField(max_length=16)
+    applied_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="document_imports"
+    )
+    applied_at = models.DateTimeField(auto_now_add=True)
+    result = models.JSONField(default=dict)
+
+    class Meta:
+        verbose_name = "Применённый импорт документов"
+        verbose_name_plural = "Применённые импорты документов"
+
+    def __str__(self):
+        return f"{self.kind} · {self.digest[:12]}"

@@ -69,3 +69,40 @@ def test_electronics_report_reconciles_cash_stock_and_warranty(api_client):
         api_client.get(endpoint, {"date_from": "2023-01-01", "date_to": "2026-01-01"}).status_code
         == 400
     )
+
+
+def test_electronics_export_shows_repeated_intervals_and_all_stock_rows(api_client):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    from apps.orders.models import StatusChange
+    from tests.factories import PartFactory
+
+    admin = make_admin()
+    now = timezone.now()
+    order = RepairOrderFactory(accepted_at=now - timedelta(hours=5), status=OrderStatus.IN_REPAIR)
+    stages = ("in_repair", "quality_check", "in_repair", "quality_check", "in_repair")
+    for offset, state in enumerate(stages):
+        row = StatusChange.objects.create(order=order, to_status=state, user=admin)
+        StatusChange.objects.filter(pk=row.pk).update(created_at=now - timedelta(hours=5 - offset))
+    PartFactory.create_batch(101, min_stock=Decimal("1"))
+    service_main_warehouse()
+    api_client.force_authenticate(admin)
+    path = "/api/v1/reports/electronics/"
+    start = timezone.localdate(now - timedelta(days=1)).isoformat()
+    query = {"date_from": start, "page": 2}
+    result = api_client.get(path, query)
+    assert result.status_code == 200
+    assert result.data["stock_rows"] == 101 and len(result.data["stock"]) == 1
+    repair = next(
+        item for item in result.data["activity"]["stages"] if item["status"] == "in_repair"
+    )
+    assert repair["interval_count"] == 3
+    assert 10800 <= repair["seconds"] < 10900
+    export = api_client.get(path, {**query, "format": "xlsx"})
+    assert export.status_code == 200
+    workbook = load_workbook(BytesIO(export.content))
+    assert workbook["Основной склад"].max_row == 102
+    rows = list(workbook["Этапы"].values)
+    assert ("in_repair", 3, repair["seconds"]) in rows

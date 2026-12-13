@@ -1,0 +1,112 @@
+import json
+from datetime import timedelta
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
+
+from apps.finance.models import CashTransaction
+from apps.trade.models import Purchase, PurchaseStatus, SupplierOffer
+from apps.warehouse.models import PartAlternative, StockMovement
+from tests.factories import (
+    PartFactory,
+    SupplierFactory,
+    make_admin,
+    make_technician,
+    service_main_warehouse,
+)
+
+pytestmark = pytest.mark.django_db
+
+URL = "/api/v1/document-imports/"
+
+
+def _send(api, csv, kind, mode, **settings):
+    return api.post(
+        URL,
+        {
+            "config": json.dumps({"kind": kind, "mode": mode, **settings}),
+            "file": SimpleUploadedFile("import.csv", csv.encode(), content_type="text/csv"),
+        },
+    )
+
+
+def _apply(api, csv, kind):
+    checked = _send(api, csv, kind, "preview")
+    assert checked.status_code == 200 and not checked.data["errors"], checked.data
+    return _send(api, csv, kind, "apply", token=checked.data["token"])
+
+
+def test_opening_import_preview_and_repeat_create_one_movement(api_client):
+    admin = make_admin()
+    warehouse = service_main_warehouse()
+    part = PartFactory(sku="000123")
+    csv = f"sku,warehouse,quantity,unit_cost\n{part.sku},{warehouse.code},2,1.00\n"
+    api_client.force_authenticate(make_technician())
+    assert _send(api_client, csv, "opening", "preview").status_code == 403
+    api_client.force_authenticate(admin)
+    review = _send(api_client, csv, "opening", "preview")
+    assert review.status_code == 200 and not review.data["errors"], review.data
+    assert not StockMovement.objects.exists()
+    assert (
+        _send(
+            api_client, csv.replace(",2,", ",3,"), "opening", "apply", token=review.data["token"]
+        ).status_code
+        == 409
+    )
+    corrupt = _send(
+        api_client, csv + f"{part.sku},{warehouse.code},=1+1,1.00\n", "opening", "preview"
+    )
+    assert corrupt.data["errors"][0]["row"] == 3 and "token" not in corrupt.data
+    assert not StockMovement.objects.exists()
+
+    result = _send(api_client, csv, "opening", "apply", token=review.data["token"])
+    assert result.status_code == 200 and result.data["applied"] == 1, result.data
+    again = _apply(api_client, csv, "opening")
+    assert again.data["repeated"]
+    assert StockMovement.objects.count() == 1
+    assert StockMovement.objects.get().lot.part == part
+    assert not CashTransaction.objects.exists()
+
+
+def test_purchase_offer_and_alternative_imports_do_not_change_stock(api_client):
+    supplier = SupplierFactory()
+    part, replacement = PartFactory.create_batch(2)
+    api_client.force_authenticate(make_admin())
+    today = timezone.localdate()
+    purchase = (
+        "sku,supplier,document_number,date,unit_cost,quantity\n"
+        f"{part.sku},{supplier.pk},PD-12,{today},2.75,2\n"
+        f"{replacement.sku},{supplier.pk},PD-12,{today},1.20,3\n"
+    )
+    drafted = _apply(api_client, purchase, "purchase")
+    assert drafted.status_code == 200, drafted.data
+    order = Purchase.objects.get()
+    assert order.status == PurchaseStatus.DRAFT and order.items.count() == 2
+
+    offer = (
+        "sku,supplier,vendor_sku,unit_price,currency,observed_at,valid_until,source\n"
+        f"{part.sku},{supplier.pk},V-144,4.50,RUB,{timezone.now().isoformat()},"
+        f"{today + timedelta(days=1)},Прайс\n"
+    )
+    assert _apply(api_client, offer, "offer").status_code == 200
+    assert SupplierOffer.objects.get().vendor_sku == "V-144"
+
+    alternatives = f"sku,replacement_sku,source\n{part.sku},{replacement.sku},Документация\n"
+    assert _apply(api_client, alternatives, "alternative").status_code == 200
+    assert PartAlternative.objects.get().status == "candidate"
+    assert not StockMovement.objects.exists() and not CashTransaction.objects.exists()
+
+
+def test_import_rejects_catalog_change_after_preview(api_client):
+    part = PartFactory()
+    warehouse = service_main_warehouse()
+    api_client.force_authenticate(make_admin())
+    csv = f"sku,warehouse,quantity\n{part.sku},{warehouse.code},2\n"
+    checked = _send(api_client, csv, "opening", "preview")
+    part.is_active = False
+    part.save(update_fields=("is_active", "updated_at"))
+    assert (
+        _send(api_client, csv, "opening", "apply", token=checked.data["token"]).status_code == 409
+    )
+    assert not StockMovement.objects.exists()

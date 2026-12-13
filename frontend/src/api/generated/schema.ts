@@ -479,6 +479,38 @@ export interface paths {
         patch: operations["v1_devices_partial_update"];
         trace?: never;
     };
+    "/api/v1/document-imports/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_document_imports_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document-imports/template/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_document_imports_template_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_type}/{object_id}.pdf": {
         parameters: {
             query?: never;
@@ -3886,6 +3918,20 @@ export interface components {
          * @enum {string}
          */
         DirectionEnum: "in" | "out";
+        ElectronicsActivity: {
+            irreparable: number;
+            declined: number;
+            repeated_90d: number;
+            stages: components["schemas"]["ElectronicsStage"][];
+            workload: components["schemas"]["ElectronicsWorkload"][];
+            defects: components["schemas"]["ElectronicsDefect"][];
+        };
+        ElectronicsDefect: {
+            reason: string;
+            unit: string;
+            /** Format: decimal */
+            quantity: string;
+        };
         ElectronicsRepair: {
             issued: number;
             warranty: number;
@@ -3911,6 +3957,7 @@ export interface components {
             /** Format: decimal */
             gross_margin: string;
             repairs: components["schemas"]["ElectronicsRepair"];
+            activity: components["schemas"]["ElectronicsActivity"];
             stock_rows: number;
             stale_parts: number;
             /** Format: decimal */
@@ -3920,6 +3967,11 @@ export interface components {
             /** Format: decimal */
             stock_turnover: string | null;
             stock: components["schemas"]["ElectronicsStock"][];
+        };
+        ElectronicsStage: {
+            status: string;
+            interval_count: number;
+            seconds: number;
         };
         ElectronicsStock: {
             article: string;
@@ -3943,6 +3995,12 @@ export interface components {
             written_off: string;
             /** Format: date-time */
             last_movement: string | null;
+        };
+        ElectronicsWorkload: {
+            technician: number | null;
+            name: string;
+            active: number;
+            issued: number;
         };
         EquipmentModel: {
             readonly id: number;
@@ -3986,6 +4044,10 @@ export interface components {
             total_revenue: string;
             total_cost: string;
             total_margin: string;
+        };
+        ImportIssue: {
+            row: number;
+            message: string;
         };
         ImportReport: {
             headers: string[];
@@ -4751,6 +4813,20 @@ export interface components {
          * @enum {string}
          */
         OperationEnum: "review" | "publish" | "retire";
+        OperationsImportReport: {
+            headers: string[];
+            fields: string[];
+            total: number;
+            applied: number;
+            repeated: boolean;
+            errors: components["schemas"]["ImportIssue"][];
+            token?: string;
+        };
+        OperationsImportUpload: {
+            /** Format: uri */
+            file: string;
+            config: string;
+        };
         OrderAttachment: {
             readonly id: number;
             readonly revision_id: number | null;
@@ -8810,6 +8886,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Device"];
+                };
+            };
+        };
+    };
+    v1_document_imports_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["OperationsImportUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationsImportReport"];
+                };
+            };
+        };
+    };
+    v1_document_imports_template_retrieve: {
+        parameters: {
+            query: {
+                /**
+                 * @description * `opening` - opening
+                 *     * `purchase` - purchase
+                 *     * `offer` - offer
+                 *     * `alternative` - alternative
+                 */
+                kind: "opening" | "purchase" | "offer" | "alternative";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
                 };
             };
         };
@@ -13094,6 +13220,13 @@ export interface operations {
             query?: {
                 date_from?: string;
                 date_to?: string;
+                /**
+                 * @description * `json` - json
+                 *     * `xlsx` - xlsx
+                 */
+                format?: "json" | "xlsx";
+                page?: number;
+                page_size?: number;
             };
             header?: never;
             path?: never;
@@ -13107,6 +13240,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ElectronicsReport"];
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
         };

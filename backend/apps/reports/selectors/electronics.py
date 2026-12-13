@@ -9,6 +9,7 @@ from apps.orders.models import ClosureType, OrderPart, OrderStatus, RepairOrder
 from apps.quality.models import ProtocolOutcome, TestProtocol
 from apps.reports.selectors.common import ZERO_QTY, as_aware_bounds, filter_created_at, money
 from apps.reports.selectors.financial import cash_report, gross_margin
+from apps.reports.selectors.repair_activity import repair_activity
 from apps.warehouse.models import MovementKind, StockMovement
 from apps.warehouse.selectors import stock_by_part
 
@@ -69,7 +70,7 @@ def _turnover(movements, consumption, period):
     }
 
 
-def _warehouse_metrics(period, *, size=100):
+def _warehouse_metrics(period, *, start, stop):
     main = Warehouse.objects.filter(kind=WarehouseKind.SERVICE_MAIN, is_active=True).first()
     if main is None:
         return {
@@ -99,10 +100,13 @@ def _warehouse_metrics(period, *, size=100):
     }
     stock = [
         row
-        for row in stock_by_part(warehouse=main, owner=None)
-        if row.quantity > 0 or row.part.pk in consumed or row.part.pk in written_off
+        for row in stock_by_part(warehouse=main, owner=None, include_unstocked_min=True)
+        if row.quantity > 0
+        or row.available_shortage
+        or row.part.pk in consumed
+        or row.part.pk in written_off
     ]
-    stock.sort(key=lambda row: (row.available_quantity >= row.min_stock, row.part.article))
+    stock.sort(key=lambda row: (not row.available_shortage, row.part.article))
     cutoff = timezone.now() - timedelta(days=90)
     return {
         "stock_rows": len(stock),
@@ -123,12 +127,12 @@ def _warehouse_metrics(period, *, size=100):
                 "written_off": written_off.get(row.part.pk, ZERO_QTY),
                 "last_movement": last.get(row.part.pk),
             }
-            for row in stock[:size]
+            for row in stock[start:stop]
         ],
     }
 
 
-def electronics_dashboard(*, period):
+def electronics_dashboard(*, period, start=0, stop=100):
     cash = cash_report(period=period)
     margin = gross_margin(period=period)
     return {
@@ -140,5 +144,6 @@ def electronics_dashboard(*, period):
         "document_cost": margin.total_cost,
         "gross_margin": margin.total_margin,
         "repairs": _repair_metrics(period),
-        **_warehouse_metrics(period),
+        "activity": repair_activity(period),
+        **_warehouse_metrics(period, start=start, stop=stop),
     }

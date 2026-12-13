@@ -279,6 +279,7 @@ def stock_by_part(
     owner: Client | None | object = _OWNER_ANY,
     only_below_min: bool = False,
     only_below_available_min: bool = False,
+    include_unstocked_min: bool = False,
     condition: str | None = None,
     category_id: int | None = None,
     search: str = "",
@@ -332,7 +333,11 @@ def stock_by_part(
     )
     movements = {row["lot__part_id"]: row for row in rows}
     scoped_parts = Q(pk__in=movements)
-    if only_below_available_min and location is None and condition is None:
+    if (
+        (include_unstocked_min or only_below_available_min)
+        and location is None
+        and condition is None
+    ):
         scoped_parts |= Q(is_active=True, min_stock__gt=0)
     parts = catalog.filter(scoped_parts).order_by("pk")
     holds = active_reservations(

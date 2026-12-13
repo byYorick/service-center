@@ -22,6 +22,7 @@ import {
   useProcurementList,
   usePurchaseRequestMutation,
 } from "@/api/hooks/useProcurement";
+import { DocumentImportDialog } from "@/components/DocumentImportDialog";
 import { notification } from "@/shared/feedback";
 import {
   PERM_ADD_PURCHASE,
@@ -232,7 +233,8 @@ function RequestsPanel({ editable, canCreate }: { editable: boolean; canCreate: 
 }
 
 export function ProcurementPage() {
-  const { hasPermission } = useAuth();
+  const { hasPermission, role } = useAuth();
+  const [showImport, setShowImport] = useState(false);
   const [params, setParams] = useSearchParams();
   const [request, setRequest] = useState<Deficit | true>();
   const canCreate = hasPermission(PERM_ADD_PURCHASE);
@@ -247,6 +249,10 @@ export function ProcurementPage() {
         <Typography.Title level={3} style={{ margin: 0 }}>
           Снабжение
         </Typography.Title>
+        {role === "admin" && <Button onClick={() => setShowImport(true)}>Импорт документов</Button>}
+        {showImport && (
+          <DocumentImportDialog initialKind="purchase" close={() => setShowImport(false)} />
+        )}
         {canCreate && (
           <Button type="primary" onClick={() => setRequest(true)}>
             Новая заявка

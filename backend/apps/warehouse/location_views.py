@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from apps.clients.models import Client, Warehouse
 from apps.common.idempotency import replayable
-from apps.warehouse.location_selectors import location_contents, lot_locations
+from apps.warehouse.location_selectors import location_contents, lot_location_availability
 from apps.warehouse.location_serializers import (
     LocationContentsSerializer,
     LotLocationSerializer,
@@ -95,7 +95,7 @@ class LotLocationsView(APIView):
     @extend_schema(responses={200: LotLocationSerializer(many=True)}, tags=["storage-locations"])
     def get(self, request, lot_id):
         lot = get_object_or_404(StockLot, pk=lot_id)
-        return Response(LotLocationSerializer(lot_locations(lot), many=True).data)
+        return Response(LotLocationSerializer(lot_location_availability(lot), many=True).data)
 
 
 class QuarantineReleaseView(APIView):

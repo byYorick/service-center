@@ -1,4 +1,4 @@
-.PHONY: up up-dev down build migrate makemigrations superuser shell lint test api-types backup restore backup-smoke backup-full backup-scheduled restore-full install-dev upgrade-smoke
+.PHONY: up up-dev down build migrate makemigrations superuser shell lint test api-types backup restore backup-smoke backup-full backup-scheduled restore-full install-dev upgrade-smoke load-smoke
 
 COMPOSE = docker compose
 COMPOSE_DEV = docker compose -f docker-compose.dev.yml
@@ -53,6 +53,9 @@ test:
 
 upgrade-smoke:
 	$(BACKEND_VENV)/bin/python scripts/check_upgrade.py
+
+load-smoke:
+	$(BACKEND_VENV)/bin/python scripts/check_load.py
 
 api-types:
 	cd frontend && npm run api-types

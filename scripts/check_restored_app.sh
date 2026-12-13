@@ -46,7 +46,15 @@ services:
 volumes:
   pgdata:
 YAML
-trap 'docker compose down >/dev/null' EXIT
+cleanup() {
+  result=$?
+  if [ "$result" -ne 0 ]; then
+    docker compose logs --no-color api db >&2 || true
+  fi
+  docker compose down >/dev/null || true
+  return "$result"
+}
+trap cleanup EXIT
 
 docker compose up -d --wait --wait-timeout 60 db
 if make restore-full FILE="$bundle" RESTORE_DB=restore_bootstrap RESTORE_MEDIA_DIR="$workspace/refused"; then
@@ -61,7 +69,7 @@ app_owner="$(docker run --rm --entrypoint sh "$SC_RESTORE_IMAGE" -c 'printf "%s:
 sudo chown -R -- "$app_owner" "$SC_RESTORE_MEDIA"
 docker compose up -d api
 base="http://$(docker compose port api 8000)"
-curl --fail --silent --show-error --retry 8 --retry-connrefused "$base/api/v1/health/"
+curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-all-errors --retry-delay 2 "$base/api/v1/health/"
 response="$(curl --fail --silent --show-error -H "Origin: $base" \
   -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' \
   --data '{"username":"browser_ci","password":"browser-ci-test-password"}' "$base/api/v1/auth/login/")"
