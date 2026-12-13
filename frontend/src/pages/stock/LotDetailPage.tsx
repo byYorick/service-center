@@ -4,6 +4,7 @@ import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { Link, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
+import { useLotLocations } from "@/api/hooks/useStorageLocations";
 import { useLot } from "@/api/hooks/useLots";
 import type {
   LotCondition,
@@ -59,6 +60,7 @@ export function LotDetailPage() {
   const { id } = useParams();
   const lotId = id ? Number.parseInt(id, 10) : undefined;
   const lotQuery = useLot(Number.isFinite(lotId) ? lotId : undefined);
+  const locations = useLotLocations(Number.isFinite(lotId) ? lotId : undefined);
   const { hasPermission } = useAuth();
   const canViewCost = hasPermission(PERM_VIEW_COST);
 
@@ -91,6 +93,11 @@ export function LotDetailPage() {
       title: "Склад",
       dataIndex: "warehouse_name",
       key: "warehouse_name",
+    },
+    {
+      title: "Адрес",
+      dataIndex: "location_code",
+      render: (code: string, row) => <Link to={`/stock/locations/${row.location}`}>{code}</Link>,
     },
     {
       title: "Владелец",
@@ -179,6 +186,37 @@ export function LotDetailPage() {
           {lot?.note || "—"}
         </Descriptions.Item>
       </Descriptions>
+      <section aria-label="Остатки по адресам">
+        <Typography.Title level={4}>Остатки по адресам</Typography.Title>
+        <Table
+          size="small"
+          rowKey={(row) => `${row.location_id}:${row.owner_id ?? ""}`}
+          dataSource={locations.data}
+          loading={locations.isFetching}
+          pagination={false}
+          locale={{ emptyText: "Нет остатков по адресам" }}
+          columns={[
+            { title: "Склад", dataIndex: "warehouse_name" },
+            {
+              title: "Адрес",
+              render: (_, row) => (
+                <Link to={`/stock/locations/${row.location_id}`}>{row.location_code}</Link>
+              ),
+            },
+            { title: "Владелец", render: (_, row) => row.owner_name ?? "Сервис" },
+            { title: "Количество", render: (_, row) => formatQuantity(row.quantity) },
+            {
+              title: "Допуск",
+              render: (_, row) =>
+                row.location_kind === "quarantine" ? (
+                  <Tag color="warning">Карантин</Tag>
+                ) : (
+                  "Доступно"
+                ),
+            },
+          ]}
+        />
+      </section>
 
       <div>
         <Typography.Title level={5}>Текущее размещение</Typography.Title>

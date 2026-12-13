@@ -211,6 +211,58 @@ class StockLot(TimeStampedModel):
         return f"Партия {self.barcode or self.pk} ({self.part})"
 
 
+class StorageLocationKind(models.TextChoices):
+    CABINET = "cabinet", "Шкаф"
+    SHELF = "shelf", "Полка"
+    BIN = "bin", "Кассетница"
+    CELL = "cell", "Ячейка"
+    UNPLACED = "unplaced", "Без размещения"
+    QUARANTINE = "quarantine", "Карантин"
+
+
+class StorageLocation(TimeStampedModel):
+    warehouse = models.ForeignKey(
+        "clients.Warehouse",
+        on_delete=models.PROTECT,
+        related_name="storage_locations",
+    )
+    parent = models.ForeignKey(
+        "self",
+        on_delete=models.PROTECT,
+        related_name="children",
+        null=True,
+        blank=True,
+    )
+    kind = models.CharField(max_length=16, choices=StorageLocationKind.choices)
+    code = models.CharField(max_length=40)
+    name = models.CharField(max_length=120)
+    barcode = models.CharField(max_length=32, unique=True, null=True, editable=False)
+
+    class Meta:
+        ordering = ("warehouse_id", "code", "pk")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("warehouse", "code"), name="storage_location_warehouse_code"
+            ),
+            models.UniqueConstraint(
+                fields=("id", "warehouse"), name="storage_location_id_warehouse"
+            ),
+            models.UniqueConstraint(
+                fields=("code",),
+                condition=~Q(kind__in=("unplaced", "quarantine")),
+                name="storage_location_physical_code",
+            ),
+            models.UniqueConstraint(
+                fields=("warehouse", "kind"),
+                condition=Q(kind__in=("unplaced", "quarantine")),
+                name="storage_location_system_kind",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} — {self.name}"
+
+
 class StockMovement(TimeStampedModel):
     """Единственный источник правды об остатках (BR-01)."""
 
@@ -225,6 +277,11 @@ class StockMovement(TimeStampedModel):
         on_delete=models.PROTECT,
         related_name="stock_movements",
         verbose_name="Склад",
+    )
+    location = models.ForeignKey(
+        StorageLocation,
+        on_delete=models.PROTECT,
+        related_name="movements",
     )
     owner = models.ForeignKey(
         "clients.Client",
@@ -279,6 +336,10 @@ class StockMovement(TimeStampedModel):
                 fields=["lot", "warehouse", "owner"],
                 name="warehouse_mov_lot_wh_owner_idx",
             ),
+            models.Index(
+                fields=["location", "lot", "owner"],
+                name="warehouse_mov_loc_lot_owner",
+            ),
             # История и отчёты по складу во времени.
             models.Index(
                 fields=["warehouse", "created_at"],
@@ -327,6 +388,7 @@ class InventoryItem(TimeStampedModel):
         related_name="inventory_items",
         verbose_name="Партия",
     )
+    location = models.ForeignKey(StorageLocation, on_delete=models.PROTECT)
     owner = models.ForeignKey(
         "clients.Client",
         on_delete=models.PROTECT,
@@ -354,7 +416,7 @@ class InventoryItem(TimeStampedModel):
         constraints = [
             # owner NULL = сервис; без nulls_distinct=False уникальность ломается.
             models.UniqueConstraint(
-                fields=["inventory", "lot", "owner"],
+                fields=["inventory", "lot", "owner", "location"],
                 name="warehouse_inventory_item_unique_slice",
                 nulls_distinct=False,
             ),

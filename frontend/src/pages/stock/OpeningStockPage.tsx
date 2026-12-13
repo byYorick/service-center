@@ -6,6 +6,7 @@ import { useCreateOpeningStock } from "@/api/hooks/useLots";
 import type { LotCondition } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
 import { EntitySelect } from "@/components/EntitySelect";
+import { StorageLocationSelect } from "./StorageLocationSelect";
 import { applyApiFieldErrors } from "@/shared/form";
 import { LOT_CONDITION_OPTIONS } from "@/shared/labels";
 import { PERM_VIEW_COST } from "@/shared/permissions";
@@ -13,6 +14,7 @@ import { PERM_VIEW_COST } from "@/shared/permissions";
 type OpeningFormValues = {
   part: number;
   warehouse: number;
+  location?: number;
   quantity: string;
   unit_cost?: string;
   condition?: LotCondition;
@@ -27,6 +29,7 @@ type OpeningFormValues = {
  */
 export function OpeningStockPage() {
   const [form] = Form.useForm<OpeningFormValues>();
+  const warehouse = Form.useWatch("warehouse", form);
   const navigate = useNavigate();
   const createOpening = useCreateOpeningStock();
   const { hasPermission } = useAuth();
@@ -37,6 +40,7 @@ export function OpeningStockPage() {
       const result = await createOpening.mutateAsync({
         part: values.part,
         warehouse: values.warehouse,
+        location: values.location,
         quantity: values.quantity,
         unit_cost: canViewCost ? values.unit_cost || "0.00" : "0.00",
         condition: values.condition,
@@ -96,11 +100,17 @@ export function OpeningStockPage() {
         >
           <EntitySelect
             entity="warehouse"
+            onChange={() => form.setFieldValue("location", undefined)}
             placeholder="Основной склад"
             params={{ kind: "service_main" }}
           />
         </Form.Item>
 
+        {warehouse && (
+          <Form.Item name="location" label="Адрес размещения">
+            <StorageLocationSelect warehouse={warehouse} />
+          </Form.Item>
+        )}
         <Form.Item
           name="quantity"
           label="Количество"

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
+import type { components } from "../generated/schema";
 import { keys } from "../keys";
 import type { ListQueryParams } from "../listParams";
 import { toStockSearchParams } from "./useStock";
@@ -7,10 +8,8 @@ import type {
   PaginatedLotList,
   PickPreview,
   StockLotDetail,
-  StockMovement,
   StockTransferResult,
   StockTransferWrite,
-  StockWriteOffWrite,
   StockOpeningResult,
   StockOpeningWrite,
 } from "../types";
@@ -43,6 +42,8 @@ export type PickPreviewQuery = {
   quantity: string;
   warehouse: number;
   condition?: string;
+  location?: number;
+  available_only?: boolean;
   /** null / "service" — собственность сервиса; undefined — не передавать */
   owner?: number | null | "service";
 };
@@ -64,6 +65,8 @@ export function useLotPickPreview(
         quantity: params!.quantity,
         warehouse: String(params!.warehouse),
       };
+      if (params?.location != null) query.location = String(params.location);
+      if (params?.available_only != null) query.available_only = String(params.available_only);
       if (params!.condition) {
         query.condition = params!.condition;
       }
@@ -90,6 +93,8 @@ export function useCreateTransfer() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: keys.stock.all });
       await queryClient.invalidateQueries({ queryKey: keys.lots.all });
+      await queryClient.invalidateQueries({ queryKey: keys.storageLocations.all });
+      await queryClient.invalidateQueries({ queryKey: keys.parts.all });
     },
   });
 }
@@ -97,13 +102,18 @@ export function useCreateTransfer() {
 export function useCreateWriteOff() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: StockWriteOffWrite) => {
-      const { data } = await apiClient.post<StockMovement>("/stock/write-offs/", payload);
+    mutationFn: async (payload: components["schemas"]["StockWriteOffBatch"]) => {
+      const { data } = await apiClient.post<StockTransferResult>(
+        "/stock/write-offs/batch/",
+        payload,
+      );
       return data;
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: keys.stock.all });
       await queryClient.invalidateQueries({ queryKey: keys.lots.all });
+      await queryClient.invalidateQueries({ queryKey: keys.storageLocations.all });
+      await queryClient.invalidateQueries({ queryKey: keys.parts.all });
     },
   });
 }
@@ -118,6 +128,8 @@ export function useCreateOpeningStock() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: keys.stock.all });
       await queryClient.invalidateQueries({ queryKey: keys.lots.all });
+      await queryClient.invalidateQueries({ queryKey: keys.storageLocations.all });
+      await queryClient.invalidateQueries({ queryKey: keys.parts.all });
     },
   });
 }

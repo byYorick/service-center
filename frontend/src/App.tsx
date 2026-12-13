@@ -18,6 +18,8 @@ import { CompanySettingsPage } from "@/pages/settings/CompanySettingsPage";
 import { InventoriesPage } from "@/pages/stock/InventoriesPage";
 import { InventoryDetailPage } from "@/pages/stock/InventoryDetailPage";
 import { LotDetailPage } from "@/pages/stock/LotDetailPage";
+import { StorageLocationDetailPage } from "@/pages/stock/StorageLocationDetailPage";
+import { StorageLocationsPage } from "@/pages/stock/StorageLocationsPage";
 import { StockPage } from "@/pages/stock/StockPage";
 import { TransferPage } from "@/pages/stock/TransferPage";
 import { WarehouseOpsRoute } from "@/pages/stock/WarehouseOpsRoute";
@@ -134,6 +136,8 @@ export default function App() {
             />
             {/* Склад (контракт 04): остатки — всем; операции — storekeeper/admin. */}
             <Route path="stock" element={<StockPage />} />
+            <Route path="stock/locations" element={<StorageLocationsPage />} />
+            <Route path="stock/locations/:id" element={<StorageLocationDetailPage />} />
             <Route path="stock/lots/:id" element={<LotDetailPage />} />
             <Route
               path="stock/transfers"

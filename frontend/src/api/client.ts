@@ -14,7 +14,7 @@ const replayablePosts = [
   /^\/cash\/(?:manual|\d+\/reverse)\/$/,
   /^\/loaner-issues\/\d+\/(?:return|exchange|lost)\/$/,
   /^\/loaner-items\/\d+\/write-off\/$/,
-  /^\/stock\/(?:transfers|write-offs|openings)\/$/,
+  /^\/stock\/(?:transfers|write-offs(?:\/batch)?|openings|quarantine-releases)\/$/,
   /^\/inventories\/\d+\/apply\/$/,
   /^\/clients\/\d+\/stock\/(?:take-for-repair|return|receive-removed)\/$/,
 ];

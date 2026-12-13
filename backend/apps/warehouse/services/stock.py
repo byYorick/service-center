@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, DecimalException
 from typing import TYPE_CHECKING
 
 from django.db import transaction
@@ -18,6 +18,14 @@ from apps.warehouse.models import (
     MovementKind,
     StockLot,
     StockMovement,
+    StorageLocation,
+    StorageLocationKind,
+)
+from apps.warehouse.services.storage_locations import (
+    ensure_released_location,
+    invalid_location,
+    system_location,
+    validate_location,
 )
 
 if TYPE_CHECKING:
@@ -59,30 +67,64 @@ def _as_money(value: Decimal | str) -> Decimal:
 
 
 def _as_positive_quantity(value: Decimal | str, *, field: str = "quantity") -> Decimal:
-    qty = value if isinstance(value, Decimal) else Decimal(str(value))
-    if qty <= Decimal("0"):
-        raise BusinessRuleViolation(
-            "Количество должно быть больше нуля",
-            code="non_positive_quantity",
-            rule="",
-            fields={field: ["Укажите количество больше нуля"]},
-        )
-    return qty
+    try:
+        qty = Decimal(str(value))
+        if qty.is_finite() and 0 < qty < Decimal("1000000000"):
+            if qty == qty.quantize(Decimal("0.001")):
+                return qty
+    except DecimalException:
+        pass
+    raise BusinessRuleViolation(
+        "Укажите положительное количество с точностью до трёх знаков",
+        code="non_positive_quantity",
+        rule="",
+        fields={field: ["Укажите корректное количество больше нуля"]},
+    )
 
 
-def _slice_balance(
+def _allocate_locations(
     *,
-    lot_id: int,
-    warehouse_id: int,
-    owner_id: int | None,
-) -> Decimal:
-    qs = StockMovement.objects.filter(lot_id=lot_id, warehouse_id=warehouse_id)
-    if owner_id is None:
-        qs = qs.filter(owner__isnull=True)
-    else:
-        qs = qs.filter(owner_id=owner_id)
-    total = qs.aggregate(total=Sum("quantity"))["total"]
-    return total if total is not None else Decimal("0")
+    lot: StockLot,
+    warehouse: Warehouse,
+    owner: Client | None,
+    quantity: Decimal,
+    location: StorageLocation | None = None,
+    available_only: bool = False,
+) -> list[tuple[int, Decimal]]:
+    rows = StockMovement.objects.filter(lot=lot, warehouse=warehouse, owner=owner)
+    if location is not None:
+        validate_location(warehouse, location)
+        if available_only:
+            ensure_released_location(location)
+        rows = rows.filter(location=location)
+    if available_only:
+        rows = rows.exclude(location__kind=StorageLocationKind.QUARANTINE)
+    balances = (
+        rows.values("location_id")
+        .annotate(balance=Sum("quantity"))
+        .filter(balance__gt=0)
+        .order_by("location_id")
+    )
+    allocations = []
+    remaining = quantity
+    for row in balances:
+        used = min(remaining, row["balance"])
+        allocations.append((row["location_id"], used))
+        remaining -= used
+        if remaining == 0:
+            return allocations
+    available = quantity - remaining
+    logger.info(
+        "insufficient_stock lot=%s warehouse=%s balance=%s need=%s",
+        lot.pk,
+        warehouse.pk,
+        available,
+        quantity,
+    )
+    raise InsufficientStock(
+        f"На складе «{warehouse.name}» доступно {available}, требуется {quantity}",
+        fields={"quantity": [f"Доступно {available}"]},
+    )
 
 
 def _lock_lot(lot: StockLot) -> StockLot:
@@ -104,6 +146,7 @@ def _create_movement(
     lot: StockLot,
     warehouse: Warehouse,
     owner: Client | None,
+    location_id: int,
     quantity: Decimal,
     kind: str,
     document_ref: str,
@@ -113,6 +156,7 @@ def _create_movement(
     return StockMovement.objects.create(
         lot=lot,
         warehouse=warehouse,
+        location_id=location_id,
         owner=owner,
         quantity=quantity,
         kind=kind,
@@ -186,6 +230,7 @@ def receive(
     user: User | None,
     owner: Client | None = None,
     comment: str = "",
+    location: StorageLocation | None = None,
 ) -> StockMovement:
     qty = _as_positive_quantity(quantity)
     if kind not in MovementKind.values:
@@ -196,9 +241,17 @@ def receive(
             fields={"kind": ["Выберите допустимый вид"]},
         )
     lot = _lock_lot(lot)
+    if kind == MovementKind.TEARDOWN_IN:
+        quarantine = StorageLocationKind.QUARANTINE
+        if location is not None and location.kind != quarantine:
+            raise invalid_location("Результат разборки должен поступить в карантин.")
+        location = location or system_location(warehouse, quarantine)
+    location = location or system_location(warehouse)
+    validate_location(warehouse, location)
     return _create_movement(
         lot=lot,
         warehouse=warehouse,
+        location_id=location.pk,
         owner=owner,
         quantity=qty,
         kind=kind,
@@ -219,7 +272,10 @@ def issue(
     user: User | None,
     owner: Client | None = None,
     comment: str = "",
-) -> StockMovement:
+    location: StorageLocation | None = None,
+    available_only: bool = False,
+    require_single_location: bool = False,
+) -> list[StockMovement]:
     qty = _as_positive_quantity(quantity)
     if kind not in MovementKind.values:
         raise BusinessRuleViolation(
@@ -229,34 +285,147 @@ def issue(
             fields={"kind": ["Выберите допустимый вид"]},
         )
     lot = _lock_lot(lot)
-    balance = _slice_balance(
-        lot_id=lot.pk,
-        warehouse_id=warehouse.pk,
-        owner_id=owner.pk if owner is not None else None,
-    )
-    # BR-02: остаток в срезе не может стать отрицательным.
-    if balance < qty:
-        logger.info(
-            "insufficient_stock lot=%s warehouse=%s balance=%s need=%s",
-            lot.pk,
-            warehouse.pk,
-            balance,
-            qty,
-        )
-        raise InsufficientStock(
-            f"На складе «{warehouse.name}» доступно {balance}, требуется {qty}",
-            fields={"quantity": [f"Доступно {balance}"]},
-        )
-    return _create_movement(
+    eligible = available_only or kind in {MovementKind.SALE_OUT, MovementKind.ORDER_OUT}
+    allocations = _allocate_locations(
         lot=lot,
         warehouse=warehouse,
         owner=owner,
-        quantity=-qty,
-        kind=kind,
-        document_ref=document_ref,
-        user=user,
-        comment=comment,
+        quantity=qty,
+        location=location,
+        available_only=eligible,
     )
+    if require_single_location and len(allocations) > 1:
+        raise invalid_location("Партия находится в нескольких ячейках. Выберите адрес списания.")
+    return [
+        _create_movement(
+            lot=lot,
+            warehouse=warehouse,
+            owner=owner,
+            location_id=location_id,
+            quantity=-take,
+            kind=kind,
+            document_ref=document_ref,
+            user=user,
+            comment=comment,
+        )
+        for location_id, take in allocations
+    ]
+
+
+@transaction.atomic
+def restore_issued(
+    *,
+    lot: StockLot,
+    warehouse: Warehouse,
+    owner: Client | None,
+    original_ref: str,
+    original_kind: str,
+    kind: str,
+    document_ref: str,
+    user: User | None,
+    comment: str = "",
+) -> None:
+    lot = _lock_lot(lot)
+    originals = (
+        StockMovement.objects.filter(
+            lot=lot,
+            warehouse=warehouse,
+            owner=owner,
+            document_ref=original_ref,
+            kind=original_kind,
+            quantity__lt=0,
+        )
+        .values("location_id")
+        .annotate(quantity=Sum("quantity"))
+        .order_by("location_id")
+    )
+    for row in originals:
+        _create_movement(
+            lot=lot,
+            warehouse=warehouse,
+            owner=owner,
+            location_id=row["location_id"],
+            quantity=-row["quantity"],
+            kind=kind,
+            document_ref=document_ref,
+            user=user,
+            comment=comment,
+        )
+
+
+def _move(
+    *,
+    lot: StockLot,
+    from_warehouse: Warehouse,
+    to_warehouse: Warehouse,
+    quantity: Decimal | str,
+    owner: Client | None,
+    document_ref: str,
+    user: User | None,
+    comment: str,
+    from_location: StorageLocation | None,
+    to_location: StorageLocation | None,
+    release: bool,
+) -> list[StockMovement]:
+    qty = _as_positive_quantity(quantity)
+    if from_warehouse.pk == to_warehouse.pk and from_location is None and to_location is None:
+        raise BusinessRuleViolation(
+            "Укажите разные склады или адреса перемещения",
+            code="same_warehouse",
+            rule="BR-05",
+            fields={"to_warehouse": ["Выберите другой склад или адрес"]},
+        )
+    lot = _lock_lot(lot)
+    source = from_location
+    if source is None and from_warehouse.pk == to_warehouse.pk:
+        source = system_location(from_warehouse)
+    if source is not None:
+        validate_location(from_warehouse, source, field="from_location")
+    target = to_location or system_location(to_warehouse)
+    validate_location(to_warehouse, target, field="to_location")
+    if source and source.pk == target.pk:
+        raise invalid_location("Адрес назначения совпадает с адресом отправления.", "to_location")
+    if source and target.kind != StorageLocationKind.QUARANTINE and not release:
+        ensure_released_location(source)
+    if (target.kind == StorageLocationKind.QUARANTINE or release) and not comment.strip():
+        raise invalid_location("Укажите причину помещения в карантин или допуска.", "comment")
+    allocations = _allocate_locations(
+        lot=lot,
+        warehouse=from_warehouse,
+        owner=owner,
+        quantity=qty,
+        location=source,
+        available_only=source is None,
+    )
+    movements = []
+    for source_id, take in allocations:
+        movements.extend(
+            (
+                _create_movement(
+                    lot=lot,
+                    warehouse=from_warehouse,
+                    owner=owner,
+                    location_id=source_id,
+                    quantity=-take,
+                    kind=MovementKind.TRANSFER_OUT,
+                    document_ref=document_ref,
+                    user=user,
+                    comment=comment,
+                ),
+                _create_movement(
+                    lot=lot,
+                    warehouse=to_warehouse,
+                    owner=owner,
+                    location_id=target.pk,
+                    quantity=take,
+                    kind=MovementKind.TRANSFER_IN,
+                    document_ref=document_ref,
+                    user=user,
+                    comment=comment,
+                ),
+            )
+        )
+    return movements
 
 
 @transaction.atomic
@@ -270,48 +439,54 @@ def move(
     document_ref: str,
     user: User | None,
     comment: str = "",
+    from_location: StorageLocation | None = None,
+    to_location: StorageLocation | None = None,
 ) -> list[StockMovement]:
-    """Перемещение — пара движений с одним document_ref (BR-05)."""
-    qty = _as_positive_quantity(quantity)
-    if from_warehouse.pk == to_warehouse.pk:
-        raise BusinessRuleViolation(
-            "Склад назначения должен отличаться от склада отправления",
-            code="same_warehouse",
-            rule="BR-05",
-            fields={"to_warehouse": ["Выберите другой склад"]},
-        )
-    lot = _lock_lot(lot)
-    balance = _slice_balance(
-        lot_id=lot.pk,
-        warehouse_id=from_warehouse.pk,
-        owner_id=owner.pk if owner is not None else None,
-    )
-    if balance < qty:
-        raise InsufficientStock(
-            f"На складе «{from_warehouse.name}» доступно {balance}, требуется {qty}",
-            fields={"quantity": [f"Доступно {balance}"]},
-        )
-    outgoing = _create_movement(
+    """Перемещение хранит парные движения по адресам с общим document_ref (BR-05)."""
+    return _move(
         lot=lot,
-        warehouse=from_warehouse,
+        from_warehouse=from_warehouse,
+        to_warehouse=to_warehouse,
+        quantity=quantity,
         owner=owner,
-        quantity=-qty,
-        kind=MovementKind.TRANSFER_OUT,
         document_ref=document_ref,
         user=user,
         comment=comment,
+        from_location=from_location,
+        to_location=to_location,
+        release=False,
     )
-    incoming = _create_movement(
+
+
+@transaction.atomic
+def release_quarantine(
+    *,
+    lot: StockLot,
+    location: StorageLocation,
+    target: StorageLocation,
+    quantity: Decimal | str,
+    owner: Client | None,
+    document_ref: str,
+    user: User,
+    comment: str,
+) -> list[StockMovement]:
+    if location.kind != StorageLocationKind.QUARANTINE:
+        raise invalid_location("Источник должен быть адресом карантина.", "from_location")
+    if target.kind == StorageLocationKind.QUARANTINE:
+        raise invalid_location("Выберите адрес, допущенный к использованию.", "to_location")
+    return _move(
         lot=lot,
-        warehouse=to_warehouse,
+        from_warehouse=location.warehouse,
+        to_warehouse=location.warehouse,
+        quantity=quantity,
         owner=owner,
-        quantity=qty,
-        kind=MovementKind.TRANSFER_IN,
         document_ref=document_ref,
         user=user,
-        comment=comment,
+        comment=comment.strip(),
+        from_location=location,
+        to_location=target,
+        release=True,
     )
-    return [outgoing, incoming]
 
 
 @transaction.atomic
@@ -338,33 +513,31 @@ def change_owner(
             fields={"new_owner": ["Выберите другого владельца"]},
         )
     lot = _lock_lot(lot)
-    balance = _slice_balance(lot_id=lot.pk, warehouse_id=warehouse.pk, owner_id=old_id)
-    if balance < qty:
-        raise InsufficientStock(
-            f"На складе «{warehouse.name}» доступно {balance}, требуется {qty}",
-            fields={"quantity": [f"Доступно {balance}"]},
-        )
-    outgoing = _create_movement(
+    movements = []
+    for location_id, take in _allocate_locations(
         lot=lot,
         warehouse=warehouse,
         owner=owner,
-        quantity=-qty,
-        kind=MovementKind.CLIENT_OUT,
-        document_ref=document_ref,
-        user=user,
-        comment=comment,
-    )
-    incoming = _create_movement(
-        lot=lot,
-        warehouse=warehouse,
-        owner=new_owner,
         quantity=qty,
-        kind=MovementKind.CLIENT_IN,
-        document_ref=document_ref,
-        user=user,
-        comment=comment,
-    )
-    return [outgoing, incoming]
+    ):
+        for holder, amount, kind in (
+            (owner, -take, MovementKind.CLIENT_OUT),
+            (new_owner, take, MovementKind.CLIENT_IN),
+        ):
+            movements.append(
+                _create_movement(
+                    lot=lot,
+                    warehouse=warehouse,
+                    owner=holder,
+                    location_id=location_id,
+                    quantity=amount,
+                    kind=kind,
+                    document_ref=document_ref,
+                    user=user,
+                    comment=comment,
+                )
+            )
+    return movements
 
 
 @transaction.atomic
@@ -377,6 +550,9 @@ def write_off(
     document_ref: str,
     user: User | None,
     owner: Client | None = None,
+    location: StorageLocation | None = None,
+    require_single_location: bool = False,
+    available_only: bool = False,
 ) -> StockMovement:
     reason_clean = reason.strip()
     if not reason_clean:
@@ -386,7 +562,7 @@ def write_off(
             rule="",
             fields={"reason": ["Укажите причину списания"]},
         )
-    return issue(
+    movements = issue(
         lot=lot,
         warehouse=warehouse,
         quantity=quantity,
@@ -395,7 +571,11 @@ def write_off(
         user=user,
         owner=owner,
         comment=reason_clean,
+        location=location,
+        available_only=available_only,
+        require_single_location=require_single_location,
     )
+    return movements[0]
 
 
 @transaction.atomic
@@ -411,6 +591,7 @@ def receive_opening(
     sale_price: Decimal | str | None = None,
     note: str = "",
     comment: str = "",
+    location: StorageLocation | None = None,
 ) -> tuple[StockLot, StockMovement]:
     """
     Ввод уже имеющихся остатков на склад сервиса.
@@ -454,6 +635,7 @@ def receive_opening(
         user=user,
         owner=None,
         comment=(comment.strip() or "Ввод остатков"),
+        location=location,
     )
     return lot, movement
 
@@ -466,6 +648,8 @@ def pick_lots_fifo(
     condition: str | None = None,
     owner: Client | None = None,
     for_update: bool = False,
+    location: StorageLocation | None = None,
+    available_only: bool = True,
 ) -> list[LotAllocation]:
     """Подбор партий по FIFO среди нужного состояния (BR-04). Без записи."""
     qty_needed = _as_positive_quantity(quantity)
@@ -485,6 +669,11 @@ def pick_lots_fifo(
         locked_ids = lock_lots(lots.order_by().values_list("pk", flat=True))
         lots = lots.filter(pk__in=locked_ids)
     stock_slice = Q(movements__warehouse=warehouse, movements__owner=owner)
+    if location is not None:
+        validate_location(warehouse, location)
+        stock_slice &= Q(movements__location=location)
+    if available_only:
+        stock_slice &= ~Q(movements__location__kind=StorageLocationKind.QUARANTINE)
     available_lots = lots.annotate(
         slice_balance=Sum("movements__quantity", filter=stock_slice)
     ).filter(slice_balance__gt=0)
@@ -506,3 +695,64 @@ def pick_lots_fifo(
             fields={"quantity": [f"Доступно {available}"]},
         )
     return allocations
+
+
+@transaction.atomic
+def move_allocations(
+    *,
+    allocations: list[tuple[StockLot, Decimal]],
+    from_warehouse: Warehouse,
+    to_warehouse: Warehouse,
+    from_location: StorageLocation | None,
+    to_location: StorageLocation | None,
+    owner: Client | None,
+    document_ref: str,
+    user: User,
+    comment: str,
+) -> list[StockMovement]:
+    lock_lots(lot.pk for lot, _ in allocations)
+    movements = []
+    for lot, quantity in allocations:
+        movements.extend(
+            move(
+                lot=lot,
+                from_warehouse=from_warehouse,
+                to_warehouse=to_warehouse,
+                from_location=from_location,
+                to_location=to_location,
+                quantity=quantity,
+                owner=owner,
+                document_ref=document_ref,
+                user=user,
+                comment=comment,
+            )
+        )
+    return movements
+
+
+@transaction.atomic
+def write_off_allocations(
+    *,
+    allocations: list[tuple[StockLot, Decimal]],
+    warehouse: Warehouse,
+    location: StorageLocation | None,
+    owner: Client | None,
+    reason: str,
+    document_ref: str,
+    user: User,
+) -> list[StockMovement]:
+    lock_lots(lot.pk for lot, _ in allocations)
+    return [
+        write_off(
+            lot=lot,
+            warehouse=warehouse,
+            location=location,
+            owner=owner,
+            quantity=quantity,
+            reason=reason,
+            document_ref=document_ref,
+            user=user,
+            require_single_location=True,
+        )
+        for lot, quantity in allocations
+    ]

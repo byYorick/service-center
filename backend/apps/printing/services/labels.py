@@ -16,7 +16,7 @@ from apps.loaners.models import LoanerItem
 from apps.orders.models import RepairOrder
 from apps.printing.models import LabelTemplate
 from apps.printing.services import barcode as barcode_service
-from apps.warehouse.models import LotCondition, StockLot
+from apps.warehouse.models import LotCondition, StockLot, StorageLocation
 
 # Все геометрические числа — только здесь (план слоя 12).
 LABEL_LAYOUTS: dict[str, Any] = {
@@ -263,7 +263,7 @@ def _render_loaner_item(obj: LoanerItem) -> Image.Image:
     return image
 
 
-def _render_warehouse(obj: Warehouse) -> Image.Image:
+def _render_warehouse(obj: Warehouse | StorageLocation) -> Image.Image:
     image, draw, fonts, layout = _base_canvas()
     margin = layout["margin_px"]
     max_w = layout["content_width_px"]
@@ -291,9 +291,10 @@ def _render_warehouse(obj: Warehouse) -> Image.Image:
     )
 
     bottom_y = layout["barcode_y"] + layout["barcode_height_px"] + layout["text_line_gap"]
+    caption = f"{obj.warehouse.code} / {obj.name}" if isinstance(obj, StorageLocation) else obj.name
     draw.text(
         (margin, bottom_y),
-        _fit_text(draw, obj.name, fonts.body, max_w),
+        _fit_text(draw, caption, fonts.body, max_w),
         font=fonts.body,
         fill=0,
     )
@@ -305,6 +306,7 @@ _RENDERERS = {
     LabelTemplate.LOT: _render_lot,
     LabelTemplate.LOANER_ITEM: _render_loaner_item,
     LabelTemplate.WAREHOUSE: _render_warehouse,
+    LabelTemplate.LOCATION: _render_warehouse,
 }
 
 

@@ -13,6 +13,7 @@ TEMPLATE_VIEW_PERMS: dict[str, str] = {
     LabelTemplate.LOT: "warehouse.view_stocklot",
     LabelTemplate.LOANER_ITEM: "loaners.view_loaneritem",
     LabelTemplate.WAREHOUSE: "clients.view_warehouse",
+    LabelTemplate.LOCATION: "warehouse.view_stocklot",
 }
 
 

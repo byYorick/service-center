@@ -115,6 +115,12 @@ export const keys = {
   companySettings: {
     all: ["company-settings"] as const,
   },
+  storageLocations: {
+    all: ["storage-locations"] as const,
+    list: (params?: Record<string, unknown>) => ["storage-locations", "list", params] as const,
+    detail: (id: number) => ["storage-locations", "detail", id] as const,
+    contents: (id: number, page: number) => ["storage-locations", "contents", id, page] as const,
+  },
   stock: {
     all: ["stock"] as const,
     list: (params?: Record<string, unknown>) => ["stock", "list", params] as const,
@@ -122,6 +128,7 @@ export const keys = {
   lots: {
     all: ["lots"] as const,
     list: (params?: Record<string, unknown>) => ["lots", "list", params] as const,
+    locations: (id: number) => ["lots", "locations", id] as const,
     detail: (id: number) => ["lots", "detail", id] as const,
     pickPreview: (id: number, params?: Record<string, unknown>) =>
       ["lots", id, "pick-preview", params] as const,

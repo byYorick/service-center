@@ -238,10 +238,11 @@ def remove_part(*, order_part: OrderPart, user: User) -> None:
         return
     order_part = current
     owner = order_part.order.client if order_part.is_consignment else None
-    stock_service.receive(
+    stock_service.restore_issued(
         lot=order_part.lot,
         warehouse=order_part.warehouse,
-        quantity=order_part.quantity,
+        original_kind=MovementKind.ORDER_OUT,
+        original_ref=_document_ref(order_part),
         kind=MovementKind.ORDER_RETURN,
         document_ref=_document_ref(order_part),
         user=user,

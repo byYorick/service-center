@@ -100,6 +100,7 @@ export type StockWriteOffWrite = components["schemas"]["StockWriteOff"];
  * TODO(api-types): заменить на components["schemas"] после make api-types.
  */
 export type StockOpeningWrite = {
+  location?: components["schemas"]["StockOpening"]["location"];
   part: number;
   warehouse: number;
   quantity: string;

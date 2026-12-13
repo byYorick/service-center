@@ -26,10 +26,11 @@ from apps.trade.services.purchases import PurchaseItemInput
 from apps.trade.services.purchases import create_draft as create_purchase
 from apps.trade.services.purchases import post as post_purchase
 from apps.warehouse import selectors as stock_selectors
-from apps.warehouse.models import LotCondition, LotSource, MovementKind
+from apps.warehouse.models import LotCondition, LotSource, MovementKind, StorageLocationKind
 from apps.warehouse.services import consignment as consignment_service
 from apps.warehouse.services import inventory as inventory_service
 from apps.warehouse.services import stock as stock_service
+from apps.warehouse.services.storage_locations import system_location
 from tests.factories import (
     ClientFactory,
     DeviceFactory,
@@ -219,6 +220,18 @@ def test_scenario_teardown() -> None:
     item.refresh_from_db()
     assert item.lot is not None
     assert item.allocated_cost == Decimal("100.00")
+
+    quarantine = system_location(service_main_warehouse(), StorageLocationKind.QUARANTINE)
+    stock_service.release_quarantine(
+        lot=item.lot,
+        location=quarantine,
+        target=system_location(service_main_warehouse()),
+        quantity="1",
+        owner=None,
+        user=user,
+        document_ref="quarantine_release:scenario",
+        comment="Проверен допуск",
+    )
 
     sale = sales_service.create_draft(user=user)
     sales_service.add_item(sale=sale, lot=item.lot, quantity="1", price="200.00")

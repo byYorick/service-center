@@ -30,11 +30,14 @@ import { EntitySelect } from "@/components/EntitySelect";
 import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { INVENTORY_STATUS_LABELS } from "@/shared/labels";
 import { formatQuantity } from "@/shared/quantity";
+import { StorageLocationSelect } from "./StorageLocationSelect";
 
 type AddLineValues = {
   lot: number;
   actual_quantity: string;
   owner?: number | null;
+  location?: number | null;
+  recount?: boolean;
 };
 
 export function InventoryDetailPage() {
@@ -66,20 +69,26 @@ export function InventoryDetailPage() {
     [linesQuery.data?.results, inventory?.items],
   );
 
-  const [actualByLot, setActualByLot] = useState<Record<number, string>>({});
+  const [actualByLine, setActualByLine] = useState<Record<number, string>>({});
   const [addForm] = Form.useForm<AddLineValues>();
 
   useEffect(() => {
     const next: Record<number, string> = {};
     for (const line of serverLines) {
-      next[line.lot] = line.actual_quantity;
+      next[line.id] = line.actual_quantity;
     }
-    setActualByLot(next);
+    setActualByLine(next);
   }, [serverLines]);
 
   const columns: ColumnsType<InventoryItem> = [
     { title: "Артикул", dataIndex: "part_article", key: "part_article" },
     { title: "Штрихкод", dataIndex: "lot_barcode", key: "lot_barcode" },
+    {
+      title: "Адрес",
+      dataIndex: "location_code",
+      key: "location_code",
+      render: (code: string, row) => <Link to={`/stock/locations/${row.location}`}>{code}</Link>,
+    },
     {
       title: "Владелец",
       dataIndex: "owner",
@@ -99,8 +108,8 @@ export function InventoryDetailPage() {
       render: (_: string, row) =>
         isDraft ? (
           <Input
-            value={actualByLot[row.lot] ?? row.actual_quantity}
-            onChange={(e) => setActualByLot((prev) => ({ ...prev, [row.lot]: e.target.value }))}
+            value={actualByLine[row.id] ?? row.actual_quantity}
+            onChange={(e) => setActualByLine((prev) => ({ ...prev, [row.id]: e.target.value }))}
             style={{ width: 120 }}
           />
         ) : (
@@ -115,7 +124,7 @@ export function InventoryDetailPage() {
         if (!isDraft) {
           return formatQuantity(v);
         }
-        const actual = actualByLot[row.lot] ?? row.actual_quantity;
+        const actual = actualByLine[row.id] ?? row.actual_quantity;
         try {
           return formatQuantity(
             new Decimal(actual || "0").minus(row.expected_quantity || "0").toFixed(),
@@ -125,27 +134,52 @@ export function InventoryDetailPage() {
         }
       },
     },
+    ...(isDraft
+      ? [
+          {
+            title: "",
+            key: "recount",
+            render: (_: unknown, row: InventoryItem) => (
+              <Popconfirm
+                title="Обновить учётный остаток после пересчёта?"
+                onConfirm={() =>
+                  saveLines({
+                    lot: row.lot,
+                    owner: row.owner,
+                    location: row.location,
+                    recount: true,
+                    actual_quantity: actualByLine[row.id] ?? row.actual_quantity,
+                  })
+                }
+                okText="Подтвердить"
+                cancelText="Отмена"
+              >
+                <Button type="link" loading={updateLines.isPending}>
+                  Пересчитать
+                </Button>
+              </Popconfirm>
+            ),
+          },
+        ]
+      : []),
   ];
 
   const buildPayload = (extra?: AddLineValues) => {
-    const byLot = new Map(
-      serverLines.map((line) => [
-        line.lot,
-        {
-          lot: line.lot,
-          owner: line.owner,
-          actual_quantity: actualByLot[line.lot] ?? line.actual_quantity,
-        },
-      ]),
-    );
-    if (extra) {
-      byLot.set(extra.lot, {
-        lot: extra.lot,
-        owner: extra.owner ?? null,
-        actual_quantity: extra.actual_quantity,
-      });
-    }
-    return [...byLot.values()];
+    if (extra) return [{ ...extra, recount: extra.recount ?? false }];
+    return serverLines.flatMap((line) => {
+      const actual = actualByLine[line.id] ?? line.actual_quantity;
+      return actual === line.actual_quantity
+        ? []
+        : [
+            {
+              lot: line.lot,
+              owner: line.owner,
+              location: line.location,
+              recount: false,
+              actual_quantity: actual,
+            },
+          ];
+    });
   };
 
   const saveLines = async (extra?: AddLineValues) => {
@@ -153,7 +187,9 @@ export function InventoryDetailPage() {
       return;
     }
     try {
-      await updateLines.mutateAsync(buildPayload(extra));
+      const payload = buildPayload(extra);
+      if (payload.length === 0) return;
+      await updateLines.mutateAsync(payload);
       notification.success({ message: "Строки сохранены" });
       if (extra) {
         addForm.resetFields();
@@ -291,6 +327,9 @@ export function InventoryDetailPage() {
             </Form.Item>
             <Form.Item name="owner">
               <EntitySelect entity="client" placeholder="Владелец (сервис)" />
+            </Form.Item>
+            <Form.Item name="location" label="Адрес">
+              <StorageLocationSelect warehouse={inventory?.warehouse} />
             </Form.Item>
             <Form.Item name="actual_quantity" rules={[{ required: true, message: "Факт" }]}>
               <Input placeholder="Факт" style={{ width: 120 }} />

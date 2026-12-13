@@ -9,6 +9,7 @@ class LabelTemplate(models.TextChoices):
     LOT = "lot", "Партия"
     LOANER_ITEM = "loaner_item", "Подменная единица"
     WAREHOUSE = "warehouse", "Склад"
+    LOCATION = "location", "Место хранения"
 
 
 class PrintJobStatus(models.TextChoices):

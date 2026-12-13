@@ -70,4 +70,17 @@ if any(field.name == "sku" for field in Part._meta.fields):
     zip_articles = [item["article"] for item in load_fixture()["parts"]]
     data["component_skus"] = rows(Part, "sku")
     data["zip_skus"] = list(Part.objects.filter(sku__in=zip_articles).values_list("sku", flat=True))
+if any(field.name == "location" for field in StockMovement._meta.fields):
+    from django.db.models import F, Q
+
+    data["addressed_legacy_movements"] = StockMovement.objects.exclude(
+        Q(location__warehouse_id=F("warehouse_id")) & Q(location__code="UNPLACED"),
+    ).count()
+    data["addressed_balances"] = list(
+        StockMovement.objects.values("lot_id", "location__warehouse_id", "owner_id")
+        .annotate(quantity=Sum("quantity"))
+        .order_by("lot_id", "location__warehouse_id", "owner_id")
+    )
+    for row in data["addressed_balances"]:
+        row["warehouse_id"] = row.pop("location__warehouse_id")
 json.dump(data, sys.stdout, cls=DjangoJSONEncoder)

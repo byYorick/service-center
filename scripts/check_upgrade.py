@@ -66,6 +66,10 @@ def check_upgrade(old: Path, db_url: str) -> None:
         raise SystemExit("SKU после миграции не совпадают с артикулами исходного каталога.")
     if len(after.get("zip_skus", [])) != 227:
         raise SystemExit("После миграции ожидались все 227 позиций справочника ZIP.")
+    if after.get("addressed_legacy_movements") != 0:
+        raise SystemExit("Часть исторических движений не перенесена в UNPLACED своего склада.")
+    if after.get("addressed_balances") != before["stock_balances"]:
+        raise SystemExit("Агрегация адресных остатков отличается от прежних остатков.")
     changed = [section for section in before if before[section] != after.get(section)]
     if changed:
         raise SystemExit(f"После обновления изменились данные: {', '.join(changed)}")
