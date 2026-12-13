@@ -55,6 +55,7 @@ from apps.orders.serializers import (
     DeviceLocationOptionSerializer,
     OpenWarrantyReturnSerializer,
     OrderEquipmentWriteSerializer,
+    OrderPartAlternativeSerializer,
     OrderPartBulkWriteSerializer,
     OrderPartSerializer,
     OrderPartWriteSerializer,
@@ -232,6 +233,7 @@ def _resolve_work_item(data: dict) -> dict:
         "price": data.get("price"),
         "discount": data.get("discount"),
         "performer": performer,
+        "duration_minutes": data.get("duration_minutes"),
     }
 
 
@@ -316,7 +318,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             if self.request.method in ("GET", "HEAD", "OPTIONS"):
                 return [CanViewOrder()]
             return [CanWriteOrderWorks()]
-        if self.action in ("parts", "destroy_part"):
+        if self.action in ("parts", "destroy_part", "part_alternative"):
             if self.request.method in ("GET", "HEAD", "OPTIONS"):
                 return [CanViewOrder()]
             return [CanWriteOrderParts()]
@@ -763,6 +765,22 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         order_part = get_object_or_404(OrderPart, pk=part_id, order=order)
         parts_service.remove_part(order_part=order_part, user=request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(
+        request=OrderPartAlternativeSerializer, responses=OrderPartSerializer, tags=["orders"]
+    )
+    @action(detail=True, methods=["patch"], url_path=r"parts/(?P<part_id>[0-9]+)/alternative")
+    def part_alternative(
+        self, request: Request, pk: str | None = None, part_id: str | None = None
+    ) -> Response:
+        order = self.get_object()
+        line = get_object_or_404(OrderPart.objects.select_related("lot"), pk=part_id, order=order)
+        change = OrderPartAlternativeSerializer(data=request.data)
+        change.is_valid(raise_exception=True)
+        row = parts_service.set_used_alternative(
+            order_part=line, user=request.user, alternative_id=change.validated_data["alternative"]
+        )
+        return Response(OrderPartSerializer(row, context={"request": request}).data)
 
     @extend_schema(
         methods=["GET"],

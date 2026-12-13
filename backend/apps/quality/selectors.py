@@ -43,5 +43,12 @@ def repair_digest(order: RepairOrder) -> str:
             .values_list("revisions__pk", flat=True)
         ),
     }
+    alternatives = list(
+        order.parts.filter(alternative__isnull=False)
+        .order_by("pk")
+        .values_list("pk", "alternative_id")
+    )
+    if alternatives:
+        snapshot["alternatives"] = alternatives
     payload = json.dumps(snapshot, cls=DjangoJSONEncoder, sort_keys=True)
     return sha256(payload.encode()).hexdigest()

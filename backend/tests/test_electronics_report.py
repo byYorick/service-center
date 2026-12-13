@@ -12,6 +12,7 @@ from apps.warehouse.services import stock
 from tests.factories import (
     RepairOrderFactory,
     StockLotFactory,
+    WorkTypeFactory,
     make_admin,
     make_technician,
     service_main_warehouse,
@@ -106,3 +107,25 @@ def test_electronics_export_shows_repeated_intervals_and_all_stock_rows(api_clie
     assert workbook["Основной склад"].max_row == 102
     rows = list(workbook["Этапы"].values)
     assert ("in_repair", 3, repair["seconds"]) in rows
+
+
+def test_recorded_work_time_is_separate_from_price_and_unknown_time(api_client):
+    user = make_admin()
+    order = RepairOrderFactory(status=OrderStatus.IN_REPAIR)
+    work = WorkTypeFactory(price="200.00")
+    api_client.force_authenticate(user)
+    url = f"/api/v1/orders/{order.pk}/works/"
+    for data, minutes in (({"duration_minutes": 45}, 45), ({}, None)):
+        result = api_client.post(url, {"work_type": work.pk, **data}, format="json")
+        assert result.status_code == 201, result.data
+        assert result.data["duration_minutes"] == minutes
+        assert result.data["line_total"] == "200.00"
+    assert api_client.post(url, {"work_type": work.pk, "duration_minutes": -1}).status_code == 400
+    order.status = OrderStatus.ISSUED
+    order.closure_type = ClosureType.REPAIR
+    order.closed_at = timezone.now()
+    order.save(update_fields=("status", "closure_type", "closed_at"))
+    report = api_client.get("/api/v1/reports/electronics/")
+    activity = report.data["activity"]
+    assert activity["labor_minutes"] == 45
+    assert activity["work_lines_with_duration"] == activity["work_lines_without_duration"] == 1

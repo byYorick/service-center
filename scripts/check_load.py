@@ -66,8 +66,11 @@ def measure(base, fixture):
         for username in fixture["users"]
     ]
     scenarios = (
+        ("parts_list", "/parts/?page_size=25", 200, 500),
         ("parts_search", "/parts/?search=LOAD-019", 200, 500),
+        ("stock_list", "/stock/?page_size=25", 200, 500),
         ("stock_search", "/stock/?search=LOAD-019", 200, 500),
+        ("orders_list", "/orders/?page_size=25", 200, 500),
         ("orders_search", "/orders/?search=LOAD&page_size=25", 200, 500),
         ("global_search", "/global-search/?q=LOAD-010", 200, 500),
         ("add_work", None, 201, 1000),
@@ -104,7 +107,7 @@ def measure(base, fixture):
             results.append(
                 {
                     "scenario": name,
-                    "within_500_or_1000_ms": bool(samples)
+                    "within_target": bool(samples)
                     and samples[ceil(len(samples) * 0.95) - 1] <= target,
                     "requests": len(identities) * (ROUNDS + 1),
                     "samples": len(samples),

@@ -1,12 +1,15 @@
 from decimal import Decimal
 
 import pytest
+from django.utils import timezone
 
-from apps.orders.models import OrderPart
+from apps.orders.models import ClosureType, OrderPart, OrderStatus
 from apps.orders.services import requirements
+from apps.quality.selectors import repair_digest
 from apps.warehouse.models import MovementKind, StockMovement, StockReservation
 from apps.warehouse.services import stock
 from tests.factories import (
+    OrderPartFactory,
     PartFactory,
     RepairOrderFactory,
     StockLotFactory,
@@ -38,6 +41,50 @@ def test_alternative_is_directional_and_requires_conditions_for_verification(api
     verified = api_client.put(url, {**review, "conditions": "Совпадает распиновка"})
     assert verified.status_code == 200
     assert verified.data["status"] == "verified"
+
+
+def test_confirming_used_alternative_checks_order_and_keeps_stock_unchanged(api_client):
+    user = make_admin()
+    order = RepairOrderFactory(status=OrderStatus.IN_REPAIR)
+    line = OrderPartFactory(order=order)
+    original = PartFactory()
+    api_client.force_authenticate(user)
+    catalog = "/api/v1/part-alternatives/"
+    created = api_client.post(
+        catalog,
+        {"part": original.pk, "replacement": line.lot.part_id, "source": "Паспорт"},
+        format="json",
+    )
+    alternative = created.data["id"]
+    path = f"/api/v1/orders/{order.pk}/parts/{line.pk}/alternative/"
+    assert api_client.patch(path, {"alternative": alternative}).data["code"] == (
+        "alternative_not_applicable"
+    )
+    assert (
+        api_client.put(
+            catalog + f"{alternative}/",
+            {"status": "verified", "source": "Паспорт", "conditions": "Совпадает распиновка"},
+        ).status_code
+        == 200
+    )
+    before = repair_digest(order)
+    api_client.force_authenticate(make_technician())
+    assert api_client.patch(path, {"alternative": alternative}).status_code == 404
+    api_client.force_authenticate(user)
+    for _ in range(2):
+        marked = api_client.patch(path, {"alternative": alternative})
+        assert marked.status_code == 200 and marked.data["alternative"] == alternative
+    assert repair_digest(order) != before
+    assert not StockMovement.objects.exists()
+    order.status = OrderStatus.ISSUED
+    order.closure_type = ClosureType.REPAIR
+    order.closed_at = timezone.now()
+    order.save(update_fields=("status", "closure_type", "closed_at"))
+    assert (
+        api_client.patch(path, {"alternative": None}, format="json").data["code"] == "order_closed"
+    )
+    result = api_client.get("/api/v1/reports/electronics/").data["activity"]
+    assert result["alternative_orders"] == result["alternative_lines"] == 1
 
 
 def test_repair_kit_preview_and_application_do_not_write_off_stock(api_client):

@@ -34,6 +34,24 @@ def _receive_part(*, part, warehouse, user):
     return lot
 
 
+@pytest.mark.parametrize(
+    ("route", "field"),
+    (
+        ("/api/v1/stock/", "warehouse"),
+        ("/api/v1/stock/", "category"),
+        ("/api/v1/stock/", "owner"),
+        ("/api/v1/stock/", "part"),
+        ("/api/v1/lots/", "warehouse"),
+        ("/api/v1/lots/", "part"),
+    ),
+)
+def test_invalid_stock_filters_return_validation_error(api_client, route, field):
+    api_client.force_authenticate(make_admin())
+    response = api_client.get(route, {field: "invalid-id"})
+    assert response.status_code == 400
+    assert field in response.data["fields"]
+
+
 def test_replenishment_sees_all_reserved_and_parts_without_movements(api_client):
     user = make_admin()
     api_client.force_authenticate(user)

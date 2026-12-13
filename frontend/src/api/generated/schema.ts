@@ -1234,6 +1234,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{order_id}/diagnostics/templates/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_diagnostics_templates_list"];
+        put?: never;
+        post: operations["v1_orders_diagnostics_templates_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{order_id}/part-requirements/": {
         parameters: {
             query?: never;
@@ -1488,6 +1504,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/parts/{part_id}/alternative/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["v1_orders_parts_alternative_partial_update"];
         trace?: never;
     };
     "/api/v1/orders/{id}/payments/": {
@@ -3858,6 +3890,8 @@ export interface components {
             result?: components["schemas"]["ResultEnum"];
             text: string;
             measurements?: components["schemas"]["Measurement"][];
+            /** Format: int64 */
+            template?: number | null;
             kind: components["schemas"]["DiagnosticCreateKindEnum"];
         };
         /**
@@ -3901,6 +3935,8 @@ export interface components {
             readonly text: string;
             readonly reason: string;
             readonly measurements: components["schemas"]["Measurement"][];
+            readonly template_name: string | null;
+            readonly template_version: number | null;
         };
         /**
          * @description * `hypothesis` - Гипотеза
@@ -3912,6 +3948,24 @@ export interface components {
          * @enum {string}
          */
         DiagnosticRevisionKindEnum: "hypothesis" | "check" | "cause" | "action" | "conclusion" | "addendum";
+        DiagnosticTemplate: {
+            readonly id: number;
+            readonly code: string;
+            readonly name: string;
+            readonly equipment_kind: string;
+            readonly version: number;
+            readonly check_type: string;
+            readonly conditions: string;
+            readonly reference: string;
+        };
+        DiagnosticTemplateWrite: {
+            code: string;
+            name: string;
+            equipment_kind?: string;
+            check_type?: string;
+            conditions?: string;
+            reference?: string;
+        };
         /**
          * @description * `in` - Приход
          *     * `out` - Расход
@@ -3922,6 +3976,11 @@ export interface components {
             irreparable: number;
             declined: number;
             repeated_90d: number;
+            labor_minutes: number | null;
+            work_lines_with_duration: number;
+            work_lines_without_duration: number;
+            alternative_lines: number;
+            alternative_orders: number;
             stages: components["schemas"]["ElectronicsStage"][];
             workload: components["schemas"]["ElectronicsWorkload"][];
             defects: components["schemas"]["ElectronicsDefect"][];
@@ -4855,6 +4914,7 @@ export interface components {
             readonly is_consignment: boolean;
             readonly warehouse: number;
             readonly reservation: number | null;
+            readonly alternative: number | null;
             readonly line_total: string;
         };
         OrderPartBulkWrite: {
@@ -4873,6 +4933,8 @@ export interface components {
             readonly id: number;
             readonly work_type: number;
             readonly work_type_name: string;
+            /** Затраченное время, мин */
+            readonly duration_minutes: number | null;
             /** Format: decimal */
             quantity: string;
             /** Format: decimal */
@@ -4887,6 +4949,7 @@ export interface components {
         };
         OrderWorkWrite: {
             work_type: number;
+            duration_minutes?: number | null;
             /**
              * Format: decimal
              * @default 1.000
@@ -5147,6 +5210,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["DiagnosticRevision"][];
+        };
+        PaginatedDiagnosticTemplateList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["DiagnosticTemplate"][];
         };
         PaginatedEquipmentModelList: {
             /** @example 123 */
@@ -6058,6 +6136,10 @@ export interface components {
             board_revision?: number | null;
             fault_code?: number | null;
         };
+        PatchedOrderPartAlternative: {
+            /** Format: int64 */
+            alternative?: number | null;
+        };
         PatchedPartCategoryUpdate: {
             name?: string;
             parent_id?: number | null;
@@ -6620,6 +6702,7 @@ export interface components {
             readonly cause: string;
             readonly action: string;
             readonly outcome: string;
+            readonly source: string;
             /** Format: date-time */
             readonly published_at: string;
             readonly version: number;
@@ -10663,6 +10746,63 @@ export interface operations {
             };
         };
     };
+    v1_orders_diagnostics_templates_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedDiagnosticTemplateList"];
+                };
+            };
+        };
+    };
+    v1_orders_diagnostics_templates_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiagnosticTemplateWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["DiagnosticTemplateWrite"];
+                "multipart/form-data": components["schemas"]["DiagnosticTemplateWrite"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticTemplate"];
+                };
+            };
+        };
+    };
     v1_orders_part_requirements_list: {
         parameters: {
             query?: never;
@@ -11317,6 +11457,35 @@ export interface operations {
             };
         };
     };
+    v1_orders_parts_alternative_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+                part_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedOrderPartAlternative"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedOrderPartAlternative"];
+                "multipart/form-data": components["schemas"]["PatchedOrderPartAlternative"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPart"];
+                };
+            };
+        };
+    };
     v1_orders_payments_list: {
         parameters: {
             query?: {
@@ -11667,6 +11836,7 @@ export interface operations {
                 /** @description Number of results to return per page. */
                 page_size?: number;
                 part?: number;
+                replacement?: number;
                 /**
                  * @description * `candidate` - Кандидат
                  *     * `conditional` - Условная замена

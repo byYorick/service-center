@@ -1,9 +1,13 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from threading import Barrier
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import close_old_connections, connection
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from apps.finance.models import CashTransaction
 from apps.trade.models import Purchase, PurchaseStatus, SupplierOffer
@@ -135,3 +139,34 @@ def test_import_rejects_catalog_change_after_preview(api_client):
         _send(api_client, csv, "opening", "apply", token=checked.data["token"]).status_code == 409
     )
     assert not StockMovement.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_import_confirmation_applies_only_once(api_client):
+    if connection.vendor != "postgresql":
+        pytest.skip("Проверка транзакционной блокировки требует PostgreSQL.")
+    admin = make_admin()
+    part = PartFactory()
+    warehouse = service_main_warehouse()
+    api_client.force_authenticate(admin)
+    csv = f"sku,warehouse,quantity\n{part.sku},{warehouse.code},2\n"
+    preview = _send(api_client, csv, "opening", "preview")
+    assert preview.status_code == 200 and not preview.data["errors"], preview.data
+    gate = Barrier(2, timeout=15)
+
+    def confirm():
+        close_old_connections()
+        try:
+            worker = APIClient()
+            worker.force_authenticate(admin)
+            gate.wait()
+            result = _send(worker, csv, "opening", "apply", token=preview.data["token"])
+            return result.status_code, result.data
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda _: confirm(), range(2)))
+    assert all(status == 200 for status, _ in results), results
+    assert sorted(data["repeated"] for _, data in results) == [False, True]
+    assert StockMovement.objects.count() == 1

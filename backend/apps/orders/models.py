@@ -257,6 +257,9 @@ class OrderWork(TimeStampedModel):
         default=Decimal("1"),
     )
     price = models.DecimalField("Цена", max_digits=12, decimal_places=2)
+    duration_minutes = models.PositiveSmallIntegerField(
+        "Затраченное время, мин", null=True, blank=True
+    )
     performer = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -328,6 +331,13 @@ class OrderPart(TimeStampedModel):
         related_name="order_parts",
         null=True,
         blank=True,
+    )
+    alternative = models.ForeignKey(
+        "warehouse.PartAlternative",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="order_parts",
     )
     quantity = models.DecimalField("Количество", max_digits=12, decimal_places=3)
     price = models.DecimalField("Цена", max_digits=12, decimal_places=2)

@@ -46,7 +46,7 @@ class AlternativeListView(generics.ListAPIView, RepairCatalogView):
         part__is_active=True, replacement__is_active=True
     ).select_related("replacement", "board")
     filter_backends = (DjangoFilterBackend,)
-    filterset_fields = ("part", "status")
+    filterset_fields = ("part", "replacement", "status")
 
     def get_queryset(self):
         qs = super().get_queryset()

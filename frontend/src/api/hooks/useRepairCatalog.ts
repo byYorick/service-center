@@ -11,13 +11,15 @@ export type RepairKit = Schemas["Kit"];
 export type KitWrite = Schemas["KitWrite"];
 type Page<Row> = { results: Row[]; count: number };
 
-export function useAlternatives(part: number, page: number) {
+export function useAlternatives(part: number, page: number, replacement?: number) {
+  const params = { part, page, replacement };
   return useQuery({
-    queryKey: keys.repairCatalog.list("part-alternatives", { part, page }),
+    queryKey: keys.repairCatalog.list("part-alternatives", params),
+    enabled: part > 0,
     queryFn: async ({ signal }) =>
       (
         await apiClient.get<Page<Alternative>>("/part-alternatives/", {
-          params: { part, page },
+          params,
           signal,
         })
       ).data,

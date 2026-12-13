@@ -70,16 +70,30 @@ from apps.warehouse.services import stock as stock_service
 from apps.warehouse.services.storage_locations import validate_location
 
 
-def _parse_owner_query(request: Request) -> object | Client | None:
+def _query_id(request: Request, name: str) -> int | None:
+    raw = request.query_params.get(name)
+    if not raw:
+        return None
+    validator = drf_serializers.Serializer()
+    validator.fields[name] = drf_serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    return validator.run_validation({name: raw})[name]
+
+
+def _warehouse_param(request: Request) -> Warehouse | None:
+    warehouse = _query_id(request, "warehouse")
+    return get_object_or_404(Warehouse, pk=warehouse) if warehouse is not None else None
+
+
+def _parse_owner_query(request: Request, *, default: object | None = selectors.OWNER_ANY):
     """
     owner omit → OWNER_ANY; owner пустой/null → сервис (None); иначе Client.
     """
     if "owner" not in request.query_params:
-        return selectors.OWNER_ANY
+        return default
     raw = request.query_params.get("owner")
     if raw is None or raw == "" or raw.lower() == "null":
         return None
-    return get_object_or_404(Client, pk=int(raw))
+    return get_object_or_404(Client, pk=_query_id(request, "owner"))
 
 
 def _parse_bool(value: str | None, *, default: bool) -> bool:
@@ -88,17 +102,11 @@ def _parse_bool(value: str | None, *, default: bool) -> bool:
     return value.lower() in ("1", "true", "yes", "on")
 
 
-class _LocationQuerySerializer(drf_serializers.Serializer):
-    location = drf_serializers.IntegerField(min_value=1, max_value=2**63 - 1)
-
-
 def _location_param(request: Request, warehouse: Warehouse | None) -> StorageLocation | None:
-    raw = request.query_params.get("location")
-    if not raw:
+    location_id = _query_id(request, "location")
+    if location_id is None:
         return None
-    serializer = _LocationQuerySerializer(data={"location": raw})
-    serializer.is_valid(raise_exception=True)
-    location = get_object_or_404(StorageLocation, pk=serializer.validated_data["location"])
+    location = get_object_or_404(StorageLocation, pk=location_id)
     if warehouse is not None:
         validate_location(warehouse, location)
     return location
@@ -397,8 +405,7 @@ class PartViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["get"], url_path="lots")
     def lots(self, request: Request, pk: str | None = None) -> Response:
         part = self.get_object()
-        warehouse_id = request.query_params.get("warehouse")
-        warehouse = get_object_or_404(Warehouse, pk=int(warehouse_id)) if warehouse_id else None
+        warehouse = _warehouse_param(request)
         location = _location_param(request, warehouse)
         available_only = _parse_bool(request.query_params.get("available_only"), default=False)
         owner = _parse_owner_query(request)
@@ -466,10 +473,9 @@ class LotViewSet(viewsets.ReadOnlyModelViewSet):
             return qs
 
         request = self.request
-        part_id = request.query_params.get("part")
-        part = get_object_or_404(Part, pk=int(part_id)) if part_id else None
-        warehouse_id = request.query_params.get("warehouse")
-        warehouse = get_object_or_404(Warehouse, pk=int(warehouse_id)) if warehouse_id else None
+        part_id = _query_id(request, "part")
+        part = get_object_or_404(Part, pk=part_id) if part_id is not None else None
+        warehouse = _warehouse_param(request)
         location = _location_param(request, warehouse)
         available_only = _parse_bool(request.query_params.get("available_only"), default=False)
         owner = _parse_owner_query(request)
@@ -491,8 +497,7 @@ class LotViewSet(viewsets.ReadOnlyModelViewSet):
         )
 
     def list(self, request: Request, *args, **kwargs) -> Response:
-        warehouse_id = request.query_params.get("warehouse")
-        warehouse = get_object_or_404(Warehouse, pk=int(warehouse_id)) if warehouse_id else None
+        warehouse = _warehouse_param(request)
         location = _location_param(request, warehouse)
         available_only = _parse_bool(request.query_params.get("available_only"), default=False)
         owner = _parse_owner_query(request)
@@ -548,17 +553,9 @@ class LotViewSet(viewsets.ReadOnlyModelViewSet):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        warehouse = get_object_or_404(Warehouse, pk=int(warehouse_id))
+        warehouse = get_object_or_404(Warehouse, pk=_query_id(request, "warehouse"))
         condition = request.query_params.get("condition") or None
-        owner: Client | None
-        if "owner" not in request.query_params:
-            owner = None
-        else:
-            raw = request.query_params.get("owner")
-            if raw is None or raw == "" or raw.lower() == "null":
-                owner = None
-            else:
-                owner = get_object_or_404(Client, pk=int(raw))
+        owner = _parse_owner_query(request, default=None)
 
         allocations = stock_service.pick_lots_fifo(
             part=lot.part,
@@ -615,16 +612,13 @@ class StockViewSet(viewsets.ViewSet):
         responses={200: StockRowSerializer(many=True)},
     )
     def list(self, request: Request) -> Response:
-        warehouse_id = request.query_params.get("warehouse")
-        warehouse = get_object_or_404(Warehouse, pk=int(warehouse_id)) if warehouse_id else None
+        warehouse = _warehouse_param(request)
         location = _location_param(request, warehouse)
         owner = _parse_owner_query(request)
         condition = request.query_params.get("condition") or None
-        part_raw = request.query_params.get("part")
-        part_filter = drf_serializers.IntegerField(min_value=1, max_value=2**63 - 1)
-        part_ids = [part_filter.run_validation(part_raw)] if part_raw else None
-        category_raw = request.query_params.get("category")
-        category_id = int(category_raw) if category_raw else None
+        part_id = _query_id(request, "part")
+        part_ids = [part_id] if part_id is not None else None
+        category_id = _query_id(request, "category")
         only_below_min = _parse_bool(request.query_params.get("only_below_min"), default=False)
         only_below_available_min = _parse_bool(
             request.query_params.get("only_below_available_min"), default=False
@@ -652,9 +646,12 @@ class StockViewSet(viewsets.ViewSet):
         if only_below_available_min and not can_filter_min:
             rows = []
         value = selectors.stock_value(warehouse=warehouse, location=location) if can_cost else None
+        paginator = self.get_paginator()
+        paginator.stock_value = f"{value:.2f}" if value is not None else None
+        page = paginator.paginate_queryset(rows, request, view=self)
 
         payload = []
-        for row in rows:
+        for row in page:
             item: dict[str, Any] = {
                 "part": row.part.pk,
                 "article": row.part.article,
@@ -684,10 +681,7 @@ class StockViewSet(viewsets.ViewSet):
             }
             payload.append(item)
 
-        paginator = self.get_paginator()
-        paginator.stock_value = f"{value:.2f}" if value is not None else None
-        page = paginator.paginate_queryset(payload, request, view=self)
-        serializer = StockRowSerializer(page, many=True)
+        serializer = StockRowSerializer(payload, many=True)
         return paginator.get_paginated_response(serializer.data)
 
     @extend_schema(

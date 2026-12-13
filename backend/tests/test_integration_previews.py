@@ -1,6 +1,8 @@
 import json
 import os
+import runpy
 import shutil
+import sys
 from io import BytesIO
 from pathlib import Path
 from subprocess import CompletedProcess, TimeoutExpired
@@ -48,6 +50,57 @@ def test_supplier_feed_preview_keeps_source_and_never_posts(api_client):
     assert not SupplierOffer.objects.exists()
     assert not PurchaseRequest.objects.exists()
     assert not StockMovement.objects.exists()
+
+
+def test_offline_supplier_download_and_preview_use_same_format(api_client, monkeypatch, capsys):
+    part = PartFactory(sku="000123")
+    supplier = SupplierFactory()
+    now = timezone.now()
+    payload = json.dumps(
+        {
+            "offers": [
+                {
+                    "sku": part.sku,
+                    "vendor_sku": "V-14",
+                    "unit_price": 10.75,
+                    "currency": "RUB",
+                    "observed_at": now.isoformat(),
+                    "valid_until": timezone.localdate(now).isoformat(),
+                }
+            ]
+        }
+    ).encode()
+
+    class SupplierEmulator:
+        def open(self, request, timeout):
+            assert request.host == "supplier.example" and timeout == 10
+            assert request.get_header("Authorization") == "Bearer synthetic-token"
+            return BytesIO(payload)
+
+    monkeypatch.setattr("urllib.request.build_opener", lambda *handlers: SupplierEmulator())
+    monkeypatch.setenv("SC_TEST_FEED_TOKEN", "synthetic-token")
+    path = Path(__file__).resolve().parents[2] / "scripts" / "fetch_supplier_offers.py"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [str(path), "https://supplier.example/offers?page=1", "--bearer-env", "SC_TEST_FEED_TOKEN"],
+    )
+    runpy.run_path(str(path), run_name="__main__")
+    output = capsys.readouterr().out
+    data = json.loads(output)
+    assert data["source"] == "https://supplier.example/offers"
+    assert data["offers"][0]["unit_price"] == "10.75"
+    assert "synthetic-token" not in output
+    api_client.force_authenticate(make_admin())
+    result = api_client.post(
+        "/api/v1/supplier-offer-feeds/preview/",
+        {
+            "supplier": supplier.pk,
+            "file": SimpleUploadedFile("offers.json", output.encode()),
+        },
+    )
+    assert result.status_code == 200 and result.data[0]["offer"]["part"] == part.pk
+    assert not SupplierOffer.objects.exists() and not StockMovement.objects.exists()
 
 
 def test_marking_ocr_returns_candidates_without_changes(api_client, settings, monkeypatch):

@@ -7,6 +7,7 @@ import {
   Descriptions,
   Form,
   Input,
+  InputNumber,
   Modal,
   Popconfirm,
   Row,
@@ -70,6 +71,7 @@ import {
 } from "@/shared/labels";
 import { formatMoney, isPositiveMoney } from "@/shared/money";
 import {
+  PERM_ADD_ORDER_PART,
   PERM_CHANGE_REPAIR_ORDER,
   PERM_CLOSE_ORDER_WITH_DEBT,
   PERM_VIEW_COST,
@@ -81,12 +83,14 @@ import { OrderLoanersPanel } from "./OrderLoanersPanel";
 import { hasActivePartsWorkflow } from "./orderPartsWorkflow";
 import { OrderRequirementsPanel } from "./OrderRequirementsPanel";
 import { OrderPaymentsPanel } from "./OrderPaymentsPanel";
+import { UsedAlternativeDialog } from "./UsedAlternativeDialog";
 
 type WorkRowValues = {
   work_type?: number;
   quantity?: string;
   price?: string;
   discount?: string;
+  duration_minutes?: number;
 };
 
 type WorksFormValues = {
@@ -192,6 +196,7 @@ export function OrderDetailPage() {
   const [warrantyOpen, setWarrantyOpen] = useState(false);
   const [workOpen, setWorkOpen] = useState(false);
   const [partOpen, setPartOpen] = useState(false);
+  const [alternativeLine, setAlternativeLine] = useState<OrderPart>();
   const [workForm] = Form.useForm<WorksFormValues>();
   const [partForm] = Form.useForm<PartsFormValues>();
   const [metaForm] = Form.useForm<MetaFormValues>();
@@ -202,6 +207,11 @@ export function OrderDetailPage() {
 
   const workColumns: ColumnsType<OrderWork> = [
     { title: "Работа", dataIndex: "work_type_name", key: "work_type_name" },
+    {
+      title: "Минуты",
+      dataIndex: "duration_minutes",
+      render: (value: number | null) => value ?? "—",
+    },
     {
       title: "Кол-во",
       dataIndex: "quantity",
@@ -262,6 +272,7 @@ export function OrderDetailPage() {
           <span>{v}</span>
           {row.is_consignment ? <Tag color="orange">Давальческая</Tag> : null}
           {row.reservation != null && <Tag color="blue">Из резерва</Tag>}
+          {row.alternative != null && <Tag color="geekblue">Аналог</Tag>}
         </Space>
       ),
     },
@@ -308,6 +319,16 @@ export function OrderDetailPage() {
     {
       title: "",
       key: "actions",
+      render: (_, row) =>
+        !readonly && hasPermission(PERM_ADD_ORDER_PART) ? (
+          <Button type="link" size="small" onClick={() => setAlternativeLine(row)}>
+            {row.alternative == null ? "Отметить аналог" : "Уточнить аналог"}
+          </Button>
+        ) : null,
+    },
+    {
+      title: "",
+      key: "remove",
       render: (_, row) =>
         readonly || (row.reservation != null && order && !hasActivePartsWorkflow(order)) ? null : (
           <Popconfirm
@@ -991,6 +1012,7 @@ export function OrderDetailPage() {
                 quantity: String(row.quantity),
                 price: row.price || undefined,
                 discount: row.discount || "0.00",
+                duration_minutes: row.duration_minutes,
               }));
             if (items.length === 0) {
               notification.error({ message: "Добавьте хотя бы одну строку" });
@@ -1018,7 +1040,7 @@ export function OrderDetailPage() {
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "minmax(200px, 2fr) 90px 110px 110px 36px",
+                    gridTemplateColumns: "minmax(150px, 2fr) 70px 95px 95px 80px 36px",
                     gap: 8,
                     color: "rgba(0,0,0,0.45)",
                     fontSize: 12,
@@ -1028,6 +1050,7 @@ export function OrderDetailPage() {
                   <span>Кол-во</span>
                   <span>Цена</span>
                   <span>Скидка</span>
+                  <span>Минуты</span>
                   <span />
                 </div>
                 {fields.map((field) => (
@@ -1035,7 +1058,7 @@ export function OrderDetailPage() {
                     key={field.key}
                     style={{
                       display: "grid",
-                      gridTemplateColumns: "minmax(200px, 2fr) 90px 110px 110px 36px",
+                      gridTemplateColumns: "minmax(150px, 2fr) 70px 95px 95px 80px 36px",
                       gap: 8,
                       alignItems: "start",
                     }}
@@ -1074,6 +1097,15 @@ export function OrderDetailPage() {
                     </Form.Item>
                     <Form.Item name={[field.name, "discount"]} style={{ marginBottom: 0 }}>
                       <Input placeholder="0.00" />
+                    </Form.Item>
+                    <Form.Item name={[field.name, "duration_minutes"]} style={{ marginBottom: 0 }}>
+                      <InputNumber
+                        aria-label="Затраченное время, мин"
+                        min={0}
+                        max={32767}
+                        precision={0}
+                        style={{ width: "100%" }}
+                      />
                     </Form.Item>
                     <Button
                       type="text"
@@ -1234,6 +1266,14 @@ export function OrderDetailPage() {
           </Form.List>
         </Form>
       </Modal>
+      {alternativeLine && order && (
+        <UsedAlternativeDialog
+          order={order.id}
+          board={order.board_revision}
+          line={alternativeLine}
+          close={() => setAlternativeLine(undefined)}
+        />
+      )}
     </Space>
   );
 }

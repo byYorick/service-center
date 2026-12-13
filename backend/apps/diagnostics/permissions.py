@@ -39,3 +39,10 @@ class CanAddendum(BasePermission):
 
     def has_permission(self, request, view) -> bool:
         return request.user.is_authenticated and is_diagnostics_admin(request.user)
+
+
+class CanPublishDiagnosticTemplate(BasePermission):
+    message = "Версии шаблонов диагностики публикует администратор."
+
+    def has_permission(self, request, view) -> bool:
+        return request.user.is_authenticated and is_diagnostics_admin(request.user)

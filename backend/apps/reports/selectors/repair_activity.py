@@ -5,7 +5,14 @@ from itertools import groupby
 from django.db.models import Count, Exists, OuterRef, Q, Sum
 from django.utils import timezone
 
-from apps.orders.models import ClosureType, OrderStatus, RepairOrder, StatusChange
+from apps.orders.models import (
+    ClosureType,
+    OrderPart,
+    OrderStatus,
+    OrderWork,
+    RepairOrder,
+    StatusChange,
+)
 from apps.orders.selectors import IN_PROGRESS_EXCLUDED_STATUSES
 from apps.reports.selectors.common import as_aware_bounds, filter_created_at, qty
 from apps.warehouse.models import MovementKind, StockMovement
@@ -117,9 +124,35 @@ def _defect_reasons(period):
     ]
 
 
+def _labor(period):
+    works = filter_created_at(
+        OrderWork.objects.filter(order__status=OrderStatus.ISSUED),
+        period=period,
+        field="order__closed_at",
+    )
+    return works.aggregate(
+        labor_minutes=Sum("duration_minutes"),
+        work_lines_with_duration=Count("duration_minutes"),
+        work_lines_without_duration=Count("pk", filter=Q(duration_minutes__isnull=True)),
+    )
+
+
+def _alternatives(period):
+    rows = filter_created_at(
+        OrderPart.objects.filter(order__status=OrderStatus.ISSUED, alternative__isnull=False),
+        period=period,
+        field="order__closed_at",
+    )
+    return rows.aggregate(
+        alternative_lines=Count("pk"), alternative_orders=Count("order", distinct=True)
+    )
+
+
 def repair_activity(period):
     return {
         **_outcomes(period),
+        **_labor(period),
+        **_alternatives(period),
         "stages": _stage_intervals(period),
         "workload": _workload(period),
         "defects": _defect_reasons(period),

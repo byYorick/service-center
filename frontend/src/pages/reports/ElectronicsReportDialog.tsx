@@ -96,6 +96,16 @@ export function ElectronicsReportDialog({ close }: { close: () => void }) {
                   <Descriptions.Item label="Протоколы успешно / неуспешно">
                     {data.repairs.passed} / {data.repairs.failed}
                   </Descriptions.Item>
+                  <Descriptions.Item label="Зафиксированный труд, мин">
+                    {data.activity.labor_minutes ?? "Нет данных"}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Строки работ со временем / без времени">
+                    {data.activity.work_lines_with_duration} /{" "}
+                    {data.activity.work_lines_without_duration}
+                  </Descriptions.Item>
+                  <Descriptions.Item label="Зафиксированные аналоги · заказы / строки">
+                    {data.activity.alternative_orders} / {data.activity.alternative_lines}
+                  </Descriptions.Item>
                 </Descriptions>
               </Col>
             </Row>

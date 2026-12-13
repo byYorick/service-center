@@ -22,6 +22,7 @@ class WorkItemInput(TypedDict, total=False):
     price: Decimal | str | None
     discount: Decimal | str | None
     performer: User | None
+    duration_minutes: int | None
 
 
 def _as_money(value: Decimal | str, *, field: str) -> Decimal:
@@ -58,6 +59,7 @@ def add_work(
     price: Decimal | str | None = None,
     discount: Decimal | str | None = None,
     performer: User | None = None,
+    duration_minutes: int | None = None,
 ) -> OrderWork:
     order = lock_editable_order(order=order, user=user)
     if not work_type.is_active:
@@ -66,6 +68,13 @@ def add_work(
             code="work_type_inactive",
             rule="",
             fields={"work_type": ["Выберите активный вид работ"]},
+        )
+    if duration_minutes is not None and not 0 <= duration_minutes <= 32767:
+        raise BusinessRuleViolation(
+            "Укажите время работы от 0 до 32767 минут.",
+            code="invalid_work_duration",
+            rule="",
+            fields={"duration_minutes": ["Некорректное время работы."]},
         )
     qty = _as_positive_quantity(quantity)
     line_price = _as_money(work_type.price if price is None else price, field="price")
@@ -77,6 +86,7 @@ def add_work(
         price=line_price,
         discount=line_discount,
         performer=performer if performer is not None else order.technician,
+        duration_minutes=duration_minutes,
     )
 
 
@@ -106,6 +116,7 @@ def add_works(
                 price=item.get("price"),
                 discount=item.get("discount"),
                 performer=item.get("performer"),
+                duration_minutes=item.get("duration_minutes"),
             )
         )
     return created

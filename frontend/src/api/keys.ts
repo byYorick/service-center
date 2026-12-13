@@ -53,6 +53,7 @@ export const keys = {
       ["procurement", "comparison", part, quantity] as const,
   },
   diagnostics: {
+    all: ["diagnostics"] as const,
     order: (order: number) => ["diagnostics", order] as const,
     list: (order: number, section: string, page: number, revision?: number) =>
       ["diagnostics", order, section, page, revision] as const,

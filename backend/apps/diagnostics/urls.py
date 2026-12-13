@@ -7,6 +7,11 @@ urlpatterns = [
         "orders/<int:order_id>/diagnostics/", views.JournalView.as_view(), name="order-diagnostics"
     ),
     path(
+        "orders/<int:order_id>/diagnostics/templates/",
+        views.DiagnosticTemplatesView.as_view(),
+        name="diagnostic-templates",
+    ),
+    path(
         "orders/<int:order_id>/diagnostics/addendum/",
         views.JournalAddendumView.as_view(),
         name="diagnostic-addendum",

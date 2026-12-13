@@ -37,6 +37,51 @@ def _image() -> bytes:
     return buffer.getvalue()
 
 
+def test_diagnostic_template_applies_by_kind_and_keeps_version_after_revision(api_client):
+    technician = make_technician()
+    admin = make_admin()
+    order = RepairOrderFactory(technician=technician, device__kind="ИБП")
+    other = RepairOrderFactory(device__kind="Инвертор")
+    endpoint = BASE + f"/orders/{order.pk}/diagnostics/"
+    templates = endpoint + "templates/"
+    another_order = BASE + f"/orders/{other.pk}/diagnostics/"
+    fields = {
+        "code": "ups-check",
+        "name": "Проверка ИБП",
+        "equipment_kind": "ИБП",
+        "conditions": "Условия из паспорта модели",
+        "reference": "Паспорт модели",
+    }
+    api_client.force_authenticate(technician)
+    assert api_client.post(templates, fields).status_code == 403
+    assert api_client.get(another_order + "templates/").status_code == 404
+    api_client.force_authenticate(admin)
+    first = api_client.post(templates, fields)
+    assert first.status_code == 201 and first.data["version"] == 1
+    original = {
+        "kind": "check",
+        "text": "Результат записан",
+        "template": first.data["id"],
+        "reference": fields["reference"],
+    }
+    assert api_client.get(another_order + "templates/").data["count"] == 0
+    assert api_client.post(another_order, original).status_code == 400
+    api_client.force_authenticate(technician)
+    entry = api_client.post(endpoint, original)
+    assert entry.status_code == 201 and entry.data["template_version"] == 1
+    api_client.force_authenticate(admin)
+    published = api_client.post(templates, {**fields, "conditions": "Уточнённая методика"})
+    assert published.status_code == 201 and published.data["version"] == 2
+    assert api_client.get(templates).data["results"][0]["id"] == published.data["id"]
+    api_client.force_authenticate(technician)
+    assert api_client.post(endpoint, original).status_code == 400
+    revised = api_client.post(
+        endpoint + f"{entry.data['entry_id']}/versions/",
+        {"base_version": 1, "reason": "Уточнение", "text": "Проверку повторили"},
+    )
+    assert revised.status_code == 201 and revised.data["template_version"] == 1
+
+
 def test_technician_journal_revisions_measurements_and_search():
     tech = make_technician()
     order = RepairOrderFactory(technician=tech, status=OrderStatus.DIAGNOSTICS)

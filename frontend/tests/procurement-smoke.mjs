@@ -117,8 +117,40 @@ try {
   const need = (await get(needs)).find(({ id }) => id === requirement.id);
   assert.equal(need.reservations[0].reserved, "1.000");
   assert.equal(need.reservations[0].lot, purchase.items[0].lot);
+  await page.goto(origin + "/procurement");
+  await page.getByRole("button", { name: "Импорт документов", exact: true }).click();
+  const importDialog = page.getByRole("dialog", { name: "Импорт документов и справочников" });
+  await importDialog.getByRole("combobox", { name: "Вид импорта" }).click();
+  await page.getByRole("option", { name: "Черновики закупок" }).click();
+  const importPath = "/document-imports/";
+  const csv = Buffer.from(
+    "sku,supplier,document_number,date,unit_cost,quantity\n" +
+      `${part.sku},${supplier.id},BROWSER-DRAFT,${expected},2.75,2\n`,
+  );
+  const [inspected] = await Promise.all([
+    waitPost(importPath),
+    importDialog.locator('input[type="file"]').setInputFiles({
+      name: "draft.csv",
+      mimeType: "text/csv",
+      buffer: csv,
+    }),
+  ]);
+  assert.equal(inspected.status(), 200, await inspected.text());
+  const apply = importDialog.getByRole("button", { name: "Применить импорт" });
+  assert.equal(await apply.isDisabled(), true);
+  const [checked] = await Promise.all([
+    waitPost(importPath),
+    importDialog.getByRole("button", { name: "Проверить без записи" }).click(),
+  ]);
+  assert.equal(checked.status(), 200, await checked.text());
+  assert.deepEqual((await checked.json()).errors, []);
+  await importDialog.getByText("Проверка пройдена. Подтвердите применение.").waitFor();
+  const [applied] = await Promise.all([waitPost(importPath), apply.click()]);
+  assert.equal(applied.status(), 200, await applied.text());
+  assert.equal((await applied.json()).applied, 1);
+  await importDialog.getByText("Применено строк: 1").waitFor();
   assert.deepEqual(errors, []);
-  console.log("Chromium подтвердил заявку, частичный приход, кассу и резерв по полученной партии.");
+  console.log("Chromium подтвердил импорт черновика, заявку, приход, кассу и резерв по партии.");
 
   async function selectEntity(dialog, label, query) {
     const picker = dialog.getByLabel(label, { exact: true });
