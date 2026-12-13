@@ -4,6 +4,7 @@ from datetime import timedelta
 from threading import Barrier
 
 import pytest
+from django.contrib.auth.models import Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection
 from django.utils import timezone
@@ -146,6 +147,9 @@ def test_concurrent_import_confirmation_applies_only_once(api_client):
     if connection.vendor != "postgresql":
         pytest.skip("Проверка транзакционной блокировки требует PostgreSQL.")
     admin = make_admin()
+    admin.user_permissions.add(
+        Permission.objects.get(content_type__app_label="warehouse", codename="view_part")
+    )
     part = PartFactory()
     warehouse = service_main_warehouse()
     api_client.force_authenticate(admin)
