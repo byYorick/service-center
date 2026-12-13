@@ -27,6 +27,7 @@ import { ScannerListener } from "@/components/ScannerListener";
 import {
   canViewLoanerFund,
   PERM_VIEW_COST,
+  PERM_VIEW_DEVICE,
   PERM_VIEW_PURCHASE,
   PERM_VIEW_SALE,
   PERM_VIEW_USERS,
@@ -77,6 +78,13 @@ function buildMenuGroups(
           label: "Заказы",
           icon: <FileTextOutlined />,
           path: "/orders",
+        },
+        {
+          key: "equipment",
+          label: "Оборудование",
+          icon: <AppstoreOutlined />,
+          path: "/equipment",
+          permission: PERM_VIEW_DEVICE,
         },
         {
           key: "loaners",
@@ -271,6 +279,9 @@ function breadcrumbsFor(pathname: string): { title: string }[] {
   }
   if (pathname.startsWith("/orders")) {
     return [{ title: "Главная" }, { title: "Заказы" }];
+  }
+  if (pathname.startsWith("/equipment")) {
+    return [{ title: "Главная" }, { title: "Оборудование" }];
   }
   if (pathname.startsWith("/procurement")) {
     return [{ title: "Главная" }, { title: "Снабжение" }];

@@ -68,6 +68,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/board-revisions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_board_revisions_list"];
+        put?: never;
+        post: operations["v1_board_revisions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/board-revisions/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_board_revisions_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["v1_board_revisions_partial_update"];
+        trace?: never;
+    };
     "/api/v1/cash/": {
         parameters: {
             query?: never;
@@ -430,6 +462,102 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/equipment-models/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_equipment_models_list"];
+        put?: never;
+        post: operations["v1_equipment_models_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/equipment-models/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_equipment_models_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["v1_equipment_models_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/equipment-revisions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_equipment_revisions_list"];
+        put?: never;
+        post: operations["v1_equipment_revisions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/equipment-revisions/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_equipment_revisions_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["v1_equipment_revisions_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/fault-codes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_fault_codes_list"];
+        put?: never;
+        post: operations["v1_fault_codes_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/fault-codes/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_fault_codes_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["v1_fault_codes_partial_update"];
         trace?: never;
     };
     "/api/v1/health/": {
@@ -1010,6 +1138,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{id}/equipment/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["v1_orders_equipment_partial_update"];
+        trace?: never;
+    };
     "/api/v1/orders/{id}/history/": {
         parameters: {
             query?: never;
@@ -1196,6 +1340,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["v1_orders_bulk_transition_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/device-locations/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_device_locations_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2440,6 +2600,16 @@ export interface components {
         BoardResponse: {
             columns: components["schemas"]["BoardColumn"][];
         };
+        BoardRevision: {
+            readonly id: number;
+            equipment_revision: number;
+            readonly equipment_revision_code: string;
+            readonly equipment_model_name: string;
+            pcb_code: string;
+            version?: string;
+            functional_block?: string;
+            source?: string;
+        };
         BulkTransition: {
             order_ids: number[];
             to_status: string;
@@ -2835,7 +3005,10 @@ export interface components {
             address?: string;
             /** Условия хранения оборудования */
             storage_terms?: string;
-            /** Срок гарантии по умолчанию, дней */
+            /**
+             * Срок гарантии по умолчанию, дней
+             * Format: int64
+             */
             default_warranty_days?: number;
             /** Обязательства при выдаче подмены */
             loaner_obligations_text?: string;
@@ -2945,6 +3118,10 @@ export interface components {
             readonly client_id: number;
             readonly client: components["schemas"]["ClientBrief"];
             readonly site_id: number | null;
+            readonly equipment_model: number | null;
+            readonly equipment_model_name: string | null;
+            readonly equipment_revision: number | null;
+            readonly equipment_revision_code: string | null;
             /** Тип */
             readonly kind: string;
             /** Бренд */
@@ -2968,7 +3145,15 @@ export interface components {
              */
             readonly updated_at: string;
         };
+        DeviceLocationOption: {
+            readonly id: number;
+            readonly code: string;
+            readonly name: string;
+            readonly kind: components["schemas"]["KindA78Enum"];
+        };
         DeviceWrite: {
+            equipment_model?: number | null;
+            equipment_revision?: number | null;
             kind: string;
             /** @default  */
             brand: string;
@@ -2988,6 +3173,37 @@ export interface components {
          * @enum {string}
          */
         DirectionEnum: "in" | "out";
+        EquipmentModel: {
+            readonly id: number;
+            manufacturer: string;
+            name: string;
+            kind: string;
+            /** Format: decimal */
+            rated_power_w?: string | null;
+            /** Format: decimal */
+            battery_voltage_v?: string | null;
+        };
+        EquipmentRevision: {
+            readonly id: number;
+            equipment_model: number;
+            readonly equipment_model_name: string;
+            code: string;
+            hardware_revision?: string;
+            firmware_revision?: string;
+            source?: string;
+        };
+        FaultCode: {
+            readonly id: number;
+            equipment_model: number;
+            readonly equipment_model_name: string;
+            equipment_revision?: number | null;
+            readonly equipment_revision_code: string | null;
+            code: string;
+            description: string;
+            source?: string;
+            /** Format: date */
+            source_date?: string | null;
+        };
         GrossMarginReport: {
             directions: components["schemas"]["MarginDirectionRow"][];
             total_revenue: string;
@@ -3727,6 +3943,21 @@ export interface components {
         OverdueOrdersReport: {
             results: components["schemas"]["OverdueOrderRow"][];
         };
+        PaginatedBoardRevisionList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["BoardRevision"][];
+        };
         PaginatedCashTransactionList: {
             /** @example 123 */
             count: number;
@@ -3816,6 +4047,66 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Device"][];
+        };
+        PaginatedDeviceLocationOptionList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["DeviceLocationOption"][];
+        };
+        PaginatedEquipmentModelList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["EquipmentModel"][];
+        };
+        PaginatedEquipmentRevisionList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["EquipmentRevision"][];
+        };
+        PaginatedFaultCodeList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["FaultCode"][];
         };
         PaginatedInventoryItemList: {
             /** @example 123 */
@@ -4467,6 +4758,16 @@ export interface components {
             sale_qty: string;
             total_qty: string;
         };
+        PatchedBoardRevision: {
+            readonly id?: number;
+            equipment_revision?: number;
+            readonly equipment_revision_code?: string;
+            readonly equipment_model_name?: string;
+            pcb_code?: string;
+            version?: string;
+            functional_block?: string;
+            source?: string;
+        };
         PatchedClientUpdate: {
             kind?: components["schemas"]["KindC13Enum"];
             name?: string;
@@ -4502,6 +4803,8 @@ export interface components {
             parameters?: components["schemas"]["ParameterValueWrite"][];
         };
         PatchedDeviceUpdate: {
+            equipment_model?: number | null;
+            equipment_revision?: number | null;
             kind?: string;
             brand?: string;
             model?: string;
@@ -4509,6 +4812,37 @@ export interface components {
             site_id?: number | null;
             note?: string;
             is_active?: boolean;
+        };
+        PatchedEquipmentModel: {
+            readonly id?: number;
+            manufacturer?: string;
+            name?: string;
+            kind?: string;
+            /** Format: decimal */
+            rated_power_w?: string | null;
+            /** Format: decimal */
+            battery_voltage_v?: string | null;
+        };
+        PatchedEquipmentRevision: {
+            readonly id?: number;
+            equipment_model?: number;
+            readonly equipment_model_name?: string;
+            code?: string;
+            hardware_revision?: string;
+            firmware_revision?: string;
+            source?: string;
+        };
+        PatchedFaultCode: {
+            readonly id?: number;
+            equipment_model?: number;
+            readonly equipment_model_name?: string;
+            equipment_revision?: number | null;
+            readonly equipment_revision_code?: string | null;
+            code?: string;
+            description?: string;
+            source?: string;
+            /** Format: date */
+            source_date?: string | null;
         };
         PatchedInventory: {
             readonly id?: number;
@@ -4541,6 +4875,13 @@ export interface components {
         PatchedLoanerRepairNote: {
             /** @default  */
             note: string;
+        };
+        PatchedOrderEquipmentWrite: {
+            device_location?: number | null;
+            equipment_model?: number | null;
+            equipment_revision?: number | null;
+            board_revision?: number | null;
+            fault_code?: number | null;
         };
         PatchedPartCategoryUpdate: {
             name?: string;
@@ -4617,6 +4958,7 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
+            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -5049,6 +5391,7 @@ export interface components {
             note: string;
         };
         RepairOrderCreate: {
+            device_location?: number | null;
             client: number;
             device: number;
             /** @default  */
@@ -5087,6 +5430,16 @@ export interface components {
             readonly device: number;
             readonly device_label: string;
             readonly device_serial_number: string;
+            readonly equipment_model: number | null;
+            readonly equipment_model_name: string | null;
+            readonly equipment_revision: number | null;
+            readonly equipment_revision_code: string | null;
+            readonly board_revision: number | null;
+            readonly board_pcb_code: string | null;
+            readonly fault_code: number | null;
+            readonly fault_code_label: string | null;
+            readonly device_location: number | null;
+            readonly device_location_code: string | null;
             readonly receptionist: number;
             readonly technician: number | null;
             readonly technician_name: string | null;
@@ -5153,6 +5506,7 @@ export interface components {
             readonly client_name: string;
             readonly device: number;
             readonly device_label: string;
+            readonly equipment_revision_code: string | null;
             readonly technician: number | null;
             readonly technician_name: string | null;
             readonly receptionist: number;
@@ -5748,6 +6102,7 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
+            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -6194,6 +6549,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccessToken"];
+                };
+            };
+        };
+    };
+    v1_board_revisions_list: {
+        parameters: {
+            query?: {
+                equipment_revision?: number;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedBoardRevisionList"];
+                };
+            };
+        };
+    };
+    v1_board_revisions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BoardRevision"];
+                "application/x-www-form-urlencoded": components["schemas"]["BoardRevision"];
+                "multipart/form-data": components["schemas"]["BoardRevision"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardRevision"];
+                };
+            };
+        };
+    };
+    v1_board_revisions_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this board revision. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardRevision"];
+                };
+            };
+        };
+    };
+    v1_board_revisions_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this board revision. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedBoardRevision"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedBoardRevision"];
+                "multipart/form-data": components["schemas"]["PatchedBoardRevision"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BoardRevision"];
                 };
             };
         };
@@ -7048,6 +7507,319 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuggestedDocument"];
+                };
+            };
+        };
+    };
+    v1_equipment_models_list: {
+        parameters: {
+            query?: {
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedEquipmentModelList"];
+                };
+            };
+        };
+    };
+    v1_equipment_models_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EquipmentModel"];
+                "application/x-www-form-urlencoded": components["schemas"]["EquipmentModel"];
+                "multipart/form-data": components["schemas"]["EquipmentModel"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipmentModel"];
+                };
+            };
+        };
+    };
+    v1_equipment_models_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this equipment model. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipmentModel"];
+                };
+            };
+        };
+    };
+    v1_equipment_models_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this equipment model. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedEquipmentModel"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedEquipmentModel"];
+                "multipart/form-data": components["schemas"]["PatchedEquipmentModel"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipmentModel"];
+                };
+            };
+        };
+    };
+    v1_equipment_revisions_list: {
+        parameters: {
+            query?: {
+                equipment_model?: number;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedEquipmentRevisionList"];
+                };
+            };
+        };
+    };
+    v1_equipment_revisions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EquipmentRevision"];
+                "application/x-www-form-urlencoded": components["schemas"]["EquipmentRevision"];
+                "multipart/form-data": components["schemas"]["EquipmentRevision"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipmentRevision"];
+                };
+            };
+        };
+    };
+    v1_equipment_revisions_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this equipment revision. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipmentRevision"];
+                };
+            };
+        };
+    };
+    v1_equipment_revisions_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this equipment revision. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedEquipmentRevision"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedEquipmentRevision"];
+                "multipart/form-data": components["schemas"]["PatchedEquipmentRevision"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EquipmentRevision"];
+                };
+            };
+        };
+    };
+    v1_fault_codes_list: {
+        parameters: {
+            query?: {
+                applies_to?: number;
+                equipment_model?: number;
+                equipment_revision?: number;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                /** @description A search term. */
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedFaultCodeList"];
+                };
+            };
+        };
+    };
+    v1_fault_codes_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FaultCode"];
+                "application/x-www-form-urlencoded": components["schemas"]["FaultCode"];
+                "multipart/form-data": components["schemas"]["FaultCode"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaultCode"];
+                };
+            };
+        };
+    };
+    v1_fault_codes_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this fault code. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaultCode"];
+                };
+            };
+        };
+    };
+    v1_fault_codes_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this fault code. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedFaultCode"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedFaultCode"];
+                "multipart/form-data": components["schemas"]["PatchedFaultCode"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaultCode"];
                 };
             };
         };
@@ -8030,7 +8802,12 @@ export interface operations {
             query?: {
                 accepted_from?: string;
                 accepted_to?: string;
+                board_revision?: number;
                 client?: number;
+                device?: number;
+                equipment_model?: number;
+                equipment_revision?: number;
+                fault_code?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -8340,12 +9117,45 @@ export interface operations {
             };
         };
     };
+    v1_orders_equipment_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedOrderEquipmentWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedOrderEquipmentWrite"];
+                "multipart/form-data": components["schemas"]["PatchedOrderEquipmentWrite"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepairOrderDetail"];
+                };
+            };
+        };
+    };
     v1_orders_history_list: {
         parameters: {
             query?: {
                 accepted_from?: string;
                 accepted_to?: string;
+                board_revision?: number;
                 client?: number;
+                device?: number;
+                equipment_model?: number;
+                equipment_revision?: number;
+                fault_code?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -8383,7 +9193,12 @@ export interface operations {
             query?: {
                 accepted_from?: string;
                 accepted_to?: string;
+                board_revision?: number;
                 client?: number;
+                device?: number;
+                equipment_model?: number;
+                equipment_revision?: number;
+                fault_code?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -8477,7 +9292,12 @@ export interface operations {
             query?: {
                 accepted_from?: string;
                 accepted_to?: string;
+                board_revision?: number;
                 client?: number;
+                device?: number;
+                equipment_model?: number;
+                equipment_revision?: number;
+                fault_code?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -8515,7 +9335,12 @@ export interface operations {
             query?: {
                 accepted_from?: string;
                 accepted_to?: string;
+                board_revision?: number;
                 client?: number;
+                device?: number;
+                equipment_model?: number;
+                equipment_revision?: number;
+                fault_code?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -8581,7 +9406,12 @@ export interface operations {
             query?: {
                 accepted_from?: string;
                 accepted_to?: string;
+                board_revision?: number;
                 client?: number;
+                device?: number;
+                equipment_model?: number;
+                equipment_revision?: number;
+                fault_code?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -8703,7 +9533,12 @@ export interface operations {
             query?: {
                 accepted_from?: string;
                 accepted_to?: string;
+                board_revision?: number;
                 client?: number;
+                device?: number;
+                equipment_model?: number;
+                equipment_revision?: number;
+                fault_code?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;
@@ -8830,12 +9665,55 @@ export interface operations {
             };
         };
     };
+    v1_orders_device_locations_list: {
+        parameters: {
+            query?: {
+                accepted_from?: string;
+                accepted_to?: string;
+                board_revision?: number;
+                client?: number;
+                device?: number;
+                equipment_model?: number;
+                equipment_revision?: number;
+                fault_code?: number;
+                /** @description Which field to use when ordering the results. */
+                ordering?: string;
+                overdue?: boolean;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                page_size?: number;
+                search?: string;
+                status?: string;
+                status_group?: string;
+                technician?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedDeviceLocationOptionList"];
+                };
+            };
+        };
+    };
     v1_orders_technicians_list: {
         parameters: {
             query?: {
                 accepted_from?: string;
                 accepted_to?: string;
+                board_revision?: number;
                 client?: number;
+                device?: number;
+                equipment_model?: number;
+                equipment_revision?: number;
+                fault_code?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 overdue?: boolean;

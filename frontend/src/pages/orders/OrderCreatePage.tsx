@@ -23,10 +23,12 @@ import { ORDER_URGENCY_OPTIONS } from "@/shared/labels";
 import { PERM_ADD_CLIENT, PERM_ADD_DEVICE, PERM_ADD_REPAIR_ORDER } from "@/shared/permissions";
 import { ClientFormFields } from "@/pages/clients/ClientFormFields";
 import { DeviceFormFields } from "@/pages/clients/DeviceFormFields";
+import { EquipmentSelect } from "@/pages/equipment/EquipmentSelect";
 import { OrdersTabs } from "./OrdersTabs";
 
 type IntakeItem = {
   device?: number;
+  device_location?: number | null;
   defect_declared?: string;
   completeness?: string;
   appearance?: string;
@@ -74,7 +76,13 @@ export function OrderCreatePage() {
     () =>
       (devicesQuery.data?.results ?? []).map((device) => ({
         value: device.id,
-        label: [device.kind, device.brand, device.model, device.serial_number]
+        label: [
+          device.kind,
+          device.brand,
+          device.equipment_model_name ?? device.model,
+          device.equipment_revision_code,
+          device.serial_number,
+        ]
           .filter(Boolean)
           .join(" · "),
       })),
@@ -110,6 +118,7 @@ export function OrderCreatePage() {
               technician: values.technician ?? null,
               items: values.items.map((item) => ({
                 device: item.device as number,
+                device_location: item.device_location,
                 defect_declared: item.defect_declared ?? "",
                 completeness: item.completeness ?? "",
                 appearance: item.appearance ?? "",
@@ -296,6 +305,8 @@ export function OrderCreatePage() {
                               brand: "",
                               model: "",
                               serial_number: "",
+                              equipment_model: null,
+                              equipment_revision: null,
                               site_id: null,
                               note: "",
                               is_active: true,
@@ -316,9 +327,17 @@ export function OrderCreatePage() {
                     <Form.Item name={[field.name, "completeness"]} style={{ marginBottom: 0 }}>
                       <Input placeholder="БП, сумка…" />
                     </Form.Item>
-                    <Form.Item name={[field.name, "appearance"]} style={{ marginBottom: 0 }}>
-                      <Input placeholder="Царапины…" />
-                    </Form.Item>
+                    <Space direction="vertical" style={{ width: "100%" }}>
+                      <Form.Item name={[field.name, "appearance"]} style={{ marginBottom: 0 }}>
+                        <Input placeholder="Царапины…" />
+                      </Form.Item>
+                      <Form.Item name={[field.name, "device_location"]} style={{ marginBottom: 0 }}>
+                        <EquipmentSelect
+                          path="orders/device-locations"
+                          placeholder="Место хранения"
+                        />
+                      </Form.Item>
+                    </Space>
                     <Button
                       type="text"
                       danger

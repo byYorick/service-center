@@ -14,7 +14,21 @@ import { PERM_ADD_REPAIR_ORDER } from "@/shared/permissions";
 import { OrdersBoard } from "./OrdersBoard";
 import { OrdersTabs } from "./OrdersTabs";
 
-const FILTER_KEYS = ["status", "status_group", "technician", "client", "overdue"];
+const HISTORY_FILTERS = {
+  device: "История устройства",
+  equipment_model: "История модели",
+  equipment_revision: "История ревизии",
+  board_revision: "История платы",
+  fault_code: "История кода ошибки",
+};
+const FILTER_KEYS = [
+  "status",
+  "status_group",
+  "technician",
+  "client",
+  "overdue",
+  ...Object.keys(HISTORY_FILTERS),
+];
 
 function statusColor(status: OrderStatus): string | undefined {
   switch (status) {
@@ -50,6 +64,11 @@ export function OrdersPage() {
     status_group: listParams.status_group,
     technician: listParams.technician,
     client: listParams.client,
+    device: listParams.device,
+    equipment_model: listParams.equipment_model,
+    equipment_revision: listParams.equipment_revision,
+    board_revision: listParams.board_revision,
+    fault_code: listParams.fault_code,
     overdue: listParams.overdue,
     search: listParams.search,
     ordering: listParams.ordering,
@@ -78,9 +97,17 @@ export function OrdersPage() {
 
   const filtersToolbar = (
     <Space wrap style={{ marginBottom: 16 }}>
+      {Object.entries(HISTORY_FILTERS).map(
+        ([field, label]) =>
+          params.filters[field] && (
+            <Tag key={field} closable onClose={() => setFilter(field, null)}>
+              {label}
+            </Tag>
+          ),
+      )}
       <Input.Search
         allowClear
-        placeholder="Номер, клиент, телефон, S/N, штрихкод"
+        placeholder="Номер, клиент, S/N, ревизия, код ошибки"
         defaultValue={params.search}
         onSearch={setSearch}
         style={{ width: 320 }}
@@ -214,7 +241,8 @@ export function OrdersPage() {
             },
             {
               title: "Оборудование",
-              dataIndex: "device_label",
+              render: (_, row) =>
+                [row.device_label, row.equipment_revision_code].filter(Boolean).join(" · "),
             },
             {
               title: "Мастер",

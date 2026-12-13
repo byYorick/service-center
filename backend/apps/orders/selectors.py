@@ -20,8 +20,10 @@ from django.utils import timezone
 
 from apps.accounts.roles import ROLE_TECHNICIAN
 from apps.accounts.services.permissions import user_role
+from apps.clients.models import WarehouseKind
 from apps.finance.models import Payment, PaymentKind
 from apps.orders.models import OrderPart, OrderStatus, OrderWork, RepairOrder, WorkType
+from apps.warehouse.models import StorageLocation, StorageLocationKind
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -68,11 +70,27 @@ def list_work_types(*, include_inactive: bool = False) -> QuerySet[WorkType]:
     return qs.order_by("category", "name")
 
 
+def intake_locations(*, search: str = "") -> QuerySet[StorageLocation]:
+    locations = StorageLocation.objects.filter(
+        warehouse__kind=WarehouseKind.SERVICE_MAIN,
+        warehouse__is_active=True,
+        kind__in=(StorageLocationKind.SHELF, StorageLocationKind.CELL),
+    )
+    if search:
+        locations = locations.filter(Q(code__icontains=search) | Q(name__icontains=search))
+    return locations
+
+
 def orders_visible_to(*, user: User) -> QuerySet[RepairOrder]:
     """Мастер видит только свои заказы (BR-40); остальные роли — все."""
     qs = RepairOrder.objects.select_related(
         "client",
         "device",
+        "equipment_model",
+        "equipment_revision",
+        "board_revision",
+        "fault_code",
+        "device_location",
         "receptionist",
         "technician",
         "warranty_of",

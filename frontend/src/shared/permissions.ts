@@ -26,6 +26,7 @@ export const PERM_CHANGE_WAREHOUSE = "clients.change_warehouse";
 export const PERM_DELETE_WAREHOUSE = "clients.delete_warehouse";
 
 export const PERM_ADD_DEVICE = "clients.add_device";
+export const PERM_VIEW_DEVICE = "clients.view_device";
 export const PERM_CHANGE_DEVICE = "clients.change_device";
 export const PERM_DELETE_DEVICE = "clients.delete_device";
 

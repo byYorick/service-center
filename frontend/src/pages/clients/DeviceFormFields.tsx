@@ -1,6 +1,8 @@
 import { Form, Input, Switch } from "antd";
 import { EntitySelect } from "@/components/EntitySelect";
 
+import { EquipmentSelect } from "@/pages/equipment/EquipmentSelect";
+
 type Props = {
   clientId: number;
   /** В быстрой приёмке достаточно обязательного типа. */
@@ -9,6 +11,8 @@ type Props = {
 
 /** Общие поля формы оборудования для карточки клиента и быстрой приёмки. */
 export function DeviceFormFields({ clientId, showActive = true }: Props) {
+  const form = Form.useFormInstance();
+  const model = Form.useWatch("equipment_model", form);
   return (
     <>
       <Form.Item name="kind" label="Тип" rules={[{ required: true, message: "Укажите тип" }]}>
@@ -19,6 +23,20 @@ export function DeviceFormFields({ clientId, showActive = true }: Props) {
       </Form.Item>
       <Form.Item name="model" label="Модель">
         <Input />
+      </Form.Item>
+      <Form.Item name="equipment_model" label="Модель по каталогу">
+        <EquipmentSelect
+          path="equipment-models"
+          onChange={() => form.setFieldValue("equipment_revision", null)}
+        />
+      </Form.Item>
+      <Form.Item name="equipment_revision" label="Ревизия оборудования">
+        <EquipmentSelect
+          path="equipment-revisions"
+          disabled={!model}
+          filters={{ equipment_model: model }}
+          placeholder="Ревизия неизвестна"
+        />
       </Form.Item>
       <Form.Item name="serial_number" label="Серийный номер">
         <Input />

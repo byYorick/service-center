@@ -4,6 +4,8 @@ from django.db import transaction
 
 from apps.clients.models import Client, Device, Warehouse, WarehouseKind
 from apps.common.exceptions import BusinessRuleViolation
+from apps.equipment.models import EquipmentModel, EquipmentRevision
+from apps.equipment.services.catalog import validate_identification
 
 
 def _validate_site(*, client: Client, site: Warehouse | None) -> None:
@@ -29,11 +31,19 @@ def create_device(
     site: Warehouse | None = None,
     note: str = "",
     is_active: bool = True,
+    equipment_model: EquipmentModel | None = None,
+    equipment_revision: EquipmentRevision | None = None,
 ) -> Device:
     _validate_site(client=client, site=site)
+    validate_identification(
+        equipment_model.pk if equipment_model else None,
+        equipment_revision.pk if equipment_revision else None,
+    )
     return Device.objects.create(
         client=client,
         site=site,
+        equipment_model=equipment_model,
+        equipment_revision=equipment_revision,
         kind=kind.strip(),
         brand=brand.strip(),
         model=model.strip(),
@@ -55,7 +65,17 @@ def update_device(
     set_site: bool = False,
     note: str | None = None,
     is_active: bool | None = None,
+    **identification,
 ) -> Device:
+    device = Device.objects.select_for_update().get(pk=device.pk)
+    if "equipment_model" in identification:
+        model = identification["equipment_model"]
+        if model != device.equipment_model:
+            device.equipment_revision = None
+        device.equipment_model = model
+    if "equipment_revision" in identification:
+        device.equipment_revision = identification["equipment_revision"]
+    validate_identification(device.equipment_model_id, device.equipment_revision_id)
     if set_site:
         _validate_site(client=device.client, site=site)
         device.site = site

@@ -235,7 +235,14 @@ class ClientDeviceViewSet(
     serializer_class = DeviceSerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     filterset_class = DeviceFilter
-    search_fields = ("brand", "model", "serial_number", "kind")
+    search_fields = (
+        "brand",
+        "model",
+        "serial_number",
+        "kind",
+        "equipment_model__name",
+        "equipment_revision__code",
+    )
     ordering_fields = ("brand", "model", "serial_number", "created_at")
     ordering = ("brand", "model", "serial_number")
 
@@ -255,6 +262,8 @@ class ClientDeviceViewSet(
         return Device.objects.filter(client_id=self.kwargs["client_pk"]).select_related(
             "client",
             "site",
+            "equipment_model",
+            "equipment_revision",
         )
 
     def filter_queryset(self, queryset):
@@ -324,11 +333,20 @@ class DeviceViewSet(
     mixins.DestroyModelMixin,
     viewsets.GenericViewSet,
 ):
-    queryset = Device.objects.select_related("client", "site").all()
+    queryset = Device.objects.select_related(
+        "client", "site", "equipment_model", "equipment_revision"
+    )
     serializer_class = DeviceSerializer
     http_method_names = ["get", "patch", "delete", "head", "options"]
     filterset_class = DeviceFilter
-    search_fields = ("kind", "brand", "model", "serial_number")
+    search_fields = (
+        "kind",
+        "brand",
+        "model",
+        "serial_number",
+        "equipment_model__name",
+        "equipment_revision__code",
+    )
     ordering_fields = ("brand", "model", "serial_number", "created_at")
     ordering = ("brand", "model", "serial_number")
 

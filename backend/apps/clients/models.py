@@ -110,6 +110,18 @@ class Device(TimeStampedModel):
         null=True,
         blank=True,
     )
+    equipment_model = models.ForeignKey(
+        "equipment.EquipmentModel",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+    )
+    equipment_revision = models.ForeignKey(
+        "equipment.EquipmentRevision",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+    )
     kind = models.CharField("Тип", max_length=128)
     brand = models.CharField("Бренд", max_length=128, blank=True, default="")
     model = models.CharField("Модель", max_length=128, blank=True, default="")

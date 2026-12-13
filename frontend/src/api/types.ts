@@ -145,6 +145,7 @@ export type OrderCreateWrite = Omit<
 };
 export type OrderBulkCreateItemWrite = {
   device: number;
+  device_location?: number | null;
   defect_declared?: string;
   completeness?: string;
   appearance?: string;

@@ -400,6 +400,8 @@ function DevicesTab({ clientId }: { clientId: number }) {
                 brand: "",
                 model: "",
                 serial_number: "",
+                equipment_model: null,
+                equipment_revision: null,
                 site_id: null,
                 note: "",
                 is_active: true,
@@ -437,7 +439,13 @@ function DevicesTab({ clientId }: { clientId: number }) {
         columns={[
           { title: "Тип", dataIndex: "kind", sorter: true },
           { title: "Бренд", dataIndex: "brand" },
-          { title: "Модель", dataIndex: "model" },
+          {
+            title: "Модель",
+            render: (_, device) =>
+              [device.equipment_model_name ?? device.model, device.equipment_revision_code]
+                .filter(Boolean)
+                .join(" · "),
+          },
           { title: "Серийный №", dataIndex: "serial_number", sorter: true },
           {
             title: "Объект",
@@ -456,12 +464,15 @@ function DevicesTab({ clientId }: { clientId: number }) {
             key: "actions",
             render: (_, record) => (
               <Space>
+                <Link to={`/orders?device=${record.id}`}>История ремонтов</Link>
                 <RoleGate permission={PERM_CHANGE_DEVICE}>
                   <Button
                     type="link"
                     onClick={() => {
                       setEditItem(record);
                       editForm.setFieldsValue({
+                        equipment_model: record.equipment_model,
+                        equipment_revision: record.equipment_revision,
                         kind: record.kind,
                         brand: record.brand,
                         model: record.model,

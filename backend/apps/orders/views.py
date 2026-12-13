@@ -3,7 +3,7 @@ from __future__ import annotations
 import django_filters
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.request import Request
@@ -52,7 +52,9 @@ from apps.orders.serializers import (
     BoardResponseSerializer,
     BulkTransitionResponseSerializer,
     BulkTransitionSerializer,
+    DeviceLocationOptionSerializer,
     OpenWarrantyReturnSerializer,
+    OrderEquipmentWriteSerializer,
     OrderPartBulkWriteSerializer,
     OrderPartSerializer,
     OrderPartWriteSerializer,
@@ -72,6 +74,7 @@ from apps.orders.serializers import (
     WorkTypeUpdateSerializer,
     WorkTypeWriteSerializer,
 )
+from apps.orders.services import equipment as equipment_service
 from apps.orders.services import orders as orders_service
 from apps.orders.services import parts as parts_service
 from apps.orders.services import work_types as work_types_service
@@ -156,6 +159,11 @@ class RepairOrderFilter(django_filters.FilterSet):
     status_group = django_filters.CharFilter(method="filter_status_group")
     technician = django_filters.NumberFilter(field_name="technician_id")
     client = django_filters.NumberFilter(field_name="client_id")
+    device = django_filters.NumberFilter(field_name="device_id")
+    equipment_model = django_filters.NumberFilter(field_name="equipment_model_id")
+    equipment_revision = django_filters.NumberFilter(field_name="equipment_revision_id")
+    board_revision = django_filters.NumberFilter(field_name="board_revision_id")
+    fault_code = django_filters.NumberFilter(field_name="fault_code_id")
     overdue = django_filters.BooleanFilter(method="filter_overdue")
     accepted_from = django_filters.IsoDateTimeFilter(field_name="accepted_at", lookup_expr="gte")
     accepted_to = django_filters.IsoDateTimeFilter(field_name="accepted_at", lookup_expr="lte")
@@ -167,6 +175,11 @@ class RepairOrderFilter(django_filters.FilterSet):
             "status_group",
             "technician",
             "client",
+            "device",
+            "equipment_model",
+            "equipment_revision",
+            "board_revision",
+            "fault_code",
             "overdue",
             "accepted_from",
             "accepted_to",
@@ -256,6 +269,11 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         "client__name",
         "client__phone",
         "device__serial_number",
+        "equipment_model__manufacturer",
+        "equipment_model__name",
+        "equipment_revision__code",
+        "board_revision__pcb_code",
+        "fault_code__code",
         "barcode",
     )
     ordering_fields = ("accepted_at", "promised_at", "number", "status")
@@ -266,7 +284,13 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             return [CanCreateOrder()]
         if self.action == "open_warranty_return":
             return [CanCreateOrder()]
-        if self.action in ("partial_update", "update", "transition", "bulk_transition"):
+        if self.action in (
+            "partial_update",
+            "update",
+            "transition",
+            "bulk_transition",
+            "equipment",
+        ):
             return [CanUpdateOrder()]
         if self.action == "assign_technician":
             return [CanAssignTechnician()]
@@ -322,6 +346,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
                     "defect_declared": row.get("defect_declared", ""),
                     "completeness": row.get("completeness", ""),
                     "appearance": row.get("appearance", ""),
+                    "device_location": row.get("device_location"),
                 }
                 for row in data["items"]
             ]
@@ -373,6 +398,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             warranty_days=data.get("warranty_days"),
             diagnosis=data.get("diagnosis", ""),
             technician=technician,
+            device_location=data.get("device_location"),
         )
         return Response(
             RepairOrderDetailSerializer(
@@ -388,6 +414,34 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         updated = orders_service.update(order=order, user=request.user, **serializer.validated_data)
         return _detail_response(updated, request)
+
+    @extend_schema(
+        request=OrderEquipmentWriteSerializer,
+        responses=RepairOrderDetailSerializer,
+        tags=["orders"],
+    )
+    @action(detail=True, methods=["patch"])
+    def equipment(self, request: Request, pk: str | None = None) -> Response:
+        order = self.get_object()
+        serializer = OrderEquipmentWriteSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = equipment_service.update_equipment(
+            order=order,
+            user=request.user,
+            fields=serializer.validated_data,
+        )
+        return _detail_response(updated, request)
+
+    @extend_schema(
+        parameters=[OpenApiParameter("search", str), OpenApiParameter("page_size", int)],
+        responses=DeviceLocationOptionSerializer(many=True),
+        tags=["orders"],
+    )
+    @action(detail=False, methods=["get"], url_path="device-locations")
+    def device_locations(self, request: Request) -> Response:
+        rows = selectors.intake_locations(search=request.query_params.get("search", "").strip())
+        page = self.paginate_queryset(rows)
+        return self.get_paginated_response(DeviceLocationOptionSerializer(page, many=True).data)
 
     @extend_schema(
         request=AssignTechnicianSerializer,

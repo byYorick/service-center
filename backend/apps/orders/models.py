@@ -82,6 +82,37 @@ class RepairOrder(TimeStampedModel):
         related_name="orders",
         verbose_name="Оборудование",
     )
+    equipment_model = models.ForeignKey(
+        "equipment.EquipmentModel",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+    )
+    equipment_revision = models.ForeignKey(
+        "equipment.EquipmentRevision",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+    )
+    board_revision = models.ForeignKey(
+        "equipment.BoardRevision",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+    )
+    fault_code = models.ForeignKey(
+        "equipment.FaultCode",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+    )
+    device_location = models.ForeignKey(
+        "warehouse.StorageLocation",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="equipment_orders",
+    )
     status = models.CharField(
         "Статус",
         max_length=32,
