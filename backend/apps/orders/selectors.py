@@ -234,6 +234,42 @@ def order_money(*, order: RepairOrder, totals: OrderTotals | None = None) -> Ord
     )
 
 
+def orders_for_board(*, user: User) -> QuerySet[RepairOrder]:
+    # Доска выводит все заказы. Не загружаем тексты карточек и связи для детализации.
+    return (
+        orders_visible_to(user=user)
+        .select_related(None)
+        .select_related("client", "technician")
+        .only("number", "status", "promised_at", "urgency", "client__name", "technician__full_name")
+    )
+
+
+def orders_for_list(qs: QuerySet[RepairOrder]) -> QuerySet[RepairOrder]:
+    rows = (
+        qs.select_related(None)
+        .select_related("client", "device", "equipment_revision", "technician")
+        .only(
+            "number",
+            "status",
+            "client__name",
+            "device__kind",
+            "device__brand",
+            "device__model",
+            "device__serial_number",
+            "equipment_revision__code",
+            "technician__full_name",
+            "receptionist_id",
+            "accepted_at",
+            "promised_at",
+            "closed_at",
+            "urgency",
+            "barcode",
+            "discount",
+        )
+    )
+    return annotate_list_totals(rows)
+
+
 def annotate_list_totals(qs: QuerySet[RepairOrder]) -> QuerySet[RepairOrder]:
     """Аннотация total/paid/debt для списка (BR-18/19), без декартова произведения."""
     from apps.loaners.models import LoanerIssue, LoanerResolution

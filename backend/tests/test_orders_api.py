@@ -917,3 +917,27 @@ def test_order_detail_uses_one_money_snapshot(api, order_perms, monkeypatch):
     response = api.get(f"/api/v1/orders/{order.pk}/", **_auth(user))
     assert response.status_code == 200
     assert calls == [order.pk]
+
+
+@pytest.mark.django_db
+def test_order_list_and_board_load_only_required_fields(django_assert_num_queries):
+    from apps.orders import selectors
+    from apps.orders.serializers import RepairOrderListSerializer
+
+    user = make_admin()
+    technician = make_technician()
+    first = RepairOrderFactory(technician=technician)
+    last = RepairOrderFactory(accepted_at=first.accepted_at, technician=None)
+    rows = selectors.orders_for_list(selectors.orders_visible_to(user=user))
+    board = selectors.orders_for_board(user=user)
+    with django_assert_num_queries(1):
+        data = RepairOrderListSerializer(rows, many=True).data
+        assert [row["id"] for row in data] == [last.pk, first.pk]
+        assert data[1]["technician_name"] == technician.full_name
+        assert all("diagnosis" in order.get_deferred_fields() for order in rows)
+    with django_assert_num_queries(1):
+        for order in board:
+            assert "diagnosis" in order.get_deferred_fields()
+            assert order.client.name
+            if order.technician_id:
+                assert order.technician.full_name == technician.full_name

@@ -191,6 +191,7 @@ class RepairOrder(TimeStampedModel):
             ("close_order_with_debt", "Может выдать заказ с долгом"),
         ]
         indexes = [
+            models.Index(fields=["-accepted_at", "-id"], name="orders_accepted_id_idx"),
             models.Index(fields=["status", "promised_at"], name="orders_status_promised_idx"),
             models.Index(fields=["technician", "status"], name="orders_tech_status_idx"),
         ]

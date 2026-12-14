@@ -348,7 +348,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = selectors.orders_visible_to(user=self.request.user)
         if self.action == "list":
-            return selectors.annotate_list_totals(qs)
+            return selectors.orders_for_list(qs)
         if self.action in ("retrieve", "partial_update", "create"):
             return selectors.orders_detail_queryset(user=self.request.user)
         return qs
@@ -844,7 +844,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
     )
     @action(detail=False, methods=["get"], url_path="board")
     def board(self, request: Request) -> Response:
-        qs = self.filter_queryset(selectors.orders_visible_to(user=request.user))
+        qs = self.filter_queryset(selectors.orders_for_board(user=request.user))
         # Доска без пагинации: группировка по статусам жизненного цикла.
         by_status: dict[str, list] = {value: [] for value, _label in OrderStatus.choices}
         for order in qs.order_by("promised_at", "id"):
