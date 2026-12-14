@@ -9,7 +9,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.db.models import QuerySet, Sum
+from django.db.models import Q, QuerySet, Sum
 from django.db.models.functions import Coalesce
 
 from apps.common.exceptions import BusinessRuleViolation
@@ -226,6 +226,13 @@ def reverse(
 ) -> CashTransaction:
     """Обратная операция со ссылкой на исходную (BR-33)."""
     original = CashTransaction.objects.select_for_update().get(pk=transaction.pk)
+    if original.reverses_id is not None:
+        raise BusinessRuleViolation(
+            "Нельзя отменить сторно. Оформите новую операцию с указанием основания.",
+            code="cash_reversal_not_allowed",
+            rule="BR-33",
+            status_code=409,
+        )
     if CashTransaction.objects.filter(reverses=original).exists():
         raise BusinessRuleViolation(
             "Операция уже отменена обратной проводкой",
@@ -271,52 +278,42 @@ def revenue(*, period: CashPeriod | None = None) -> Decimal:
     return incoming - outgoing
 
 
-def deposits_on_hand() -> Decimal:
-    """Принятые залоги минус возвращённые и зачтённые (BR-28)."""
+def _signed(condition: Q):
+    incoming = Sum("amount", filter=condition & Q(direction=CashDirection.IN), default=ZERO_MONEY)
+    outgoing = Sum("amount", filter=condition & Q(direction=CashDirection.OUT), default=ZERO_MONEY)
+    return incoming - outgoing
+
+
+def deposits_on_hand(*, end: datetime | None = None) -> Decimal:
+    """Остаток на конец периода включает залоги, принятые до его начала."""
     qs = CashTransaction.objects.filter(kind__in=_DEPOSIT_KINDS)
-    received = _sum_amount(qs.filter(kind=CashKind.DEPOSIT_IN, direction=CashDirection.IN))
-    returned = _sum_amount(qs.filter(kind=CashKind.DEPOSIT_OUT, direction=CashDirection.OUT))
-    applied = _sum_amount(qs.filter(kind=CashKind.DEPOSIT_APPLIED, direction=CashDirection.OUT))
-    # Обратные проводки reverse() дают противоположное направление того же kind.
-    received -= _sum_amount(qs.filter(kind=CashKind.DEPOSIT_IN, direction=CashDirection.OUT))
-    returned -= _sum_amount(qs.filter(kind=CashKind.DEPOSIT_OUT, direction=CashDirection.IN))
-    applied -= _sum_amount(qs.filter(kind=CashKind.DEPOSIT_APPLIED, direction=CashDirection.IN))
-    return received - returned - applied
+    if end is not None:
+        qs = qs.filter(created_at__lte=end)
+    return qs.aggregate(total=_signed(Q()))["total"]
 
 
 def shift_report(*, period: CashPeriod | None = None) -> CashShiftReport:
-    """Итоги смены: выручка по видам/способам, залоги отдельно, расходы, баланс."""
+    """Движения за период и остаток залогов на момент его окончания."""
     qs = _filter_period(CashTransaction.objects.all(), period)
-    rev = revenue(period=period)
-
-    by_kind: dict[str, Decimal] = {}
-    for kind in _REVENUE_KINDS:
-        kind_qs = qs.filter(kind=kind)
-        by_kind[kind] = _sum_amount(kind_qs.filter(direction=CashDirection.IN)) - _sum_amount(
-            kind_qs.filter(direction=CashDirection.OUT)
-        )
-
-    by_method: dict[str, Decimal] = {}
-    for method in PaymentMethod.values:
-        method_qs = qs.filter(kind__in=_REVENUE_KINDS, method=method)
-        by_method[method] = _sum_amount(method_qs.filter(direction=CashDirection.IN)) - _sum_amount(
-            method_qs.filter(direction=CashDirection.OUT)
-        )
-
-    expense_kinds = frozenset({CashKind.PURCHASE_EXPENSE, CashKind.OTHER_OUT})
-    expenses = _sum_amount(
-        qs.filter(kind__in=expense_kinds, direction=CashDirection.OUT)
-    ) - _sum_amount(qs.filter(kind__in=expense_kinds, direction=CashDirection.IN))
-    other_in = _sum_amount(
-        qs.filter(kind=CashKind.OTHER_IN, direction=CashDirection.IN)
-    ) - _sum_amount(qs.filter(kind=CashKind.OTHER_IN, direction=CashDirection.OUT))
-
+    by_kind = {kind: _signed(Q(kind=kind)) for kind in _REVENUE_KINDS}
+    by_method = {
+        method: _signed(Q(kind__in=_REVENUE_KINDS, method=method))
+        for method in PaymentMethod.values
+    }
+    # Общий запрос исключает расхождение группировок при параллельной оплате.
+    totals = qs.aggregate(
+        **by_kind,
+        **by_method,
+        costs=_signed(Q(kind__in=(CashKind.PURCHASE_EXPENSE, CashKind.OTHER_OUT))),
+        other=_signed(Q(kind=CashKind.OTHER_IN)),
+        balance=_signed(~Q(kind=CashKind.DEPOSIT_APPLIED)),
+    )
     return CashShiftReport(
-        revenue=rev,
-        revenue_by_kind=by_kind,
-        revenue_by_method=by_method,
-        deposits_on_hand=deposits_on_hand(),
-        expenses=expenses,
-        other_in=other_in,
-        balance=balance(period=period),
+        revenue=sum((totals[kind] for kind in by_kind), ZERO_MONEY),
+        revenue_by_kind={kind: totals[kind] for kind in by_kind},
+        revenue_by_method={method: totals[method] for method in by_method},
+        deposits_on_hand=deposits_on_hand(end=period.end if period else None),
+        expenses=-totals["costs"],
+        other_in=totals["other"],
+        balance=totals["balance"],
     )

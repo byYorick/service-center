@@ -5,23 +5,40 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
-from django.db.models import DecimalField, ExpressionWrapper, F, QuerySet, Sum, Value
-from django.db.models.functions import Coalesce
+from django.db.models import (
+    DecimalField,
+    F,
+    OuterRef,
+    Q,
+    QuerySet,
+    Subquery,
+    Sum,
+    Value,
+)
+from django.db.models.functions import Coalesce, Round
 
 from apps.finance.models import CashDirection, CashKind, CashTransaction, Payment, PaymentKind
 from apps.finance.services import cash as cash_service
 from apps.loaners.models import LoanerIssue, LoanerResolution
-from apps.orders.models import OrderPart, OrderStatus, OrderWork, RepairOrder
+from apps.orders.models import OrderStatus, OrderWork, RepairOrder
 from apps.reports.selectors.common import (
     ZERO_MONEY,
     ReportPeriod,
     as_aware_bounds,
+    date_bounds,
     filter_created_at,
     filter_date_field,
     money,
 )
 from apps.trade import selectors as trade_selectors
-from apps.trade.models import Purchase, PurchaseStatus, Sale, SaleItem, SaleReturnItem, SaleStatus
+from apps.trade.models import (
+    Purchase,
+    PurchaseItem,
+    PurchaseStatus,
+    Sale,
+    SaleReturnItem,
+    SaleStatus,
+)
 from apps.warehouse.models import LotCondition
 
 _MONEY = DecimalField(max_digits=12, decimal_places=2)
@@ -137,53 +154,88 @@ def _net_sales_revenue(*, period: ReportPeriod | None) -> Decimal:
 
 
 def _net_sales_cost(*, period: ReportPeriod | None) -> Decimal:
-    sales_cost = SaleItem.objects.filter(
-        sale_id__in=_posted_sales_qs(period=period).values("pk"),
-    ).aggregate(
-        total=Sum(
-            ExpressionWrapper(F("quantity") * F("unit_cost"), output_field=_MONEY),
-            default=ZERO_MONEY,
-        )
+    sales_cost = trade_selectors.annotate_sale_totals(_posted_sales_qs(period=period)).aggregate(
+        total=Sum("listed_cost", default=ZERO_MONEY)
     )["total"]
-    returned_cost = filter_date_field(
-        SaleReturnItem.objects.filter(sale_return__sale__status=SaleStatus.POSTED),
-        period=period,
-        field="sale_return__date",
-    ).aggregate(
-        total=Sum(
-            ExpressionWrapper(F("quantity") * F("unit_cost"), output_field=_MONEY),
-            default=ZERO_MONEY,
+    # Считаем накопленную себестоимость возвратов отдельно по каждой продаже.
+    # Тогда возвраты в разные дни не дублируют пограничную копейку.
+    returns = SaleReturnItem.objects.filter(sale_return__sale__status=SaleStatus.POSTED)
+    start, end = date_bounds(period)
+    if end is not None:
+        returns = returns.filter(sale_return__date__lte=end)
+
+    line = F("quantity") * F("unit_cost")
+    rows = (
+        returns.order_by().values("sale_return__sale_id").annotate(through_cost=Round(Sum(line), 2))
+    )
+    if start is not None:
+        before = Q(sale_return__date__lt=start)
+        rows = rows.annotate(prior_cost=Round(Sum(line, filter=before, default=_ZERO), 2))
+        delta = F("through_cost") - F("prior_cost")
+    else:
+        delta = F("through_cost")
+    returned = rows.aggregate(total=Sum(delta, default=ZERO_MONEY))["total"]
+    return money(sales_cost - returned)
+
+
+@dataclass(frozen=True)
+class _RepairAmounts:
+    works: Decimal
+    parts_new: Decimal
+    parts_used: Decimal
+    cost_new: Decimal
+    cost_used: Decimal
+
+
+def _repair_amounts(orders: QuerySet[RepairOrder]) -> _RepairAmounts:
+    # BR-18. Сначала округляем итог каждого заказа. Разность накопленных
+    # итогов распределяет пограничную копейку между работами и частями.
+    # Работы считаем отдельно, чтобы соединение с деталями не умножало строки.
+    works = (
+        OrderWork.objects.filter(order_id=OuterRef("pk"))
+        .values("order_id")
+        .annotate(amount=Sum(F("quantity") * F("price") - F("discount")))
+        .values("amount")
+    )
+    own = Q(parts__is_consignment=False)
+    new = own & Q(parts__lot__condition=LotCondition.NEW)
+    price = F("parts__quantity") * F("parts__price")
+    cost = F("parts__quantity") * F("parts__unit_cost")
+    rows = (
+        orders.order_by()
+        .values("pk")
+        .annotate(
+            labor=Coalesce(Subquery(works, output_field=_MONEY), _ZERO),
+            new_price=Sum(price, filter=new, default=_ZERO),
+            all_price=Sum(price, filter=own, default=_ZERO),
+            new_cost=Sum(cost, filter=new, default=_ZERO),
+            all_cost=Sum(cost, filter=own, default=_ZERO),
         )
-    )["total"]
-    return money(sales_cost - returned_cost)
+    )
+    totals = rows.aggregate(
+        labor_sum=Sum(Round(F("labor"), 2)),
+        with_new=Sum(Round(F("labor") + F("new_price"), 2)),
+        with_all=Sum(Round(F("labor") + F("all_price"), 2)),
+        cost_new=Sum(Round(F("new_cost"), 2)),
+        cost_all=Sum(Round(F("all_cost"), 2)),
+    )
+    labor = money(totals["labor_sum"])
+    with_new = money(totals["with_new"])
+    cost_new = money(totals["cost_new"])
+    return _RepairAmounts(
+        works=labor,
+        parts_new=with_new - labor,
+        parts_used=money(totals["with_all"]) - with_new,
+        cost_new=cost_new,
+        cost_used=money(totals["cost_all"]) - cost_new,
+    )
 
 
 def revenue(*, period: ReportPeriod | None = None) -> RevenueBreakdown:
     """Выручка: документная разбивка + кассовая (без залогов, BR-29)."""
     orders = _issued_orders_qs(period=period)
 
-    works = OrderWork.objects.filter(order_id__in=orders.values("pk")).aggregate(
-        total=Coalesce(
-            Sum(
-                ExpressionWrapper(
-                    F("quantity") * F("price") - F("discount"),
-                    output_field=_MONEY,
-                )
-            ),
-            _ZERO,
-        )
-    )["total"]
-
-    parts = OrderPart.objects.filter(
-        order_id__in=orders.values("pk"),
-        is_consignment=False,
-    ).aggregate(
-        total=Coalesce(
-            Sum(ExpressionWrapper(F("quantity") * F("price"), output_field=_MONEY)),
-            _ZERO,
-        )
-    )["total"]
-
+    repairs = _repair_amounts(orders)
     exchange_qs = LoanerIssue.objects.filter(resolution=LoanerResolution.EXCHANGED)
     if period is not None:
         exchange_qs = filter_created_at(exchange_qs, period=period, field="resolved_at")
@@ -197,8 +249,8 @@ def revenue(*, period: ReportPeriod | None = None) -> RevenueBreakdown:
     cash_repair = _sum_signed_cash(kind=CashKind.REPAIR_REVENUE, period=period)
     cash_sale = _sum_signed_cash(kind=CashKind.SALE_REVENUE, period=period)
 
-    works_m = money(works)
-    parts_m = money(parts)
+    works_m = repairs.works
+    parts_m = repairs.parts_new + repairs.parts_used
     exchange_m = money(exchange)
     return RevenueBreakdown(
         works=works_m,
@@ -217,43 +269,10 @@ def gross_margin(*, period: ReportPeriod | None = None) -> GrossMarginReport:
     """Валовая прибыль по направлениям; сумма маржи = общая маржа за период."""
     orders = _issued_orders_qs(period=period)
 
-    works_rev = OrderWork.objects.filter(order_id__in=orders.values("pk")).aggregate(
-        total=Coalesce(
-            Sum(
-                ExpressionWrapper(
-                    F("quantity") * F("price") - F("discount"),
-                    output_field=_MONEY,
-                )
-            ),
-            _ZERO,
-        )
-    )["total"]
-    works_rev_m = money(works_rev)
-
-    def _parts_for_conditions(conditions: tuple[str, ...]) -> tuple[Decimal, Decimal]:
-        qs = OrderPart.objects.filter(
-            order_id__in=orders.values("pk"),
-            is_consignment=False,
-            lot__condition__in=conditions,
-        )
-        rev = qs.aggregate(
-            total=Coalesce(
-                Sum(ExpressionWrapper(F("quantity") * F("price"), output_field=_MONEY)),
-                _ZERO,
-            )
-        )["total"]
-        cost = qs.aggregate(
-            total=Coalesce(
-                Sum(ExpressionWrapper(F("quantity") * F("unit_cost"), output_field=_MONEY)),
-                _ZERO,
-            )
-        )["total"]
-        return money(rev), money(cost)
-
-    parts_new_rev, parts_new_cost = _parts_for_conditions((LotCondition.NEW,))
-    parts_used_rev, parts_used_cost = _parts_for_conditions(
-        (LotCondition.USED, LotCondition.REFURBISHED)
-    )
+    repairs = _repair_amounts(orders)
+    works_rev_m = repairs.works
+    parts_new_rev, parts_new_cost = repairs.parts_new, repairs.cost_new
+    parts_used_rev, parts_used_cost = repairs.parts_used, repairs.cost_used
 
     exchange_qs = LoanerIssue.objects.filter(resolution=LoanerResolution.EXCHANGED)
     if period is not None:
@@ -347,13 +366,17 @@ def purchase_expenses(*, period: ReportPeriod | None = None) -> PurchaseExpenses
     if period is not None:
         qs = filter_date_field(qs, period=period, field="date")
 
-    line = ExpressionWrapper(F("items__quantity") * F("items__unit_cost"), output_field=_MONEY)
-    total = qs.aggregate(total=Coalesce(Sum(line), _ZERO))["total"]
-
+    # BR-32. В кассу попадает одна округлённая сумма на каждую закупку.
+    amounts = (
+        PurchaseItem.objects.filter(purchase_id=OuterRef("pk"))
+        .values("purchase_id")
+        .annotate(amount=Round(Sum(F("quantity") * F("unit_cost")), 2))
+        .values("amount")
+    )
     by_supplier_rows = (
         qs.values("supplier_id", "supplier__name")
-        .annotate(amount=Coalesce(Sum(line), _ZERO))
-        .order_by("supplier__name")
+        .annotate(amount=Sum(Subquery(amounts, output_field=_MONEY), default=_ZERO))
+        .order_by("supplier__name", "supplier_id")
     )
     by_supplier = [
         PurchaseExpenseSupplierRow(
@@ -363,4 +386,6 @@ def purchase_expenses(*, period: ReportPeriod | None = None) -> PurchaseExpenses
         )
         for row in by_supplier_rows
     ]
-    return PurchaseExpensesReport(total=money(total), by_supplier=by_supplier)
+    return PurchaseExpensesReport(
+        total=sum((row.amount for row in by_supplier), ZERO_MONEY), by_supplier=by_supplier
+    )

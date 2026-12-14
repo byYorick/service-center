@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.utils import timezone
 from rest_framework import serializers
@@ -26,7 +26,7 @@ from apps.warehouse.permissions import user_can_view_cost
 def _money(value: Decimal | None) -> str:
     if value is None:
         return "0.00"
-    return f"{value:.2f}"
+    return str(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 class LoanerCurrentHolderSerializer(serializers.Serializer):

@@ -9,6 +9,29 @@ export default defineConfig({
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (
+            /\/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id)
+          ) {
+            return "react";
+          }
+          if (/\/node_modules\/(@tanstack|axios)\//.test(id)) {
+            return "api";
+          }
+          if (
+            /\/node_modules\/(@ant-design\/(cssinjs|icons)|rc-util|rc-motion|@rc-component\/trigger)\//.test(
+              id,
+            )
+          ) {
+            return "ui-core";
+          }
+        },
+      },
+    },
+  },
   server: {
     host: true,
     port: 5173,

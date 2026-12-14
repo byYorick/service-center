@@ -610,3 +610,23 @@ def test_scenario_exchange_end_to_end() -> None:
     updated = orders_service.transition(order=order, to_status=OrderStatus.ISSUED, user=user)
     assert updated.status == OrderStatus.ISSUED
     assert updated.closure_type == ClosureType.EXCHANGE
+
+
+@pytest.mark.django_db
+def test_repair_cost_rounded_once_on_post_and_void():
+    user = UserFactory()
+    item = LoanerItemFactory()
+    repair = repairs_service.create_draft(item=item, user=user)
+    repairs_service.add_work(repair=repair, work_type=WorkTypeFactory(price="0.01"), quantity="0.5")
+    assert repairs_service.cost_total(repair=repair) == Decimal("0.01")
+    repairs_service.post(repair=repair, user=user)
+    item.refresh_from_db()
+    assert item.invested_cost == Decimal("0.01")
+    second = repairs_service.create_draft(item=item, user=user)
+    with pytest.raises(BusinessRuleViolation) as err:
+        repairs_service.void(repair=repair, user=user)
+    assert err.value.code == "loaner_item_not_in_fund"
+    repairs_service.delete_draft(repair=second)
+    repairs_service.void(repair=repair, user=user)
+    item.refresh_from_db()
+    assert item.invested_cost == 0

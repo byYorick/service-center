@@ -9,6 +9,7 @@ from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -16,6 +17,7 @@ from apps.common.dates import parse_query_boundary
 from apps.common.idempotency import replayable
 from apps.finance.models import CashTransaction
 from apps.finance.permissions import CanManualCash, CanReverseCash, CanViewCash
+from apps.finance.selectors import cash_journal
 from apps.finance.serializers import (
     CashManualSerializer,
     CashReverseSerializer,
@@ -74,10 +76,8 @@ def period_from_query(request: Request) -> cash_service.CashPeriod:
     if start is None and end is None:
         start = timezone.make_aware(datetime.combine(today, time.min), tz)
         end = timezone.make_aware(datetime.combine(today, time.max), tz)
-    elif start is None:
-        start = timezone.make_aware(datetime.combine(today, time.min), tz)
-    elif end is None:
-        end = timezone.make_aware(datetime.combine(today, time.max), tz)
+    elif start is not None and end is not None and start > end:
+        raise ValidationError({"date_to": ["Дата окончания раньше даты начала"]})
     return cash_service.CashPeriod(start=start, end=end)
 
 
@@ -114,7 +114,7 @@ class CashTransactionViewSet(viewsets.ReadOnlyModelViewSet):
         return [CanViewCash()]
 
     def get_queryset(self):
-        return CashTransaction.objects.select_related("user", "payment")
+        return cash_journal()
 
     @extend_schema(
         request=CashManualSerializer,
@@ -137,7 +137,7 @@ class CashTransactionViewSet(viewsets.ReadOnlyModelViewSet):
             user=request.user,
             comment=data["comment"],
         )
-        txn = CashTransaction.objects.select_related("user", "payment").get(pk=txn.pk)
+        txn = cash_journal().get(pk=txn.pk)
         return Response(
             CashTransactionSerializer(txn).data,
             status=status.HTTP_201_CREATED,
@@ -159,7 +159,7 @@ class CashTransactionViewSet(viewsets.ReadOnlyModelViewSet):
             user=request.user,
             reason=serializer.validated_data.get("reason", ""),
         )
-        txn = CashTransaction.objects.select_related("user", "payment").get(pk=txn.pk)
+        txn = cash_journal().get(pk=txn.pk)
         return Response(
             CashTransactionSerializer(txn).data,
             status=status.HTTP_201_CREATED,
@@ -173,14 +173,14 @@ class CashTransactionViewSet(viewsets.ReadOnlyModelViewSet):
             type=str,
             location=OpenApiParameter.QUERY,
             required=False,
-            description="Начало периода (дата или datetime). По умолчанию — сегодня.",
+            description="Начало периода (дата или datetime). Без обеих границ — сегодня.",
         ),
         OpenApiParameter(
             name="date_to",
             type=str,
             location=OpenApiParameter.QUERY,
             required=False,
-            description="Конец периода (дата или datetime). По умолчанию — сегодня.",
+            description="Конец периода (дата или datetime). Без обеих границ — сегодня.",
         ),
     ],
     responses={200: CashShiftReportSerializer},

@@ -171,6 +171,8 @@ class ClientWarehouseViewSet(
         return get_object_or_404(Client, pk=self.kwargs["client_pk"])
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Warehouse.objects.none()
         return Warehouse.objects.filter(
             client_id=self.kwargs["client_pk"],
             kind=WarehouseKind.CLIENT,
@@ -259,6 +261,8 @@ class ClientDeviceViewSet(
         return get_object_or_404(Client, pk=self.kwargs["client_pk"])
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Device.objects.none()
         return Device.objects.filter(client_id=self.kwargs["client_pk"]).select_related(
             "client",
             "site",

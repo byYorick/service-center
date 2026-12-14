@@ -77,6 +77,7 @@ class RepairCasePublishView(OrderTechnicalView):
 
 
 class CaseRevisionView(generics.GenericAPIView):
+    filter_backends = ()
     serializer_class = CaseRevisionSerializer
     permission_classes = [CanViewOrder]
 

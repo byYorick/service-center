@@ -5,7 +5,7 @@ from django.db.models import Count
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.request import Request
@@ -364,13 +364,14 @@ class PurchaseViewSet(viewsets.ModelViewSet):
         )
 
     @extend_schema(
+        parameters=[OpenApiParameter("order_id", int, OpenApiParameter.PATH)],
         responses={200: PendingPurchaseItemSerializer(many=True)},
         tags=["purchases"],
     )
     @action(
         detail=False,
         methods=["get"],
-        url_path=r"pending-for-order/(?P<order_id>[^/.]+)",
+        url_path=r"pending-for-order/(?P<order_id>[0-9]+)",
     )
     def pending_for_order(self, request: Request, order_id: str | None = None) -> Response:
         order = order_selectors.get_order_for_user(order_id=int(order_id), user=request.user)
@@ -555,8 +556,12 @@ class SaleViewSet(viewsets.ModelViewSet):
             status=status.HTTP_201_CREATED,
         )
 
-    @extend_schema(responses={204: None}, tags=["sales"])
-    @action(detail=True, methods=["delete"], url_path=r"items/(?P<item_id>[^/.]+)")
+    @extend_schema(
+        parameters=[OpenApiParameter("item_id", int, OpenApiParameter.PATH)],
+        responses={204: None},
+        tags=["sales"],
+    )
+    @action(detail=True, methods=["delete"], url_path=r"items/(?P<item_id>[0-9]+)")
     def destroy_item(
         self,
         request: Request,
@@ -803,13 +808,19 @@ class TeardownViewSet(viewsets.ModelViewSet):
         )
 
     @extend_schema(
+        parameters=[OpenApiParameter("item_id", int, OpenApiParameter.PATH)],
         methods=["PATCH"],
         request=TeardownItemUpdateSerializer,
         responses={200: TeardownItemSerializer},
         tags=["teardowns"],
     )
-    @extend_schema(methods=["DELETE"], responses={204: None}, tags=["teardowns"])
-    @action(detail=True, methods=["patch", "delete"], url_path=r"items/(?P<item_id>[^/.]+)")
+    @extend_schema(
+        parameters=[OpenApiParameter("item_id", int, OpenApiParameter.PATH)],
+        methods=["DELETE"],
+        responses={204: None},
+        tags=["teardowns"],
+    )
+    @action(detail=True, methods=["patch", "delete"], url_path=r"items/(?P<item_id>[0-9]+)")
     def manage_item(
         self,
         request: Request,

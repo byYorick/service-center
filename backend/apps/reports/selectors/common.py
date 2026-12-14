@@ -70,16 +70,22 @@ def filter_created_at(qs, *, period: ReportPeriod | None, field: str = "created_
     return qs
 
 
-def filter_date_field(qs, *, period: ReportPeriod | None, field: str):
-    """Фильтр по DateField: сравниваем с date-частью периода."""
+def date_bounds(period: ReportPeriod | None) -> tuple[date | None, date | None]:
+    """Границы календарных дней в часовом поясе мастерской."""
     if period is None:
-        return qs
+        return None, None
     start = period.date_from
     end = period.date_to
     if isinstance(start, datetime):
         start = timezone.localtime(start).date() if timezone.is_aware(start) else start.date()
     if isinstance(end, datetime):
         end = timezone.localtime(end).date() if timezone.is_aware(end) else end.date()
+    return start, end
+
+
+def filter_date_field(qs, *, period: ReportPeriod | None, field: str):
+    """Фильтр по DateField: сравниваем с date-частью периода."""
+    start, end = date_bounds(period)
     if start is not None:
         qs = qs.filter(**{f"{field}__gte": start})
     if end is not None:

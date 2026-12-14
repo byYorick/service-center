@@ -25,7 +25,7 @@ export function asRole(value: Me["role"] | User["role"]): Role | null {
 
 /* ——— Справочники (слой 03) ——— */
 
-export type ClientKind = components["schemas"]["KindC13Enum"];
+export type ClientKind = components["schemas"]["ClientKindEnum"];
 export type WarehouseKind = components["schemas"]["WarehouseKindEnum"];
 
 export type Client = components["schemas"]["Client"];
@@ -69,10 +69,10 @@ export type CompanySettingsUpdate = components["schemas"]["PatchedCompanySetting
 
 /* ——— Склад (слой 04) ——— */
 
-export type LotCondition = components["schemas"]["ConditionEnum"];
+export type LotCondition = components["schemas"]["LotConditionEnum"];
 export type LotSource = components["schemas"]["SourceEnum"];
 export type MovementKind = StockMovement["kind"];
-export type InventoryStatus = components["schemas"]["Status138Enum"];
+export type InventoryStatus = components["schemas"]["InventoryStatusEnum"];
 
 export type LotPlacement = components["schemas"]["LotPlacement"];
 /** Строка списка партий (`GET /lots/`). */
@@ -223,7 +223,7 @@ export type TechnicianOption = components["schemas"]["TechnicianOption"];
 
 /* ——— Закупки (слой 05) ——— */
 
-export type PurchaseStatus = components["schemas"]["Status792Enum"];
+export type PurchaseStatus = components["schemas"]["DocumentStatusEnum"];
 export type PurchaseListItem = components["schemas"]["PurchaseList"];
 export type Purchase = components["schemas"]["PurchaseDetail"];
 export type PurchaseItem = components["schemas"]["PurchaseItem"];
@@ -238,7 +238,7 @@ export type PaginatedPendingPurchaseItemList =
 
 /* ——— Давальческий учёт (слой 07) ——— */
 
-export type ClientReceiptStatus = components["schemas"]["StatusBe8Enum"];
+export type ClientReceiptStatus = components["schemas"]["ClientReceiptStatusEnum"];
 export type ClientReceipt = components["schemas"]["ClientReceipt"];
 export type ClientReceiptListItem = components["schemas"]["ClientReceiptList"];
 export type ClientReceiptItem = components["schemas"]["ClientReceiptItem"];
@@ -266,7 +266,7 @@ export type ClientConsignmentReport = components["schemas"]["ClientConsignmentRe
 export type CashDirection = components["schemas"]["DirectionEnum"];
 export type CashKind = components["schemas"]["CashTransactionKindEnum"];
 export type PaymentMethod = components["schemas"]["MethodEnum"];
-export type PaymentKind = components["schemas"]["Kind210Enum"];
+export type PaymentKind = components["schemas"]["PaymentKindEnum"];
 
 export type OrderPayment = components["schemas"]["Payment"];
 export type OrderPaymentWrite = components["schemas"]["PaymentCreate"];
@@ -282,7 +282,7 @@ export type CashShiftReport = components["schemas"]["CashShiftReport"];
 
 /* ——— Продажи (слой 09) ——— */
 
-export type SaleStatus = components["schemas"]["Status792Enum"];
+export type SaleStatus = components["schemas"]["DocumentStatusEnum"];
 export type SaleListItem = components["schemas"]["SaleList"];
 export type Sale = components["schemas"]["SaleDetail"] & {
   /** Не в OpenAPI detail; UI показывает при наличии. */
@@ -342,7 +342,7 @@ export type PaginatedLoanerItemList = Omit<
 export type LoanerItemCreate = components["schemas"]["LoanerItemCreate"];
 export type LoanerWriteOffWrite = components["schemas"]["WriteOff"];
 
-export type LoanerRepairStatus = components["schemas"]["Status22dEnum"];
+export type LoanerRepairStatus = components["schemas"]["LoanerRepairStatusEnum"];
 export type LoanerRepairPart = components["schemas"]["LoanerRepairPart"];
 export type LoanerRepairWork = components["schemas"]["LoanerRepairWork"];
 export type LoanerRepairListItem = components["schemas"]["LoanerRepairList"];
@@ -388,7 +388,7 @@ export type LoanersOnHandPagedReport = components["schemas"]["PaginatedLoanerOnH
 
 /* ——— Печать и сканер (слой 12) ——— */
 
-export type LabelTemplate = components["schemas"]["TemplateEnum"];
+export type LabelTemplate = components["schemas"]["LabelTemplateEnum"];
 export type PrintJobStatus = components["schemas"]["PrintJobStatusEnum"];
 export type PrintJob = components["schemas"]["PrintJob"];
 export type PaginatedPrintJobList = components["schemas"]["PaginatedPrintJobList"];
@@ -396,7 +396,7 @@ export type LabelPrintWrite = components["schemas"]["LabelPrint"];
 export type LabelPrintBatchWrite = components["schemas"]["LabelPrintBatch"];
 export type LabelPrintBatchResult = components["schemas"]["PrintJobBatchResponse"];
 export type ScanResult = components["schemas"]["ScanResult"];
-export type ScanObjectType = components["schemas"]["TypeEnum"];
+export type ScanObjectType = components["schemas"]["LabelTemplateEnum"];
 export type PrinterActionResult = components["schemas"]["PrinterCommandResult"] & {
   /** Путь LABEL_PRINTER_DEVICE, если API отдаёт. */
   device?: string;
@@ -404,7 +404,7 @@ export type PrinterActionResult = components["schemas"]["PrinterCommandResult"] 
 
 /* ——— Разборки (слой 11) ——— */
 
-export type TeardownStatus = components["schemas"]["Status792Enum"];
+export type TeardownStatus = components["schemas"]["DocumentStatusEnum"];
 export type TeardownListItem = components["schemas"]["TeardownList"];
 export type Teardown = components["schemas"]["TeardownDetail"];
 export type TeardownItem = components["schemas"]["TeardownItem"];

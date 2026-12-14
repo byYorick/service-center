@@ -1,5 +1,5 @@
-import { Result, Button } from "antd";
-import { lazy } from "react";
+import { Result, Button, Spin } from "antd";
+import { lazy, Suspense } from "react";
 import {
   createBrowserRouter,
   createRoutesFromElements,
@@ -11,9 +11,15 @@ import {
 import { AuthProvider } from "@/auth/AuthProvider";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { RoleGate } from "@/components/RoleGate";
-import { AppLayout } from "@/layout/AppLayout";
-import { HomePage } from "@/pages/HomePage";
-import { LoginPage } from "@/pages/LoginPage";
+const AppLayout = lazy(() =>
+  import("@/layout/AppLayout").then((module) => ({ default: module.AppLayout })),
+);
+const HomePage = lazy(() =>
+  import("@/pages/HomePage").then((module) => ({ default: module.HomePage })),
+);
+const LoginPage = lazy(() =>
+  import("@/pages/LoginPage").then((module) => ({ default: module.LoginPage })),
+);
 const ClientDetailPage = lazy(() =>
   import("@/pages/clients/ClientDetailPage").then((module) => ({
     default: module.ClientDetailPage,
@@ -185,7 +191,9 @@ const router = createBrowserRouter(
     <Route
       element={
         <AuthProvider>
-          <Outlet />
+          <Suspense fallback={<Spin fullscreen size="large" tip="Загрузка…" />}>
+            <Outlet />
+          </Suspense>
         </AuthProvider>
       }
       errorElement={

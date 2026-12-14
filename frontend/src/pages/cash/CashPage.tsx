@@ -49,10 +49,6 @@ import { PERM_VOID_DOCUMENT } from "@/shared/permissions";
 
 const FILTER_KEYS = ["id", "kind", "method", "direction", "date_from", "date_to"];
 
-function todayIso(): string {
-  return dayjs().format("YYYY-MM-DD");
-}
-
 type ManualFormValues = {
   direction: CashDirection;
   amount: string;
@@ -74,9 +70,13 @@ export function CashPage() {
   const reverseCash = useReverseCash();
 
   const totalsPeriod = {
-    date_from: params.filters.date_from || todayIso(),
-    date_to: params.filters.date_to || todayIso(),
+    date_from: params.filters.date_from || undefined,
+    date_to: params.filters.date_to || undefined,
   };
+  const totalsTitle =
+    totalsPeriod.date_from || totalsPeriod.date_to
+      ? "Итоги кассы за выбранный период"
+      : "Итоги кассы за сегодня";
   const totalsQuery = useCashShiftReport(totalsPeriod);
 
   const [manualOpen, setManualOpen] = useState(false);
@@ -142,12 +142,18 @@ export function CashPage() {
       key: "actions",
       width: 120,
       render: (_, row) =>
-        canReverse && (row.kind === "other_in" || row.kind === "other_out") && !row.reverses_id ? (
+        row.reversed_by_id != null ? (
+          <Typography.Text type="secondary">
+            Отменено операцией №{row.reversed_by_id}
+          </Typography.Text>
+        ) : canReverse &&
+          (row.kind === "other_in" || row.kind === "other_out") &&
+          !row.reverses_id ? (
           <Button type="link" size="small" danger onClick={() => setReverseId(row.id)}>
             Сторно
           </Button>
         ) : row.reverses_id != null ? (
-          <Typography.Text type="secondary">← #{row.reverses_id}</Typography.Text>
+          <Typography.Text type="secondary">Сторно №{row.reverses_id}</Typography.Text>
         ) : null,
     },
   ];
@@ -181,15 +187,21 @@ export function CashPage() {
         </Space>
       </Space>
 
-      {totalsQuery.data ? (
-        <Card size="small" title="Итоги за период (с сервера, BR-28/29)">
+      {totalsQuery.isError ? (
+        <Alert
+          type="error"
+          showIcon
+          message={getApiErrorDetail(totalsQuery.error, "Не удалось получить итоги кассы")}
+        />
+      ) : totalsQuery.data ? (
+        <Card size="small" title={totalsTitle}>
           <Row gutter={[16, 16]}>
             <Col xs={12} md={6}>
               <Statistic title="Выручка" value={formatMoney(totalsQuery.data.revenue)} />
             </Col>
             <Col xs={12} md={6}>
               <Statistic
-                title="Залоги на руках"
+                title="Залоги на конец периода"
                 value={formatMoney(totalsQuery.data.deposits_on_hand)}
               />
             </Col>
@@ -197,12 +209,12 @@ export function CashPage() {
               <Statistic title="Расходы" value={formatMoney(totalsQuery.data.expenses)} />
             </Col>
             <Col xs={12} md={6}>
-              <Statistic title="Баланс кассы" value={formatMoney(totalsQuery.data.balance)} />
+              <Statistic title="Изменение баланса" value={formatMoney(totalsQuery.data.balance)} />
             </Col>
           </Row>
           <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
-            Выручка не включает залоги. Подробнее — в{" "}
-            <Link to="/reports/cash-shift">отчёте за смену</Link>.
+            Итоги учитывают все операции за период. Фильтры вида, способа и направления действуют
+            только на журнал. Подробнее в <Link to="/reports/cash-shift">отчёте за смену</Link>.
           </Typography.Paragraph>
         </Card>
       ) : null}
@@ -272,13 +284,15 @@ export function CashPage() {
       />
 
       <Typography.Text type="secondary">
-        Проведённые операции не редактируются: исправление — обратной проводкой (BR-33).
+        Для исправления ручной операции используйте сторно. Операции по документу исправляются в
+        самом документе.
       </Typography.Text>
 
       <Modal
         title="Ручной приход / расход"
         open={manualOpen}
         onCancel={() => {
+          if (createManual.isPending) return;
           setManualOpen(false);
           manualForm.resetFields();
         }}
@@ -292,16 +306,17 @@ export function CashPage() {
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          message="Только прочий приход и расход (other_in / other_out). Доступно администратору."
+          message="Администратор может оформить прочий приход или расход."
         />
         <Form<ManualFormValues>
           form={manualForm}
           layout="vertical"
           onFinish={async (values) => {
+            if (createManual.isPending) return;
             const payload: CashManualWrite = {
               direction: values.direction,
               kind: values.direction === "in" ? "other_in" : "other_out",
-              amount: values.amount,
+              amount: values.amount.trim().replace(",", "."),
               method: values.method,
               comment: values.comment,
               document_ref: values.document_ref ?? "",
@@ -331,7 +346,7 @@ export function CashPage() {
             label="Сумма"
             rules={[{ required: true, message: "Укажите сумму" }]}
           >
-            <Input placeholder="0.00" />
+            <Input inputMode="decimal" placeholder="0.00" />
           </Form.Item>
           <Form.Item
             name="method"
@@ -357,6 +372,7 @@ export function CashPage() {
         title={reverseId != null ? `Сторно операции #${reverseId}` : "Сторно"}
         open={reverseId != null}
         onCancel={() => {
+          if (reverseCash.isPending) return;
           setReverseId(null);
           setReverseReason("");
         }}
@@ -365,7 +381,7 @@ export function CashPage() {
         cancelText="Отмена"
         okButtonProps={{ danger: true }}
         onOk={async () => {
-          if (reverseId == null) {
+          if (reverseId == null || reverseCash.isPending) {
             return;
           }
           try {
@@ -384,7 +400,7 @@ export function CashPage() {
         }}
       >
         <Typography.Paragraph type="secondary">
-          Исходная операция не меняется: создаётся новая с ссылкой reverses_id (BR-33).
+          В журнале появится обратная операция со ссылкой на исходную.
         </Typography.Paragraph>
         <Input.TextArea
           rows={3}

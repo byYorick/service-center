@@ -3037,7 +3037,7 @@ export interface components {
             readonly replacement_name: string;
             board?: number | null;
             readonly board_code: string | null;
-            status: components["schemas"]["StatusE68Enum"];
+            status: components["schemas"]["AlternativeStatusEnum"];
             source: string;
             conditions?: string;
             author: number;
@@ -3048,14 +3048,22 @@ export interface components {
             readonly updated_at: string;
         };
         AlternativeReview: {
-            status: components["schemas"]["StatusE68Enum"];
+            status: components["schemas"]["AlternativeStatusEnum"];
             source: string;
             /** @default  */
             conditions: string;
         };
+        /**
+         * @description * `candidate` - Кандидат
+         *     * `conditional` - Условная замена
+         *     * `verified` - Подтверждён
+         *     * `rejected` - Отклонён
+         * @enum {string}
+         */
+        AlternativeStatusEnum: "candidate" | "conditional" | "verified" | "rejected";
         AlternativeWrite: {
             /** @default candidate */
-            status: components["schemas"]["StatusE68Enum"];
+            status: components["schemas"]["AlternativeStatusEnum"];
             source: string;
             /** @default  */
             conditions: string;
@@ -3098,12 +3106,19 @@ export interface components {
              */
             readonly created_at: string;
         };
+        /**
+         * @description * `intake` - Фото приёмки
+         *     * `diagnostic` - Материал диагностики
+         *     * `document` - Документ заказа
+         * @enum {string}
+         */
+        AttachmentKindEnum: "intake" | "diagnostic" | "document";
         AttachmentUpload: {
             /** Format: binary */
             file: string;
         };
         AttachmentWrite: {
-            kind: components["schemas"]["Kind253Enum"];
+            kind: components["schemas"]["AttachmentKindEnum"];
             revision?: number;
             /** Format: uri */
             file: string;
@@ -3274,7 +3289,7 @@ export interface components {
         };
         CaseFile: {
             readonly id: number;
-            readonly kind: components["schemas"]["Kind930Enum"];
+            readonly kind: components["schemas"]["CaseFileKindEnum"];
             readonly filename: string;
             readonly size: number;
             readonly sha256: string;
@@ -3283,10 +3298,16 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
         };
+        /**
+         * @description * `schematic` - Схема
+         *     * `firmware` - Прошивка
+         * @enum {string}
+         */
+        CaseFileKindEnum: "schematic" | "firmware";
         CaseFileWrite: {
             /** Format: uri */
             file: string;
-            kind: components["schemas"]["Kind930Enum"];
+            kind: components["schemas"]["CaseFileKindEnum"];
             source: string;
             compatibility: string;
             rights_confirmed: boolean;
@@ -3393,6 +3414,7 @@ export interface components {
             /** Комментарий */
             readonly comment: string;
             readonly reverses_id: number | null;
+            readonly reversed_by_id: number | null;
             readonly payment_id: number | null;
         };
         /**
@@ -3413,7 +3435,7 @@ export interface components {
         Client: {
             readonly id: number;
             /** Вид */
-            kind?: components["schemas"]["KindC13Enum"];
+            kind?: components["schemas"]["ClientKindEnum"];
             /** ФИО / наименование */
             name: string;
             /** Телефон */
@@ -3482,6 +3504,12 @@ export interface components {
             /** Format: decimal */
             movements_sum: string;
         };
+        /**
+         * @description * `person` - Частное лицо
+         *     * `organization` - Организация
+         * @enum {string}
+         */
+        ClientKindEnum: "person" | "organization";
         ClientReceipt: {
             readonly id: number;
             readonly client: number;
@@ -3496,7 +3524,7 @@ export interface components {
              */
             readonly date: string;
             /** Статус */
-            readonly status: components["schemas"]["StatusBe8Enum"];
+            readonly status: components["schemas"]["ClientReceiptStatusEnum"];
             /** Комментарий */
             readonly comment: string;
             /** Автор */
@@ -3535,7 +3563,7 @@ export interface components {
             /** Format: decimal */
             client_unit_price: string;
             /** Состояние */
-            readonly condition: components["schemas"]["ConditionEnum"];
+            readonly condition: components["schemas"]["LotConditionEnum"];
             /** Комментарий */
             readonly note: string;
             readonly lot: number | null;
@@ -3568,7 +3596,7 @@ export interface components {
              */
             readonly date: string;
             /** Статус */
-            readonly status: components["schemas"]["StatusBe8Enum"];
+            readonly status: components["schemas"]["ClientReceiptStatusEnum"];
             /** Комментарий */
             readonly comment: string;
             /** Автор */
@@ -3585,6 +3613,12 @@ export interface components {
             readonly created_at: string;
             readonly items_count: number;
         };
+        /**
+         * @description * `draft` - Черновик
+         *     * `posted` - Проведён
+         * @enum {string}
+         */
+        ClientReceiptStatusEnum: "draft" | "posted";
         ClientRepairHistoryReport: {
             results: components["schemas"]["ClientRepairHistoryRow"][];
         };
@@ -3617,7 +3651,7 @@ export interface components {
             /** Format: decimal */
             quantity: string;
             /** Вид движения */
-            readonly kind: components["schemas"]["Kind0f2Enum"];
+            readonly kind: components["schemas"]["MovementKindEnum"];
             /**
              * Документ-основание
              * @description имя_модели:id
@@ -3672,7 +3706,7 @@ export interface components {
             is_active: boolean;
         };
         ClientWrite: {
-            kind: components["schemas"]["KindC13Enum"];
+            kind: components["schemas"]["ClientKindEnum"];
             name: string;
             /** @default  */
             phone: string;
@@ -3742,32 +3776,10 @@ export interface components {
          * @enum {string}
          */
         ComponentParameterKindEnum: "number" | "range" | "enum" | "boolean" | "text";
-        /**
-         * @description * `new` - Новая
-         *     * `used` - Б/У
-         *     * `refurbished` - Восстановленная
-         * @enum {string}
-         */
-        ConditionEnum: "new" | "used" | "refurbished";
-        /**
-         * @description * `new` - Новая
-         *     * `used` - Б/У
-         *     * `refurbished` - Восстановленная
-         * @enum {string}
-         */
-        ConditionOnReturnEnum: "new" | "used" | "refurbished";
         ConsignmentTransferResponse: {
             document_ref: string;
             movements: components["schemas"]["StockMovement"][];
         };
-        /**
-         * @description * `RUB` - Рубли
-         *     * `USD` - Доллары США
-         *     * `EUR` - Евро
-         *     * `CNY` - Юани
-         * @enum {string}
-         */
-        CurrencyEnum: "RUB" | "USD" | "EUR" | "CNY";
         DashboardReport: {
             tiles: components["schemas"]["DashboardTile"][];
             orders_in_progress: number;
@@ -3861,7 +3873,7 @@ export interface components {
             readonly id: number;
             readonly code: string;
             readonly name: string;
-            readonly kind: components["schemas"]["KindA78Enum"];
+            readonly kind: components["schemas"]["StorageLocationKindEnum"];
         };
         DeviceWrite: {
             equipment_model?: number | null;
@@ -3975,6 +3987,13 @@ export interface components {
          * @enum {string}
          */
         DirectionEnum: "in" | "out";
+        /**
+         * @description * `draft` - Черновик
+         *     * `posted` - Проведена
+         *     * `voided` - Отменена
+         * @enum {string}
+         */
+        DocumentStatusEnum: "draft" | "posted" | "voided";
         ElectronicsActivity: {
             irreparable: number;
             declined: number;
@@ -4143,7 +4162,7 @@ export interface components {
              */
             readonly date: string;
             /** Статус */
-            readonly status: components["schemas"]["Status138Enum"];
+            readonly status: components["schemas"]["InventoryStatusEnum"];
             /** Комментарий */
             readonly comment: string;
             /** Автор */
@@ -4208,7 +4227,7 @@ export interface components {
              */
             readonly date: string;
             /** Статус */
-            readonly status: components["schemas"]["Status138Enum"];
+            readonly status: components["schemas"]["InventoryStatusEnum"];
             /** Комментарий */
             readonly comment: string;
             /** Автор */
@@ -4225,61 +4244,11 @@ export interface components {
             readonly created_at: string;
         };
         /**
-         * @description * `purchase_in` - Приход от поставщика
-         *     * `transfer_out` - Перемещение: расход
-         *     * `transfer_in` - Перемещение: приход
-         *     * `order_out` - Списание в заказ
-         *     * `order_return` - Возврат из заказа
-         *     * `sale_out` - Продажа
-         *     * `sale_return` - Возврат от покупателя
-         *     * `teardown_in` - Приход с разборки
-         *     * `teardown_out` - Списание донора
-         *     * `write_off` - Списание
-         *     * `inventory_adjust` - Корректировка инвентаризации
-         *     * `client_in` - Приход давальческой / смена владельца +
-         *     * `client_out` - Расход давальческой / смена владельца −
-         *     * `opening_in` - Ввод остатков
+         * @description * `draft` - Черновик
+         *     * `posted` - Проведена
          * @enum {string}
          */
-        Kind0f2Enum: "purchase_in" | "transfer_out" | "transfer_in" | "order_out" | "order_return" | "sale_out" | "sale_return" | "teardown_in" | "teardown_out" | "write_off" | "inventory_adjust" | "client_in" | "client_out" | "opening_in";
-        /**
-         * @description * `advance` - Аванс
-         *     * `final` - Доплата
-         *     * `deposit_applied` - Зачёт залога
-         *     * `refund` - Возврат
-         * @enum {string}
-         */
-        Kind210Enum: "advance" | "final" | "deposit_applied" | "refund";
-        /**
-         * @description * `intake` - Фото приёмки
-         *     * `diagnostic` - Материал диагностики
-         *     * `document` - Документ заказа
-         * @enum {string}
-         */
-        Kind253Enum: "intake" | "diagnostic" | "document";
-        /**
-         * @description * `schematic` - Схема
-         *     * `firmware` - Прошивка
-         * @enum {string}
-         */
-        Kind930Enum: "schematic" | "firmware";
-        /**
-         * @description * `cabinet` - Шкаф
-         *     * `shelf` - Полка
-         *     * `bin` - Кассетница
-         *     * `cell` - Ячейка
-         *     * `unplaced` - Без размещения
-         *     * `quarantine` - Карантин
-         *     * `repair` - Зона ремонта
-         * @enum {string}
-         */
-        KindA78Enum: "cabinet" | "shelf" | "bin" | "cell" | "unplaced" | "quarantine" | "repair";
-        /**
-         * @description * `person` - Частное лицо
-         *     * `organization` - Организация
-         * @enum {string}
-         */
-        KindC13Enum: "person" | "organization";
+        InventoryStatusEnum: "draft" | "posted";
         Kit: {
             readonly id: number;
             code: string;
@@ -4334,6 +4303,15 @@ export interface components {
             /** @default 1 */
             copies: number;
         };
+        /**
+         * @description * `order` - Заказ-наряд
+         *     * `lot` - Партия
+         *     * `loaner_item` - Подменная единица
+         *     * `warehouse` - Склад
+         *     * `location` - Место хранения
+         * @enum {string}
+         */
+        LabelTemplateEnum: "order" | "lot" | "loaner_item" | "warehouse" | "location";
         LoanerExchange: {
             /** @default  */
             comment: string;
@@ -4364,7 +4342,7 @@ export interface components {
              */
             readonly resolved_at: string | null;
             /** Состояние при возврате */
-            readonly condition_on_return: components["schemas"]["ConditionOnReturnEnum"];
+            readonly condition_on_return: components["schemas"]["LotConditionEnum"];
             /** Комментарий */
             readonly comment: string;
         };
@@ -4402,7 +4380,7 @@ export interface components {
              */
             readonly resolved_at: string | null;
             /** Состояние при возврате */
-            readonly condition_on_return: components["schemas"]["ConditionOnReturnEnum"];
+            readonly condition_on_return: components["schemas"]["LotConditionEnum"];
             /** Комментарий */
             readonly comment: string;
         };
@@ -4412,7 +4390,7 @@ export interface components {
             /** @default  */
             serial_number: string;
             /** @default used */
-            condition: components["schemas"]["ConditionEnum"];
+            condition: components["schemas"]["LotConditionEnum"];
             /** Format: decimal */
             exchange_price: string;
             /** Format: decimal */
@@ -4432,9 +4410,9 @@ export interface components {
             readonly part_article: string;
             readonly part_name: string;
             /** Состояние */
-            readonly condition: components["schemas"]["ConditionEnum"];
+            readonly condition: components["schemas"]["LotConditionEnum"];
             /** Состояние в фонде */
-            readonly state: components["schemas"]["StateF06Enum"];
+            readonly state: components["schemas"]["LoanerItemStateEnum"];
             /** Format: decimal */
             exchange_price: string;
             readonly acquired_cost: string | null;
@@ -4461,9 +4439,9 @@ export interface components {
             readonly part_article: string;
             readonly part_name: string;
             /** Состояние */
-            readonly condition: components["schemas"]["ConditionEnum"];
+            readonly condition: components["schemas"]["LotConditionEnum"];
             /** Состояние в фонде */
-            readonly state: components["schemas"]["StateF06Enum"];
+            readonly state: components["schemas"]["LoanerItemStateEnum"];
             /** Format: decimal */
             exchange_price: string;
             readonly acquired_cost: string | null;
@@ -4475,6 +4453,15 @@ export interface components {
             } | null;
             readonly overdue: boolean;
         };
+        /**
+         * @description * `in_fund` - В фонде
+         *     * `at_client` - У клиента
+         *     * `sold` - Продана / обменена
+         *     * `repairing` - На восстановлении
+         *     * `written_off` - Списана
+         * @enum {string}
+         */
+        LoanerItemStateEnum: "in_fund" | "at_client" | "sold" | "repairing" | "written_off";
         LoanerLost: {
             comment: string;
         };
@@ -4501,7 +4488,7 @@ export interface components {
         LoanerRepairDetail: {
             readonly id: number;
             /** Статус */
-            readonly status: components["schemas"]["Status22dEnum"];
+            readonly status: components["schemas"]["LoanerRepairStatusEnum"];
             readonly item: number;
             readonly item_inventory_no: string;
             readonly item_state: string;
@@ -4531,7 +4518,7 @@ export interface components {
         LoanerRepairList: {
             readonly id: number;
             /** Статус */
-            readonly status: components["schemas"]["Status22dEnum"];
+            readonly status: components["schemas"]["LoanerRepairStatusEnum"];
             readonly item: number;
             readonly item_inventory_no: string;
             readonly cost_total: string | null;
@@ -4565,6 +4552,13 @@ export interface components {
             /** Format: decimal */
             quantity: string;
         };
+        /**
+         * @description * `draft` - Черновик
+         *     * `posted` - Проведён
+         *     * `voided` - Отменён
+         * @enum {string}
+         */
+        LoanerRepairStatusEnum: "draft" | "posted" | "voided";
         LoanerRepairWork: {
             readonly id: number;
             readonly work_type: number;
@@ -4585,7 +4579,7 @@ export interface components {
             price?: string;
         };
         LoanerReturn: {
-            condition_on_return: components["schemas"]["ConditionOnReturnEnum"];
+            condition_on_return: components["schemas"]["LotConditionEnum"];
             deposit_action: components["schemas"]["DepositActionEnum"];
             /** @default false */
             needs_repair: boolean;
@@ -4621,17 +4615,6 @@ export interface components {
             /** Format: decimal */
             quantity: string;
         };
-        /**
-         * @description * `cabinet` - Шкаф
-         *     * `shelf` - Полка
-         *     * `bin` - Кассетница
-         *     * `cell` - Ячейка
-         *     * `unplaced` - Без размещения
-         *     * `quarantine` - Карантин
-         *     * `repair` - Зона ремонта
-         * @enum {string}
-         */
-        LocationKindEnum: "cabinet" | "shelf" | "bin" | "cell" | "unplaced" | "quarantine" | "repair";
         Login: {
             /** Логин */
             username: string;
@@ -4645,7 +4628,7 @@ export interface components {
             readonly part_article: string;
             readonly part_name: string;
             /** Состояние */
-            readonly condition: components["schemas"]["ConditionEnum"];
+            readonly condition: components["schemas"]["LotConditionEnum"];
             readonly unit_cost: string | null;
             readonly is_sellable: boolean;
             /** Format: decimal */
@@ -4674,6 +4657,13 @@ export interface components {
             readonly teardown_source_lot: number | null;
             readonly teardown_source_loaner_item: number | null;
         };
+        /**
+         * @description * `new` - Новая
+         *     * `used` - Б/У
+         *     * `refurbished` - Восстановленная
+         * @enum {string}
+         */
+        LotConditionEnum: "new" | "used" | "refurbished";
         /** @description Карточка / строка списка партии. Себестоимость скрывается без view_cost (BR-39). */
         LotList: {
             readonly id: number;
@@ -4681,7 +4671,7 @@ export interface components {
             readonly part_article: string;
             readonly part_name: string;
             /** Состояние */
-            readonly condition: components["schemas"]["ConditionEnum"];
+            readonly condition: components["schemas"]["LotConditionEnum"];
             readonly unit_cost: string | null;
             readonly is_sellable: boolean;
             /** Format: decimal */
@@ -4709,7 +4699,7 @@ export interface components {
         LotLocation: {
             location_id: number;
             location_code: string;
-            location_kind: components["schemas"]["LocationKindEnum"];
+            location_kind: components["schemas"]["StorageLocationKindEnum"];
             warehouse_id: number;
             warehouse_name: string;
             owner_id: number | null;
@@ -4790,6 +4780,24 @@ export interface components {
          * @enum {string}
          */
         MethodEnum: "cash" | "card" | "transfer";
+        /**
+         * @description * `purchase_in` - Приход от поставщика
+         *     * `transfer_out` - Перемещение: расход
+         *     * `transfer_in` - Перемещение: приход
+         *     * `order_out` - Списание в заказ
+         *     * `order_return` - Возврат из заказа
+         *     * `sale_out` - Продажа
+         *     * `sale_return` - Возврат от покупателя
+         *     * `teardown_in` - Приход с разборки
+         *     * `teardown_out` - Списание донора
+         *     * `write_off` - Списание
+         *     * `inventory_adjust` - Корректировка инвентаризации
+         *     * `client_in` - Приход давальческой / смена владельца +
+         *     * `client_out` - Расход давальческой / смена владельца −
+         *     * `opening_in` - Ввод остатков
+         * @enum {string}
+         */
+        MovementKindEnum: "purchase_in" | "transfer_out" | "transfer_in" | "order_out" | "order_return" | "sale_out" | "sale_return" | "teardown_in" | "teardown_out" | "write_off" | "inventory_adjust" | "client_in" | "client_out" | "opening_in";
         NamedReport: components["schemas"]["OrdersByStatusReport"] | components["schemas"]["OverdueOrdersReport"] | components["schemas"]["AvgRepairTimeReport"] | components["schemas"]["TechnicianOutputReport"] | components["schemas"]["LoanersOnHandReport"] | components["schemas"]["RevenueReport"] | components["schemas"]["GrossMarginReport"] | components["schemas"]["CashPeriodReport"] | components["schemas"]["PurchaseExpensesReport"] | components["schemas"]["StockBalancesReport"] | components["schemas"]["BelowMinStockReport"] | components["schemas"]["StaleLotsReport"] | components["schemas"]["PartsConsumptionReport"] | components["schemas"]["ClientStockReport"] | components["schemas"]["ClientRepairHistoryReport"] | components["schemas"]["ClientConsignmentReport"];
         /** @enum {unknown} */
         NullEnum: null;
@@ -4804,6 +4812,14 @@ export interface components {
             availability: components["schemas"]["AvailabilityEnum"];
             fresh: boolean;
         };
+        /**
+         * @description * `RUB` - Рубли
+         *     * `USD` - Доллары США
+         *     * `EUR` - Евро
+         *     * `CNY` - Юани
+         * @enum {string}
+         */
+        OfferCurrencyEnum: "RUB" | "USD" | "EUR" | "CNY";
         OfferFeedCandidate: {
             supplier: number;
             readonly supplier_name: string;
@@ -4816,7 +4832,7 @@ export interface components {
             unit_price: string;
             /** Format: decimal */
             delivery_cost?: string | null;
-            currency?: components["schemas"]["CurrencyEnum"];
+            currency?: components["schemas"]["OfferCurrencyEnum"];
             /** Format: decimal */
             pack_size?: string;
             /** Format: decimal */
@@ -4892,7 +4908,7 @@ export interface components {
         OrderAttachment: {
             readonly id: number;
             readonly revision_id: number | null;
-            readonly kind: components["schemas"]["Kind253Enum"];
+            readonly kind: components["schemas"]["AttachmentKindEnum"];
             readonly filename: string;
             readonly mime_type: string;
             readonly size: number;
@@ -4949,6 +4965,20 @@ export interface components {
             /** Format: decimal */
             price?: string | null;
         };
+        /**
+         * @description * `accepted` - Принят
+         *     * `diagnostics` - Диагностика
+         *     * `approval` - Согласование
+         *     * `awaiting_parts` - Ожидание запчастей
+         *     * `in_repair` - В ремонте
+         *     * `quality_check` - Контроль качества
+         *     * `ready` - Готов к выдаче
+         *     * `issued` - Выдан
+         *     * `declined` - Отказ клиента
+         *     * `irreparable` - Неремонтопригоден
+         * @enum {string}
+         */
+        OrderStatusEnum: "accepted" | "diagnostics" | "approval" | "awaiting_parts" | "in_repair" | "quality_check" | "ready" | "issued" | "declined" | "irreparable";
         OrderWork: {
             readonly id: number;
             readonly work_type: number;
@@ -5976,7 +6006,7 @@ export interface components {
             readonly id: number;
             readonly part: number;
             /** Состояние */
-            readonly condition: components["schemas"]["ConditionEnum"];
+            readonly condition: components["schemas"]["LotConditionEnum"];
             readonly unit_cost: string | null;
             readonly is_sellable: boolean;
             /** Format: decimal */
@@ -6042,7 +6072,7 @@ export interface components {
             source?: string;
         };
         PatchedClientUpdate: {
-            kind?: components["schemas"]["KindC13Enum"];
+            kind?: components["schemas"]["ClientKindEnum"];
             name?: string;
             phone?: string;
             email?: string;
@@ -6128,7 +6158,7 @@ export interface components {
              */
             readonly date?: string;
             /** Статус */
-            readonly status?: components["schemas"]["Status138Enum"];
+            readonly status?: components["schemas"]["InventoryStatusEnum"];
             /** Комментарий */
             readonly comment?: string;
             /** Автор */
@@ -6226,7 +6256,7 @@ export interface components {
             unit_price?: string;
             /** Format: decimal */
             delivery_cost?: string | null;
-            currency?: components["schemas"]["CurrencyEnum"];
+            currency?: components["schemas"]["OfferCurrencyEnum"];
             /** Format: decimal */
             pack_size?: string;
             /** Format: decimal */
@@ -6283,7 +6313,7 @@ export interface components {
             /** Способ */
             readonly method: components["schemas"]["MethodEnum"];
             /** Вид */
-            readonly kind: components["schemas"]["Kind210Enum"];
+            readonly kind: components["schemas"]["PaymentKindEnum"];
             readonly cash_transaction_id: number;
             readonly user: number;
             readonly user_name: string;
@@ -6300,7 +6330,7 @@ export interface components {
             /** Способ */
             readonly method: components["schemas"]["MethodEnum"];
             /** Вид */
-            readonly kind: components["schemas"]["Kind210Enum"];
+            readonly kind: components["schemas"]["PaymentKindEnum"];
             readonly cash_transaction_id: number;
             readonly user: number;
             readonly user_name: string;
@@ -6321,6 +6351,14 @@ export interface components {
             /** @default  */
             comment: string;
         };
+        /**
+         * @description * `advance` - Аванс
+         *     * `final` - Доплата
+         *     * `deposit_applied` - Зачёт залога
+         *     * `refund` - Возврат
+         * @enum {string}
+         */
+        PaymentKindEnum: "advance" | "final" | "deposit_applied" | "refund";
         PendingPurchaseItem: {
             readonly id: number;
             readonly purchase: number;
@@ -6331,7 +6369,7 @@ export interface components {
             readonly part_article: string;
             readonly part_name: string;
             /** Состояние */
-            readonly condition: components["schemas"]["ConditionEnum"];
+            readonly condition: components["schemas"]["LotConditionEnum"];
             /** Format: decimal */
             quantity: string;
             readonly unit_cost: string | null;
@@ -6354,7 +6392,7 @@ export interface components {
         PrintJob: {
             readonly id: number;
             /** Шаблон */
-            readonly template: components["schemas"]["TemplateEnum"];
+            readonly template: components["schemas"]["LabelTemplateEnum"];
             /**
              * Объект
              * @description шаблон:id, например lot:12
@@ -6429,7 +6467,7 @@ export interface components {
             /** Номер документа поставщика */
             readonly document_number: string;
             /** Статус */
-            readonly status: components["schemas"]["Status792Enum"];
+            readonly status: components["schemas"]["DocumentStatusEnum"];
             readonly total: string | null;
             /** Комментарий */
             readonly comment: string;
@@ -6474,7 +6512,7 @@ export interface components {
             readonly part_article: string;
             readonly part_name: string;
             /** Состояние */
-            readonly condition: components["schemas"]["ConditionEnum"];
+            readonly condition: components["schemas"]["LotConditionEnum"];
             /** Format: decimal */
             quantity: string;
             readonly unit_cost: string | null;
@@ -6489,7 +6527,7 @@ export interface components {
         };
         PurchaseItemWrite: {
             part: number;
-            condition: components["schemas"]["ConditionEnum"];
+            condition: components["schemas"]["LotConditionEnum"];
             /** Format: decimal */
             quantity: string;
             /** Format: decimal */
@@ -6510,7 +6548,7 @@ export interface components {
             /** Номер документа поставщика */
             readonly document_number: string;
             /** Статус */
-            readonly status: components["schemas"]["Status792Enum"];
+            readonly status: components["schemas"]["DocumentStatusEnum"];
             readonly total: string | null;
             /** Комментарий */
             readonly comment: string;
@@ -6569,7 +6607,7 @@ export interface components {
             readonly coverage: string;
             /** Format: decimal */
             readonly quoted_price: string | null;
-            readonly quoted_currency: components["schemas"]["QuotedCurrencyEnum"];
+            readonly quoted_currency: components["schemas"]["OfferCurrencyEnum"];
             /** Format: decimal */
             readonly received: string;
             /** Format: decimal */
@@ -6651,20 +6689,12 @@ export interface components {
             lot?: number;
             warehouse?: number;
             location?: number;
-            condition?: components["schemas"]["ConditionEnum"];
+            condition?: components["schemas"]["LotConditionEnum"];
             /** Format: decimal */
             quantity: string;
             /** Format: decimal */
             price?: string | null;
         };
-        /**
-         * @description * `RUB` - Рубли
-         *     * `USD` - Доллары США
-         *     * `EUR` - Евро
-         *     * `CNY` - Юани
-         * @enum {string}
-         */
-        QuotedCurrencyEnum: "RUB" | "USD" | "EUR" | "CNY";
         ReceiptCreate: {
             items: components["schemas"]["ReceiptItemWrite"][];
             /** @default  */
@@ -6680,7 +6710,7 @@ export interface components {
             unit_cost?: string | null;
             /** Format: decimal */
             sale_price?: string | null;
-            condition?: components["schemas"]["ConditionEnum"];
+            condition?: components["schemas"]["LotConditionEnum"];
         };
         ReceiveRemoved: {
             order: number;
@@ -6768,7 +6798,7 @@ export interface components {
             /** Номер */
             readonly number: string;
             /** Статус */
-            readonly status: components["schemas"]["Status21dEnum"];
+            readonly status: components["schemas"]["OrderStatusEnum"];
             /** Тип закрытия */
             readonly closure_type: components["schemas"]["ClosureTypeEnum"];
             readonly client: number;
@@ -6850,7 +6880,7 @@ export interface components {
             /** Номер */
             readonly number: string;
             /** Статус */
-            readonly status: components["schemas"]["Status21dEnum"];
+            readonly status: components["schemas"]["OrderStatusEnum"];
             readonly client: number;
             readonly client_name: string;
             readonly device: number;
@@ -6929,7 +6959,7 @@ export interface components {
             lot?: number;
             warehouse?: number;
             location?: number;
-            condition?: components["schemas"]["ConditionEnum"];
+            condition?: components["schemas"]["LotConditionEnum"];
             /** Format: decimal */
             quantity: string;
         };
@@ -6997,7 +7027,7 @@ export interface components {
              */
             readonly date: string;
             /** Статус */
-            readonly status: components["schemas"]["Status792Enum"];
+            readonly status: components["schemas"]["DocumentStatusEnum"];
             readonly client: number | null;
             readonly client_name: string | null;
             /** Format: decimal */
@@ -7058,7 +7088,7 @@ export interface components {
              */
             readonly date: string;
             /** Статус */
-            readonly status: components["schemas"]["Status792Enum"];
+            readonly status: components["schemas"]["DocumentStatusEnum"];
             readonly client: number | null;
             readonly client_name: string | null;
             /** Format: decimal */
@@ -7135,7 +7165,7 @@ export interface components {
             reason: string;
         };
         ScanResult: {
-            type: components["schemas"]["TypeEnum"];
+            type: components["schemas"]["LabelTemplateEnum"];
             id: number;
             title: string;
             url: string;
@@ -7172,61 +7202,12 @@ export interface components {
         StaleLotsReport: {
             results: components["schemas"]["StaleLotRow"][];
         };
-        /**
-         * @description * `in_fund` - В фонде
-         *     * `at_client` - У клиента
-         *     * `sold` - Продана / обменена
-         *     * `repairing` - На восстановлении
-         *     * `written_off` - Списана
-         * @enum {string}
-         */
-        StateF06Enum: "in_fund" | "at_client" | "sold" | "repairing" | "written_off";
-        /**
-         * @description * `draft` - Черновик
-         *     * `posted` - Проведена
-         * @enum {string}
-         */
-        Status138Enum: "draft" | "posted";
-        /**
-         * @description * `accepted` - Принят
-         *     * `diagnostics` - Диагностика
-         *     * `approval` - Согласование
-         *     * `awaiting_parts` - Ожидание запчастей
-         *     * `in_repair` - В ремонте
-         *     * `quality_check` - Контроль качества
-         *     * `ready` - Готов к выдаче
-         *     * `issued` - Выдан
-         *     * `declined` - Отказ клиента
-         *     * `irreparable` - Неремонтопригоден
-         * @enum {string}
-         */
-        Status21dEnum: "accepted" | "diagnostics" | "approval" | "awaiting_parts" | "in_repair" | "quality_check" | "ready" | "issued" | "declined" | "irreparable";
-        /**
-         * @description * `draft` - Черновик
-         *     * `posted` - Проведён
-         *     * `voided` - Отменён
-         * @enum {string}
-         */
-        Status22dEnum: "draft" | "posted" | "voided";
-        /**
-         * @description * `draft` - Черновик
-         *     * `posted` - Проведена
-         *     * `voided` - Отменена
-         * @enum {string}
-         */
-        Status792Enum: "draft" | "posted" | "voided";
-        /**
-         * @description * `draft` - Черновик
-         *     * `posted` - Проведён
-         * @enum {string}
-         */
-        StatusBe8Enum: "draft" | "posted";
         StatusChange: {
             readonly id: number;
             /** Из статуса */
             readonly from_status: string;
             /** В статус */
-            readonly to_status: components["schemas"]["ToStatusEnum"];
+            readonly to_status: components["schemas"]["OrderStatusEnum"];
             readonly user: number;
             readonly user_name: string;
             /**
@@ -7237,14 +7218,6 @@ export interface components {
             /** Комментарий */
             readonly comment: string;
         };
-        /**
-         * @description * `candidate` - Кандидат
-         *     * `conditional` - Условная замена
-         *     * `verified` - Подтверждён
-         *     * `rejected` - Отклонён
-         * @enum {string}
-         */
-        StatusE68Enum: "candidate" | "conditional" | "verified" | "rejected";
         StockBalanceRow: {
             warehouse_id: number;
             warehouse_name: string;
@@ -7273,7 +7246,7 @@ export interface components {
             /** Format: decimal */
             quantity: string;
             /** Вид движения */
-            readonly kind: components["schemas"]["Kind0f2Enum"];
+            readonly kind: components["schemas"]["MovementKindEnum"];
             /**
              * Документ-основание
              * @description имя_модели:id
@@ -7302,7 +7275,7 @@ export interface components {
              */
             unit_cost: string;
             /** @default new */
-            condition: components["schemas"]["ConditionEnum"];
+            condition: components["schemas"]["LotConditionEnum"];
             /** Format: decimal */
             sale_price?: string | null;
             /** @default  */
@@ -7411,11 +7384,22 @@ export interface components {
             readonly warehouse_name: string;
             readonly parent: number | null;
             readonly parent_code: string | null;
-            readonly kind: components["schemas"]["KindA78Enum"];
+            readonly kind: components["schemas"]["StorageLocationKindEnum"];
             readonly code: string;
             readonly name: string;
             readonly barcode: string | null;
         };
+        /**
+         * @description * `cabinet` - Шкаф
+         *     * `shelf` - Полка
+         *     * `bin` - Кассетница
+         *     * `cell` - Ячейка
+         *     * `unplaced` - Без размещения
+         *     * `quarantine` - Карантин
+         *     * `repair` - Зона ремонта
+         * @enum {string}
+         */
+        StorageLocationKindEnum: "cabinet" | "shelf" | "bin" | "cell" | "unplaced" | "quarantine" | "repair";
         StorageLocationWrite: {
             warehouse: number;
             parent?: number | null;
@@ -7470,7 +7454,7 @@ export interface components {
             unit_price: string;
             /** Format: decimal */
             delivery_cost?: string | null;
-            currency?: components["schemas"]["CurrencyEnum"];
+            currency?: components["schemas"]["OfferCurrencyEnum"];
             /** Format: decimal */
             pack_size?: string;
             /** Format: decimal */
@@ -7539,7 +7523,7 @@ export interface components {
              */
             readonly date: string;
             /** Статус */
-            readonly status: components["schemas"]["Status792Enum"];
+            readonly status: components["schemas"]["DocumentStatusEnum"];
             readonly comment: string;
             readonly source_lot: number | null;
             readonly source_lot_part_article: string | null;
@@ -7590,7 +7574,7 @@ export interface components {
              */
             readonly date: string;
             /** Статус */
-            readonly status: components["schemas"]["Status792Enum"];
+            readonly status: components["schemas"]["DocumentStatusEnum"];
             readonly source_lot: number | null;
             readonly source_loaner_item: number | null;
             readonly source_label: string;
@@ -7629,15 +7613,6 @@ export interface components {
             works_total: string;
             revenue_share: string;
         };
-        /**
-         * @description * `order` - Заказ-наряд
-         *     * `lot` - Партия
-         *     * `loaner_item` - Подменная единица
-         *     * `warehouse` - Склад
-         *     * `location` - Место хранения
-         * @enum {string}
-         */
-        TemplateEnum: "order" | "lot" | "loaner_item" | "warehouse" | "location";
         TemplateItem: {
             code: string;
             label: string;
@@ -7657,20 +7632,6 @@ export interface components {
             equipment_kind?: string;
             items: components["schemas"]["TemplateItem"][];
         };
-        /**
-         * @description * `accepted` - Принят
-         *     * `diagnostics` - Диагностика
-         *     * `approval` - Согласование
-         *     * `awaiting_parts` - Ожидание запчастей
-         *     * `in_repair` - В ремонте
-         *     * `quality_check` - Контроль качества
-         *     * `ready` - Готов к выдаче
-         *     * `issued` - Выдан
-         *     * `declined` - Отказ клиента
-         *     * `irreparable` - Неремонтопригоден
-         * @enum {string}
-         */
-        ToStatusEnum: "accepted" | "diagnostics" | "approval" | "awaiting_parts" | "in_repair" | "quality_check" | "ready" | "issued" | "declined" | "irreparable";
         TransferAllocation: {
             lot: number;
             /** Format: decimal */
@@ -7694,15 +7655,6 @@ export interface components {
             available_transitions: string[];
             status_change: components["schemas"]["StatusChange"];
         };
-        /**
-         * @description * `order` - Заказ-наряд
-         *     * `lot` - Партия
-         *     * `loaner_item` - Подменная единица
-         *     * `warehouse` - Склад
-         *     * `location` - Место хранения
-         * @enum {string}
-         */
-        TypeEnum: "order" | "lot" | "loaner_item" | "warehouse" | "location";
         /**
          * @description * `` -
          *     * `V` - V
@@ -8008,14 +7960,10 @@ export interface operations {
     v1_board_revisions_photos_list: {
         parameters: {
             query?: {
-                /** @description Which field to use when ordering the results. */
-                ordering?: string;
                 /** @description A page number within the paginated result set. */
                 page?: number;
                 /** @description Number of results to return per page. */
                 page_size?: number;
-                /** @description A search term. */
-                search?: string;
             };
             header?: never;
             path: {
@@ -8085,14 +8033,10 @@ export interface operations {
     v1_board_revisions_photos_markers_list: {
         parameters: {
             query?: {
-                /** @description Which field to use when ordering the results. */
-                ordering?: string;
                 /** @description A page number within the paginated result set. */
                 page?: number;
                 /** @description Number of results to return per page. */
                 page_size?: number;
-                /** @description A search term. */
-                search?: string;
             };
             header?: never;
             path: {
@@ -8439,6 +8383,8 @@ export interface operations {
     v1_clients_devices_list: {
         parameters: {
             query?: {
+                client?: number;
+                is_active?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /** @description A page number within the paginated result set. */
@@ -8447,6 +8393,7 @@ export interface operations {
                 page_size?: number;
                 /** @description A search term. */
                 search?: string;
+                site?: number;
             };
             header?: never;
             path: {
@@ -8679,6 +8626,9 @@ export interface operations {
     v1_clients_warehouses_list: {
         parameters: {
             query?: {
+                client?: number;
+                is_active?: boolean;
+                kind?: string;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /** @description A page number within the paginated result set. */
@@ -10140,7 +10090,7 @@ export interface operations {
             path: {
                 /** @description A unique integer value identifying this Ремонт подмены. */
                 id: number;
-                part_id: string;
+                part_id: number;
             };
             cookie?: never;
         };
@@ -10234,7 +10184,7 @@ export interface operations {
             path: {
                 /** @description A unique integer value identifying this Ремонт подмены. */
                 id: number;
-                work_id: string;
+                work_id: number;
             };
             cookie?: never;
         };
@@ -10496,14 +10446,10 @@ export interface operations {
     v1_orders_approvals_list: {
         parameters: {
             query?: {
-                /** @description Which field to use when ordering the results. */
-                ordering?: string;
                 /** @description A page number within the paginated result set. */
                 page?: number;
                 /** @description Number of results to return per page. */
                 page_size?: number;
-                /** @description A search term. */
-                search?: string;
             };
             header?: never;
             path: {
@@ -10553,15 +10499,11 @@ export interface operations {
     v1_orders_attachments_list: {
         parameters: {
             query?: {
-                /** @description Which field to use when ordering the results. */
-                ordering?: string;
                 /** @description A page number within the paginated result set. */
                 page?: number;
                 /** @description Number of results to return per page. */
                 page_size?: number;
                 revision?: number;
-                /** @description A search term. */
-                search?: string;
             };
             header?: never;
             path: {
@@ -10631,14 +10573,10 @@ export interface operations {
     v1_orders_diagnostics_list: {
         parameters: {
             query?: {
-                /** @description Which field to use when ordering the results. */
-                ordering?: string;
                 /** @description A page number within the paginated result set. */
                 page?: number;
                 /** @description Number of results to return per page. */
                 page_size?: number;
-                /** @description A search term. */
-                search?: string;
             };
             header?: never;
             path: {
@@ -10688,14 +10626,10 @@ export interface operations {
     v1_orders_diagnostics_versions_list: {
         parameters: {
             query?: {
-                /** @description Which field to use when ordering the results. */
-                ordering?: string;
                 /** @description A page number within the paginated result set. */
                 page?: number;
                 /** @description Number of results to return per page. */
                 page_size?: number;
-                /** @description A search term. */
-                search?: string;
             };
             header?: never;
             path: {
@@ -10774,14 +10708,10 @@ export interface operations {
     v1_orders_diagnostics_templates_list: {
         parameters: {
             query?: {
-                /** @description Which field to use when ordering the results. */
-                ordering?: string;
                 /** @description A page number within the paginated result set. */
                 page?: number;
                 /** @description Number of results to return per page. */
                 page_size?: number;
-                /** @description A search term. */
-                search?: string;
             };
             header?: never;
             path: {
@@ -10987,14 +10917,10 @@ export interface operations {
     v1_orders_quality_list: {
         parameters: {
             query?: {
-                /** @description Which field to use when ordering the results. */
-                ordering?: string;
                 /** @description A page number within the paginated result set. */
                 page?: number;
                 /** @description Number of results to return per page. */
                 page_size?: number;
-                /** @description A search term. */
-                search?: string;
             };
             header?: never;
             path: {
@@ -11475,7 +11401,7 @@ export interface operations {
             path: {
                 /** @description A unique integer value identifying this Заказ-наряд. */
                 id: number;
-                part_id: string;
+                part_id: number;
             };
             cookie?: never;
         };
@@ -11497,7 +11423,7 @@ export interface operations {
             path: {
                 /** @description A unique integer value identifying this Заказ-наряд. */
                 id: number;
-                part_id: string;
+                part_id: number;
             };
             cookie?: never;
         };
@@ -11730,7 +11656,7 @@ export interface operations {
             path: {
                 /** @description A unique integer value identifying this Заказ-наряд. */
                 id: number;
-                work_id: string;
+                work_id: number;
             };
             cookie?: never;
         };
@@ -12479,6 +12405,8 @@ export interface operations {
     v1_print_jobs_list: {
         parameters: {
             query?: {
+                date_from?: string;
+                date_to?: string;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /** @description A page number within the paginated result set. */
@@ -12487,6 +12415,8 @@ export interface operations {
                 page_size?: number;
                 /** @description A search term. */
                 search?: string;
+                status?: string;
+                template?: string;
             };
             header?: never;
             path?: never;
@@ -12509,7 +12439,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                /** @description A unique integer value identifying this Задание печати. */
+                id: number;
             };
             cookie?: never;
         };
@@ -12530,7 +12461,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                /** @description A unique integer value identifying this Задание печати. */
+                id: number;
             };
             cookie?: never;
         };
@@ -13017,7 +12949,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                order_id: string;
+                order_id: number;
             };
             cookie?: never;
         };
@@ -13121,14 +13053,10 @@ export interface operations {
     v1_repair_cases_revisions_list: {
         parameters: {
             query?: {
-                /** @description Which field to use when ordering the results. */
-                ordering?: string;
                 /** @description A page number within the paginated result set. */
                 page?: number;
                 /** @description Number of results to return per page. */
                 page_size?: number;
-                /** @description A search term. */
-                search?: string;
             };
             header?: never;
             path: {
@@ -13367,9 +13295,9 @@ export interface operations {
     v1_reports_cash_shift_retrieve: {
         parameters: {
             query?: {
-                /** @description Начало периода (дата или datetime). По умолчанию — сегодня. */
+                /** @description Начало периода (дата или datetime). Без обеих границ — сегодня. */
                 date_from?: string;
-                /** @description Конец периода (дата или datetime). По умолчанию — сегодня. */
+                /** @description Конец периода (дата или datetime). Без обеих границ — сегодня. */
                 date_to?: string;
             };
             header?: never;
@@ -13651,7 +13579,7 @@ export interface operations {
             path: {
                 /** @description A unique integer value identifying this Продажа. */
                 id: number;
-                item_id: string;
+                item_id: number;
             };
             cookie?: never;
         };
@@ -14613,7 +14541,7 @@ export interface operations {
             path: {
                 /** @description A unique integer value identifying this Разборка. */
                 id: number;
-                item_id: string;
+                item_id: number;
             };
             cookie?: never;
         };
@@ -14635,7 +14563,7 @@ export interface operations {
             path: {
                 /** @description A unique integer value identifying this Разборка. */
                 id: number;
-                item_id: string;
+                item_id: number;
             };
             cookie?: never;
         };

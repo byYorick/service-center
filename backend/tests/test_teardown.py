@@ -6,6 +6,7 @@ import pytest
 
 from apps.common.exceptions import BusinessRuleViolation
 from apps.loaners.models import LoanerItemState
+from apps.loaners.services import repairs as repairs_service
 from apps.trade import selectors as trade_selectors
 from apps.trade.models import TeardownStatus
 from apps.trade.services import sales as sales_service
@@ -29,6 +30,7 @@ from tests.factories import (
     PartFactory,
     SupplierFactory,
     UserFactory,
+    WorkTypeFactory,
     service_main_warehouse,
 )
 
@@ -328,3 +330,53 @@ def test_search_teardowns_filters_by_source_and_status() -> None:
         status=TeardownStatus.DRAFT,
     )
     assert list(qs) == [t1]
+
+
+@pytest.mark.django_db
+def test_small_donor_cost_never_gives_negative_allocations():
+    user = UserFactory()
+    donor = _buy_donor(user=user, unit_cost="0.02")
+    teardown = teardown_service.create_draft(user=user, source_lot=donor)
+    for _ in range(4):
+        teardown_service.add_item(
+            teardown=teardown, part=PartFactory(), quantity="1", estimated_value="1.00"
+        )
+    lines = teardown_service.preview_allocation(teardown=teardown)
+    assert all(line.allocated_cost >= 0 and line.unit_cost >= 0 for line in lines)
+    assert sum(line.allocated_cost for line in lines) == Decimal("0.02")
+    posted = teardown_service.post(teardown=teardown, user=user)
+    assert sum(row.lot.unit_cost for row in posted.items.all()) == Decimal("0.02")
+
+
+@pytest.mark.django_db
+def test_void_teardown_preserves_open_loaner_repair():
+    user = UserFactory()
+    item = LoanerItemFactory()
+    repairs_service.create_draft(item=item, user=user)
+    draft = teardown_service.create_draft(user=user, source_loaner_item=item)
+    teardown_service.add_item(
+        teardown=draft, part=PartFactory(), quantity="1", estimated_value="1.00"
+    )
+    teardown_service.post(teardown=draft, user=user)
+    teardown_service.void(teardown=draft, user=user, reason="Ошибка выбора")
+    item.refresh_from_db()
+    assert item.state == LoanerItemState.REPAIRING
+
+
+@pytest.mark.django_db
+def test_teardown_rechecks_invested_cost_before_posting():
+    user = UserFactory()
+    item = LoanerItemFactory()
+    draft = teardown_service.create_draft(user=user, source_loaner_item=item)
+    teardown_service.add_item(
+        teardown=draft, part=PartFactory(), quantity="1", estimated_value="1.00"
+    )
+    repair = repairs_service.create_draft(item=item, user=user)
+    repairs_service.add_work(repair=repair, work_type=WorkTypeFactory(price="10.00"))
+    repairs_service.post(repair=repair, user=user)
+    with pytest.raises(BusinessRuleViolation) as err:
+        teardown_service.post(teardown=draft, user=user)
+    assert err.value.code == "teardown_source_cost_changed"
+    assert not draft.items.filter(lot__isnull=False).exists()
+    fresh = teardown_service.create_draft(user=user, source_loaner_item=item)
+    assert fresh.source_cost == draft.source_cost + Decimal("10")

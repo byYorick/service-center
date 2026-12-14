@@ -425,6 +425,13 @@ def test_cash_manual_and_reverse(api: APIClient, finance_perms) -> None:
     )
     assert again.status_code == 400
     assert again.data["code"] == "cash_already_reversed"
+    original = api.get(f"/api/v1/cash/{txn_id}/", **_auth(admin))
+    assert original.data["reversed_by_id"] == reverse.data["id"]
+    nested = api.post(
+        f"/api/v1/cash/{reverse.data['id']}/reverse/", {}, format="json", **_auth(admin)
+    )
+    assert nested.status_code == 409
+    assert cash_service.balance() == 0
 
     rec_reverse = api.post(
         f"/api/v1/cash/{txn_id}/reverse/",
@@ -575,3 +582,65 @@ def test_cash_shift_includes_entire_end_date(api: APIClient) -> None:
     response = api.get(url, {"date_to": "2026-02-31"}, **_auth(admin))
     assert response.status_code == 400
     assert "date_to" in response.data["fields"]
+
+
+@pytest.mark.django_db
+def test_closed_order_accepts_only_settlement_of_recorded_debt(api, finance_perms):
+    user, order = _order_with_work()
+    url = f"/api/v1/orders/{order.pk}/"
+    headers = _auth(user)
+    data = {"amount": "500.00", "method": "cash", "kind": "advance"}
+    assert api.post(url + "payments/", data, format="json", **headers).status_code == 201
+    closed = api.post(
+        url + "transition/",
+        {"to_status": "issued", "issued_with_debt": True, "comment": "Остаток позже"},
+        format="json",
+        **_auth(make_admin()),
+    )
+    assert closed.status_code == 200
+    for path in ("payments/", "refund/"):
+        rejected = api.post(url + path, data, format="json", **headers)
+        assert rejected.status_code == 409 and rejected.data["code"] == "order_closed"
+    data["kind"] = "final"
+    settled = api.post(url + "payments/", data, format="json", **headers)
+    assert settled.status_code == 201 and settled.data["debt"] == "0.00"
+    assert api.post(url + "refund/", data, format="json", **headers).status_code == 409
+    assert Payment.objects.count() == CashTransaction.objects.count() == 2
+    assert cash_service.balance() == Decimal("1000.00")
+
+
+@pytest.mark.django_db
+def test_historical_cash_shift_includes_only_deposits_held_at_cutoff(
+    api, django_assert_num_queries
+):
+    from datetime import timedelta
+
+    user = make_admin()
+    now = timezone.now()
+    for day, kind, direction in (
+        (3, CashKind.DEPOSIT_IN, CashDirection.IN),
+        (2, CashKind.REPAIR_REVENUE, CashDirection.IN),
+        (0, CashKind.DEPOSIT_OUT, CashDirection.OUT),
+    ):
+        txn = cash_service.register(
+            user=user,
+            direction=direction,
+            kind=kind,
+            method="card",
+            amount="15.20",
+            document_ref="journal:1",
+        )
+        CashTransaction.objects.filter(pk=txn.pk).update(created_at=now - timedelta(days=day))
+    end = now - timedelta(days=1)
+    with django_assert_num_queries(2):
+        report = cash_service.shift_report(
+            period=cash_service.CashPeriod(start=now - timedelta(days=2), end=end)
+        )
+    assert report.deposits_on_hand == report.balance == report.revenue == Decimal("15.20")
+    assert report.revenue_by_method["card"] == Decimal("15.20")
+    assert cash_service.deposits_on_hand() == 0
+    url = "/api/v1/reports/cash-shift/"
+    response = api.get(url, {"date_to": timezone.localdate(end)}, **_auth(user))
+    assert response.data["deposits_on_hand"] == "15.20"
+    assert response.data["balance"] == "30.40"
+    assert api.get(url, {"date_from": now, "date_to": end}, **_auth(user)).status_code == 400

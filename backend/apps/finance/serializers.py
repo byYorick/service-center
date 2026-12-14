@@ -80,6 +80,7 @@ class CashTransactionSerializer(serializers.ModelSerializer):
     user = serializers.IntegerField(source="user_id", read_only=True)
     user_name = serializers.CharField(source="user.full_name", read_only=True)
     reverses_id = serializers.IntegerField(read_only=True, allow_null=True)
+    reversed_by_id = serializers.IntegerField(read_only=True, allow_null=True)
     payment_id = serializers.SerializerMethodField()
 
     class Meta:
@@ -96,6 +97,7 @@ class CashTransactionSerializer(serializers.ModelSerializer):
             "created_at",
             "comment",
             "reverses_id",
+            "reversed_by_id",
             "payment_id",
         )
         read_only_fields = fields

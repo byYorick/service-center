@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
 from django.db import transaction
@@ -90,7 +90,7 @@ def _lock_repair(repair: LoanerRepair) -> LoanerRepair:
 def parts_cost(*, repair: LoanerRepair) -> Decimal:
     """Σ(quantity × unit_cost): после post — снимок; до — unit_cost партии."""
     total = ZERO_MONEY
-    for part in repair.parts.select_related("lot").all():
+    for part in repair.parts.all():
         unit = part.unit_cost if part.unit_cost is not None else part.lot.unit_cost
         total += part.quantity * unit
     return total
@@ -104,7 +104,12 @@ def works_cost(*, repair: LoanerRepair) -> Decimal:
 
 
 def cost_total(*, repair: LoanerRepair) -> Decimal:
-    return parts_cost(repair=repair) + works_cost(repair=repair)
+    return _repair_total(parts_cost(repair=repair), works_cost(repair=repair))
+
+
+def _repair_total(parts: Decimal, works: Decimal) -> Decimal:
+    # BR-46, CS-14. Проведение и отмена должны менять вложения на одинаковое число копеек.
+    return (parts + works).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 @transaction.atomic
@@ -325,7 +330,7 @@ def post(*, repair: LoanerRepair, user: User) -> LoanerRepair:
 
     parts_total = _write_off_parts(repair=locked, user=user)
     works_total = works_cost(repair=locked)
-    total = parts_total + works_total
+    total = _repair_total(parts_total, works_total)
 
     item.invested_cost = item.invested_cost + total
     item.state = LoanerItemState.IN_FUND
@@ -351,6 +356,13 @@ def void(*, repair: LoanerRepair, user: User) -> LoanerRepair:
     _ensure_posted(locked)
 
     item = LoanerItem.objects.select_for_update().get(pk=locked.item_id)
+    if item.state != LoanerItemState.IN_FUND:
+        raise BusinessRuleViolation(
+            "Отменить ремонт можно только для единицы, находящейся в фонде.",
+            code="loaner_item_not_in_fund",
+            rule="BR-46",
+            status_code=409,
+        )
     total = cost_total(repair=locked)
     if item.invested_cost < total:
         raise BusinessRuleViolation(

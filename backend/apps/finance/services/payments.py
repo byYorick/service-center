@@ -112,10 +112,18 @@ def _ensure_sale_not_overpay(
         )
 
 
-def _lock_order_payments(*, order: RepairOrder) -> RepairOrder:
+def _lock_order_payments(*, order: RepairOrder, kind: str) -> RepairOrder:
     from apps.orders.models import RepairOrder as RepairOrderModel
 
     locked = RepairOrderModel.objects.select_for_update().get(pk=order.pk)
+    # BR-20. После выдачи допускается только погашение зафиксированного долга.
+    if locked.closed_at is not None and not (locked.issued_with_debt and kind == PaymentKind.FINAL):
+        raise BusinessRuleViolation(
+            "Заказ уже выдан. Доступна только доплата по долгу, отмеченному при выдаче.",
+            code="order_closed",
+            rule="BR-20",
+            status_code=409,
+        )
     # Блокируем существующие оплаты заказа до пересчёта долга (AR-05).
     list(Payment.objects.select_for_update().filter(order=locked))
     return locked
@@ -141,7 +149,7 @@ def pay_order(
         )
     amount_dec = _as_positive_money(amount)
     _validate_method(method)
-    order = _lock_order_payments(order=order)
+    order = _lock_order_payments(order=order, kind=kind)
     _ensure_not_overpay(order=order, extra=amount_dec)
 
     txn = cash_service.register(
@@ -176,7 +184,7 @@ def refund_order(
     """Возврат клиенту: Payment kind=refund + расход repair_revenue (BR-31)."""
     amount_dec = _as_positive_money(amount)
     _validate_method(method)
-    order = _lock_order_payments(order=order)
+    order = _lock_order_payments(order=order, kind=PaymentKind.REFUND)
     paid = order_selectors.order_paid(order=order)
     if amount_dec > paid:
         raise BusinessRuleViolation(
@@ -339,7 +347,7 @@ def apply_deposit(
             rule="BR-28",
             fields={"deposit_amount": ["Укажите сумму в пределах внесённого залога"]},
         )
-    order = _lock_order_payments(order=order)
+    order = _lock_order_payments(order=order, kind=PaymentKind.DEPOSIT_APPLIED)
     _ensure_not_overpay(order=order, extra=amount_dec)
 
     # Способ формальный: деньги уже в кассе с deposit_in; метод не меняет выручку.

@@ -354,8 +354,12 @@ class LoanerRepairViewSet(viewsets.ModelViewSet):
             status=status.HTTP_201_CREATED,
         )
 
-    @extend_schema(responses={204: None}, tags=["loaner-repairs"])
-    @action(detail=True, methods=["delete"], url_path=r"parts/(?P<part_id>[^/.]+)")
+    @extend_schema(
+        parameters=[OpenApiParameter("part_id", int, OpenApiParameter.PATH)],
+        responses={204: None},
+        tags=["loaner-repairs"],
+    )
+    @action(detail=True, methods=["delete"], url_path=r"parts/(?P<part_id>[0-9]+)")
     def destroy_part(
         self,
         request: Request,
@@ -390,8 +394,12 @@ class LoanerRepairViewSet(viewsets.ModelViewSet):
             status=status.HTTP_201_CREATED,
         )
 
-    @extend_schema(responses={204: None}, tags=["loaner-repairs"])
-    @action(detail=True, methods=["delete"], url_path=r"works/(?P<work_id>[^/.]+)")
+    @extend_schema(
+        parameters=[OpenApiParameter("work_id", int, OpenApiParameter.PATH)],
+        responses={204: None},
+        tags=["loaner-repairs"],
+    )
+    @action(detail=True, methods=["delete"], url_path=r"works/(?P<work_id>[0-9]+)")
     def destroy_work(
         self,
         request: Request,

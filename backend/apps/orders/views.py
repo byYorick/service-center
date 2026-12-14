@@ -218,7 +218,7 @@ def _detail_response(order: RepairOrder, request: Request) -> Response:
 
 def _order_money_payload(*, order: RepairOrder) -> dict[str, str]:
     totals = selectors.order_totals(order=order)
-    money = selectors.order_money(order=order)
+    money = selectors.order_money(order=order, totals=totals)
     return {
         "works_total": f"{totals.works_total:.2f}",
         "parts_total": f"{totals.parts_total:.2f}",
@@ -704,8 +704,12 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         work = OrderWork.objects.select_related("work_type", "performer").get(pk=work.pk)
         return Response(OrderWorkSerializer(work).data, status=status.HTTP_201_CREATED)
 
-    @extend_schema(responses={204: None}, tags=["orders"])
-    @action(detail=True, methods=["delete"], url_path=r"works/(?P<work_id>[^/.]+)")
+    @extend_schema(
+        parameters=[OpenApiParameter("work_id", int, OpenApiParameter.PATH)],
+        responses={204: None},
+        tags=["orders"],
+    )
+    @action(detail=True, methods=["delete"], url_path=r"works/(?P<work_id>[0-9]+)")
     @replayable(access="get_object")
     def destroy_work(
         self,
@@ -772,8 +776,12 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             return Response(payload[0], status=status.HTTP_201_CREATED)
         return Response(payload, status=status.HTTP_201_CREATED)
 
-    @extend_schema(responses={204: None}, tags=["orders"])
-    @action(detail=True, methods=["delete"], url_path=r"parts/(?P<part_id>[^/.]+)")
+    @extend_schema(
+        parameters=[OpenApiParameter("part_id", int, OpenApiParameter.PATH)],
+        responses={204: None},
+        tags=["orders"],
+    )
+    @action(detail=True, methods=["delete"], url_path=r"parts/(?P<part_id>[0-9]+)")
     @replayable(access="get_object")
     def destroy_part(
         self,
@@ -787,7 +795,10 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(
-        request=OrderPartAlternativeSerializer, responses=OrderPartSerializer, tags=["orders"]
+        parameters=[OpenApiParameter("part_id", int, OpenApiParameter.PATH)],
+        request=OrderPartAlternativeSerializer,
+        responses=OrderPartSerializer,
+        tags=["orders"],
     )
     @action(detail=True, methods=["patch"], url_path=r"parts/(?P<part_id>[0-9]+)/alternative")
     def part_alternative(

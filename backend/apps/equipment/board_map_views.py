@@ -21,6 +21,8 @@ from apps.orders.selectors import orders_visible_to
 
 
 class BoardMapView(generics.GenericAPIView):
+    filter_backends = ()
+
     def get_permissions(self):
         permissions = [CanViewDevice()]
         if self.request.method not in SAFE_METHODS:

@@ -14,7 +14,7 @@ from django.utils import timezone
 from apps.clients.models import Warehouse, WarehouseKind
 from apps.common.exceptions import BusinessRuleViolation
 from apps.finance.models import ZERO_MONEY
-from apps.loaners.models import LoanerItem, LoanerItemState
+from apps.loaners.models import LoanerItem, LoanerItemState, LoanerRepairStatus
 from apps.loaners.services import fund as loaner_fund
 from apps.trade.models import Teardown, TeardownItem, TeardownStatus
 from apps.warehouse import selectors as stock_selectors
@@ -145,11 +145,14 @@ def compute_allocation(
     allocated_sum = sum(provisional.values(), ZERO_MONEY)
     remainder = source_cost - allocated_sum
     if remainder != ZERO_MONEY:
-        target = max(
-            (item for item in items if item.estimated_value > ZERO_MONEY),
-            key=lambda item: (item.estimated_value, item.pk),
-        )
-        provisional[target.pk] = provisional[target.pk] + remainder
+        # На очень дешёвом доноре переполнение может превысить всю долю
+        # крупнейшей строки. Снимаем излишек по убыванию оценки, только до нуля.
+        for target in sorted(items, key=lambda row: (row.estimated_value, row.pk), reverse=True):
+            adjustment = max(-provisional[target.pk], remainder)
+            provisional[target.pk] += adjustment
+            remainder -= adjustment
+            if not remainder:
+                break
 
     lines: list[AllocationLine] = []
     for item in items:
@@ -189,7 +192,7 @@ def preview_allocation(*, teardown: Teardown) -> list[AllocationLine]:
     return compute_allocation(source_cost=teardown.source_cost, items=items)
 
 
-def _resolve_source_cost(
+def _lock_source_cost(
     *,
     source_lot: StockLot | None,
     source_loaner_item: LoanerItem | None,
@@ -216,25 +219,8 @@ def _resolve_source_cost(
         )
 
     if source_lot is not None:
-        # План слоя 11: для партии source_cost = unit_cost (донор обычно qty=1).
-        return _as_money(source_lot.unit_cost, field="source_cost")
-
-    assert source_loaner_item is not None
-    return _as_money(
-        source_loaner_item.acquired_cost + source_loaner_item.invested_cost,
-        field="source_cost",
-    )
-
-
-def _assert_source_available(
-    *,
-    source_lot: StockLot | None,
-    source_loaner_item: LoanerItem | None,
-) -> None:
-    warehouse = _service_main()
-    if source_lot is not None:
         lot = StockLot.objects.select_for_update().get(pk=source_lot.pk)
-        balance = stock_selectors.lot_balance(lot, warehouse=warehouse, owner=None)
+        balance = stock_selectors.lot_balance(lot, warehouse=_service_main(), owner=None)
         if balance <= Decimal("0"):
             raise BusinessRuleViolation(
                 "У партии-донора нет остатка на основном складе",
@@ -242,7 +228,7 @@ def _assert_source_available(
                 rule="BR-38",
                 fields={"source_lot": ["Остаток должен быть больше нуля"]},
             )
-        return
+        return _as_money(lot.unit_cost, field="source_cost")
 
     assert source_loaner_item is not None
     item = LoanerItem.objects.select_for_update().get(pk=source_loaner_item.pk)
@@ -253,6 +239,7 @@ def _assert_source_available(
             rule="BR-38",
             fields={"source_loaner_item": [f"Текущее состояние: {item.get_state_display()}"]},
         )
+    return _as_money(item.acquired_cost + item.invested_cost, field="source_cost")
 
 
 @transaction.atomic
@@ -264,11 +251,7 @@ def create_draft(
     date_value: date | None = None,
     comment: str = "",
 ) -> Teardown:
-    source_cost = _resolve_source_cost(
-        source_lot=source_lot,
-        source_loaner_item=source_loaner_item,
-    )
-    _assert_source_available(
+    source_cost = _lock_source_cost(
         source_lot=source_lot,
         source_loaner_item=source_loaner_item,
     )
@@ -483,10 +466,18 @@ def post(*, teardown: Teardown, user: User) -> Teardown:
             fields={"items": ["Добавьте хотя бы одну позицию"]},
         )
 
-    _assert_source_available(
+    current_cost = _lock_source_cost(
         source_lot=teardown.source_lot,
         source_loaner_item=teardown.source_loaner_item,
     )
+
+    if current_cost != teardown.source_cost:
+        raise BusinessRuleViolation(
+            "Себестоимость донора изменилась после создания черновика. Создайте разборку заново.",
+            code="teardown_source_cost_changed",
+            rule="BR-37",
+            status_code=409,
+        )
 
     lines = compute_allocation(source_cost=teardown.source_cost, items=items)
     by_id = {line.item_id: line for line in lines}
@@ -611,7 +602,12 @@ def _restore_donor(*, teardown: Teardown, user: User) -> None:
     assert teardown.source_loaner_item_id is not None
     item = LoanerItem.objects.select_for_update().get(pk=teardown.source_loaner_item_id)
     if item.state == LoanerItemState.WRITTEN_OFF:
-        item.state = LoanerItemState.IN_FUND
+        # BR-46. Незавершённое восстановление не позволяет выдать единицу клиенту.
+        item.state = (
+            LoanerItemState.REPAIRING
+            if item.repairs.filter(status=LoanerRepairStatus.DRAFT).exists()
+            else LoanerItemState.IN_FUND
+        )
         item.save(update_fields=["state", "updated_at"])
 
 

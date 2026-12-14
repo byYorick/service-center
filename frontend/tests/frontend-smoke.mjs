@@ -21,6 +21,30 @@ try {
   await page.getByText("Не удалось войти (HTTP 400).", { exact: true }).waitFor();
   await button("Войти").click();
   await page.waitForURL(origin + "/");
+  await page.goto(origin + "/cash");
+  await page.getByRole("button", { name: /Ручная операция/ }).click();
+  const manual = page.getByRole("dialog");
+  await manual.getByLabel("Сумма", { exact: true }).fill("25,35");
+  await manual.getByLabel("Основание", { exact: true }).fill("Проверка сторно");
+  const [created] = await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith("/cash/manual/")),
+    button("Провести").click(),
+  ]);
+  assert.equal(created.status(), 201);
+  const transaction = await created.json();
+  assert.equal(transaction.amount, "25.35");
+  const original = page.locator("tr[data-row-key='" + transaction.id + "']");
+  await original.getByRole("button", { name: "Сторно", exact: true }).click();
+  const [reversed] = await Promise.all([
+    page.waitForResponse((response) =>
+      response.url().endsWith("/cash/" + transaction.id + "/reverse/"),
+    ),
+    button("Сторнировать").click(),
+  ]);
+  assert.equal(reversed.status(), 201);
+  const reversal = await reversed.json();
+  await original.getByText("Отменено операцией №" + reversal.id, { exact: true }).waitFor();
+  assert.equal(await original.getByRole("button", { name: "Сторно" }).count(), 0);
   const orders = [1, 2, 3].map((id) => ({
     id,
     number: "TEST-0" + id,
@@ -121,7 +145,15 @@ try {
   await page.getByRole("link", { name: /К списку заказов/ }).click();
   await page.waitForURL(origin + board);
 
-  for (const route of ["/orders/intake", "/orders/issue", "/parts", "/stock", "/orders", detail]) {
+  for (const route of [
+    "/cash",
+    "/orders/intake",
+    "/orders/issue",
+    "/parts",
+    "/stock",
+    "/orders",
+    detail,
+  ]) {
     await page.goto(origin + route);
     await page.waitForLoadState("networkidle");
     await page.locator("main").waitFor();
@@ -147,7 +179,9 @@ try {
     await page.getByText(/Некорректный идентификатор/).waitFor();
   }
   assert.deepEqual(errors, []);
-  console.log("Проверены очередь, подтверждение долга, частичная оплата и четыре ширины.");
+  console.log(
+    "Проверены касса, сторно, очередь, подтверждение долга, частичная оплата и четыре ширины.",
+  );
 } finally {
   await browser.close();
 }

@@ -60,8 +60,8 @@ export function CashShiftReportPage() {
         initialValues={period}
         onFinish={(values) => {
           setPeriod({
-            date_from: values.date_from || todayIso(),
-            date_to: values.date_to || todayIso(),
+            date_from: values.date_from || undefined,
+            date_to: values.date_to || undefined,
           });
         }}
       >
@@ -100,7 +100,7 @@ export function CashShiftReportPage() {
                 type="success"
                 showIcon
                 style={{ marginBottom: 16 }}
-                message="Выручка — только ремонт и продажи (BR-29). Залоги сюда не входят."
+                message="Выручка от ремонта и продаж за вычетом возвратов."
               />
               <Descriptions column={1} size="small">
                 <Descriptions.Item label="Итого выручка">
@@ -137,10 +137,10 @@ export function CashShiftReportPage() {
                 type="warning"
                 showIcon
                 style={{ marginBottom: 16 }}
-                message="Залоги на руках — не выручка. Это деньги клиентов на хранении (BR-28)."
+                message="Остаток включает залоги, принятые до начала периода, за вычетом возвратов и зачётов."
               />
               <Descriptions column={1} size="small">
-                <Descriptions.Item label="Залоги на руках">
+                <Descriptions.Item label="Залоги на конец периода">
                   <Typography.Text strong type="warning" style={{ fontSize: 18 }}>
                     {formatMoney(report.deposits_on_hand)}
                   </Typography.Text>
@@ -151,7 +151,7 @@ export function CashShiftReportPage() {
                 <Descriptions.Item label="Прочий приход">
                   {formatMoney(report.other_in)}
                 </Descriptions.Item>
-                <Descriptions.Item label="Баланс кассы">
+                <Descriptions.Item label="Изменение баланса">
                   <Typography.Text strong>{formatMoney(report.balance)}</Typography.Text>
                 </Descriptions.Item>
               </Descriptions>
@@ -162,8 +162,8 @@ export function CashShiftReportPage() {
 
       {report ? (
         <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-          Не складывайте выручку и залоги: для кассира это разные статьи. Баланс включает физическую
-          наличность с учётом залогов, выручка — только продажи и ремонты.
+          Изменение баланса учитывает поступления и расходы по всем способам оплаты за выбранный
+          период. Зачёт уже принятого залога повторно не учитывается.
         </Typography.Paragraph>
       ) : null}
     </Space>

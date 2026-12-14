@@ -244,6 +244,8 @@ class PrintJobViewSet(viewsets.ReadOnlyModelViewSet):
         return [CanViewPrintJobs()]
 
     def get_queryset(self) -> QuerySet[PrintJob]:
+        if getattr(self, "swagger_fake_view", False):
+            return PrintJob.objects.none()
         qs = PrintJob.objects.select_related("user")
         user = self.request.user
         if user.groups.filter(name="admin").exists():

@@ -19,6 +19,7 @@ from apps.orders.services import works as works_service
 from apps.reports import selectors as reports
 from apps.reports.selectors.common import ReportPeriod, report_requires_view_cost
 from apps.reports.services.export import export_report_xlsx
+from apps.trade.models import SaleReturn
 from apps.trade.services import sales as sales_service
 from apps.trade.services.purchases import PurchaseItemInput, create_draft
 from apps.trade.services.purchases import post as post_purchase
@@ -625,3 +626,67 @@ def test_sale_returns_reduce_document_revenue_and_cost_in_return_period() -> Non
     margin = reports.gross_margin()
     assert margin.total_cost == Decimal("0.00")
     assert margin.total_margin == Decimal("0.00")
+
+
+@pytest.mark.django_db
+def test_reports_round_each_document_before_summing_period():
+    user = UserFactory()
+    supplier = SupplierFactory()
+    for _ in range(2):
+        purchase = create_draft(
+            supplier=supplier,
+            user=user,
+            items=[
+                PurchaseItemInput(
+                    part=PartFactory(),
+                    condition=LotCondition.NEW,
+                    quantity="0.500",
+                    unit_cost="0.01",
+                    sale_price=None,
+                )
+            ],
+        )
+        post_purchase(purchase=purchase, user=user)
+        order = RepairOrderFactory(status=OrderStatus.ISSUED, closed_at=timezone.now())
+        OrderWorkFactory(order=order, price=Decimal("0.01"), quantity=Decimal("0.500"))
+    assert reports.revenue().document_total == Decimal("0.02")
+    assert reports.gross_margin().total_revenue == Decimal("0.02")
+    expenses = reports.purchase_expenses()
+    assert expenses.total == expenses.by_supplier[0].amount == Decimal("0.02")
+    assert expenses.total == -cash_service.balance()
+
+
+@pytest.mark.django_db
+def test_parts_and_works_round_together_in_document_revenue():
+    order = RepairOrderFactory(status=OrderStatus.ISSUED, closed_at=timezone.now())
+    OrderWorkFactory(order=order, price=Decimal("1.01"), quantity=Decimal("0.500"))
+    OrderPartFactory(order=order, price=Decimal("1.01"), quantity=Decimal("0.500"))
+    from apps.orders.selectors import order_totals
+
+    totals = order_totals(order=order)
+    assert totals.works_total + totals.parts_total == totals.total == Decimal("1.01")
+    assert reports.revenue().document_total == Decimal("1.01")
+    assert reports.gross_margin().total_revenue == Decimal("1.01")
+
+
+@pytest.mark.django_db
+def test_sale_cost_rounds_per_sale_and_reconciles_across_partial_returns():
+    user = UserFactory()
+    today = timezone.localdate()
+    yesterday = today - timedelta(days=1)
+    lot = _receive_lot(unit_cost="0.01", user=user)
+    for _ in range(2):
+        sale = sales_service.create_draft(user=user, date_value=yesterday)
+        [item] = sales_service.add_item(sale=sale, lot=lot, quantity="0.5", price="10")
+        sale = sales_service.post(sale=sale, user=user)
+    assert reports.gross_margin().total_cost == Decimal("0.02")
+    for day in (yesterday, today):
+        receipt = sales_service.create_return(
+            sale=sale, items=[{"sale_item": item.pk, "quantity": "0.25"}], user=user
+        )
+        SaleReturn.objects.filter(pk=receipt.pk).update(date=day)
+    assert reports.gross_margin(period=ReportPeriod(date_to=yesterday)).total_cost == Decimal(
+        "0.02"
+    )
+    assert reports.gross_margin(period=ReportPeriod(date_from=today)).total_cost == Decimal("-0.01")
+    assert reports.gross_margin().total_cost == Decimal("0.01")

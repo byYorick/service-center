@@ -33,6 +33,7 @@ from apps.orders.selectors import orders_visible_to
 
 
 class OrderTechnicalView(generics.GenericAPIView):
+    filter_backends = ()
     permission_classes = [CanViewOrder]
     write_permission = None
 

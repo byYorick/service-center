@@ -183,10 +183,12 @@ def order_totals(*, order: RepairOrder) -> OrderTotals:
     discount = order.discount
     # BR-18: работы + свои запчасти + обмен подмены − скидка.
     total = calculate_order_total(works=w_total, parts=p_total, loaners=l_total, discount=discount)
-    c_total = cost_total(order=order)
+    c_total = cost_total(order=order).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+    # Итоги разделов и PDF должны складываться в ту же сумму, что и платёж.
+    billed_works = w_total.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
     return OrderTotals(
-        works_total=w_total,
-        parts_total=p_total,
+        works_total=billed_works,
+        parts_total=total + discount - l_total - billed_works,
         loaner_total=l_total,
         discount=discount,
         total=total,
