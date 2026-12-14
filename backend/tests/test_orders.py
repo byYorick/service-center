@@ -796,3 +796,24 @@ def test_bulk_transition_partial_success_loaner_block() -> None:
     blocked.refresh_from_db()
     assert ok_order.status == OrderStatus.ISSUED
     assert blocked.status == OrderStatus.READY
+
+
+@pytest.mark.django_db
+def test_removing_paid_part_rolls_back_order_stock_and_payment():
+    from apps.finance.services.payments import pay_order, refund_order
+
+    user = make_receptionist()
+    order = _create_order(receptionist=user)
+    lot = _receive_lot(quantity=Decimal("4"), user=user)
+    main = service_main_warehouse()
+    (line,) = parts_service.add_part(order=order, lot=lot, quantity="1", price="100", user=user)
+    pay_order(order=order, user=user, amount="100", method="cash", kind="advance")
+    with pytest.raises(BusinessRuleViolation) as err:
+        parts_service.remove_part(order_part=line, user=user)
+    assert err.value.code == "order_overpay"
+    assert order.parts.filter(pk=line.pk).exists()
+    assert stock_selectors.lot_balance(lot, warehouse=main, owner=None) == Decimal("3")
+    assert order.payments.count() == 1 and selectors.order_debt(order=order) == 0
+    refund_order(order=order, user=user, amount="100", method="cash")
+    parts_service.remove_part(order_part=line, user=user)
+    assert stock_selectors.lot_balance(lot, warehouse=main, owner=None) == Decimal("4")

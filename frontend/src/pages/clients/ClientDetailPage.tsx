@@ -1,3 +1,4 @@
+import { routeId } from "@/shared/routeId";
 import {
   Alert,
   Button,
@@ -581,10 +582,10 @@ function DevicesTab({ clientId }: { clientId: number }) {
 
 export function ClientDetailPage() {
   const { id } = useParams();
-  const clientId = Number(id);
-  const clientQuery = useClient(Number.isFinite(clientId) ? clientId : undefined);
+  const clientId = routeId(id);
+  const clientQuery = useClient(clientId);
 
-  if (!Number.isFinite(clientId) || clientId <= 0) {
+  if (!clientId) {
     return <Alert type="error" showIcon message="Некорректный идентификатор клиента" />;
   }
 

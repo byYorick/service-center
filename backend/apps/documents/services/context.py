@@ -343,6 +343,7 @@ def sale_return_waybill_context(*, sale_return: SaleReturn) -> dict[str, Any]:
             }
         )
 
+    refund = trade_selectors.sale_return_amount(sale_return=sale_return)
     ctx = _base_context(
         title="Накладная на возврат от покупателя",
         page_size="A5",
@@ -354,7 +355,9 @@ def sale_return_waybill_context(*, sale_return: SaleReturn) -> dict[str, Any]:
             "sale": sale_return.sale,
             "client": sale_return.sale.client,
             "items": items,
-            "total": total,
+            "items_total": total,
+            "discount": total - refund,
+            "total": refund,
             "date": sale_return.date,
         }
     )

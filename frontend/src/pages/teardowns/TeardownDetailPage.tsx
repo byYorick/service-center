@@ -1,3 +1,4 @@
+import { routeId } from "@/shared/routeId";
 import { DocumentLayout } from "@/components/DocumentLayout";
 import {
   Alert,
@@ -699,8 +700,8 @@ export function TeardownDetailPage() {
   if (!id || id === "new") {
     return <NewTeardownPage />;
   }
-  const teardownId = Number.parseInt(id, 10);
-  if (!Number.isFinite(teardownId)) {
+  const teardownId = routeId(id);
+  if (!teardownId) {
     return <Alert type="error" showIcon message="Некорректный идентификатор разборки" />;
   }
   return <ExistingTeardownPage teardownId={teardownId} />;

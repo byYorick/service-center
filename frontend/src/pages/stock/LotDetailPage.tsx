@@ -1,3 +1,4 @@
+import { routeId } from "@/shared/routeId";
 import { Alert, Descriptions, Space, Table, Tag, Typography } from "antd";
 import type { ReactNode } from "react";
 import type { ColumnsType } from "antd/es/table";
@@ -58,12 +59,13 @@ function TeardownDonorPath({ lot }: { lot: StockLotDetail }) {
 
 export function LotDetailPage() {
   const { id } = useParams();
-  const lotId = id ? Number.parseInt(id, 10) : undefined;
-  const lotQuery = useLot(Number.isFinite(lotId) ? lotId : undefined);
-  const locations = useLotLocations(Number.isFinite(lotId) ? lotId : undefined);
+  const lotId = routeId(id);
+  const lotQuery = useLot(lotId);
+  const locations = useLotLocations(lotId);
   const { hasPermission } = useAuth();
   const canViewCost = hasPermission(PERM_VIEW_COST);
 
+  if (!lotId) return <Alert type="error" showIcon message="Некорректный идентификатор партии" />;
   if (lotQuery.isError) {
     return (
       <Alert

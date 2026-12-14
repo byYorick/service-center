@@ -1,7 +1,7 @@
 import { Alert, Descriptions, Input, Modal, Space, Switch, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import { useState, useRef } from "react";
-import { getApiErrorDetail } from "@/api/errors";
+import { getApiErrorDetail, isApiConflict } from "@/api/errors";
 import {
   offerDocumentPrint,
   resolveClosureDocumentTarget,
@@ -91,6 +91,7 @@ export function OrderTransitionDialog({
             const current = await latestOrder.refetch({ throwOnError: true });
             if (
               current.data?.debt !== order.debt ||
+              current.data.total !== order.total ||
               current.data?.client !== order.client ||
               current.data?.status !== order.status
             ) {
@@ -104,6 +105,12 @@ export function OrderTransitionDialog({
           const result = await transition.mutateAsync({
             id: order.id,
             to_status: transitionTarget,
+            expected: {
+              status: order.status,
+              client: order.client,
+              total: order.total,
+              debt: order.debt,
+            },
             comment: transitionComment,
             issued_with_debt: issuingWithDebt,
           });
@@ -122,6 +129,10 @@ export function OrderTransitionDialog({
             }
           }
         } catch (error) {
+          if (isApiConflict(error)) {
+            setTransitionTarget(null);
+            void latestOrder.refetch();
+          }
           notification.error({
             message: getApiErrorDetail(error, "Не удалось сменить статус"),
           });

@@ -134,6 +134,9 @@ try {
     await page.getByRole("button", { name: "Выдать (1)", exact: true }).click();
     const response = await issued;
     assert.equal(response.status(), 200);
+    const confirmed = response.request().postDataJSON().expected[order.id];
+    assert.equal(confirmed.status, "ready");
+    assert.equal(confirmed.debt, "0.00");
     assert.deepEqual((await response.json()).succeeded, [order.id]);
   }
 } finally {

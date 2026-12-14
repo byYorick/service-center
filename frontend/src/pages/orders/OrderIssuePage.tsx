@@ -121,7 +121,9 @@ export function OrderIssuePage() {
     [selectedWithDebt],
   );
   const hasSelectedDebt = selectedWithDebt.length > 0;
+  const hasNegativeBalance = selectedOrders.some((row) => new Decimal(row.debt).lt(0));
   const canConfirmIssue =
+    !hasNegativeBalance &&
     !pendingReview &&
     !blocked &&
     selectedOrders.length > 0 &&
@@ -180,6 +182,12 @@ export function OrderIssuePage() {
     try {
       const result = await bulkTransition.mutateAsync({
         order_ids: selectedOrders.map((row) => row.id),
+        expected: Object.fromEntries(
+          selectedOrders.map(({ id, status, total, debt, client }) => [
+            id,
+            { status, total, debt, client },
+          ]),
+        ),
         to_status: "issued",
         comment: comment.trim() || undefined,
         issued_with_debt: issuedWithDebt || undefined,
@@ -298,6 +306,13 @@ export function OrderIssuePage() {
           ))}
           closable
           onClose={() => setResults([])}
+        />
+      )}
+      {hasNegativeBalance && (
+        <Alert
+          showIcon
+          type="error"
+          message="У выбранного заказа отрицательный остаток. Проверьте скидки и возвраты перед выдачей."
         />
       )}
       {pendingReview && (

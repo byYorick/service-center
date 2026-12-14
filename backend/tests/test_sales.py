@@ -414,6 +414,9 @@ def test_br36_partial_returns_reconcile_to_discounted_total() -> None:
         )
 
     assert sale.returns.count() == 3
+    assert [
+        sale_selectors.sale_return_amount(sale_return=row) for row in sale.returns.order_by("pk")
+    ] == [Decimal("0.02"), Decimal("0.01"), Decimal("0.02")]
     assert cash_service.balance() == Decimal("0.00")
     assert sorted(
         Payment.objects.filter(sale=sale, kind=PaymentKind.REFUND).values_list(

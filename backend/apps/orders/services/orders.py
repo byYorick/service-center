@@ -426,6 +426,25 @@ def open_warranty_return(
     )
 
 
+def _check_confirmation(order: RepairOrder, expected: dict) -> None:
+    """Сверяем подтверждённые в интерфейсе данные после блокировки заказа."""
+    from apps.orders import selectors
+
+    money = selectors.order_money(order=order)
+    if (
+        expected["status"] != order.status
+        or expected["client"] != order.client_id
+        or expected["total"] != money.total
+        or expected["debt"] != money.debt
+    ):
+        raise BusinessRuleViolation(
+            "Статус или расчёты изменились. Проверьте заказ и подтвердите переход заново.",
+            code="order_confirmation_stale",
+            rule="BR-14",
+            status_code=409,
+        )
+
+
 @transaction.atomic
 def transition(
     *,
@@ -433,9 +452,12 @@ def transition(
     to_status: str,
     user: User,
     comment: str = "",
+    expected: dict | None = None,
     **context: object,
 ) -> RepairOrder:
     order = _lock_visible_order(order=order, user=user)
+    if expected is not None:
+        _check_confirmation(order, expected)
     allowed = TRANSITIONS.get(order.status, [])
     if to_status not in allowed:
         logger.info(
@@ -449,6 +471,8 @@ def transition(
             fields={"to_status": ["Недопустимый переход"]},
         )
 
+    # При записи не используем данные предварительного просмотра.
+    context.pop("preview_debt", None)
     _run_preconditions(order=order, to_status=to_status, user=user, context=context)
     from apps.orders.services import requirements
 
@@ -506,14 +530,15 @@ def transition_checks(order: RepairOrder, user: User, **context: object) -> dict
     return result
 
 
-def order_navigation(order: RepairOrder, user: User) -> dict:
+def order_navigation(order: RepairOrder, user: User, *, debt: Decimal) -> dict:
     if not user.has_perm("orders.change_repairorder"):
         checks = dict.fromkeys(TRANSITIONS[order.status], "Нет прав на смену статуса.")
     else:
-        checks = transition_checks(order, user)
+        checks = transition_checks(order, user, preview_debt=debt)
     debt_exception = False
     if (
-        checks.get(OrderStatus.ISSUED)
+        debt > 0
+        and checks.get(OrderStatus.ISSUED)
         and user.has_perm("orders.change_repairorder")
         and user.has_perm("orders.close_order_with_debt")
     ):
@@ -522,7 +547,7 @@ def order_navigation(order: RepairOrder, user: User) -> dict:
                 order=order,
                 to_status=OrderStatus.ISSUED,
                 user=user,
-                context={"issued_with_debt": True},
+                context={"issued_with_debt": True, "preview_debt": debt},
             )
         except BusinessRuleViolation:
             pass
@@ -550,6 +575,23 @@ def assign_technician(*, order: RepairOrder, user: User, technician: User) -> Re
     return order
 
 
+def check_reduced_total(*, order: RepairOrder) -> None:
+    """BR-31. Вызывается внутри транзакции с блокировкой заказа после уменьшения суммы."""
+    from apps.orders import selectors
+
+    if not order.payments.exists():
+        return
+    money = selectors.order_money(order=order)
+    if money.paid + money.deposit_applied > 0 and money.debt < 0:
+        raise BusinessRuleViolation(
+            "Сумма заказа станет меньше внесённых оплат и зачтённых залогов. "
+            "Проверьте расчёты и оформите возврат до изменения заказа.",
+            code="order_overpay",
+            rule="BR-31",
+            status_code=409,
+        )
+
+
 @transaction.atomic
 def update(*, order: RepairOrder, user: User, **fields: object) -> RepairOrder:
     """Правка незакрытых полей карточки (диагноз, срок, скидка и т.п.)."""
@@ -570,7 +612,10 @@ def update(*, order: RepairOrder, user: User, **fields: object) -> RepairOrder:
             )
         order.urgency = urgency
     if "discount" in fields:
+        previous_discount = order.discount
         order.discount = _as_money(fields["discount"], field="discount") or Decimal("0.00")  # type: ignore[arg-type]
+        if order.discount > previous_discount:
+            check_reduced_total(order=order)
     if "estimate" in fields:
         order.estimate = _as_money(fields["estimate"], field="estimate")  # type: ignore[arg-type]
     if "completeness" in fields:
@@ -591,6 +636,7 @@ def bulk_transition(
     user: User,
     comment: str = "",
     issued_with_debt: bool = False,
+    expected: dict[str, dict] | None = None,
 ) -> dict[str, list]:
     """Переход статусов по списку id: каждый заказ отдельно (частичный успех ок)."""
     from apps.orders import selectors
@@ -619,6 +665,7 @@ def bulk_transition(
                 user=user,
                 comment=comment,
                 issued_with_debt=issued_with_debt,
+                expected=expected[str(order_id)] if expected is not None else None,
             )
             succeeded.append(order_id)
         except BusinessRuleViolation as exc:

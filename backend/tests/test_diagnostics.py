@@ -351,3 +351,34 @@ def test_concurrent_revisions_of_same_base_only_one_succeeds():
         results = list(pool.map(revise, ("Первая версия", "Вторая версия")))
     assert set(results) == {2, "stale_diagnostic_revision"}
     assert revision.entry.revisions.count() == 2
+
+
+def test_changed_estimate_requires_a_fresh_client_decision():
+    api = APIClient()
+    api.force_authenticate(make_receptionist())
+    order = RepairOrderFactory(status=OrderStatus.APPROVAL, estimate="150")
+    url = f"/api/v1/orders/{order.pk}/"
+
+    def quote():
+        return api.post(
+            url + "approvals/", {"decision": "requested", "comment": "Звонок"}, format="json"
+        ).data["id"]
+
+    def approve(pk):
+        return api.post(
+            url + "approvals/",
+            {"decision": "approved", "quote_id": pk, "comment": "Подтверждено"},
+            format="json",
+        )
+
+    first = quote()
+    assert api.patch(url, {"estimate": "160"}, format="json").status_code == 200
+    assert approve(first).status_code == 409
+    assert approve(quote()).status_code == 201
+    assert api.patch(url, {"estimate": "170"}, format="json").status_code == 200
+    blocked = api.post(url + "transition/", {"to_status": "in_repair"}, format="json")
+    assert blocked.status_code == 409 and blocked.data["code"] == "approval_quote_stale"
+    assert approve(quote()).status_code == 201
+    assert (
+        api.post(url + "transition/", {"to_status": "in_repair"}, format="json").status_code == 200
+    )

@@ -1,3 +1,4 @@
+import { routeId } from "@/shared/routeId";
 import {
   Alert,
   Button,
@@ -152,13 +153,15 @@ function RenameLocation({ location, onClose }: { location: StorageLocation; onCl
 }
 
 export function StorageLocationDetailPage() {
-  const id = Number(useParams().id);
+  const id = routeId(useParams().id);
   const { role, permissions } = useAuth();
   const [page, setPage] = useState(1);
   const [moving, setMoving] = useState<LocationContents>();
   const detail = useStorageLocation(id);
-  const contents = useLocationContents(id, page);
+  const contents = useLocationContents(id ?? 0, page);
   const [renaming, setRenaming] = useState(false);
+  if (!id)
+    return <Alert type="error" showIcon message="Некорректный идентификатор места хранения" />;
   const location = detail.data;
   const canOperate = canOperateWarehouse(role, permissions);
   return (

@@ -319,7 +319,7 @@ def test_sale_receipt_and_return_waybill_totals() -> None:
         document_type=DocumentType.SALE_RETURN_WAYBILL,
         object_id=sale_return.pk,
     )
-    _assert_pdf_contains(pdf_ret, posted.number, "150.00")
+    _assert_pdf_contains(pdf_ret, posted.number, "150.00", "145.00", "5.00")
 
 
 @pytest.mark.django_db

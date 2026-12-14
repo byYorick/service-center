@@ -375,6 +375,12 @@ class RepairOrderDetailSerializer(serializers.ModelSerializer):
         obj._api_totals = totals  # noqa: SLF001
         return totals
 
+    def _summary(self, obj: RepairOrder) -> selectors.OrderMoney:
+        if getattr(self, "_summary_order", None) is not obj:
+            self._order_money = selectors.order_money(order=obj, totals=self._totals(obj))
+            self._summary_order = obj
+        return self._order_money
+
     def _request_user(self):
         request = self.context.get("request")
         return getattr(request, "user", None) if request is not None else None
@@ -395,7 +401,9 @@ class RepairOrderDetailSerializer(serializers.ModelSerializer):
         if user is None:
             return {"routes": {}, "blocked": {}, "can_issue_with_debt": False}
         if getattr(self, "_navigation_order", None) is not obj:
-            self._navigation = orders_service.order_navigation(obj, user)
+            self._navigation = orders_service.order_navigation(
+                obj, user, debt=self._summary(obj).debt
+            )
             self._navigation_order = obj
         return self._navigation
 
@@ -414,7 +422,6 @@ class RepairOrderDetailSerializer(serializers.ModelSerializer):
         return _money(self._totals(obj).parts_total) or "0.00"
 
     def get_loaner_total(self, obj: RepairOrder) -> str:
-        # TODO(слой 10): loaner_total из исходов exchanged.
         return _money(self._totals(obj).loaner_total) or "0.00"
 
     def get_total(self, obj: RepairOrder) -> str:
@@ -431,13 +438,13 @@ class RepairOrderDetailSerializer(serializers.ModelSerializer):
         return _money(self._totals(obj).margin)
 
     def get_paid(self, obj: RepairOrder) -> str:
-        return _money(selectors.order_paid(order=obj)) or "0.00"
+        return _money(self._summary(obj).paid) or "0.00"
 
     def get_deposit_applied(self, obj: RepairOrder) -> str:
-        return _money(selectors.order_deposit_applied(order=obj)) or "0.00"
+        return _money(self._summary(obj).deposit_applied) or "0.00"
 
     def get_debt(self, obj: RepairOrder) -> str:
-        return _money(selectors.order_debt(order=obj)) or "0.00"
+        return _money(self._summary(obj).debt) or "0.00"
 
     def get_is_overdue(self, obj: RepairOrder) -> bool:
         return selectors.is_overdue(order=obj)
@@ -615,7 +622,15 @@ class AssignTechnicianSerializer(serializers.Serializer):
     technician = serializers.IntegerField()
 
 
+class OrderConfirmationSerializer(serializers.Serializer):
+    status = serializers.CharField()
+    client = serializers.IntegerField(min_value=1)
+    total = serializers.DecimalField(max_digits=30, decimal_places=2)
+    debt = serializers.DecimalField(max_digits=30, decimal_places=2)
+
+
 class TransitionSerializer(serializers.Serializer):
+    expected = OrderConfirmationSerializer(required=False)
     to_status = serializers.CharField()
     comment = serializers.CharField(required=False, allow_blank=True, default="")
     issued_with_debt = serializers.BooleanField(required=False, default=False)
@@ -706,6 +721,7 @@ class OrderPartAlternativeSerializer(serializers.Serializer):
 
 
 class BulkTransitionSerializer(serializers.Serializer):
+    expected = serializers.DictField(child=OrderConfirmationSerializer(), required=False)
     order_ids = serializers.ListField(
         child=serializers.IntegerField(min_value=1),
         allow_empty=False,
@@ -726,6 +742,10 @@ class BulkTransitionSerializer(serializers.Serializer):
             if order_id not in seen:
                 seen.add(order_id)
                 unique_ids.append(order_id)
+        if "expected" in attrs and set(attrs["expected"]) != {str(pk) for pk in unique_ids}:
+            raise serializers.ValidationError(
+                {"expected": ["Подтвердите данные всех выбранных заказов."]}
+            )
         attrs["order_ids"] = unique_ids
         return attrs
 

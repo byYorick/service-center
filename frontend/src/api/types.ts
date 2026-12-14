@@ -190,9 +190,10 @@ export type OrderPartsBulkResult = {
   order: OrderLinesMoney;
 };
 
-export type BulkTransitionWrite = {
-  order_ids: number[];
-  to_status: string;
+export type BulkTransitionWrite = Omit<
+  components["schemas"]["BulkTransition"],
+  "comment" | "issued_with_debt"
+> & {
   comment?: string;
   issued_with_debt?: boolean;
 };

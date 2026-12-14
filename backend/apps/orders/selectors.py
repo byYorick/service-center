@@ -222,8 +222,8 @@ def order_debt(*, order: RepairOrder) -> Decimal:
     return total - order_paid(order=order) - order_deposit_applied(order=order)
 
 
-def order_money(*, order: RepairOrder) -> OrderMoney:
-    totals = order_totals(order=order)
+def order_money(*, order: RepairOrder, totals: OrderTotals | None = None) -> OrderMoney:
+    totals = totals or order_totals(order=order)
     paid = order_paid(order=order)
     deposit = order_deposit_applied(order=order)
     return OrderMoney(

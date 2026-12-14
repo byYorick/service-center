@@ -12,6 +12,13 @@ try {
   await page.goto(origin + "/login");
   await page.getByLabel("Логин", { exact: true }).fill("browser_ci");
   await page.getByLabel("Пароль", { exact: true }).fill("browser-ci-test-password");
+  await page.route(
+    "**/api/v1/auth/login/",
+    (route) => route.fulfill({ status: 400, body: "Bad Request" }),
+    { times: 1 },
+  );
+  await button("Войти").click();
+  await page.getByText("Не удалось войти (HTTP 400).", { exact: true }).waitFor();
   await button("Войти").click();
   await page.waitForURL(origin + "/");
   const orders = [1, 2, 3].map((id) => ({
@@ -129,6 +136,15 @@ try {
       const measured = await page.evaluate(() => document.documentElement.scrollWidth);
       assert.ok(measured <= width, route + " " + width + " → " + measured);
     }
+  }
+  for (const path of [
+    "/orders/1bad",
+    "/stock/lots/1.5",
+    "/clients/1e2",
+    "/sales/9007199254740993",
+  ]) {
+    await page.goto(origin + path);
+    await page.getByText(/Некорректный идентификатор/).waitFor();
   }
   assert.deepEqual(errors, []);
   console.log("Проверены очередь, подтверждение долга, частичная оплата и четыре ширины.");

@@ -19,6 +19,8 @@ export function EstimatePanel({ order, editable }: { order: RepairOrder; editabl
     <Card title="Предварительная смета" size="small">
       <Form
         layout="vertical"
+        name="orderEstimate"
+        key={order.estimate ?? "empty"}
         initialValues={{ estimate: order.estimate }}
         onFinish={async ({ estimate }) => {
           try {

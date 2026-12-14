@@ -1,3 +1,4 @@
+import { routeId } from "@/shared/routeId";
 import {
   Alert,
   Button,
@@ -39,8 +40,7 @@ const RECON_FILTER_KEYS = ["warehouse"];
 
 export function ClientStockReconciliationPage() {
   const { id } = useParams();
-  const clientId = Number(id);
-  const validId = Number.isFinite(clientId) && clientId > 0 ? clientId : undefined;
+  const validId = routeId(id);
   const navigate = useNavigate();
   const { role } = useAuth();
   const canManage = canManageClientStock(role);

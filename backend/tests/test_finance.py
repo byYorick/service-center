@@ -599,3 +599,45 @@ def test_order_accepts_payment_of_rounded_total() -> None:
     )
     assert payment.amount == Decimal("0.01")
     assert order_selectors.order_debt(order=order) == Decimal("0.00")
+
+
+@pytest.mark.django_db
+def test_reducing_paid_total_requires_refund():
+    user, order = _order_ready_with_work(price="100")
+    payments_service.pay_order(order=order, user=user, kind="advance", method="cash", amount="60")
+    order = orders_service.update(order=order, user=user, discount="40")
+    with pytest.raises(BusinessRuleViolation) as err:
+        orders_service.update(order=order, user=user, discount="40.01")
+    assert err.value.code == "order_overpay"
+    with pytest.raises(BusinessRuleViolation) as err:
+        works_service.remove_work(order_work=order.works.get(), user=user)
+    assert err.value.code == "order_overpay"
+    order.refresh_from_db()
+    assert order.discount == Decimal("40") and order.works.count() == 1
+    assert order_selectors.order_debt(order=order) == 0
+
+
+@pytest.mark.django_db
+def test_negative_order_balance_cannot_be_issued_with_admin_override():
+    user = make_admin()
+    order = RepairOrderFactory(status=OrderStatus.READY, discount="1.00")
+    with pytest.raises(BusinessRuleViolation) as err:
+        works_service.add_work(
+            order=order,
+            user=user,
+            work_type=WorkTypeFactory(price="10"),
+            quantity="0.5",
+            discount="5.01",
+        )
+    assert err.value.code == "discount_exceeds_total"
+    with pytest.raises(BusinessRuleViolation) as err:
+        orders_service.transition(
+            order=order,
+            user=user,
+            to_status="issued",
+            issued_with_debt=True,
+            comment="Проверка",
+            preview_debt=Decimal("0"),
+        )
+    assert err.value.code == "negative_order_debt"
+    assert not order.status_changes.exists()

@@ -672,9 +672,18 @@ def test_open_warranty_return_api(api: APIClient, order_perms) -> None:
         f"/api/v1/orders/{source.pk}/open-warranty-return/",
         {"defect_declared": "Снова греется", "comment": "Гарантия"},
         format="json",
+        HTTP_IDEMPOTENCY_KEY="warranty-retry",
         **_auth(user),
     )
     assert response.status_code == 201
+    replay = api.post(
+        f"/api/v1/orders/{source.pk}/open-warranty-return/",
+        {"defect_declared": "Снова греется", "comment": "Гарантия"},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY="warranty-retry",
+        **_auth(user),
+    )
+    assert replay.status_code == 201 and replay.data["id"] == response.data["id"]
     assert response.data["status"] == OrderStatus.ACCEPTED
     assert response.data["warranty_of"] == source.pk
     assert response.data["warranty_of_number"] == source.number
@@ -860,3 +869,51 @@ def test_dashboard_filters_match_list_and_board(api: APIClient, order_perms) -> 
         board = api.get(f"/api/v1/orders/board/?{filters}", **headers)
         assert [row["id"] for row in listing.data["results"]] == [expected]
         assert [o["id"] for c in board.data["columns"] for o in c["orders"]] == [expected]
+
+
+@pytest.mark.django_db
+def test_outdated_confirmation_blocks_only_the_changed_order(api, order_perms):
+    user = make_admin()
+    a = RepairOrderFactory(status=OrderStatus.READY)
+    b = RepairOrderFactory(status=OrderStatus.READY)
+
+    def confirmation(order):
+        return {"client": order.client_id, "status": "ready", "debt": "0.00", "total": "0.00"}
+
+    url = f"/api/v1/orders/{a.pk}/"
+    stale = {**confirmation(a), "debt": "15.00"}
+    response = api.post(
+        url + "transition/",
+        {"to_status": "issued", "expected": stale, "issued_with_debt": True, "comment": "В долг"},
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 409 and response.data["code"] == "order_confirmation_stale"
+    bulk = {"order_ids": [a.pk, b.pk], "to_status": "issued", "expected": {str(a.pk): stale}}
+    path = "/api/v1/orders/bulk-transition/"
+    assert api.post(path, bulk, format="json", **_auth(user)).status_code == 400
+    bulk["expected"][str(b.pk)] = confirmation(b)
+    result = api.post(path, bulk, format="json", **_auth(user))
+    assert result.data["succeeded"] == [b.pk]
+    assert result.data["failed"][0]["code"] == "order_confirmation_stale"
+    a.refresh_from_db()
+    assert a.status == OrderStatus.READY and not a.status_changes.exists()
+
+
+@pytest.mark.django_db
+def test_order_detail_uses_one_money_snapshot(api, order_perms, monkeypatch):
+    from apps.orders import selectors
+
+    user = make_admin()
+    order = RepairOrderFactory(status=OrderStatus.READY)
+    original = selectors.order_totals
+    calls = []
+
+    def count(*, order):
+        calls.append(order.pk)
+        return original(order=order)
+
+    monkeypatch.setattr(selectors, "order_totals", count)
+    response = api.get(f"/api/v1/orders/{order.pk}/", **_auth(user))
+    assert response.status_code == 200
+    assert calls == [order.pk]

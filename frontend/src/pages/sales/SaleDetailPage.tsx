@@ -1,3 +1,4 @@
+import { routeId } from "@/shared/routeId";
 import { DocumentLayout } from "@/components/DocumentLayout";
 import {
   Alert,
@@ -809,8 +810,8 @@ export function SaleDetailPage() {
     );
   }
 
-  const saleId = id ? Number.parseInt(id, 10) : undefined;
-  if (!saleId || !Number.isFinite(saleId)) {
+  const saleId = routeId(id);
+  if (!saleId) {
     return <Alert type="error" showIcon message="Некорректный идентификатор продажи" />;
   }
 

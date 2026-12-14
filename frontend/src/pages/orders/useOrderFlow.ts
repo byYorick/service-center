@@ -1,4 +1,5 @@
 import dayjs from "dayjs";
+import Decimal from "decimal.js";
 import { useEffect, useState } from "react";
 import type { OrderStatus, OrderStatusChange, RepairOrder } from "@/api/types";
 import { useTechnicalList } from "@/api/hooks/useDiagnostics";
@@ -125,11 +126,13 @@ export function useOrderFlow(order: RepairOrder, history: OrderStatusChange[]) {
       : parts.isError
         ? "Ошибка загрузки"
         : "Загрузка…",
-    payment: isPositiveMoney(order.debt)
-      ? "Долг " + formatMoney(order.debt)
-      : isPositiveMoney(order.paid)
-        ? "Оплачено " + formatMoney(order.paid)
-        : "Нет долга",
+    payment: new Decimal(order.debt).lt(0)
+      ? "Проверьте расчёты · " + formatMoney(order.debt)
+      : isPositiveMoney(order.debt)
+        ? "Долг " + formatMoney(order.debt)
+        : isPositiveMoney(order.paid)
+          ? "Оплачено " + formatMoney(order.paid)
+          : "Нет долга",
     warranty: until
       ? (expired ? "Истекла " : "До ") + until.format("DD.MM.YYYY")
       : `${order.warranty_days} дн. с выдачи`,
@@ -157,7 +160,9 @@ export function useOrderFlow(order: RepairOrder, history: OrderStatusChange[]) {
     {
       label: "Доп. согласования",
       value: latest
-        ? DECISIONS[latest.decision]
+        ? latest.amount !== order.estimate
+          ? "Смета изменилась"
+          : DECISIONS[latest.decision]
         : approvals.data
           ? "Нет решений"
           : approvals.isError

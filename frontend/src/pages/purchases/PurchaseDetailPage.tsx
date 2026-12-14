@@ -1,3 +1,4 @@
+import { routeId } from "@/shared/routeId";
 import { DocumentLayout } from "@/components/DocumentLayout";
 import {
   Alert,
@@ -584,8 +585,8 @@ export function PurchaseDetailPage() {
     );
   }
 
-  const purchaseId = id ? Number.parseInt(id, 10) : undefined;
-  if (!purchaseId || !Number.isFinite(purchaseId)) {
+  const purchaseId = routeId(id);
+  if (!purchaseId) {
     return <Alert type="error" showIcon message="Некорректный идентификатор закупки" />;
   }
 

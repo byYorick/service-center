@@ -105,7 +105,6 @@ export function OrderHeader({
           {canOpenWarranty && order.status === "issued" ? (
             <Button
               onClick={() => {
-                warrantyForm.setFieldsValue({ defect_declared: "", comment: "" });
                 setWarrantyOpen(true);
               }}
             >
@@ -132,6 +131,7 @@ export function OrderHeader({
       <Modal
         title="Гарантийный возврат"
         open={warrantyOpen}
+        destroyOnHidden
         onCancel={() => setWarrantyOpen(false)}
         confirmLoading={openWarranty.isPending}
         okText="Открыть гарантию"
@@ -162,7 +162,7 @@ export function OrderHeader({
         <Typography.Paragraph type="secondary">
           Будет создан новый заказ-наряд. Исходный заказ {order.number} останется выданным.
         </Typography.Paragraph>
-        <Form form={warrantyForm} layout="vertical">
+        <Form name="orderWarranty" form={warrantyForm} layout="vertical" preserve={false}>
           <Form.Item name="defect_declared" label="Неисправность по гарантии">
             <Input.TextArea rows={3} placeholder="Необязательно" />
           </Form.Item>
@@ -173,7 +173,7 @@ export function OrderHeader({
       </Modal>
       {transitionTarget && (
         <OrderTransitionDialog
-          key={[order.id, order.client, order.debt, order.status].join(":")}
+          key={[order.id, order.client, order.total, order.debt, order.status].join(":")}
           order={order}
           transitionTarget={transitionTarget}
           setTransitionTarget={setTransitionTarget}

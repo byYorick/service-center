@@ -39,8 +39,8 @@ type PartsFormValues = {
 };
 
 export function OrderPartsPanel({ order }: { order: RepairOrder }) {
-  const readonly = Boolean(order.is_readonly);
   const { hasPermission } = useAuth();
+  const readonly = Boolean(order.is_readonly) || !hasPermission(PERM_ADD_ORDER_PART);
   const canViewCost = hasPermission(PERM_VIEW_COST);
 
   const addParts = useAddOrderParts(order.id);
@@ -106,7 +106,7 @@ export function OrderPartsPanel({ order }: { order: RepairOrder }) {
       title: "",
       key: "actions",
       render: (_, row) =>
-        !readonly && hasPermission(PERM_ADD_ORDER_PART) ? (
+        !readonly ? (
           <Button type="link" size="small" onClick={() => setAlternativeLine(row)}>
             {row.alternative == null ? "Отметить аналог" : "Уточнить аналог"}
           </Button>

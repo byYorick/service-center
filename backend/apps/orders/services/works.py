@@ -7,7 +7,7 @@ from django.db import transaction
 
 from apps.common.exceptions import BusinessRuleViolation
 from apps.orders.models import OrderWork
-from apps.orders.services.orders import lock_editable_order
+from apps.orders.services.orders import check_reduced_total, lock_editable_order
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -79,6 +79,13 @@ def add_work(
     qty = _as_positive_quantity(quantity)
     line_price = _as_money(work_type.price if price is None else price, field="price")
     line_discount = _as_money(discount or "0.00", field="discount")
+    if line_discount > qty * line_price:
+        raise BusinessRuleViolation(
+            "Скидка превышает стоимость работы.",
+            code="discount_exceeds_total",
+            rule="BR-18",
+            fields={"discount": ["Уменьшите скидку"]},
+        )
     return OrderWork.objects.create(
         order=order,
         work_type=work_type,
@@ -124,9 +131,10 @@ def add_works(
 
 @transaction.atomic
 def remove_work(*, order_work: OrderWork, user: User) -> None:
-    lock_editable_order(order=order_work.order, user=user)
+    order = lock_editable_order(order=order_work.order, user=user)
     current = OrderWork.objects.filter(pk=order_work.pk).first()
     if current is None:
         return
     order_work = current
     order_work.delete()
+    check_reduced_total(order=order)

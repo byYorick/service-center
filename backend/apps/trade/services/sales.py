@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django.db import transaction
@@ -39,8 +39,6 @@ if TYPE_CHECKING:
 from apps.warehouse.models import Part, StockLot
 
 logger = logging.getLogger(__name__)
-
-_MONEY_QUANT = Decimal("0.01")
 
 
 @dataclass(frozen=True, slots=True)
@@ -405,15 +403,14 @@ def void(*, sale: Sale, user: User, reason: str = "") -> Sale:
 
 
 def _refund_due(*, sale: Sale) -> Decimal:
-    totals = sale_selectors.sale_totals(sale=sale)
-    gross = sale_selectors.sale_items_gross(sale=sale)
-    if not gross:
-        return ZERO_MONEY
+    gross = sale_selectors.sale_items_total(sale=sale)
 
     returned = SaleReturnItem.objects.filter(sale_return__sale=sale).aggregate(
         amount=Sum(F("quantity") * F("sale_item__price"), default=ZERO_MONEY),
     )["amount"]
-    target = (totals.total * returned / gross).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+    target = sale_selectors.cumulative_refund(
+        gross=gross, discount=sale.discount, returned=returned
+    )
     refunded = Payment.objects.filter(sale=sale, kind=PaymentKind.REFUND).aggregate(
         amount=Sum("amount", default=ZERO_MONEY),
     )["amount"]

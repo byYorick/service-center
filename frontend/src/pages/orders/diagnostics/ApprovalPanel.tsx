@@ -50,6 +50,7 @@ function ApprovalEditor({
       )}
       <Form<Pick<ApprovalWrite, "amount" | "comment">>
         form={form}
+        name="orderApproval"
         layout="vertical"
         initialValues={{ amount: estimate }}
         onFinish={async ({ amount, comment }) => {
@@ -59,7 +60,10 @@ function ApprovalEditor({
               data: {
                 decision: action.decision,
                 comment,
-                amount: action.decision === "requested" ? amount || null : undefined,
+                amount:
+                  action.decision === "requested"
+                    ? amount?.trim().replace(",", ".") || null
+                    : undefined,
                 quote_id: action.quote?.id,
               },
             });
@@ -100,13 +104,21 @@ export function ApprovalPanel({
   const [page, setPage] = useState(1);
   const [action, setAction] = useState<ApprovalAction>();
   const approvals = useTechnicalList(order, "approvals", page);
-  const latest = page === 1 ? approvals.data?.results[0] : undefined;
-  const pending = latest?.decision === "requested";
+  const latest = useTechnicalList(order, "approvals", 1).data?.results[0];
+  const changed = !!latest && latest.amount !== estimate;
+  const pending = !changed && latest?.decision === "requested";
   function open(decision: ApprovalWrite["decision"]) {
     setAction({ decision, quote: decision === "requested" ? undefined : latest });
   }
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
+      {changed && (
+        <Alert
+          type="warning"
+          showIcon
+          message="Сумма изменилась. Отправьте актуальную смету на согласование."
+        />
+      )}
       {editable && (
         <Space wrap>
           <Button type="primary" onClick={() => open("requested")}>

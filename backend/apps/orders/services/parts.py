@@ -8,7 +8,7 @@ from django.db import transaction
 from apps.clients.models import Warehouse, WarehouseKind
 from apps.common.exceptions import BusinessRuleViolation
 from apps.orders.models import OrderPart
-from apps.orders.services.orders import lock_editable_order
+from apps.orders.services.orders import check_reduced_total, lock_editable_order
 from apps.warehouse.models import LotSource, MovementKind, StockLot
 from apps.warehouse.repair_catalog_models import AlternativeStatus, PartAlternative
 from apps.warehouse.services import reservations
@@ -269,6 +269,7 @@ def remove_part(*, order_part: OrderPart, user: User) -> None:
             document_ref=order_part_ref(order_part),
         )
         order_part.delete()
+        check_reduced_total(order=order)
         return
     owner = order_part.order.client if order_part.is_consignment else None
     stock_service.restore_issued(
@@ -282,6 +283,7 @@ def remove_part(*, order_part: OrderPart, user: User) -> None:
         owner=owner,
     )
     order_part.delete()
+    check_reduced_total(order=order)
 
 
 @transaction.atomic

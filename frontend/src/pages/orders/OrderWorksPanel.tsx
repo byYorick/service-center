@@ -14,6 +14,7 @@ import {
 import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import { useState } from "react";
+import { useAuth } from "@/auth/useAuth";
 import { getApiErrorDetail } from "@/api/errors";
 import { useAddOrderWorks, useRemoveOrderWork } from "@/api/hooks/useOrders";
 import { useWorkTypes } from "@/api/hooks/useWorkTypes";
@@ -35,7 +36,8 @@ type WorksFormValues = {
 };
 
 export function OrderWorksPanel({ order }: { order: RepairOrder }) {
-  const readonly = Boolean(order.is_readonly);
+  const { hasPermission } = useAuth();
+  const readonly = Boolean(order.is_readonly) || !hasPermission("orders.add_orderwork");
 
   const addWorks = useAddOrderWorks(order.id);
   const removeWork = useRemoveOrderWork(order.id);

@@ -495,6 +495,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         tags=["orders"],
     )
     @action(detail=True, methods=["post"], url_path="open-warranty-return")
+    @replayable(access="get_object")
     def open_warranty_return(self, request: Request, pk: str | None = None) -> Response:
         order = self.get_object()
         serializer = OpenWarrantyReturnSerializer(data=request.data)
@@ -544,6 +545,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             user=request.user,
             comment=data.get("comment", ""),
             issued_with_debt=data.get("issued_with_debt", False),
+            expected=data.get("expected"),
         )
         change = (
             updated.status_changes.select_related("user").order_by("-created_at", "-id").first()
@@ -579,6 +581,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             user=request.user,
             comment=data.get("comment", ""),
             issued_with_debt=data.get("issued_with_debt", False),
+            expected=data.get("expected"),
         )
         return Response(result)
 

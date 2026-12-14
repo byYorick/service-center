@@ -36,6 +36,22 @@ try {
   await page.goto(origin + order);
   const stage = (name) => page.getByRole("button", { name: "Этап " + name, exact: true });
   await stage("Приёмка").waitFor();
+  await page.getByRole("button", { name: "Изменить", exact: true }).click();
+  await page.getByLabel("Диагноз", { exact: true }).fill("Повторная диагностика");
+  await stage("Составление сметы").click();
+  await page.getByLabel("Сумма сметы, ₽").fill("450,50");
+  const savePatch = (name) =>
+    Promise.all([
+      page.waitForResponse(
+        (r) => r.request().method() === "PATCH" && new URL(r.url()).pathname === root + order + "/",
+      ),
+      page.getByRole("button", { name, exact: true }).click(),
+    ]).then(([r]) => r.json());
+  assert.equal((await savePatch("Сохранить смету")).estimate, "450.50");
+  await stage("Приёмка").click();
+  const updated = await savePatch("Сохранить реквизиты");
+  assert.equal(updated.diagnosis, "Повторная диагностика");
+  assert.equal(updated.estimate, "450.50");
   await stage("Ремонт").click();
   await page.waitForURL(/stage=in_repair/);
   assert.equal(await stage("Приёмка").getAttribute("aria-current"), "step");
@@ -46,6 +62,7 @@ try {
     waitPost(order + "/transition/"),
     page.getByRole("button", { name: "Выполнить", exact: true }).click(),
   ]);
+  assert.equal(moved.request().postDataJSON().expected.status, "accepted");
   assert.equal((await moved.json()).status, "in_repair");
   await page.locator('.route-in_repair [aria-current="step"]').waitFor();
   await move("quality_check");

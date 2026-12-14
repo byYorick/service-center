@@ -3244,6 +3244,9 @@ export interface components {
             source?: string;
         };
         BulkTransition: {
+            expected?: {
+                [key: string]: components["schemas"]["OrderConfirmation"];
+            };
             order_ids: number[];
             to_status: string;
             /** @default  */
@@ -4898,6 +4901,14 @@ export interface components {
             readonly uploaded_by_name: string;
             /** Format: date-time */
             readonly created_at: string;
+        };
+        OrderConfirmation: {
+            status: string;
+            client: number;
+            /** Format: decimal */
+            total: string;
+            /** Format: decimal */
+            debt: string;
         };
         OrderNavigation: {
             routes: {
@@ -7666,6 +7677,7 @@ export interface components {
             quantity: string;
         };
         Transition: {
+            expected?: components["schemas"]["OrderConfirmation"];
             to_status: string;
             /** @default  */
             comment: string;

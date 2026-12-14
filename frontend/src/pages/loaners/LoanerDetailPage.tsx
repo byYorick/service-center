@@ -1,3 +1,4 @@
+import { routeId } from "@/shared/routeId";
 import {
   Alert,
   Button,
@@ -59,8 +60,7 @@ import { formatQuantity } from "@/shared/quantity";
 
 export function LoanerDetailPage() {
   const { id } = useParams();
-  const itemId = id ? Number.parseInt(id, 10) : undefined;
-  const validId = Number.isFinite(itemId) ? itemId : undefined;
+  const validId = routeId(id);
 
   const { role, permissions, hasPermission } = useAuth();
   const canManage = canManageLoanerFund(role, permissions);

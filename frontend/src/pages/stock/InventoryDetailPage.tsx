@@ -1,3 +1,4 @@
+import { routeId } from "@/shared/routeId";
 import {
   Alert,
   Button,
@@ -42,8 +43,7 @@ type AddLineValues = {
 
 export function InventoryDetailPage() {
   const { id } = useParams();
-  const inventoryId = id ? Number.parseInt(id, 10) : undefined;
-  const validId = Number.isFinite(inventoryId) ? inventoryId : undefined;
+  const validId = routeId(id);
 
   const inventoryQuery = useInventory(validId);
   const linesQuery = useInventoryLines(validId);

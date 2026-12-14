@@ -1,3 +1,4 @@
+import { routeId } from "@/shared/routeId";
 import { Alert, Descriptions, Space, Spin, Table, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
@@ -11,9 +12,8 @@ import { formatQuantity } from "@/shared/quantity";
 
 export function ClientReceiptDetailPage() {
   const { id, receiptId } = useParams();
-  const clientId = Number(id);
-  const receiptPk = Number(receiptId);
-  const validReceipt = Number.isFinite(receiptPk) && receiptPk > 0 ? receiptPk : undefined;
+  const clientId = routeId(id);
+  const validReceipt = clientId ? routeId(receiptId) : undefined;
   const receiptQuery = useClientReceipt(validReceipt);
 
   if (!validReceipt) {
@@ -35,7 +35,8 @@ export function ClientReceiptDetailPage() {
   }
 
   const receipt = receiptQuery.data;
-  const backClientId = Number.isFinite(clientId) && clientId > 0 ? clientId : receipt.client;
+  if (receipt.client !== clientId)
+    return <Alert type="error" showIcon message="Приход относится к другому клиенту" />;
 
   const columns: ColumnsType<ClientReceiptItem> = [
     { title: "Артикул", dataIndex: "part_article", key: "part_article" },
@@ -70,7 +71,7 @@ export function ClientReceiptDetailPage() {
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Space>
-        <Link to={`/clients/${backClientId}`}>← К карточке клиента</Link>
+        <Link to={`/clients/${clientId}`}>← К карточке клиента</Link>
       </Space>
       <Space align="center" wrap>
         <Typography.Title level={3} style={{ margin: 0 }}>

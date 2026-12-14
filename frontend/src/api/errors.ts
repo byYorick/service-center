@@ -11,9 +11,9 @@ type ApiErrorBody = {
 export function getApiErrorDetail(error: unknown, fallback = "Произошла ошибка"): string {
   if (axios.isAxiosError(error)) {
     const body = error.response?.data as ApiErrorBody | undefined;
-    if (body?.detail) {
-      return body.detail;
-    }
+    if (typeof body?.detail === "string" && body.detail.trim()) return body.detail;
+    if (!error.response) return "Не удалось связаться с сервером. Проверьте подключение.";
+    return fallback + " (HTTP " + error.response.status + ").";
   }
   if (error instanceof Error && error.message) {
     return error.message;
@@ -27,6 +27,10 @@ export function getApiFieldErrors(error: unknown): Record<string, string[]> {
   }
   const body = error.response?.data as ApiErrorBody | undefined;
   return body?.fields ?? {};
+}
+
+export function isApiConflict(error: unknown): boolean {
+  return axios.isAxiosError(error) && error.response?.status === 409;
 }
 
 export function isRequestRejected(error: unknown): boolean {

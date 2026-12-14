@@ -78,9 +78,18 @@ def check_no_outstanding_debt(
     """BR-17: запрет «выдан» при ненулевом долге, кроме права close_order_with_debt + флаг."""
     from apps.orders import selectors as order_selectors
 
-    debt = order_selectors.order_debt(order=order)
+    debt = context.get("preview_debt")
+    if debt is None:
+        debt = order_selectors.order_debt(order=order)
     allow_with_debt = bool(context.get("issued_with_debt"))
-    if debt <= 0:
+    if debt < 0:
+        raise BusinessRuleViolation(
+            "Сумма заказа меньше скидок или внесённых средств. Проверьте скидки и возвраты.",
+            code="negative_order_debt",
+            rule="BR-17",
+            status_code=409,
+        )
+    if debt == 0:
         if allow_with_debt and not user.has_perm("orders.close_order_with_debt"):
             raise BusinessRuleViolation(
                 "Выдача с долгом доступна только администратору",
@@ -124,6 +133,13 @@ def check_recorded_approval(order: RepairOrder, user: User, **context: object) -
     from apps.diagnostics.models import ApprovalDecision
 
     latest = order.approvals.first()
+    if latest and latest.amount != order.estimate:
+        raise BusinessRuleViolation(
+            "Сумма сметы изменилась. Передайте новую смету клиенту и запишите его решение.",
+            code="approval_quote_stale",
+            rule="BR-14",
+            status_code=409,
+        )
     if latest and latest.decision != ApprovalDecision.APPROVED:
         raise BusinessRuleViolation(
             "Зафиксируйте согласие клиента по актуальной смете.",

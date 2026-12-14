@@ -27,15 +27,23 @@ def record_approval(
 ) -> RepairApproval:
     order = lock_editable_order(order=order, user=user)
     if decision == ApprovalDecision.REQUESTED:
+        if amount is not None and amount != order.estimate:
+            order.estimate = amount
+            order.save(update_fields=["estimate", "updated_at"])
         return RepairApproval.objects.create(
             order=order,
             author=user,
             decision=decision,
             comment=comment,
-            amount=amount if amount is not None else order.estimate,
+            amount=order.estimate,
         )
     quote = order.approvals.first()
-    if quote is None or quote.pk != quote_id or quote.decision != ApprovalDecision.REQUESTED:
+    if (
+        quote is None
+        or quote.pk != quote_id
+        or quote.decision != ApprovalDecision.REQUESTED
+        or quote.amount != order.estimate
+    ):
         raise BusinessRuleViolation(
             "Решение можно записать для последней сметы, ожидающей ответа.",
             code="approval_quote_stale",

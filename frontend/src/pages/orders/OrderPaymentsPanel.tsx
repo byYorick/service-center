@@ -1,4 +1,4 @@
-import { Button, Card, Form, Input, Modal, Select, Space, Table, Typography } from "antd";
+import { Alert, Button, Card, Form, Input, Modal, Select, Space, Table, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
@@ -47,7 +47,9 @@ export function OrderPaymentsPanel({ order }: Props) {
 
   const readonly = Boolean(order.is_readonly);
   const showPayActions = canPayOrder(role, permissions);
-  const canPay = showPayActions && !readonly && isPositiveMoney(order.debt);
+  // Выданный с долгом заказ остаётся закрытым. Доплата проводится отдельно по кассе.
+  const canPay =
+    showPayActions && (!readonly || order.issued_with_debt) && isPositiveMoney(order.debt);
   const canRefund = showPayActions && !readonly && isPositiveMoney(order.paid);
 
   const columns: ColumnsType<OrderPayment> = [
@@ -94,7 +96,7 @@ export function OrderPaymentsPanel({ order }: Props) {
               <Button
                 type="primary"
                 size="small"
-                disabled={!canPay}
+                disabled={!canPay || !paymentsQuery.isSuccess || paymentsQuery.isFetching}
                 onClick={() => {
                   payForm.setFieldsValue({
                     amount: order.debt,
@@ -109,7 +111,7 @@ export function OrderPaymentsPanel({ order }: Props) {
               </Button>
               <Button
                 size="small"
-                disabled={!canRefund}
+                disabled={!canRefund || !paymentsQuery.isSuccess || paymentsQuery.isFetching}
                 onClick={() => {
                   refundForm.setFieldsValue({
                     amount: order.paid,
@@ -125,6 +127,9 @@ export function OrderPaymentsPanel({ order }: Props) {
           ) : null
         }
       >
+        {paymentsQuery.isError && (
+          <Alert type="error" message="Не удалось загрузить журнал оплат" />
+        )}
         <Table<OrderPayment>
           scroll={{ x: "max-content" }}
           size="small"
@@ -158,11 +163,12 @@ export function OrderPaymentsPanel({ order }: Props) {
         </Typography.Paragraph>
         <Form<PayFormValues>
           form={payForm}
+          name="orderPayment"
           layout="vertical"
           onFinish={async (values) => {
             try {
               await payOrder.mutateAsync({
-                amount: values.amount,
+                amount: values.amount.trim().replace(",", "."),
                 method: values.method,
                 kind: values.kind,
                 comment: values.comment ?? "",
@@ -183,7 +189,7 @@ export function OrderPaymentsPanel({ order }: Props) {
             label="Сумма"
             rules={[{ required: true, message: "Укажите сумму" }]}
           >
-            <Input placeholder="0.00" />
+            <Input inputMode="decimal" placeholder="0.00" />
           </Form.Item>
           <Form.Item
             name="method"
@@ -193,7 +199,7 @@ export function OrderPaymentsPanel({ order }: Props) {
             <Select options={PAYMENT_METHOD_OPTIONS} />
           </Form.Item>
           <Form.Item name="kind" label="Вид" rules={[{ required: true, message: "Выберите вид" }]}>
-            <Select options={PAYMENT_KIND_OPTIONS} />
+            <Select disabled={readonly} options={PAYMENT_KIND_OPTIONS} />
           </Form.Item>
           <Form.Item name="comment" label="Комментарий">
             <Input.TextArea rows={2} />
@@ -220,11 +226,12 @@ export function OrderPaymentsPanel({ order }: Props) {
         </Typography.Paragraph>
         <Form<RefundFormValues>
           form={refundForm}
+          name="orderRefund"
           layout="vertical"
           onFinish={async (values) => {
             try {
               await refundOrder.mutateAsync({
-                amount: values.amount,
+                amount: values.amount.trim().replace(",", "."),
                 method: values.method,
                 reason: values.reason ?? "",
               });
@@ -244,7 +251,7 @@ export function OrderPaymentsPanel({ order }: Props) {
             label="Сумма"
             rules={[{ required: true, message: "Укажите сумму" }]}
           >
-            <Input placeholder="0.00" />
+            <Input inputMode="decimal" placeholder="0.00" />
           </Form.Item>
           <Form.Item
             name="method"

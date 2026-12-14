@@ -1,3 +1,4 @@
+import { routeId } from "@/shared/routeId";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import { Alert, Button, Card, Form, Input, Select, Space, Spin, Typography } from "antd";
 import { notification } from "@/shared/feedback";
@@ -32,8 +33,7 @@ const TABLE_COLUMNS = "minmax(200px, 2fr) 100px 120px 140px minmax(120px, 1fr) 4
 
 export function ClientReceiptCreatePage() {
   const { id } = useParams();
-  const clientId = Number(id);
-  const validId = Number.isFinite(clientId) && clientId > 0 ? clientId : undefined;
+  const validId = routeId(id);
   const navigate = useNavigate();
   const { role } = useAuth();
   const clientQuery = useClient(validId);

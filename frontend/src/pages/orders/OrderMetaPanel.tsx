@@ -7,6 +7,7 @@ import { getApiErrorDetail } from "@/api/errors";
 import { useAssignTechnician, useTechnicians, useUpdateOrder } from "@/api/hooks/useOrders";
 import type { OrderUrgency, RepairOrder } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
+import { formatMoney } from "@/shared/money";
 import { applyApiFieldErrors } from "@/shared/form";
 import { ORDER_URGENCY_LABELS, ORDER_URGENCY_OPTIONS } from "@/shared/labels";
 
@@ -18,12 +19,11 @@ type MetaFormValues = {
   promised_at?: string | null;
   discount: string;
   estimate?: string | null;
-  warranty_days: number;
 };
 
 export function OrderMetaPanel({ order }: { order: RepairOrder }) {
-  const readonly = Boolean(order.is_readonly);
-  const { role } = useAuth();
+  const { role, hasPermission } = useAuth();
+  const readonly = Boolean(order.is_readonly) || !hasPermission("orders.change_repairorder");
 
   const canAssignTechnician = role === "admin" || role === "receptionist";
 
@@ -97,6 +97,9 @@ export function OrderMetaPanel({ order }: { order: RepairOrder }) {
 
         <Descriptions.Item label="Комплектность">{order.completeness || "—"}</Descriptions.Item>
         <Descriptions.Item label="Внешний вид">{order.appearance || "—"}</Descriptions.Item>
+        <Descriptions.Item label="Оценка">
+          {order.estimate == null ? "—" : formatMoney(order.estimate)}
+        </Descriptions.Item>
         <Descriptions.Item label="Диагноз" span={2}>
           {order.diagnosis || "—"}
         </Descriptions.Item>
@@ -105,6 +108,8 @@ export function OrderMetaPanel({ order }: { order: RepairOrder }) {
       {!readonly && editing ? (
         <Form<MetaFormValues>
           form={metaForm}
+          name="orderMeta"
+          clearOnDestroy
           layout="vertical"
           style={{ marginTop: 16 }}
           key={order.id}
@@ -118,21 +123,21 @@ export function OrderMetaPanel({ order }: { order: RepairOrder }) {
               : undefined,
             discount: order.discount,
             estimate: order.estimate ?? undefined,
-            warranty_days: order.warranty_days,
           }}
           onFinish={async (values) => {
             try {
-              await updateOrder.mutateAsync({
-                id: order.id,
-                diagnosis: values.diagnosis,
-                completeness: values.completeness,
-                appearance: values.appearance,
-                urgency: values.urgency,
-                promised_at: values.promised_at ? dayjs(values.promised_at).toISOString() : null,
-                discount: values.discount,
-                estimate: values.estimate || null,
-                warranty_days: values.warranty_days,
-              });
+              // Соседние разделы могут обновить заказ, пока открыта эта форма.
+              const changes = metaForm.getFieldsValue({ filter: (field) => field.touched });
+              if ("promised_at" in changes)
+                changes.promised_at = values.promised_at
+                  ? dayjs(values.promised_at).toISOString()
+                  : null;
+              if ("discount" in changes)
+                changes.discount = values.discount.trim().replace(",", ".");
+              if ("estimate" in changes)
+                changes.estimate = values.estimate?.trim().replace(",", ".") || null;
+              if (Object.keys(changes).length)
+                await updateOrder.mutateAsync({ id: order.id, ...changes });
               setEditing(false);
               notification.success({ message: "Заказ сохранён" });
             } catch (error) {

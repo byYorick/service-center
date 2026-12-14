@@ -1,3 +1,4 @@
+import { routeId } from "@/shared/routeId";
 import { useState, useRef, useEffect } from "react";
 import { OrderRoute } from "./OrderRoute";
 import { OrderStage, EstimatePanel } from "./OrderStage";
@@ -66,8 +67,7 @@ function TotalsPanel({ order, canViewCost }: { order: RepairOrder; canViewCost: 
 
 export function OrderDetailPage() {
   const { id } = useParams();
-  const orderId = id ? Number.parseInt(id, 10) : undefined;
-  const validId = Number.isFinite(orderId) ? orderId : undefined;
+  const validId = routeId(id);
 
   const orderQuery = useOrder(validId);
   const order = orderQuery.data;

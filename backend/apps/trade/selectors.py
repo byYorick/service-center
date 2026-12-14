@@ -13,6 +13,8 @@ from apps.trade.models import (
     PurchaseStatus,
     Sale,
     SaleItem,
+    SaleReturn,
+    SaleReturnItem,
     Supplier,
     Teardown,
 )
@@ -112,11 +114,7 @@ def pending_for_order(*, order: RepairOrder) -> QuerySet[PurchaseItem]:
 
 def sale_items_total(*, sale: Sale) -> Decimal:
     """Σ(quantity × price) по позициям продажи."""
-    return sale_items_gross(sale=sale).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
 
-
-def sale_items_gross(*, sale: Sale) -> Decimal:
-    """Стоимость позиций до округления, для пропорционального возврата."""
     line = ExpressionWrapper(F("quantity") * F("price"), output_field=_MONEY)
     total = (
         SaleItem.objects.filter(sale=sale)
@@ -125,6 +123,30 @@ def sale_items_gross(*, sale: Sale) -> Decimal:
     )
     amount = total if isinstance(total, Decimal) else Decimal(str(total))
     return amount.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+
+
+def cumulative_refund(*, gross: Decimal, discount: Decimal, returned: Decimal) -> Decimal:
+    """BR-36. Общая сумма возвратов по продаже с учётом скидки до копейки."""
+    if not gross:
+        return Decimal("0.00")
+    return ((gross - discount) * returned / gross).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+
+
+def sale_return_amount(*, sale_return: SaleReturn) -> Decimal:
+    # Документы создаются последовательно под блокировкой продажи. Поздние возвраты
+    # не должны менять сумму ранее напечатанной накладной.
+    sale = sale_return.sale
+    line = F("quantity") * F("sale_item__price")
+    amounts = SaleReturnItem.objects.filter(
+        sale_return__sale=sale, sale_return_id__lte=sale_return.pk
+    ).aggregate(
+        before=Sum(line, filter=Q(sale_return_id__lt=sale_return.pk), default=_ZERO),
+        through=Sum(line, default=_ZERO),
+    )
+    gross = sale_items_total(sale=sale)
+    return cumulative_refund(
+        gross=gross, discount=sale.discount, returned=amounts["through"]
+    ) - cumulative_refund(gross=gross, discount=sale.discount, returned=amounts["before"])
 
 
 def sale_cost_total(*, sale: Sale) -> Decimal:
