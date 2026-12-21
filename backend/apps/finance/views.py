@@ -4,7 +4,6 @@ from datetime import datetime, time
 from uuid import uuid4
 
 import django_filters
-from django.db.models import QuerySet
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
@@ -14,6 +13,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.common.dates import parse_query_boundary
+from apps.common.filters import CreatedAtRangeFilter
 from apps.common.idempotency import replayable
 from apps.finance.models import CashTransaction
 from apps.finance.permissions import CanManualCash, CanReverseCash, CanViewCash
@@ -28,40 +28,16 @@ from apps.finance.serializers import (
 from apps.finance.services import cash as cash_service
 
 
-class CashTransactionFilter(django_filters.FilterSet):
+class CashTransactionFilter(CreatedAtRangeFilter):
     id = django_filters.NumberFilter()
     kind = django_filters.CharFilter()
     method = django_filters.CharFilter()
     direction = django_filters.CharFilter()
-    date_from = django_filters.CharFilter(method="filter_date_from")
-    date_to = django_filters.CharFilter(method="filter_date_to")
     document_ref = django_filters.CharFilter(lookup_expr="icontains")
 
     class Meta:
         model = CashTransaction
         fields = ("id", "kind", "method", "direction", "date_from", "date_to", "document_ref")
-
-    def filter_date_from(
-        self,
-        queryset: QuerySet[CashTransaction],
-        name: str,  # noqa: ARG002
-        value: str,
-    ) -> QuerySet[CashTransaction]:
-        boundary = parse_query_boundary(value, field="date_from")
-        if boundary is None:
-            return queryset
-        return queryset.filter(created_at__gte=boundary)
-
-    def filter_date_to(
-        self,
-        queryset: QuerySet[CashTransaction],
-        name: str,  # noqa: ARG002
-        value: str,
-    ) -> QuerySet[CashTransaction]:
-        boundary = parse_query_boundary(value, field="date_to", end_of_day=True)
-        if boundary is None:
-            return queryset
-        return queryset.filter(created_at__lte=boundary)
 
 
 def period_from_query(request: Request) -> cash_service.CashPeriod:

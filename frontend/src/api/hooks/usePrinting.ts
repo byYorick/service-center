@@ -3,8 +3,6 @@ import { apiClient } from "../client";
 import { keys } from "../keys";
 import { toSearchParams, type ListQueryParams } from "../listParams";
 import type {
-  LabelPrintBatchResult,
-  LabelPrintBatchWrite,
   LabelPrintWrite,
   LabelTemplate,
   PaginatedPrintJobList,
@@ -29,19 +27,6 @@ export function usePrintLabel() {
   return useMutation({
     mutationFn: async (payload: LabelPrintWrite) => {
       const { data } = await apiClient.post<PrintJob>("/labels/print/", payload);
-      return data;
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.printing.jobsAll });
-    },
-  });
-}
-
-export function usePrintLabelBatch() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (payload: LabelPrintBatchWrite) => {
-      const { data } = await apiClient.post<LabelPrintBatchResult>("/labels/print-batch/", payload);
       return data;
     },
     onSuccess: async () => {

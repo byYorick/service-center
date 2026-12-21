@@ -3738,10 +3738,7 @@ export interface components {
             address?: string;
             /** Условия хранения оборудования */
             storage_terms?: string;
-            /**
-             * Срок гарантии по умолчанию, дней
-             * Format: int64
-             */
+            /** Срок гарантии по умолчанию, дней */
             default_warranty_days?: number;
             /** Обязательства при выдаче подмены */
             loaner_obligations_text?: string;
@@ -4252,7 +4249,6 @@ export interface components {
         Kit: {
             readonly id: number;
             code: string;
-            /** Format: int64 */
             version: number;
             name: string;
             board?: number | null;
@@ -4841,7 +4837,6 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
-            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -6228,6 +6223,8 @@ export interface components {
             warranty_days?: number;
         };
         PatchedSaleUpdate: {
+            /** Format: date-time */
+            expected_updated_at?: string;
             client?: number | null;
             /** Format: date */
             date?: string;
@@ -6265,7 +6262,6 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
-            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -7005,6 +7001,11 @@ export interface components {
          * @enum {string}
          */
         RoleEnum: "admin" | "receptionist" | "technician" | "storekeeper";
+        SaleAllocation: {
+            lot: number;
+            /** Format: decimal */
+            quantity: string;
+        };
         SaleCreate: {
             client?: number | null;
             /** Format: date */
@@ -7050,7 +7051,15 @@ export interface components {
             readonly items_count: number;
             readonly comment: string;
             readonly items: components["schemas"]["SaleItem"][];
-            readonly payments: unknown[];
+            readonly payments: components["schemas"]["Payment"][];
+            readonly items_total: string;
+            readonly paid: string;
+            readonly refunded: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
             readonly returns: components["schemas"]["SaleReturnBrief"][];
         };
         SaleItem: {
@@ -7070,7 +7079,13 @@ export interface components {
             readonly line_cost: string | null;
             readonly line_margin: string | null;
         };
+        SaleItemAddResult: components["schemas"]["SaleItem"] | components["schemas"]["SaleItemBatch"];
+        SaleItemBatch: {
+            readonly count: number;
+            readonly results: components["schemas"]["SaleItem"][];
+        };
         SaleItemWrite: {
+            allocations?: components["schemas"]["SaleAllocation"][];
             lot?: number | null;
             part?: number | null;
             /** Format: decimal */
@@ -7111,6 +7126,8 @@ export interface components {
             readonly items_count: number;
         };
         SalePost: {
+            /** Format: date-time */
+            expected_updated_at?: string;
             method: components["schemas"]["MethodEnum"];
         };
         SaleReturnBrief: {
@@ -7463,7 +7480,6 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
-            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -13567,7 +13583,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SaleItem"];
+                    "application/json": components["schemas"]["SaleItemAddResult"];
                 };
             };
         };

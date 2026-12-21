@@ -34,7 +34,7 @@ import type {
   PaymentMethod,
 } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
-import { DataTable, useDataTableParams } from "@/components/DataTable";
+import { DateRangeFilter, DataTable, useDataTableParams } from "@/components/DataTable";
 import { applyApiFieldErrors } from "@/shared/form";
 import {
   CASH_DIRECTION_LABELS,
@@ -263,22 +263,7 @@ export function CashPage() {
               options={CASH_DIRECTION_OPTIONS}
               onChange={(v) => setFilter("direction", v ?? null)}
             />
-            <Input
-              type="date"
-              style={{ width: 160 }}
-              value={params.filters.date_from ?? ""}
-              onChange={(e) => setFilter("date_from", e.target.value || null)}
-              aria-label="Дата с"
-              title="Дата с"
-            />
-            <Input
-              type="date"
-              style={{ width: 160 }}
-              value={params.filters.date_to ?? ""}
-              onChange={(e) => setFilter("date_to", e.target.value || null)}
-              aria-label="Дата по"
-              title="Дата по"
-            />
+            <DateRangeFilter filters={params.filters} setFilter={setFilter} />
           </Space>
         }
       />

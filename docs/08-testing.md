@@ -5,7 +5,7 @@
 `pytest`, `pytest-django`, `factory-boy` для данных, `pytest-cov` для покрытия.
 Фикстуры общего назначения — в `backend/tests/conftest.py`, фабрики — в `backend/tests/factories/`.
 
-Запуск: `make test`. Отдельный слой: `make test ARGS="-k warehouse"`.
+Запуск: `make test`. Выборка по имени теста: `make test ARGS="-k warehouse"`.
 Для проверки блокировок PostgreSQL задайте `TEST_DATABASE_URL`, указывающий на отдельный
 экземпляр для тестов. Django создаёт тестовую базу с префиксом `test_`. Тесты, требующие
 блокировок строк, пропускаются на SQLite.
@@ -69,17 +69,31 @@ def test_br02_cannot_write_off_more_than_stock():
 
 ## Фронтенд
 
-Юнит-тесты фронтенда не обязательны, кроме двух мест, где ошибка молчаливая и дорогая:
-арифметика денег в `frontend/src/shared/money.ts` и разбор кода в `ScannerListener`.
-Текущий CI проверяет деньги через `node tests/money-smoke.mjs` из каталога
-`frontend`, а сканирование проверяется в Chromium в складском сценарии.
+Проверяйте форматирование денег командой `cd frontend && node tests/money-smoke.mjs`.
+Для полного набора сценариев Chromium нужна отдельная тестовая база `sc_browser_ci`.
+Задайте `POSTGRES_DB=sc_browser_ci` в окружении тестового проекта до создания базы.
+Скрипт подготовки создаёт тестовых сотрудников, клиента, аппарат и складской остаток.
+Используйте чистую базу для каждого полного прогона. Сервер и браузер должны обращаться
+к одной тестовой установке на localhost. Из корня проекта после запуска тестового Compose
+и применения миграций выполните команды ниже.
+
+```bash
+export POSTGRES_DB=sc_browser_ci
+export BROWSER_FIXTURE="$(mktemp)"
+export CHROMIUM_EXECUTABLE="$(command -v chromium || command -v google-chrome)"
+export BROWSER_BASE_URL=http://localhost
+docker compose exec -T api python manage.py shell --verbosity 0 < scripts/browser_fixture.py > "$BROWSER_FIXTURE"
+npm run test:browser --prefix frontend
+```
+
+Точный порядок проверки импорта, пилотных ремонтов и восстановления описан
+в [CI](../.github/workflows/ci.yml). Проверку оборудования на площадке проводите
+по [плану пилота](../plans/24-pilot.md).
 
 ## Критерий готовности
 
-Слой считается протестированным, когда все правила, упомянутые в его плане, имеют тесты,
-`make test` проходит без ошибок, и покрытие `apps/*/services/` и `apps/*/selectors/`
-не ниже 85 процентов (измеряется отдельно от всего `apps/`, если в CI задан общий
-`--cov=apps` — порог 85% относится именно к services+selectors).
+Проверьте `make lint`, `make test`, `make api-types` и `npm run build --prefix frontend`.
+В CI действуют два порога покрытия по 85 % для всего `apps` и отдельно для сервисов и селекторов.
 
 Data-миграции, меняющие данные (AR-22), покрываются тестом идемпотентности вида
 `test_migration_<name>_idempotent`.

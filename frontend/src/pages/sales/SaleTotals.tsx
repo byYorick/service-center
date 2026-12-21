@@ -26,7 +26,7 @@ export function SaleTotals({
           </Descriptions.Item>
         ) : null}
         <Descriptions.Item label="Скидка">{formatMoney(sale.discount)}</Descriptions.Item>
-        <Descriptions.Item label="К оплате">
+        <Descriptions.Item label={sale.status === "draft" ? "К оплате" : "Сумма продажи"}>
           <Typography.Text strong style={{ fontSize: 18 }}>
             {formatMoney(sale.total)}
           </Typography.Text>
@@ -41,10 +41,12 @@ export function SaleTotals({
             </Descriptions.Item>
           </>
         ) : null}
-        {sale.paid != null ? (
-          <Descriptions.Item label="Оплачено">{formatMoney(sale.paid)}</Descriptions.Item>
+        {sale.status !== "draft" ? (
+          <Descriptions.Item label="Оплачено за вычетом возвратов">
+            {formatMoney(sale.paid)}
+          </Descriptions.Item>
         ) : null}
-        {sale.refunded != null ? (
+        {sale.returns.length > 0 ? (
           <Descriptions.Item label="Возвращено">{formatMoney(sale.refunded)}</Descriptions.Item>
         ) : null}
       </Descriptions>

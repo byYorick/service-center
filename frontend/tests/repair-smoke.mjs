@@ -35,8 +35,27 @@ try {
   const openOrder = await acceptDevice();
   const orderPath = `/orders/${openOrder.id}`;
   await expectPdf("Квитанция", "acceptance_receipt", openOrder.id);
-  await post(orderPath + "/transition/", { to_status: "in_repair" }, 200);
-  await post(orderPath + "/works/", { work_type: fixture.work, quantity: "1" }, 201);
+  await page.getByRole("button", { name: "Начать диагностику", exact: true }).click();
+  await confirmStatus("diagnostics");
+  await page.getByRole("button", { name: "На согласование", exact: true }).click();
+  await confirmStatus("approval");
+  await page.getByRole("button", { name: "Начать ремонт", exact: true }).click();
+  await confirmStatus("in_repair");
+  await page.getByRole("button", { name: "Добавить работу", exact: true }).click();
+  const works = page.getByRole("dialog", { name: "Добавить работы" });
+  await works.getByLabel("Вид работ", { exact: true }).click();
+  await page
+    .locator(
+      ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content",
+    )
+    .first()
+    .click();
+  await works.getByLabel("Цена, ₽").fill("100,00");
+  await Promise.all([
+    responseFor(orderPath + "/works/", "POST", 201),
+    works.getByRole("button", { name: "Добавить", exact: true }).click(),
+  ]);
+  await works.waitFor({ state: "hidden" });
   await post(orderPath + "/parts/", { lot: fixture.lot, quantity: "1", price: "50.00" }, 201);
   await post(orderPath + "/transition/", { to_status: "quality_check" }, 200);
   const templates = await page.request.get(origin + api + "/quality/templates/", { headers });
@@ -61,14 +80,53 @@ try {
   assert.deepEqual(errors, []);
   console.log("Браузерный сценарий прошёл от приёмки до выдачи с одним платежом при повторе.");
 
+  async function confirmStatus(status) {
+    const [response] = await Promise.all([
+      responseFor(orderPath + "/transition/", "POST", 200),
+      page.getByRole("button", { name: "Выполнить", exact: true }).click(),
+    ]);
+    assert.equal((await response.json()).status, status);
+    await page.locator(".route-" + status + ' [aria-current="step"]').waitFor();
+  }
+
   async function acceptDevice() {
     await page.goto(origin + "/orders/intake");
     await chooseOption("Поиск по имени или телефону", fixture.client, fixture.client);
     await chooseOption("Оборудование", fixture.device);
-    const accepted = responseFor("/orders/", "POST");
-    await page.getByRole("button", { name: "Принять", exact: true }).click();
+    await page.getByLabel("Неисправность со слов клиента").fill("Нет питания");
+    await page.getByLabel("Предварительная оценка").fill("150,00");
+    assert.equal(await page.getByText("Выберите клиента", { exact: true }).count(), 0);
+    // Сервер сохранил заказ, но браузер потерял оба ответа. Повтор с клавиатуры.
+    const keys = [];
+    let firstId;
+    const routePath = `**${api}/orders/`;
+    await page.route(routePath, async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      keys.push(route.request().headers()["idempotency-key"]);
+      if (keys.length > 2) return route.continue();
+      if (keys.length === 1) {
+        const saved = await route.fetch();
+        assert.equal(saved.status(), 201);
+        firstId = (await saved.json()).items[0].id;
+      }
+      await route.fulfill({ status: 503, body: "temporary gateway interruption" });
+    });
+    const accept = page.getByRole("button", { name: "Принять", exact: true });
+    await accept.click();
+    await page.getByText(/Не удалось принять оборудование/).waitFor();
+    assert.equal(
+      await page.getByLabel("Неисправность со слов клиента").inputValue(),
+      "Нет питания",
+    );
+    const accepted = responseFor("/orders/", "POST", 201);
+    await accept.press("Enter");
     const response = await accepted;
+    assert.ok(keys[0]);
+    assert.deepEqual(keys, [keys[0], keys[0], keys[0]]);
+    assert.equal((await response.json()).items[0].id, firstId);
+    await page.unroute(routePath);
     assert.equal(response.status(), 201, await response.text());
+    assert.equal(response.request().postDataJSON().estimate, "150.00");
     const order = (await response.json()).items[0];
     await page.waitForURL(origin + `/orders/${order.id}`);
     return order;
@@ -110,10 +168,15 @@ try {
       await route.fulfill({ status: 503, body: "temporary gateway interruption" });
     });
 
-    const paid = responseFor(path, "POST", 201);
     await page.getByRole("button", { name: "Принять оплату", exact: true }).click();
     const modal = page.getByRole("dialog", { name: "Принять оплату" });
-    await modal.getByLabel("Сумма", { exact: true }).fill("150.00");
+    const amount = modal.getByLabel("Сумма", { exact: true });
+    await amount.fill("151,00");
+    await modal.getByRole("button", { name: "Принять", exact: true }).click();
+    await modal.getByText(/К оплате не больше/).waitFor();
+    assert.equal(keys.length, 0);
+    await amount.fill("150,00");
+    const paid = responseFor(path, "POST", 201);
     await modal.getByRole("button", { name: "Принять", exact: true }).click();
     await paid;
     assert.equal(keys.length, 2);

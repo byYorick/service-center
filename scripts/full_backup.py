@@ -53,22 +53,9 @@ def create_backup(directory: Path) -> Path:
         Path(dump.strip()).rename(stage / DUMP)
         with (stage / MEDIA).open("wb") as archive:
             subprocess.run(
-                [
-                    *COMPOSE,
-                    "run",
-                    "--rm",
-                    "--no-deps",
-                    "-T",
-                    "--entrypoint",
-                    "tar",
-                    "api",
-                    "-cf",
-                    "-",
-                    "-C",
-                    "/app/media",
-                    ".",
-                ],
+                [*COMPOSE, "cp", "api:/app/media/.", "-"],
                 stdout=archive,
+                stderr=subprocess.PIPE,
                 check=True,
             )
         with tarfile.open(stage / MEDIA, mode="r:") as archive:

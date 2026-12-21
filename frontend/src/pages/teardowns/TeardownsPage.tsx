@@ -5,7 +5,7 @@ import dayjs from "dayjs";
 import { Link, useNavigate } from "react-router-dom";
 import { useTeardowns, type TeardownListItem, type TeardownStatus } from "@/api/hooks/useTeardowns";
 import { useAuth } from "@/auth/useAuth";
-import { DataTable, useDataTableParams } from "@/components/DataTable";
+import { DateRangeFilter, DataTable, useDataTableParams } from "@/components/DataTable";
 import { RoleGate } from "@/components/RoleGate";
 import { formatMoney } from "@/shared/money";
 import { PERM_VIEW_COST } from "@/shared/permissions";
@@ -148,22 +148,7 @@ export function TeardownsPage() {
               options={TEARDOWN_STATUS_OPTIONS}
               onChange={(v) => setFilter("status", v ?? null)}
             />
-            <Input
-              type="date"
-              style={{ width: 160 }}
-              value={params.filters.date_from ?? ""}
-              onChange={(e) => setFilter("date_from", e.target.value || null)}
-              aria-label="Дата с"
-              title="Дата с"
-            />
-            <Input
-              type="date"
-              style={{ width: 160 }}
-              value={params.filters.date_to ?? ""}
-              onChange={(e) => setFilter("date_to", e.target.value || null)}
-              aria-label="Дата по"
-              title="Дата по"
-            />
+            <DateRangeFilter filters={params.filters} setFilter={setFilter} />
           </Space>
         }
       />

@@ -118,20 +118,24 @@ export function OrderWorksPanel({ order }: { order: RepairOrder }) {
                 setWorkOpen(true);
               }}
             >
-              Добавить
+              Добавить работу
             </Button>
           )
         }
       >
-        <Table<OrderWork>
-          size="small"
-          scroll={{ x: "max-content" }}
-          rowKey="id"
-          columns={workColumns}
-          dataSource={order.works}
-          pagination={false}
-          locale={{ emptyText: "Работы не добавлены" }}
-        />
+        {order.works.length === 0 ? (
+          <span className="repair-empty">Работы пока не добавлены</span>
+        ) : (
+          <Table<OrderWork>
+            size="small"
+            scroll={{ x: "max-content" }}
+            rowKey="id"
+            columns={workColumns}
+            dataSource={order.works}
+            pagination={false}
+            locale={{ emptyText: "Работы не добавлены" }}
+          />
+        )}
       </Card>
       <Modal
         title="Добавить работы"
@@ -156,9 +160,9 @@ export function OrderWorksPanel({ order }: { order: RepairOrder }) {
               .filter((row) => row.work_type != null && row.quantity)
               .map((row) => ({
                 work_type: row.work_type!,
-                quantity: String(row.quantity),
-                price: row.price || undefined,
-                discount: row.discount || "0.00",
+                quantity: String(row.quantity).trim().replace(",", "."),
+                price: row.price?.trim().replace(",", ".") || undefined,
+                discount: row.discount?.trim().replace(",", ".") || "0.00",
                 duration_minutes: row.duration_minutes,
               }));
             if (items.length === 0) {
@@ -184,33 +188,10 @@ export function OrderWorksPanel({ order }: { order: RepairOrder }) {
           <Form.List name="items">
             {(fields, { add, remove }) => (
               <Space direction="vertical" size="small" style={{ width: "100%" }}>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "minmax(150px, 2fr) 70px 95px 95px 80px 36px",
-                    gap: 8,
-                    color: "rgba(0,0,0,0.45)",
-                    fontSize: 12,
-                  }}
-                >
-                  <span>Вид работ</span>
-                  <span>Кол-во</span>
-                  <span>Цена</span>
-                  <span>Скидка</span>
-                  <span>Минуты</span>
-                  <span />
-                </div>
                 {fields.map((field) => (
-                  <div
-                    key={field.key}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: "minmax(150px, 2fr) 70px 95px 95px 80px 36px",
-                      gap: 8,
-                      alignItems: "start",
-                    }}
-                  >
+                  <div key={field.key} className="repair-line work-line">
                     <Form.Item
+                      label="Вид работ"
                       name={[field.name, "work_type"]}
                       rules={[{ required: true, message: "Выберите" }]}
                       style={{ marginBottom: 0 }}
@@ -233,19 +214,32 @@ export function OrderWorksPanel({ order }: { order: RepairOrder }) {
                       />
                     </Form.Item>
                     <Form.Item
+                      label="Кол-во"
                       name={[field.name, "quantity"]}
                       rules={[{ required: true, message: "Кол-во" }]}
                       style={{ marginBottom: 0 }}
                     >
-                      <Input />
+                      <Input inputMode="decimal" />
                     </Form.Item>
-                    <Form.Item name={[field.name, "price"]} style={{ marginBottom: 0 }}>
-                      <Input placeholder="из вида" />
+                    <Form.Item
+                      label="Цена, ₽"
+                      name={[field.name, "price"]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <Input inputMode="decimal" placeholder="По прайсу" />
                     </Form.Item>
-                    <Form.Item name={[field.name, "discount"]} style={{ marginBottom: 0 }}>
-                      <Input placeholder="0.00" />
+                    <Form.Item
+                      label="Скидка, ₽"
+                      name={[field.name, "discount"]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <Input inputMode="decimal" placeholder="0.00" />
                     </Form.Item>
-                    <Form.Item name={[field.name, "duration_minutes"]} style={{ marginBottom: 0 }}>
+                    <Form.Item
+                      label="Минуты"
+                      name={[field.name, "duration_minutes"]}
+                      style={{ marginBottom: 0 }}
+                    >
                       <InputNumber
                         aria-label="Затраченное время, мин"
                         min={0}

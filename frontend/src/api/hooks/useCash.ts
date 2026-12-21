@@ -1,3 +1,4 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import { keys } from "../keys";
@@ -28,10 +29,11 @@ export function useCashTransactions(params?: ListQueryParams) {
 }
 
 export function useCreateCashManual() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: CashManualWrite) => {
-      const { data } = await apiClient.post<CashTransaction>("/cash/manual/", payload);
+      const { data } = await post<CashTransaction>("/cash/manual/", payload);
       return data;
     },
     onSuccess: async () => {
@@ -41,10 +43,11 @@ export function useCreateCashManual() {
 }
 
 export function useReverseCash() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...payload }: CashReverseWrite & { id: number }) => {
-      const { data } = await apiClient.post<CashTransaction>(`/cash/${id}/reverse/`, payload);
+      const { data } = await post<CashTransaction>(`/cash/${id}/reverse/`, payload);
       return data;
     },
     onSuccess: async () => {

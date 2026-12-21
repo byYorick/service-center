@@ -8,8 +8,6 @@ import type {
   ClientStockTransferResult,
   PaginatedClientStockMovementList,
   PaginatedClientStockRowList,
-  ReceiveRemovedWrite,
-  RemovedLot,
   TakeForRepairWrite,
 } from "../types";
 
@@ -74,22 +72,6 @@ export function useReturnClientStock(clientId: number) {
     mutationFn: async (payload: ClientStockReturnWrite) => {
       const { data } = await apiClient.post<ClientStockTransferResult>(
         `/clients/${clientId}/stock/return/`,
-        payload,
-      );
-      return data;
-    },
-    onSuccess: async () => {
-      await invalidateClientStock(queryClient, clientId);
-    },
-  });
-}
-
-export function useReceiveRemovedPart(clientId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (payload: ReceiveRemovedWrite) => {
-      const { data } = await apiClient.post<RemovedLot>(
-        `/clients/${clientId}/stock/receive-removed/`,
         payload,
       );
       return data;

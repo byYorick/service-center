@@ -445,8 +445,8 @@ class LoanerRepairWorkWriteSerializer(serializers.Serializer):
 
 
 def order_money_block(*, order: RepairOrder) -> dict[str, str]:
-    money = order_selectors.order_money(order=order)
     totals = order_selectors.order_totals(order=order)
+    money = order_selectors.order_money(order=order, totals=totals)
     return {
         "loaner_total": _money(totals.loaner_total),
         "total": _money(totals.total),

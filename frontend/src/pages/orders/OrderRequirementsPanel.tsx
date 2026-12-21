@@ -366,73 +366,79 @@ export function OrderRequirementsPanel({ order }: { order: RepairOrder }) {
           message={getApiErrorDetail(query.error, "Не удалось загрузить потребности")}
         />
       )}
-      <Table<Requirement>
-        rowKey="id"
-        size="small"
-        loading={query.isLoading}
-        dataSource={query.data}
-        pagination={false}
-        scroll={{ x: 780 }}
-        locale={{ emptyText: "Потребностей нет" }}
-        columns={[
-          {
-            title: "Номенклатура",
-            render: (_, need) => (
-              <Space direction="vertical" size={0}>
-                <Typography.Text>
-                  {need.part_article} · {need.part_name}
-                </Typography.Text>
-                {need.comment && <Typography.Text type="secondary">{need.comment}</Typography.Text>}
-                {need.cancelled_at && <Tag>Отменена</Tag>}
-              </Space>
-            ),
-          },
-          { title: "Требуется", render: (_, need) => formatQuantity(need.quantity) },
-          { title: "Не обеспечено", render: (_, need) => formatQuantity(need.outstanding) },
-          {
-            title: "Распределение",
-            render: (_, need) => (need.reservations.length ? renderReservations(need) : "—"),
-          },
-          {
-            title: "",
-            render: (_, need) =>
-              !need.cancelled_at && (
-                <Space wrap>
-                  {canReserve && positive(need.outstanding) && (
-                    <>
-                      <Button
-                        size="small"
-                        onClick={() => setReserving({ requirement: need, quick: false })}
-                      >
-                        Резерв
-                      </Button>
-                      <Button
-                        size="small"
-                        onClick={() => setReserving({ requirement: need, quick: true })}
-                      >
-                        Списать сразу
-                      </Button>
-                    </>
+      {query.isSuccess && query.data.length === 0 ? (
+        <span className="repair-empty">Потребностей в запчастях пока нет</span>
+      ) : (
+        <Table<Requirement>
+          rowKey="id"
+          size="small"
+          loading={query.isLoading}
+          dataSource={query.data}
+          pagination={false}
+          scroll={{ x: 780 }}
+          locale={{ emptyText: "Потребностей нет" }}
+          columns={[
+            {
+              title: "Номенклатура",
+              render: (_, need) => (
+                <Space direction="vertical" size={0}>
+                  <Typography.Text>
+                    {need.part_article} · {need.part_name}
+                  </Typography.Text>
+                  {need.comment && (
+                    <Typography.Text type="secondary">{need.comment}</Typography.Text>
                   )}
-                  {canEdit && !need.reservations.some((row) => positive(row.issued)) && (
-                    <Popconfirm
-                      title="Отменить потребность и освободить остаток резерва?"
-                      okText="Подтвердить"
-                      cancelText="Назад"
-                      onConfirm={() =>
-                        save({ action: "cancel", requirement: need.id }, () => undefined)
-                      }
-                    >
-                      <Button size="small" type="link">
-                        Отменить потребность
-                      </Button>
-                    </Popconfirm>
-                  )}
+                  {need.cancelled_at && <Tag>Отменена</Tag>}
                 </Space>
               ),
-          },
-        ]}
-      />
+            },
+            { title: "Требуется", render: (_, need) => formatQuantity(need.quantity) },
+            { title: "Не обеспечено", render: (_, need) => formatQuantity(need.outstanding) },
+            {
+              title: "Распределение",
+              render: (_, need) => (need.reservations.length ? renderReservations(need) : "—"),
+            },
+            {
+              title: "",
+              render: (_, need) =>
+                !need.cancelled_at && (
+                  <Space wrap>
+                    {canReserve && positive(need.outstanding) && (
+                      <>
+                        <Button
+                          size="small"
+                          onClick={() => setReserving({ requirement: need, quick: false })}
+                        >
+                          Резерв
+                        </Button>
+                        <Button
+                          size="small"
+                          onClick={() => setReserving({ requirement: need, quick: true })}
+                        >
+                          Списать сразу
+                        </Button>
+                      </>
+                    )}
+                    {canEdit && !need.reservations.some((row) => positive(row.issued)) && (
+                      <Popconfirm
+                        title="Отменить потребность и освободить остаток резерва?"
+                        okText="Подтвердить"
+                        cancelText="Назад"
+                        onConfirm={() =>
+                          save({ action: "cancel", requirement: need.id }, () => undefined)
+                        }
+                      >
+                        <Button size="small" type="link">
+                          Отменить потребность
+                        </Button>
+                      </Popconfirm>
+                    )}
+                  </Space>
+                ),
+            },
+          ]}
+        />
+      )}
       {creating && (
         <CreateRequirementForm
           onClose={() => setCreating(false)}

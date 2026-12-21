@@ -16,17 +16,6 @@ export function useParts(params?: ListQueryParams) {
   });
 }
 
-export function usePart(id: number | undefined) {
-  return useQuery({
-    queryKey: keys.parts.detail(id ?? 0),
-    enabled: Boolean(id),
-    queryFn: async (): Promise<Part> => {
-      const { data } = await apiClient.get<Part>(`/parts/${id}/`);
-      return data;
-    },
-  });
-}
-
 export function useCreatePart() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -47,9 +36,8 @@ export function useUpdatePart() {
       const { data } = await apiClient.patch<Part>(`/parts/${id}/`, payload);
       return data;
     },
-    onSuccess: async (_data, variables) => {
+    onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: keys.parts.all });
-      await queryClient.invalidateQueries({ queryKey: keys.parts.detail(variables.id) });
     },
   });
 }
@@ -60,9 +48,8 @@ export function useDeactivatePart() {
     mutationFn: async (id: number) => {
       await apiClient.delete(`/parts/${id}/`);
     },
-    onSuccess: async (_data, id) => {
+    onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: keys.parts.all });
-      await queryClient.invalidateQueries({ queryKey: keys.parts.detail(id) });
     },
   });
 }

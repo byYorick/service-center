@@ -1,0 +1,1 @@
+import{D as r}from"./decimal-CaUHonIL.js";function i(t){try{const e=new r(t||"0").toFixed(2),[n,o]=e.split(".");return`${n.replace(/\B(?=(\d{3})+(?!\d))/g," ")},${o} ₽`}catch{return t}}function s(t){try{return new r(t||"0").greaterThan(0)}catch{return!1}}export{i as f,s as i};

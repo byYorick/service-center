@@ -5,23 +5,9 @@ from decimal import Decimal
 from django.db import IntegrityError, transaction
 
 from apps.common.exceptions import BusinessRuleViolation
+from apps.common.services.amounts import catalog_price
 from apps.warehouse.models import Part, PartCategory
 from apps.warehouse.services.component_parameters import category_tree, invalid
-
-
-def _as_money(value: Decimal | str) -> Decimal:
-    if isinstance(value, Decimal):
-        amount = value
-    else:
-        amount = Decimal(str(value))
-    if amount < Decimal("0"):
-        raise BusinessRuleViolation(
-            "Цена не может быть отрицательной",
-            code="negative_price",
-            rule="",
-            fields={"sale_price": ["Цена должна быть ≥ 0"]},
-        )
-    return amount
 
 
 def _as_quantity(value: Decimal | str) -> Decimal:
@@ -125,7 +111,7 @@ def create_part(
         name=name.strip(),
         category=category,
         unit=unit.strip() or "шт",
-        sale_price=_as_money(sale_price),
+        sale_price=catalog_price(sale_price, field="sale_price"),
         min_stock=_as_quantity(min_stock),
         is_active=is_active,
     )
@@ -180,7 +166,7 @@ def update_part(
         part.unit = unit.strip() or "шт"
         fields.append("unit")
     if sale_price is not None:
-        part.sale_price = _as_money(sale_price)
+        part.sale_price = catalog_price(sale_price, field="sale_price")
         fields.append("sale_price")
     if min_stock is not None:
         part.min_stock = _as_quantity(min_stock)

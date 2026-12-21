@@ -9,12 +9,11 @@ from django.db.models.functions import Cast, Concat
 from django.utils import timezone
 
 from apps.clients.models import WarehouseKind
+from apps.clients.selectors import consignment_zone, service_main_warehouse
 from apps.common.exceptions import BusinessRuleViolation
 from apps.orders.models import OrderStatus, RepairPartRequirement
 from apps.orders.services.orders import lock_editable_order
 from apps.orders.services.parts import (
-    default_consignment_warehouse,
-    default_warehouse,
     order_part_ref,
     record_part,
 )
@@ -119,8 +118,8 @@ def _warehouse_for_reservation(warehouse, location, lot):
     if location is not None:
         return location.warehouse
     if lot is not None and lot.source == LotSource.CLIENT:
-        return default_consignment_warehouse()
-    return default_warehouse()
+        return consignment_zone()
+    return service_main_warehouse()
 
 
 @transaction.atomic

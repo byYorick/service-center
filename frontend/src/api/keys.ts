@@ -195,7 +195,6 @@ export const keys = {
     all: ["purchases"] as const,
     list: (params?: Record<string, unknown>) => ["purchases", "list", params] as const,
     detail: (id: number) => ["purchases", "detail", id] as const,
-    pendingForOrder: (orderId: number) => ["purchases", "pending-for-order", orderId] as const,
   },
   sales: {
     all: ["sales"] as const,

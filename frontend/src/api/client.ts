@@ -19,7 +19,7 @@ const replayablePosts = [
   /^\/orders\/\d+\/(?:approvals|diagnostics(?:\/addendum|\/\d+\/versions)?)\/$/,
   /^\/orders\/\d+\/(?:quality|repair-case)\/$/,
   /^\/quality\/templates\/$/,
-  /^\/sales\/\d+\/returns\/$/,
+  /^\/sales\/(?:\d+\/(?:items|returns)\/)?$/,
   /^\/cash\/(?:manual|\d+\/reverse)\/$/,
   /^\/loaner-issues\/\d+\/(?:return|exchange|lost)\/$/,
   /^\/loaner-items\/\d+\/write-off\/$/,
@@ -36,7 +36,7 @@ function isReplayableWrite(method: string | undefined, url: string | undefined):
   return method === "delete" && /^\/orders\/\d+\/(?:parts|works)\/\d+\/$/.test(path);
 }
 
-function newReplayKey(): string {
+export function newReplayKey(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");

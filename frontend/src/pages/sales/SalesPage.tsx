@@ -9,12 +9,12 @@ import { useCreateSale, useSales } from "@/api/hooks/useSales";
 import { useUsers } from "@/api/hooks/useUsers";
 import type { SaleListItem, SaleStatus } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
-import { DataTable, useDataTableParams } from "@/components/DataTable";
+import { DateRangeFilter, DataTable, useDataTableParams } from "@/components/DataTable";
 import { EntitySelect } from "@/components/EntitySelect";
 import { RoleGate } from "@/components/RoleGate";
 import { SALE_STATUS_LABELS, SALE_STATUS_OPTIONS } from "@/shared/labels";
 import { formatMoney } from "@/shared/money";
-import { PERM_ADD_SALE, PERM_VIEW_COST } from "@/shared/permissions";
+import { PERM_ADD_SALE, PERM_VIEW_COST, PERM_VIEW_USERS } from "@/shared/permissions";
 
 const FILTER_KEYS = ["client", "created_by", "status", "date_from", "date_to"];
 
@@ -34,7 +34,8 @@ export function SalesPage() {
   const { hasPermission } = useAuth();
   const canViewCost = hasPermission(PERM_VIEW_COST);
   const createSale = useCreateSale();
-  const usersQuery = useUsers();
+  const canViewUsers = hasPermission(PERM_VIEW_USERS);
+  const usersQuery = useUsers({ enabled: canViewUsers });
 
   const { params, apiParams, setPage, setOrdering, setSearch, setFilter } = useDataTableParams({
     filterKeys: FILTER_KEYS,
@@ -167,17 +168,19 @@ export function SalesPage() {
                 placeholder="Клиент"
               />
             </div>
-            <Select
-              allowClear
-              placeholder="Сотрудник"
-              style={{ width: 200 }}
-              value={params.filters.created_by}
-              options={(usersQuery.data?.results ?? []).map((user) => ({
-                value: String(user.id),
-                label: user.full_name || user.username,
-              }))}
-              onChange={(v) => setFilter("created_by", v ?? null)}
-            />
+            {canViewUsers && (
+              <Select
+                allowClear
+                placeholder="Сотрудник"
+                style={{ width: 200 }}
+                value={params.filters.created_by}
+                options={(usersQuery.data?.results ?? []).map((user) => ({
+                  value: String(user.id),
+                  label: user.full_name || user.username,
+                }))}
+                onChange={(v) => setFilter("created_by", v ?? null)}
+              />
+            )}
             <Select
               allowClear
               placeholder="Статус"
@@ -186,22 +189,7 @@ export function SalesPage() {
               options={SALE_STATUS_OPTIONS}
               onChange={(v) => setFilter("status", v ?? null)}
             />
-            <Input
-              type="date"
-              style={{ width: 160 }}
-              value={params.filters.date_from ?? ""}
-              onChange={(e) => setFilter("date_from", e.target.value || null)}
-              aria-label="Дата с"
-              title="Дата с"
-            />
-            <Input
-              type="date"
-              style={{ width: 160 }}
-              value={params.filters.date_to ?? ""}
-              onChange={(e) => setFilter("date_to", e.target.value || null)}
-              aria-label="Дата по"
-              title="Дата по"
-            />
+            <DateRangeFilter filters={params.filters} setFilter={setFilter} />
           </Space>
         }
       />

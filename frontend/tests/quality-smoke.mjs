@@ -38,7 +38,11 @@ try {
   await stage("Приёмка").waitFor();
   await page.getByRole("button", { name: "Изменить", exact: true }).click();
   await page.getByLabel("Диагноз", { exact: true }).fill("Повторная диагностика");
-  await stage("Составление сметы").click();
+  await page.getByRole("button", { name: "Все этапы", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Маршрут заказа" })
+    .getByRole("button", { name: /Составление сметы/ })
+    .click();
   await page.getByLabel("Сумма сметы, ₽").fill("450,50");
   const savePatch = (name) =>
     Promise.all([
@@ -56,7 +60,7 @@ try {
   await page.waitForURL(/stage=in_repair/);
   assert.equal(await stage("Приёмка").getAttribute("aria-current"), "step");
   await page.reload();
-  const start = page.getByRole("button", { name: "Перевести → Ремонт", exact: true });
+  const start = page.getByRole("button", { name: "Начать ремонт", exact: true });
   await start.click();
   const [moved] = await Promise.all([
     waitPost(order + "/transition/"),
@@ -65,7 +69,7 @@ try {
   assert.equal(moved.request().postDataJSON().expected.status, "accepted");
   assert.equal((await moved.json()).status, "in_repair");
   await page.locator('.route-in_repair [aria-current="step"]').waitFor();
-  await move("quality_check");
+  await changeStatus("На контроль качества", "quality_check");
   await page.setViewportSize({ width: 390, height: 850 });
   await page.reload();
   await stage("Испытания").click();
@@ -74,14 +78,13 @@ try {
   const failed = await fillProtocol(false);
   assert.equal(failed.outcome, "fail");
   await page.getByText("В ремонте", { exact: true }).waitFor();
-  await stage("Ремонт").click();
   await page.getByRole("heading", { name: "Ремонт", exact: true }).waitFor();
   await page
     .getByRole("main")
     .getByText(`Протокол №${failed.id}. Возврат в ремонт. Сбой под нагрузкой`, { exact: true })
     .waitFor();
   assert.equal(await page.getByRole("button", { name: "Готов к выдаче", exact: true }).count(), 0);
-  await move("quality_check");
+  await changeStatus("На контроль качества", "quality_check");
   await page.reload();
   await page.getByRole("tab", { name: "Испытания" }).click();
   const passed = await fillProtocol(true);
@@ -95,10 +98,19 @@ try {
   );
   assert.equal(pdf.status(), 200);
   assert.equal((await pdf.body()).subarray(0, 4).toString(), "%PDF");
-  await move("ready");
-  await move("issued");
+  await changeStatus("Готов к выдаче", "ready");
+  await page.locator('.route-quality_check [data-done="true"]').waitFor();
+  await page.getByRole("button", { name: "Выдать", exact: true }).click();
+  const issue = page.getByRole("dialog", { name: "Выдать оборудование?" });
+  await issue.getByText(repair.device_label, { exact: false }).first().waitFor();
+  const [closed] = await Promise.all([
+    waitPost(order + "/transition/"),
+    issue.getByRole("button", { name: "Подтвердить выдачу" }).click(),
+  ]);
+  assert.equal((await closed.json()).status, "issued");
+  await page.getByRole("heading", { name: "Оборудование выдано" }).waitFor();
   await page.reload();
-  await page.getByRole("tab", { name: "Испытания" }).click();
+  await stage("Испытания").click();
   await page.getByRole("button", { name: "Опубликовать случай ремонта" }).click();
   const publish = page.getByRole("dialog", { name: "Опубликовать случай ремонта" });
   const symptom = `Периодически пропадает индикация ${randomUUID().slice(0, 8)}`;
@@ -164,8 +176,14 @@ try {
     return saved.json();
   }
 
-  async function move(to_status) {
-    return post(order + "/transition/", { to_status }, 200);
+  async function changeStatus(action, status) {
+    await page.getByRole("button", { name: action, exact: true }).click();
+    const [changed] = await Promise.all([
+      waitPost(order + "/transition/"),
+      page.getByRole("button", { name: "Выполнить", exact: true }).click(),
+    ]);
+    assert.equal((await changed.json()).status, status);
+    await page.locator(".route-" + status + ' [aria-current="step"]').waitFor();
   }
 
   async function post(path, data, status = 201) {

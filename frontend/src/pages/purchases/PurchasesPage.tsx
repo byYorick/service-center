@@ -5,7 +5,7 @@ import dayjs from "dayjs";
 import { Link, useNavigate } from "react-router-dom";
 import { usePurchases } from "@/api/hooks/usePurchases";
 import type { PurchaseListItem, PurchaseStatus } from "@/api/types";
-import { DataTable, useDataTableParams } from "@/components/DataTable";
+import { DateRangeFilter, DataTable, useDataTableParams } from "@/components/DataTable";
 import { EntitySelect } from "@/components/EntitySelect";
 import { RoleGate } from "@/components/RoleGate";
 import { PURCHASE_STATUS_LABELS, PURCHASE_STATUS_OPTIONS } from "@/shared/labels";
@@ -149,22 +149,7 @@ export function PurchasesPage() {
               options={PURCHASE_STATUS_OPTIONS}
               onChange={(v) => setFilter("status", v ?? null)}
             />
-            <Input
-              type="date"
-              style={{ width: 160 }}
-              value={params.filters.date_from ?? ""}
-              onChange={(e) => setFilter("date_from", e.target.value || null)}
-              aria-label="Дата с"
-              title="Дата с"
-            />
-            <Input
-              type="date"
-              style={{ width: 160 }}
-              value={params.filters.date_to ?? ""}
-              onChange={(e) => setFilter("date_to", e.target.value || null)}
-              aria-label="Дата по"
-              title="Дата по"
-            />
+            <DateRangeFilter filters={params.filters} setFilter={setFilter} />
           </Space>
         }
       />

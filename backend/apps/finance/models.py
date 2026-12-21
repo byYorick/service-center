@@ -87,6 +87,12 @@ class CashTransaction(models.Model):
                 condition=Q(amount__gt=0),
                 name="finance_cashtransaction_amount_positive",
             ),
+            # BR-33. Один исходный документ кассы допускает только одно сторно.
+            models.UniqueConstraint(
+                fields=["reverses"],
+                condition=Q(reverses__isnull=False),
+                name="finance_unique_cash_reversal",
+            ),
         ]
         indexes = [
             models.Index(fields=["kind", "created_at"], name="finance_cash_kind_created_idx"),

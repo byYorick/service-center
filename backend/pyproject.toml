@@ -15,7 +15,7 @@ dependencies = [
     "drf-spectacular",
     "psycopg[binary]",
     "django-environ",
-    "gunicorn",
+    "gunicorn; sys_platform != 'win32'",
     "weasyprint",
     "pillow",
     "python-barcode",

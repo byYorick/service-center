@@ -1,4 +1,4 @@
-import type { LotCondition } from "@/api/types";
+import type { PurchaseItemWrite, PurchaseWrite } from "@/api/types";
 
 export type HeaderFormValues = {
   supplier: number;
@@ -7,11 +7,15 @@ export type HeaderFormValues = {
   comment?: string;
 };
 
-export type AddLineValues = {
-  part: number;
-  condition: LotCondition;
-  quantity: string;
-  unit_cost: string;
-  sale_price?: string | null;
-  reserved_for_order?: number | null;
-};
+export function purchasePayload(
+  header: HeaderFormValues,
+  items: PurchaseItemWrite[],
+): PurchaseWrite {
+  return {
+    supplier: header.supplier,
+    date: header.date || undefined,
+    document_number: header.document_number || "",
+    comment: header.comment || "",
+    items,
+  };
+}

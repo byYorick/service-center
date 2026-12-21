@@ -4,7 +4,7 @@ import dayjs from "dayjs";
 import { useOrders } from "@/api/hooks/useOrders";
 import type { OrderListItem } from "@/api/types";
 import { formatMoney, isPositiveMoney } from "@/shared/money";
-import { ORDER_URGENCY_LABELS } from "@/shared/labels";
+
 import type { Key } from "react";
 type QueueProps = {
   listQuery: ReturnType<typeof useOrders>;
@@ -43,11 +43,12 @@ export function IssueQueue({
       )}
       <Table<OrderListItem>
         rowKey="id"
-        scroll={wide ? { x: 780 } : undefined}
+        scroll={wide ? { x: 520 } : undefined}
         size="small"
         loading={listQuery.isLoading || listQuery.isFetching}
         dataSource={rows}
         pagination={{
+          hideOnSinglePage: true,
           current: page,
           disabled: blocked,
           pageSize: 50,
@@ -69,6 +70,10 @@ export function IssueQueue({
         }}
         rowSelection={{
           selectedRowKeys: selectedKeys,
+          getCheckboxProps: (row) => ({
+            disabled: blocked,
+            "aria-label": "Выбрать заказ " + row.number,
+          }),
           onChange: (keys) => {
             if (!blocked) setSelectedKeys(keys);
           },
@@ -100,45 +105,26 @@ export function IssueQueue({
               ]
             : [
                 {
-                  title: "Номер",
-                  dataIndex: "number",
-                  render: (number: string, record) => (
-                    <OrderLink to={`/orders/${record.id}`}>{number}</OrderLink>
+                  title: "Заказ",
+                  render: (_, row) => (
+                    <Space direction="vertical" size={1}>
+                      <OrderLink to={`/orders/${row.id}`}>{row.number}</OrderLink>
+                      {row.promised_at && (
+                        <Typography.Text type={row.is_overdue ? "danger" : "secondary"}>
+                          {dayjs(row.promised_at).format("DD.MM.YYYY HH:mm")}
+                        </Typography.Text>
+                      )}
+                      {row.urgency === "urgent" && <Tag color="magenta">Срочный</Tag>}
+                    </Space>
                   ),
                 },
                 {
-                  title: "Клиент",
-                  dataIndex: "client_name",
-                },
-                {
-                  title: "Оборудование",
-                  dataIndex: "device_label",
-                },
-                {
-                  title: "Срок",
-                  dataIndex: "promised_at",
-                  render: (value: string | null, record) => {
-                    if (!value) {
-                      return "—";
-                    }
-                    return (
-                      <Typography.Text type={record.is_overdue ? "danger" : undefined}>
-                        {dayjs(value).format("DD.MM.YYYY HH:mm")}
-                      </Typography.Text>
-                    );
-                  },
-                },
-                {
-                  title: "",
-                  dataIndex: "urgency",
-                  width: 100,
-                  render: (urgency: OrderListItem["urgency"], record) => (
-                    <Space size={4} wrap>
-                      {urgency === "urgent" ? (
-                        <Tag color="magenta">{ORDER_URGENCY_LABELS.urgent}</Tag>
-                      ) : null}
-                      {record.is_overdue ? <Tag color="error">Просрочен</Tag> : null}
-                    </Space>
+                  title: "Клиент и оборудование",
+                  render: (_, row) => (
+                    <>
+                      <strong>{row.client_name}</strong>
+                      <span className="repair-empty">{row.device_label}</span>
+                    </>
                   ),
                 },
                 {
@@ -148,7 +134,7 @@ export function IssueQueue({
                   render: (total: string) => formatMoney(total),
                 },
                 {
-                  title: "Долг",
+                  title: "К оплате",
                   dataIndex: "debt",
                   align: "right",
                   render: (debt: string) => (

@@ -11,7 +11,7 @@ type EntitySelectProps = {
   autoFocus?: boolean;
   entity: EntitySearchKind;
   value?: number | null;
-  onChange?: (value: number | null) => void;
+  onChange?: (value: number | null, option?: EntityOption) => void;
   placeholder?: string;
   allowClear?: boolean;
   disabled?: boolean;
@@ -68,7 +68,9 @@ export function EntitySelect({
       value={value ?? undefined}
       options={options}
       onSearch={setSearch}
-      onChange={(next) => onChange?.(next ?? null)}
+      onChange={(next, option) =>
+        onChange?.(next ?? null, Array.isArray(option) ? undefined : option)
+      }
       notFoundContent={query.isFetching ? <Spin size="small" /> : "Ничего не найдено"}
       style={{ width: "100%" }}
     />

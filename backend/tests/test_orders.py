@@ -24,6 +24,7 @@ from apps.orders.services import parts as parts_service
 from apps.orders.services import works as works_service
 from apps.orders.services.orders import InvalidTransition, OrderClosed
 from apps.orders.workflow import TRANSITIONS
+from apps.trade.services import sales as sales_service
 from apps.warehouse import selectors as stock_selectors
 from apps.warehouse.models import LotSource, MovementKind, StockLot, StockMovement
 from apps.warehouse.services import stock as stock_service
@@ -80,6 +81,17 @@ def _create_order(**kwargs) -> RepairOrder:
         receptionist=receptionist,
         **kwargs,
     )
+
+
+@pytest.mark.django_db
+def test_sales_and_orders_share_yearly_number_sequence() -> None:
+    user = make_receptionist()
+    first = _create_order(receptionist=user)
+    sale = sales_service.create_draft(user=user)
+    second = _create_order(receptionist=user)
+    year, n = first.number.split("-")
+    assert sale.number == f"{year}-{int(n) + 1:05d}"
+    assert second.number == f"{year}-{int(n) + 2:05d}"
 
 
 @pytest.mark.django_db

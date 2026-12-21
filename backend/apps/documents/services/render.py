@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,13 @@ _FONT_DIR = Path("/usr/share/fonts/truetype/dejavu")
 
 def render(*, template_name: str, context: dict[str, Any]) -> bytes:
     """Рендерит HTML-шаблон Django в PDF. Единственный вызов WeasyPrint."""
+    if os.name == "nt":
+        fonts = Path(os.environ["WINDIR"]) / "Fonts"
+        context = {
+            **context,
+            "font_regular": (fonts / "arial.ttf").as_uri(),
+            "font_bold": (fonts / "arialbd.ttf").as_uri(),
+        }
     html = render_to_string(template_name, context)
     # base_url нужен для file:// шрифтов и относительных ресурсов.
     base = _FONT_DIR.as_uri() if _FONT_DIR.is_dir() else Path.cwd().as_uri()

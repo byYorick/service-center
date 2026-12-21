@@ -65,6 +65,21 @@ def measure(base, fixture):
         ]["access"]
         for username in fixture["users"]
     ]
+    # Подготовка черновиков вне замера. На каждого сотрудника выделена своя партия.
+    sales = []
+    for index, token in enumerate(identities):
+        rows = []
+        for _ in range(ROUNDS + 1):
+            _, draft = request(base, "/sales/", token=token, data={})
+            path = f"/sales/{draft['id']}/"
+            _, item = request(
+                base,
+                path + "items/",
+                token=token,
+                data={"lot": fixture["lots"][index], "quantity": "1", "price": "10.00"},
+            )
+            rows.append((path, item["id"]))
+        sales.append(rows)
     scenarios = (
         ("parts_list", "/parts/?page_size=25", 200, 500),
         ("parts_search", "/parts/?search=LOAD-019", 200, 500),
@@ -74,6 +89,8 @@ def measure(base, fixture):
         ("orders_search", "/orders/?search=LOAD&page_size=25", 200, 500),
         ("global_search", "/global-search/?q=LOAD-010", 200, 500),
         ("add_work", None, 201, 1000),
+        ("sale", "post/", 200, 1000),
+        ("return", "returns/", 201, 1000),
     )
 
     def run_user(index, route, expected):
@@ -81,6 +98,13 @@ def measure(base, fixture):
         payload = None if route else {"work_type": fixture["work"], "quantity": "1"}
         timings, errors = [], Counter()
         for attempt in range(ROUNDS + 1):
+            if route in ("post/", "returns/"):
+                sale_path, item_id = sales[index][attempt]
+                path = sale_path + route
+                payload = {"method": "cash"}
+                if route == "returns/":
+                    payload["items"] = [{"sale_item": item_id, "quantity": "1"}]
+                    payload["comment"] = "Нагрузочная проверка"
             started = perf_counter()
             try:
                 status, _ = request(base, path, token=identities[index], data=payload)
@@ -107,7 +131,8 @@ def measure(base, fixture):
             results.append(
                 {
                     "scenario": name,
-                    "within_target": bool(samples)
+                    "within_target": not failures
+                    and bool(samples)
                     and samples[ceil(len(samples) * 0.95) - 1] <= target,
                     "requests": len(identities) * (ROUNDS + 1),
                     "samples": len(samples),
@@ -181,6 +206,9 @@ def main():
             check=True,
         )
         fixture = json.loads(seed.stdout)
+        # После массовой загрузки нужны актуальные оценки планировщика PostgreSQL.
+        with psycopg.connect(url, autocommit=True) as db:
+            db.execute("ANALYZE")
         results = with_app(env, fixture)
     output = {
         "machine": platform.platform(),

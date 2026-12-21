@@ -213,29 +213,17 @@ class ClientWarehouseViewSet(
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-@extend_schema_view(
-    list=extend_schema(responses={200: DeviceSerializer}, tags=["client-devices"]),
-    create=extend_schema(
-        request=DeviceWriteSerializer,
-        responses={201: DeviceSerializer},
-        tags=["client-devices"],
-    ),
-    partial_update=extend_schema(
-        request=DeviceUpdateSerializer,
-        responses={200: DeviceSerializer},
-        tags=["client-devices"],
-    ),
-    destroy=extend_schema(responses={204: None}, tags=["client-devices"]),
-)
-class ClientDeviceViewSet(
+class _BaseDeviceViewSet(
     mixins.ListModelMixin,
-    mixins.CreateModelMixin,
     mixins.UpdateModelMixin,
     mixins.DestroyModelMixin,
     viewsets.GenericViewSet,
 ):
+    queryset = Device.objects.select_related(
+        "client", "site", "equipment_model", "equipment_revision"
+    )
     serializer_class = DeviceSerializer
-    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    http_method_names = ["get", "patch", "delete", "head", "options"]
     filterset_class = DeviceFilter
     search_fields = (
         "brand",
@@ -257,19 +245,6 @@ class ClientDeviceViewSet(
             return [CanDeactivateDevice()]
         return [CanViewDevice()]
 
-    def get_client(self) -> Client:
-        return get_object_or_404(Client, pk=self.kwargs["client_pk"])
-
-    def get_queryset(self):
-        if getattr(self, "swagger_fake_view", False):
-            return Device.objects.none()
-        return Device.objects.filter(client_id=self.kwargs["client_pk"]).select_related(
-            "client",
-            "site",
-            "equipment_model",
-            "equipment_revision",
-        )
-
     def filter_queryset(self, queryset):
         qs = super().filter_queryset(queryset)
         return apply_catalog_active_filter(qs, self.request)
@@ -279,29 +254,13 @@ class ClientDeviceViewSet(
             return None
         return get_object_or_404(Warehouse, pk=site_id)
 
-    def create(self, request: Request, *args, **kwargs) -> Response:
-        client = self.get_client()
-        serializer = DeviceWriteSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = dict(serializer.validated_data)
-        site_id = data.pop("site_id", None)
-        site = self._resolve_site(site_id)
-        device = devices_service.create_device(client=client, site=site, **data)
-        return Response(
-            DeviceSerializer(device).data,
-            status=status.HTTP_201_CREATED,
-        )
-
     def partial_update(self, request: Request, *args, **kwargs) -> Response:
         device = self.get_object()
         serializer = DeviceUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
         set_site = "site_id" in data
-        site = None
-        if set_site:
-            site_id = data.pop("site_id")
-            site = self._resolve_site(site_id)
+        site = self._resolve_site(data.pop("site_id", None))
         updated = devices_service.update_device(
             device=device,
             site=site,
@@ -321,6 +280,45 @@ class ClientDeviceViewSet(
 
 
 @extend_schema_view(
+    list=extend_schema(responses={200: DeviceSerializer}, tags=["client-devices"]),
+    create=extend_schema(
+        request=DeviceWriteSerializer,
+        responses={201: DeviceSerializer},
+        tags=["client-devices"],
+    ),
+    partial_update=extend_schema(
+        request=DeviceUpdateSerializer,
+        responses={200: DeviceSerializer},
+        tags=["client-devices"],
+    ),
+    destroy=extend_schema(responses={204: None}, tags=["client-devices"]),
+)
+class ClientDeviceViewSet(mixins.CreateModelMixin, _BaseDeviceViewSet):
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def get_client(self) -> Client:
+        return get_object_or_404(Client, pk=self.kwargs["client_pk"])
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Device.objects.none()
+        return super().get_queryset().filter(client_id=self.kwargs["client_pk"])
+
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        client = self.get_client()
+        serializer = DeviceWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        site_id = data.pop("site_id", None)
+        site = self._resolve_site(site_id)
+        device = devices_service.create_device(client=client, site=site, **data)
+        return Response(
+            DeviceSerializer(device).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+@extend_schema_view(
     list=extend_schema(responses={200: DeviceSerializer}, tags=["devices"]),
     retrieve=extend_schema(responses={200: DeviceSerializer}, tags=["devices"]),
     partial_update=extend_schema(
@@ -330,67 +328,9 @@ class ClientDeviceViewSet(
     ),
     destroy=extend_schema(responses={204: None}, tags=["devices"]),
 )
-class DeviceViewSet(
-    mixins.ListModelMixin,
-    mixins.RetrieveModelMixin,
-    mixins.UpdateModelMixin,
-    mixins.DestroyModelMixin,
-    viewsets.GenericViewSet,
-):
-    queryset = Device.objects.select_related(
-        "client", "site", "equipment_model", "equipment_revision"
-    )
-    serializer_class = DeviceSerializer
-    http_method_names = ["get", "patch", "delete", "head", "options"]
-    filterset_class = DeviceFilter
-    search_fields = (
-        "kind",
-        "brand",
-        "model",
-        "serial_number",
-        "equipment_model__name",
-        "equipment_revision__code",
-    )
-    ordering_fields = ("brand", "model", "serial_number", "created_at")
-    ordering = ("brand", "model", "serial_number")
-
-    def get_permissions(self):
-        if self.action in ("partial_update", "update"):
-            return [CanEditDevice()]
-        if self.action == "destroy":
-            return [CanDeactivateDevice()]
-        return [CanViewDevice()]
-
-    def filter_queryset(self, queryset):
-        qs = super().filter_queryset(queryset)
-        return apply_catalog_active_filter(qs, self.request)
-
-    def partial_update(self, request: Request, *args, **kwargs) -> Response:
-        device = self.get_object()
-        serializer = DeviceUpdateSerializer(data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        data = dict(serializer.validated_data)
-        set_site = "site_id" in data
-        site = None
-        if set_site:
-            site_id = data.pop("site_id")
-            site = get_object_or_404(Warehouse, pk=site_id) if site_id is not None else None
-        updated = devices_service.update_device(
-            device=device,
-            site=site,
-            set_site=set_site,
-            **data,
-        )
-        return Response(DeviceSerializer(updated).data)
-
-    def destroy(self, request: Request, *args, **kwargs) -> Response:
-        device = self.get_object()
-        hard_or_soft_delete(
-            instance=device,
-            request=request,
-            deactivate=lambda obj: devices_service.deactivate_device(device=obj),
-        )
-        return Response(status=status.HTTP_204_NO_CONTENT)
+class DeviceViewSet(mixins.RetrieveModelMixin, _BaseDeviceViewSet):
+    # Создание доступно только в карточке клиента.
+    pass
 
 
 @extend_schema_view(

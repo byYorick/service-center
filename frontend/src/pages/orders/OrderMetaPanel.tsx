@@ -1,13 +1,12 @@
-import { Button, Card, Col, Descriptions, Form, Input, Row, Select } from "antd";
+import { Button, Card, Col, DatePicker, Descriptions, Form, Input, Row, Select } from "antd";
 import { notification } from "@/shared/feedback";
-import dayjs from "dayjs";
+import dayjs, { type Dayjs } from "dayjs";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+
 import { getApiErrorDetail } from "@/api/errors";
 import { useAssignTechnician, useTechnicians, useUpdateOrder } from "@/api/hooks/useOrders";
 import type { OrderUrgency, RepairOrder } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
-import { formatMoney } from "@/shared/money";
 import { applyApiFieldErrors } from "@/shared/form";
 import { ORDER_URGENCY_LABELS, ORDER_URGENCY_OPTIONS } from "@/shared/labels";
 
@@ -16,7 +15,7 @@ type MetaFormValues = {
   completeness: string;
   appearance: string;
   urgency: OrderUrgency;
-  promised_at?: string | null;
+  promised_at?: Dayjs | null;
   discount: string;
   estimate?: string | null;
 };
@@ -35,7 +34,7 @@ export function OrderMetaPanel({ order }: { order: RepairOrder }) {
   const [editing, setEditing] = useState(false);
   return (
     <Card
-      title="Реквизиты"
+      title="Данные приёмки"
       extra={
         !readonly && (
           <Button onClick={() => setEditing(!editing)}>{editing ? "Свернуть" : "Изменить"}</Button>
@@ -44,20 +43,8 @@ export function OrderMetaPanel({ order }: { order: RepairOrder }) {
       size="small"
     >
       <Descriptions column={{ xs: 1, sm: 2, md: 2, lg: 2, xl: 2, xxl: 2 }} size="small">
-        <Descriptions.Item label="Клиент">
-          {order.client_name ? (
-            <Link to={`/clients/${order.client}`}>{order.client_name}</Link>
-          ) : (
-            `#${order.client}`
-          )}
-          {order.client_phone ? ` · ${order.client_phone}` : ""}
-        </Descriptions.Item>
-
         <Descriptions.Item label="Принят">
           {dayjs(order.accepted_at).format("DD.MM.YYYY HH:mm")}
-        </Descriptions.Item>
-        <Descriptions.Item label="Срок">
-          {order.promised_at ? dayjs(order.promised_at).format("DD.MM.YYYY HH:mm") : "—"}
         </Descriptions.Item>
         <Descriptions.Item label="Мастер">
           {canAssignTechnician && !readonly ? (
@@ -97,12 +84,11 @@ export function OrderMetaPanel({ order }: { order: RepairOrder }) {
 
         <Descriptions.Item label="Комплектность">{order.completeness || "—"}</Descriptions.Item>
         <Descriptions.Item label="Внешний вид">{order.appearance || "—"}</Descriptions.Item>
-        <Descriptions.Item label="Оценка">
-          {order.estimate == null ? "—" : formatMoney(order.estimate)}
-        </Descriptions.Item>
-        <Descriptions.Item label="Диагноз" span={2}>
-          {order.diagnosis || "—"}
-        </Descriptions.Item>
+        {order.diagnosis && (
+          <Descriptions.Item label="Диагноз" span={2}>
+            {order.diagnosis}
+          </Descriptions.Item>
+        )}
       </Descriptions>
 
       {!readonly && editing ? (
@@ -118,9 +104,7 @@ export function OrderMetaPanel({ order }: { order: RepairOrder }) {
             completeness: order.completeness,
             appearance: order.appearance,
             urgency: order.urgency,
-            promised_at: order.promised_at
-              ? dayjs(order.promised_at).format("YYYY-MM-DDTHH:mm")
-              : undefined,
+            promised_at: order.promised_at ? dayjs(order.promised_at) : undefined,
             discount: order.discount,
             estimate: order.estimate ?? undefined,
           }}
@@ -129,9 +113,7 @@ export function OrderMetaPanel({ order }: { order: RepairOrder }) {
               // Соседние разделы могут обновить заказ, пока открыта эта форма.
               const changes = metaForm.getFieldsValue({ filter: (field) => field.touched });
               if ("promised_at" in changes)
-                changes.promised_at = values.promised_at
-                  ? dayjs(values.promised_at).toISOString()
-                  : null;
+                changes.promised_at = values.promised_at ? values.promised_at.toISOString() : null;
               if ("discount" in changes)
                 changes.discount = values.discount.trim().replace(",", ".");
               if ("estimate" in changes)
@@ -170,18 +152,41 @@ export function OrderMetaPanel({ order }: { order: RepairOrder }) {
               </Form.Item>
             </Col>
             <Col xs={24} md={8}>
-              <Form.Item name="promised_at" label="Срок (локально)">
-                <Input type="datetime-local" />
+              <Form.Item name="promised_at" label="Обещанный срок">
+                <DatePicker
+                  style={{ width: "100%" }}
+                  showTime={{ format: "HH:mm" }}
+                  format="DD.MM.YYYY HH:mm"
+                  placeholder="Дата и время"
+                />
               </Form.Item>
             </Col>
             <Col xs={24} md={8}>
-              <Form.Item name="discount" label="Скидка">
-                <Input />
+              <Form.Item
+                name="discount"
+                label="Скидка"
+                rules={[
+                  {
+                    pattern: /^\d{1,10}([.,]\d{1,2})?$/,
+                    message: "Укажите сумму с точностью до копеек",
+                  },
+                ]}
+              >
+                <Input inputMode="decimal" suffix="₽" />
               </Form.Item>
             </Col>
             <Col xs={24} md={8}>
-              <Form.Item name="estimate" label="Оценка">
-                <Input />
+              <Form.Item
+                name="estimate"
+                label="Оценка"
+                rules={[
+                  {
+                    pattern: /^\d{1,10}([.,]\d{1,2})?$/,
+                    message: "Укажите сумму с точностью до копеек",
+                  },
+                ]}
+              >
+                <Input inputMode="decimal" suffix="₽" />
               </Form.Item>
             </Col>
           </Row>

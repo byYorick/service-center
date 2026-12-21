@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -63,6 +64,9 @@ def _load_fonts() -> _Fonts:
     small_size = layout["fonts"]["small"]
     bold = Path(layout["font_bold_path"])
     regular = Path(layout["font_path"])
+    if os.name == "nt":
+        directory = Path(os.environ["WINDIR"]) / "Fonts"
+        regular, bold = directory / "arial.ttf", directory / "arialbd.ttf"
     if bold.is_file() and regular.is_file():
         return _Fonts(
             title=ImageFont.truetype(str(bold), title_size),
@@ -137,14 +141,9 @@ def _base_canvas() -> tuple[Image.Image, ImageDraw.ImageDraw, _Fonts, dict[str, 
     return image, draw, _load_fonts(), layout
 
 
-def _render_order(obj: RepairOrder) -> Image.Image:
-    image, draw, fonts, layout = _base_canvas()
+def _draw_centered_barcode(draw: ImageDraw.ImageDraw, code: str, layout: dict[str, Any]) -> None:
     margin = layout["margin_px"]
     max_w = layout["content_width_px"]
-    code = obj.barcode or barcode_service.encode(obj)
-    number = _fit_text(draw, obj.number, fonts.title, max_w)
-    draw.text((margin, margin), number, font=fonts.title, fill=0)
-
     modules = barcode_service.code128c_modules(code)
     barcode_width = len(modules) * layout["barcode_module_width"]
     if barcode_width > max_w:
@@ -163,6 +162,17 @@ def _render_order(obj: RepairOrder) -> Image.Image:
         module_width=layout["barcode_module_width"],
         height=layout["barcode_height_px"],
     )
+
+
+def _render_order(obj: RepairOrder) -> Image.Image:
+    image, draw, fonts, layout = _base_canvas()
+    margin = layout["margin_px"]
+    max_w = layout["content_width_px"]
+    code = obj.barcode or barcode_service.encode(obj)
+    number = _fit_text(draw, obj.number, fonts.title, max_w)
+    draw.text((margin, margin), number, font=fonts.title, fill=0)
+
+    _draw_centered_barcode(draw, code, layout)
 
     accepted = timezone.localtime(obj.accepted_at).strftime("%d.%m.%Y")
     client_name = (obj.client.name if obj.client_id else "").strip()
@@ -191,24 +201,7 @@ def _render_lot(obj: StockLot) -> Image.Image:
     article = _fit_text(draw, obj.part.article, fonts.title, max_w)
     draw.text((margin, margin), article, font=fonts.title, fill=0)
 
-    modules = barcode_service.code128c_modules(code)
-    barcode_width = len(modules) * layout["barcode_module_width"]
-    if barcode_width > max_w:
-        raise BusinessRuleViolation(
-            "Штрихкод не умещается в ширину этикетки",
-            code="barcode_too_wide",
-            rule="",
-            fields={},
-        )
-    barcode_x = margin + (max_w - barcode_width) // 2
-    _draw_barcode(
-        draw,
-        modules=modules,
-        x=barcode_x,
-        y=layout["barcode_y"],
-        module_width=layout["barcode_module_width"],
-        height=layout["barcode_height_px"],
-    )
+    _draw_centered_barcode(draw, code, layout)
 
     name = _fit_text(draw, obj.part.name, fonts.body, max_w)
     bottom_y = layout["barcode_y"] + layout["barcode_height_px"] + layout["text_line_gap"]
@@ -234,24 +227,7 @@ def _render_loaner_item(obj: LoanerItem) -> Image.Image:
     inventory = _fit_text(draw, obj.inventory_no, fonts.title, max_w)
     draw.text((margin, margin), inventory, font=fonts.title, fill=0)
 
-    modules = barcode_service.code128c_modules(code)
-    barcode_width = len(modules) * layout["barcode_module_width"]
-    if barcode_width > max_w:
-        raise BusinessRuleViolation(
-            "Штрихкод не умещается в ширину этикетки",
-            code="barcode_too_wide",
-            rule="",
-            fields={},
-        )
-    barcode_x = margin + (max_w - barcode_width) // 2
-    _draw_barcode(
-        draw,
-        modules=modules,
-        x=barcode_x,
-        y=layout["barcode_y"],
-        module_width=layout["barcode_module_width"],
-        height=layout["barcode_height_px"],
-    )
+    _draw_centered_barcode(draw, code, layout)
 
     bottom_y = layout["barcode_y"] + layout["barcode_height_px"] + layout["text_line_gap"]
     draw.text(
@@ -271,24 +247,7 @@ def _render_warehouse(obj: Warehouse | StorageLocation) -> Image.Image:
     title = _fit_text(draw, obj.code or obj.name, fonts.title, max_w)
     draw.text((margin, margin), title, font=fonts.title, fill=0)
 
-    modules = barcode_service.code128c_modules(code)
-    barcode_width = len(modules) * layout["barcode_module_width"]
-    if barcode_width > max_w:
-        raise BusinessRuleViolation(
-            "Штрихкод не умещается в ширину этикетки",
-            code="barcode_too_wide",
-            rule="",
-            fields={},
-        )
-    barcode_x = margin + (max_w - barcode_width) // 2
-    _draw_barcode(
-        draw,
-        modules=modules,
-        x=barcode_x,
-        y=layout["barcode_y"],
-        module_width=layout["barcode_module_width"],
-        height=layout["barcode_height_px"],
-    )
+    _draw_centered_barcode(draw, code, layout)
 
     bottom_y = layout["barcode_y"] + layout["barcode_height_px"] + layout["text_line_gap"]
     caption = f"{obj.warehouse.code} / {obj.name}" if isinstance(obj, StorageLocation) else obj.name

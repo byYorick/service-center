@@ -53,3 +53,11 @@ def list_service_warehouses(*, include_inactive: bool = False) -> QuerySet[Wareh
     if not include_inactive:
         qs = qs.filter(is_active=True)
     return qs.order_by("kind")
+
+
+def service_main_warehouse() -> Warehouse:
+    return Warehouse.objects.get(kind=WarehouseKind.SERVICE_MAIN)
+
+
+def consignment_zone() -> Warehouse:
+    return Warehouse.objects.get(kind=WarehouseKind.CONSIGNMENT_ZONE)

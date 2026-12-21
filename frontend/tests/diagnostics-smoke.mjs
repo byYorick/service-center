@@ -103,7 +103,7 @@ try {
   await preview.locator(".ant-modal-close").click();
   await preview.waitFor({ state: "hidden" });
 
-  await page.getByRole("tab", { name: "Согласование", exact: true }).click();
+  await page.getByRole("button", { name: "Этап Согласование", exact: true }).click();
   await page.getByRole("button", { name: "Запросить согласование", exact: true }).click();
   const request = page.getByRole("dialog", { name: "Запрошено" });
   await request.getByLabel("Канал связи и комментарий").fill("Позвонили клиенту");
@@ -113,7 +113,9 @@ try {
   ]);
   assert.equal(quote.status(), 201, await quote.text());
   await request.waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: "Ремонт", exact: true }).waitFor({ state: "hidden" });
+  await page
+    .getByRole("button", { name: "Начать ремонт", exact: true })
+    .waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Записать согласие", exact: true }).click();
   const approval = page.getByRole("dialog", { name: "Согласовано" });
   await approval.getByLabel("Канал связи и комментарий").fill("Клиент подтвердил смету");
@@ -123,7 +125,7 @@ try {
   ]);
   assert.equal(accepted.status(), 201, await accepted.text());
   assert.equal((await accepted.json()).amount, "350.00");
-  await page.getByRole("button", { name: "Ремонт", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Начать ремонт", exact: true }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     "Chromium подтвердил диагностику с измерением и версиями, приватное фото и согласование сметы.",

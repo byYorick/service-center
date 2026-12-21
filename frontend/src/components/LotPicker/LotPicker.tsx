@@ -43,6 +43,7 @@ export type LotPickerProps = {
   onChange?: (allocations: LotAllocation[]) => void;
   disabled?: boolean;
   /** Стартовый режим. */
+  fixedMode?: boolean;
   defaultMode?: "fifo" | "manual";
 };
 
@@ -80,6 +81,7 @@ export function LotPicker({
   value,
   onChange,
   disabled,
+  fixedMode = false,
   defaultMode = "fifo",
   locationId,
   availableOnly = true,
@@ -238,10 +240,14 @@ export function LotPicker({
       render: (_: unknown, lot: PartLot) => (
         <Input
           disabled={disabled}
+          aria-label={`Взять из партии ${lot.barcode}`}
+          inputMode="decimal"
+          pattern={fixedMode ? "[0-9]{1,9}([.][0-9]{1,3})?" : undefined}
+          title="Укажите количество с точностью до трёх знаков после запятой"
           value={manualQty[lot.id] ?? ""}
           placeholder="0"
           onChange={(e) => {
-            const next = e.target.value;
+            const next = e.target.value.replace(",", ".");
             setManualQty((prev) => ({ ...prev, [lot.id]: next }));
             if (controlled && onChange) {
               const merged = { ...manualQty, [lot.id]: next };
@@ -278,29 +284,33 @@ export function LotPicker({
 
   return (
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <div ref={scanRef} data-scan-target="lookup">
-        <Input.Search
-          aria-label="Штрихкод партии"
-          placeholder="Штрихкод партии"
-          disabled={disabled || !partId || !warehouseId}
-          onSearch={(code) =>
-            scanRef.current?.dispatchEvent(
-              new CustomEvent(SCAN_FIELD_EVENT, { detail: code.trim() }),
-            )
-          }
+      {(!fixedMode || mode === "manual") && (
+        <div ref={scanRef} data-scan-target="lookup">
+          <Input.Search
+            aria-label="Штрихкод партии"
+            placeholder="Штрихкод партии"
+            disabled={disabled || !partId || !warehouseId}
+            onSearch={(code) =>
+              scanRef.current?.dispatchEvent(
+                new CustomEvent(SCAN_FIELD_EVENT, { detail: code.trim() }),
+              )
+            }
+          />
+        </div>
+      )}
+      {!fixedMode && (
+        <Radio.Group
+          disabled={disabled}
+          value={mode}
+          onChange={(e) => setMode(e.target.value as PickerMode)}
+          optionType="button"
+          buttonStyle="solid"
+          options={[
+            { value: "fifo", label: "FIFO" },
+            { value: "manual", label: "Вручную" },
+          ]}
         />
-      </div>
-      <Radio.Group
-        disabled={disabled}
-        value={mode}
-        onChange={(e) => setMode(e.target.value as PickerMode)}
-        optionType="button"
-        buttonStyle="solid"
-        options={[
-          { value: "fifo", label: "FIFO" },
-          { value: "manual", label: "Вручную" },
-        ]}
-      />
+      )}
 
       {mode === "fifo" ? (
         <>

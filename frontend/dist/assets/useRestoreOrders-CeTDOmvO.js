@@ -1,0 +1,1 @@
+import{u as s,r as i}from"./react-DNjUVMp1.js";function u(o){const{state:e,key:r}=s();i.useLayoutEffect(()=>{if(!o||!Number.isFinite(e==null?void 0:e.top))return;window.scrollTo(0,e.top);const t=document.getElementById("orders-board");t&&Number.isFinite(e.left)&&(t.scrollLeft=e.left)},[r,o,e])}export{u};

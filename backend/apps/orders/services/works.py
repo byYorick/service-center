@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, TypedDict
 from django.db import transaction
 
 from apps.common.exceptions import BusinessRuleViolation
+from apps.common.services.amounts import non_negative_money, positive_quantity
 from apps.orders.models import OrderWork
 from apps.orders.services.orders import check_reduced_total, lock_editable_order
 
@@ -23,30 +24,6 @@ class WorkItemInput(TypedDict, total=False):
     discount: Decimal | str | None
     performer: User | None
     duration_minutes: int | None
-
-
-def _as_money(value: Decimal | str, *, field: str) -> Decimal:
-    amount = value if isinstance(value, Decimal) else Decimal(str(value))
-    if amount < Decimal("0"):
-        raise BusinessRuleViolation(
-            "Сумма не может быть отрицательной",
-            code="negative_amount",
-            rule="",
-            fields={field: ["Значение должно быть ≥ 0"]},
-        )
-    return amount
-
-
-def _as_positive_quantity(value: Decimal | str) -> Decimal:
-    qty = value if isinstance(value, Decimal) else Decimal(str(value))
-    if qty <= Decimal("0"):
-        raise BusinessRuleViolation(
-            "Количество должно быть больше нуля",
-            code="non_positive_quantity",
-            rule="",
-            fields={"quantity": ["Укажите количество больше нуля"]},
-        )
-    return qty
 
 
 @transaction.atomic
@@ -76,9 +53,9 @@ def add_work(
             rule="",
             fields={"duration_minutes": ["Некорректное время работы."]},
         )
-    qty = _as_positive_quantity(quantity)
-    line_price = _as_money(work_type.price if price is None else price, field="price")
-    line_discount = _as_money(discount or "0.00", field="discount")
+    qty = positive_quantity(quantity)
+    line_price = non_negative_money(work_type.price if price is None else price, field="price")
+    line_discount = non_negative_money(discount or "0.00", field="discount")
     if line_discount > qty * line_price:
         raise BusinessRuleViolation(
             "Скидка превышает стоимость работы.",

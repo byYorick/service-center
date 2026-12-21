@@ -9,6 +9,7 @@ from apps.clients.models import ClientKind, WarehouseKind
 from apps.common.services import company_settings as company_settings_service
 from tests.factories import (
     ClientFactory,
+    DeviceFactory,
     PartCategoryFactory,
     WarehouseFactory,
     make_admin,
@@ -241,6 +242,33 @@ def test_client_warehouses_and_devices_nested(api: APIClient, catalog_perms) -> 
     assert device.status_code == 201
     assert device.data["site_id"] == warehouse_id
     assert device.data["client_id"] == client.pk
+
+
+@pytest.mark.django_db
+def test_device_changes_respect_client_and_site(api: APIClient, catalog_perms) -> None:
+    headers = _auth(make_receptionist(username="rec-device", password="secret123"))
+    site = WarehouseFactory()
+    device = DeviceFactory(client=site.client, site=site)
+    wrong = f"/api/v1/clients/{ClientFactory().pk}/devices/{device.pk}/"
+    nested = f"/api/v1/clients/{device.client_id}/devices/{device.pk}/"
+    direct = f"/api/v1/devices/{device.pk}/"
+
+    assert api.patch(wrong, {"note": "Чужой"}, format="json", **headers).status_code == 404
+    assert api.delete(wrong, **headers).status_code == 404
+    device.refresh_from_db()
+    assert device.is_active and not device.note
+
+    updated = api.patch(nested, {"note": "Проверено"}, format="json", **headers)
+    assert updated.status_code == 200
+    assert updated.data["site_id"] == site.pk
+    cleared = api.patch(direct, {"site_id": None}, format="json", **headers)
+    assert cleared.status_code == 200
+    assert cleared.data["site_id"] is None
+    assert cleared.data["note"] == "Проверено"
+    assert api.delete(nested, **headers).status_code == 204
+    device.refresh_from_db()
+    assert not device.is_active
+    assert api.get(direct, **headers).status_code == 404
 
 
 @pytest.mark.django_db

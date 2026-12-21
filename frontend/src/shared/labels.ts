@@ -266,7 +266,3 @@ export const PRINT_JOB_STATUS_OPTIONS = (
 
 /** В URL: `service` → собственность сервиса (owner пустой в API). */
 export const OWNER_SERVICE_FILTER = "service";
-
-export function activeLabel(isActive: boolean): string {
-  return isActive ? "Активен" : "Неактивен";
-}

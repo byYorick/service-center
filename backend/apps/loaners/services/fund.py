@@ -8,8 +8,10 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from apps.clients.models import Warehouse, WarehouseKind
+from apps.clients.models import Warehouse
+from apps.clients.selectors import service_main_warehouse
 from apps.common.exceptions import BusinessRuleViolation
+from apps.common.services.amounts import non_negative_money
 from apps.finance.models import ZERO_MONEY
 from apps.loaners.models import LoanerItem, LoanerItemState, LoanerOrigin
 from apps.printing.services import barcode as barcode_service
@@ -24,24 +26,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _as_money(value: Decimal | str, *, field: str) -> Decimal:
-    amount = value if isinstance(value, Decimal) else Decimal(str(value))
-    if amount < ZERO_MONEY:
-        raise BusinessRuleViolation(
-            "Сумма не может быть отрицательной",
-            code="negative_amount",
-            rule="",
-            fields={field: ["Значение должно быть ≥ 0"]},
-        )
-    return amount
-
-
 def _assign_barcode(item: LoanerItem) -> None:
     barcode_service.assign_if_empty(item)
-
-
-def _service_main() -> Warehouse:
-    return Warehouse.objects.get(kind=WarehouseKind.SERVICE_MAIN)
 
 
 @transaction.atomic
@@ -83,8 +69,8 @@ def create_item(
             fields={"condition": ["Выберите допустимое состояние"]},
         )
 
-    price = _as_money(exchange_price, field="exchange_price")
-    cost = _as_money(acquired_cost, field="acquired_cost")
+    price = non_negative_money(exchange_price, field="exchange_price")
+    cost = non_negative_money(acquired_cost, field="acquired_cost")
 
     if origin == LoanerOrigin.OWN_STOCK:
         if source_lot is None:
@@ -111,7 +97,7 @@ def create_item(
     _assign_barcode(item)
 
     if origin == LoanerOrigin.OWN_STOCK and source_lot is not None:
-        warehouse = source_warehouse or _service_main()
+        warehouse = source_warehouse or service_main_warehouse()
         # Списание со склада сервиса в пользу поэкземплярного фонда (AR-02).
         stock_service.write_off(
             lot=source_lot,

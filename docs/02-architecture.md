@@ -13,8 +13,10 @@ flowchart LR
     Api -->|"TSPL в /dev/usb/lp0"| Printer["GP-1224T"]
 ```
 
-Всё работает на одном сервере в локальной сети сервис-центра. Внешнего доступа нет,
-поэтому HTTPS и защита от интернета не требуются, но авторизация обязательна.
+Модули Django работают в одном приложении с общей базой PostgreSQL.
+Проведение документа, движения запасов и запись оплаты могут выполняться
+в одной транзакции. Сервер рассчитан на локальную сеть. Для общей сети
+и удалённого доступа настройте [HTTPS](13-operations.md#сеть-и-https).
 
 ## Слои бэкенда
 
@@ -33,105 +35,50 @@ flowchart LR
 Правило: если действие меняет остатки, деньги или статус, оно обязано проходить через сервис.
 Вьюха или сериализатор, напрямую создающий `StockMovement`, — ошибка.
 
-## Приложения
+## Границы подсистем
 
-- `accounts` — пользователи, роли, аутентификация.
-- `clients` — клиенты, их склады и объекты, оборудование.
-- `warehouse` — номенклатура, партии, склады, движения, остатки, инвентаризация.
-- `trade` — закупки, продажи, разборка доноров.
-- `orders` — заказ-наряды, статусы, работы, расход запчастей.
-- `loaners` — подменный фонд, выдачи, возвраты, обмены.
-- `finance` — оплаты, касса, залоги, финансовые отчёты.
-- `printing` — штрихкоды, шаблоны этикеток, TSPL, задания печати.
-- `documents` — печатные формы PDF.
-- `reports` — сводные отчёты и выгрузки в Excel.
+Код приложений находится в `backend/apps/`. Для записи вызывайте сервис модуля,
+владеющего операцией. Для чтения можно обращаться к селекторам других приложений
+по [правилу AR-03](09-architecture-rules.md). Склад связывает движения с источником
+через `document_ref`. Операции списания и прихода проходят через `warehouse/services/stock.py`.
 
-## Зависимости между приложениями
+| Модуль | Ответственность |
+|---|---|
+| `accounts` | Сотрудники, роли, вход и обновление сессий |
+| `common` | Настройки компании, общие разрешения, проверка сумм, повторы запросов, поиск и импорт |
+| `clients` | Клиенты, их адреса и аппараты, справочник складов и выбор служебных складов |
+| `equipment` | Справочник моделей, ревизии, платы, коды неисправностей и карты плат |
+| `orders` | Приёмка, статусы, работы, потребности и расход деталей. Счётчик в `services/numbering.py` общий для заказов и продаж |
+| `diagnostics` | Записи диагностики, измерения, согласование, вложения заказа |
+| `quality` | Протоколы испытаний и результат проверки |
+| `knowledge` | Обезличенные случаи ремонта, версии и публикация |
+| `warehouse` | Номенклатура, партии, ячейки, резервы, движения, инвентаризации, давальческий учёт |
+| `trade` | Предложения поставщиков, заявки, приход по закупке, продажи, возвраты и разборки |
+| `loaners` | Подменный фонд, выдача, возврат, обмен и ремонт подменной техники |
+| `finance` | Оплаты и возвраты денег, залоги, кассовые операции и сторно |
+| `printing` | Штрихкоды, макеты этикеток, очередь заданий и отправка TSPL |
+| `documents` | Формирование документов PDF через WeasyPrint |
+| `reports` | Агрегация данных для отчётов и выгрузка XLSX |
 
-Граф ниже — **write-зависимости** (кто вызывает чьи сервисы записи). Обратные
-write-зависимости запрещены: `warehouse` не знает про `orders`, а `orders` вызывает
-сервисы `warehouse`. Если возникает нужда в обратной связи при записи, она решается
-передачей `document_ref` строкой `kind:id` (AR-26), а не импортом сервиса.
+Заявка на закупку отражает потребность и ожидаемую поставку. Движение партии
+и расход в кассе возникают при проведении закупки. Аналогично, резерв
+в заказе удерживает остаток, выдача в зону ремонта перемещает его, а расход
+фиксирует использование детали. Для сверки учитываются склад, ячейка и владелец.
 
-**Чтение** моделями через `selectors.py` (в т.ч. `documents`, `reports`) обратным ребром
-графа не считается (AR-03).
+## Фронтенд и API
 
-```mermaid
-flowchart TD
-    accounts --> clients
-    accounts --> warehouse
-    clients --> orders
-    warehouse --> trade
-    warehouse --> orders
-    warehouse --> loaners
-    orders --> loaners
-    orders --> finance
-    trade --> finance
-    loaners --> finance
-    orders --> documents
-    warehouse --> printing
-    orders --> printing
-    finance --> reports
-    trade --> reports
-```
-
-## Структура каталогов
-
-```
-service-center/
-  docker-compose.yml
-  docker-compose.dev.yml
-  Makefile
-  .env.example
-  backend/
-    Dockerfile
-    pyproject.toml
-    manage.py
-    config/
-      settings/base.py, dev.py, prod.py
-      urls.py, asgi.py, wsgi.py
-    apps/
-      common/         exceptions, permissions, pagination, abstract models
-      accounts/ clients/ warehouse/ trade/ orders/
-      loaners/ finance/ printing/ documents/ reports/
-    tests/
-      conftest.py, factories/, test_<app>_<theme>.py
-  frontend/
-    Dockerfile
-    package.json, tsconfig.json, vite.config.ts
-    src/
-      main.tsx, App.tsx
-      api/            client.ts, generated/, hooks/
-      components/     DataTable, MoneyInput, StatusTag, LotPicker, ScannerListener
-      layout/         AppLayout, Menu, RoleGate
-      pages/          orders/ clients/ warehouse/ trade/ loaners/ finance/ reports/
-      lib/            money.ts, format.ts, permissions.ts
-  nginx/default.conf
-  docs/
-  plans/
-```
-
-## Конфигурация
-
-Настройки читаются из переменных окружения через `django-environ`, файл `.env` не коммитится,
-`.env.example` содержит полный список с безопасными значениями по умолчанию.
-
-Обязательные переменные: `SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, `DATABASE_URL`,
-`LABEL_PRINTER_DEVICE`, `COMPANY_NAME`, `COMPANY_PHONE`, `COMPANY_ADDRESS`,
-`TIME_ZONE` (отображение дат; в базе хранение UTC, AR-20).
+Маршруты React находятся в `frontend/src/App.tsx`, экраны в `pages/`, общие
+элементы в `components/`, форматирование сумм и проверка прав в `shared/`.
+Хуки TanStack Query в `api/hooks/` используют ключи из `api/keys.ts`.
+Контракт запросов и ответов формируется по [OpenAPI](05-api-conventions.md).
 
 ## Развёртывание
 
-Четыре сервиса в `docker-compose.yml`:
+В [Docker Compose](../docker-compose.yml) сервис `db` хранит PostgreSQL 16
+в томе `pgdata`, `api` запускает Django через Gunicorn и монтирует `media_data`.
+Сервис `web` помещает сборку Vite в том `frontend_static`. Nginx отдаёт её,
+проксирует API и закрывает прямой доступ к `/media/private/`.
+Для приватных файлов нужны авторизованные запросы к API.
 
-- `db` — `postgres:16` с именованным томом `pgdata`.
-- `api` — Django под gunicorn, устройство принтера проброшено через `devices`,
-  контейнер добавлен в группу `lp`.
-- `web` — сборка фронтенда, отдаёт готовую статику в общий том.
-- `nginx` — раздаёт статику и проксирует `/api` и `/media` на `api`.
-
-Файл `docker-compose.dev.yml` заменяет `web` на Vite dev-server с горячей перезагрузкой,
-а `api` запускает через `runserver`.
-
-Бэкапы: цель `make backup` делает `pg_dump` в каталог `backups/` с датой в имени,
-`make restore FILE=...` восстанавливает. Расписание настраивается в cron на хосте.
+Настройки читаются из окружения и `.env`. См. [пример](../.env.example),
+[первый запуск](../README.md#первый-запуск) и [эксплуатацию](13-operations.md).

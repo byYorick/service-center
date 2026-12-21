@@ -5,7 +5,12 @@ from django.db.models import Count
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
-from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    PolymorphicProxySerializer,
+    extend_schema,
+    extend_schema_view,
+)
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.request import Request
@@ -52,6 +57,7 @@ from apps.trade.serializers import (
     PurchaseVoidSerializer,
     SaleCreateSerializer,
     SaleDetailSerializer,
+    SaleItemBatchSerializer,
     SaleItemSerializer,
     SaleItemWriteSerializer,
     SaleListSerializer,
@@ -402,16 +408,7 @@ class SaleFilter(django_filters.FilterSet):
 
 
 def _sale_detail(sale: Sale, request: Request) -> Response:
-    sale = (
-        Sale.objects.select_related("client", "created_by")
-        .prefetch_related(
-            "items__lot__part",
-            "payments__user",
-            "payments__cash_transaction",
-            "returns__items",
-        )
-        .get(pk=sale.pk)
-    )
+    sale = trade_selectors.sale_details().get(pk=sale.pk)
     return Response(SaleDetailSerializer(sale, context={"request": request}).data)
 
 
@@ -461,18 +458,16 @@ class SaleViewSet(viewsets.ModelViewSet):
         qs = Sale.objects.select_related("client", "created_by")
         if self.action == "list":
             return trade_selectors.annotate_sale_totals(qs)
-        return qs.prefetch_related(
-            "items__lot__part",
-            "payments__user",
-            "payments__cash_transaction",
-            "returns__items",
-        )
+        if self.action == "retrieve":
+            return trade_selectors.sale_details()
+        return qs
 
     def get_serializer_class(self):
         if self.action == "list":
             return SaleListSerializer
         return SaleDetailSerializer
 
+    @replayable()
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = SaleCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -511,6 +506,7 @@ class SaleViewSet(viewsets.ModelViewSet):
             sale=sale,
             client=client,
             clear_client=clear_client,
+            expected_updated_at=data.get("expected_updated_at"),
             date_value=data.get("date"),
             discount=data.get("discount"),
             comment=data.get("comment"),
@@ -524,10 +520,17 @@ class SaleViewSet(viewsets.ModelViewSet):
 
     @extend_schema(
         request=SaleItemWriteSerializer,
-        responses={201: SaleItemSerializer},
+        responses={
+            201: PolymorphicProxySerializer(
+                component_name="SaleItemAddResult",
+                serializers=[SaleItemSerializer, SaleItemBatchSerializer],
+                resource_type_field_name=None,
+            )
+        },
         tags=["sales"],
     )
     @action(detail=True, methods=["post"], url_path="items")
+    @replayable(access="get_object")
     def items(self, request: Request, pk: str | None = None) -> Response:
         sale = self.get_object()
         serializer = SaleItemWriteSerializer(data=request.data)
@@ -541,6 +544,7 @@ class SaleViewSet(viewsets.ModelViewSet):
             lot=lot,
             part=part,
             price=data.get("price"),
+            selection={row["lot"]: row["quantity"] for row in data.get("allocations", [])} or None,
         )
         ids = [item.pk for item in created]
         items_qs = SaleItem.objects.filter(pk__in=ids).select_related("lot__part")
@@ -588,6 +592,7 @@ class SaleViewSet(viewsets.ModelViewSet):
             sale=sale,
             user=request.user,
             method=serializer.validated_data["method"],
+            expected_updated_at=serializer.validated_data.get("expected_updated_at"),
         )
         return _sale_detail(posted, request)
 

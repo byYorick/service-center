@@ -1,9 +1,13 @@
 import Decimal from "decimal.js";
 import type { SaleItem, SaleReturnBrief } from "@/api/types";
 
+export function normalizeDecimal(value: string): string {
+  return value.trim().replace(",", ".");
+}
+
 export function isPositiveQuantity(value: string): boolean {
   try {
-    return new Decimal(value || "0").greaterThan(0);
+    return /^\d{1,9}(\.\d{1,3})?$/.test(value) && new Decimal(value).greaterThan(0);
   } catch {
     return false;
   }

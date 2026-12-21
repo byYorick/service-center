@@ -1,3 +1,4 @@
+import os
 from datetime import timedelta
 from pathlib import Path
 
@@ -17,7 +18,7 @@ env = environ.Env(
 )
 
 _env_file = BASE_DIR.parent / ".env"
-if _env_file.is_file():
+if os.getenv("DJANGO_SETTINGS_MODULE") != "config.settings.windows" and _env_file.is_file():
     environ.Env.read_env(_env_file)
 
 SECRET_KEY = env("SECRET_KEY")

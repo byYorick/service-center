@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from django.db.models import F, OuterRef, Q, QuerySet, Subquery, Sum, Value
+from django.db.models import Exists, F, OuterRef, Q, QuerySet, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 
 from apps.clients.models import Warehouse, WarehouseKind
@@ -291,7 +291,7 @@ def _stock_scope(
         catalog = catalog.filter(category_id=category_id)
     if part_ids is not None:
         catalog = catalog.filter(pk__in=part_ids)
-    qs = StockMovement.objects.filter(lot__part_id__in=catalog.values("pk"))
+    qs = StockMovement.objects.all()
     if warehouse is not None:
         qs = qs.filter(warehouse=warehouse)
     if owner is not _OWNER_ANY:
@@ -307,8 +307,12 @@ def _stock_scope(
 
 
 def stock_part_ids(**scope) -> QuerySet:
-    _, movements = _stock_scope(**scope)
-    return movements.values_list("lot__part_id", flat=True).order_by("lot__part_id").distinct()
+    catalog, movements = _stock_scope(**scope)
+    # Для пагинации достаточно одного подходящего движения по каждой партии.
+    lots = StockLot.objects.filter(
+        Exists(movements.filter(lot_id=OuterRef("pk"))), part_id__in=catalog.values("pk")
+    )
+    return lots.values_list("part_id", flat=True).order_by("part_id").distinct()
 
 
 def stock_by_part(
@@ -335,6 +339,7 @@ def stock_by_part(
         location=location,
         part_ids=part_ids,
     )
+    qs = qs.filter(lot__part_id__in=catalog.values("pk"))
     rows = (
         qs.values("lot__part_id")
         .annotate(
@@ -441,12 +446,14 @@ def stock_value(
     if location is not None:
         qs = qs.filter(location=location)
 
-    # Агрегация в БД: остаток по партии × себестоимость (AR-11).
+    # Сначала сворачиваем движения. Себестоимость читаем один раз на партию
+    # с положительным остатком, без соединения всех движений с каталогом партий.
+    unit_cost = StockLot.objects.filter(pk=OuterRef("lot_id")).order_by().values("unit_cost")
     per_lot = (
-        qs.values("lot_id", "lot__unit_cost")
-        .annotate(balance=Coalesce(Sum("quantity"), Value(Decimal("0"))))
+        qs.values("lot_id")
+        .annotate(balance=Sum("quantity"))
         .filter(balance__gt=0)
-        .annotate(cost=F("balance") * F("lot__unit_cost"))
+        .annotate(cost=F("balance") * Subquery(unit_cost))
     )
     return per_lot.aggregate(total=Sum("cost", default=Decimal("0.00")))["total"]
 

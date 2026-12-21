@@ -21,8 +21,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.clients.models import Warehouse
-from apps.common.dates import parse_query_boundary
 from apps.common.exceptions import BusinessRuleViolation
+from apps.common.filters import CreatedAtRangeFilter
 from apps.loaners.models import LoanerItem
 from apps.orders import selectors as order_selectors
 from apps.orders.models import RepairOrder
@@ -51,37 +51,13 @@ from apps.printing.services import tspl as tspl_service
 from apps.warehouse.models import StockLot, StorageLocation
 
 
-class PrintJobFilter(django_filters.FilterSet):
+class PrintJobFilter(CreatedAtRangeFilter):
     status = django_filters.CharFilter()
     template = django_filters.CharFilter()
-    date_from = django_filters.CharFilter(method="filter_date_from")
-    date_to = django_filters.CharFilter(method="filter_date_to")
 
     class Meta:
         model = PrintJob
         fields = ("status", "template", "date_from", "date_to")
-
-    def filter_date_from(
-        self,
-        queryset: QuerySet[PrintJob],
-        name: str,  # noqa: ARG002
-        value: str,
-    ) -> QuerySet[PrintJob]:
-        boundary = parse_query_boundary(value, field="date_from")
-        if boundary is None:
-            return queryset
-        return queryset.filter(created_at__gte=boundary)
-
-    def filter_date_to(
-        self,
-        queryset: QuerySet[PrintJob],
-        name: str,  # noqa: ARG002
-        value: str,
-    ) -> QuerySet[PrintJob]:
-        boundary = parse_query_boundary(value, field="date_to", end_of_day=True)
-        if boundary is None:
-            return queryset
-        return queryset.filter(created_at__lte=boundary)
 
 
 def _user_has_template_view(user, template: str) -> bool:

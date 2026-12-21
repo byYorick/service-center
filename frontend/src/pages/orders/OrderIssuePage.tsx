@@ -256,47 +256,37 @@ export function OrderIssuePage() {
   }
 
   return (
-    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+    <div className="repair-page">
       <OrdersTabs />
-      <div>
-        <Typography.Title level={3} style={{ margin: 0 }}>
-          Окно выдачи
-        </Typography.Title>
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-          Найдите клиента или номер заказа, при необходимости примите оплату, затем выдайте пакетом.
-        </Typography.Paragraph>
+      <header className="repair-title">
+        <Typography.Title level={3}>Выдача оборудования</Typography.Title>
+        <span>Отметьте готовые заказы, сверьте оплату и подтвердите выдачу.</span>
+      </header>
+      <div className="repair-box issue-search">
+        <div>
+          <label htmlFor="issue-search">Поиск заказа</label>
+          <Input.Search
+            id="issue-search"
+            allowClear
+            disabled={busy}
+            placeholder="Номер, телефон, S/N, штрихкод"
+            defaultValue={search}
+            onSearch={setSearch}
+            data-scan-target
+          />
+        </div>
+        <div>
+          <label htmlFor="issue-client">Клиент</label>
+          <EntitySelect
+            id="issue-client"
+            entity="client"
+            disabled={busy}
+            value={clientId && Number.isFinite(clientId) ? clientId : null}
+            onChange={setClient}
+            placeholder="Все клиенты"
+          />
+        </div>
       </div>
-
-      <Card size="small">
-        <Space wrap style={{ width: "100%" }} size="middle">
-          <div style={{ width: wide ? 280 : "100%", flex: 1 }}>
-            <Typography.Text type="secondary" style={{ display: "block", marginBottom: 4 }}>
-              Клиент
-            </Typography.Text>
-            <EntitySelect
-              entity="client"
-              disabled={busy}
-              value={clientId && Number.isFinite(clientId) ? clientId : null}
-              onChange={setClient}
-              placeholder="Все клиенты или выберите"
-            />
-          </div>
-          <div style={{ width: wide ? 280 : "100%", flex: 1 }}>
-            <Typography.Text type="secondary" style={{ display: "block", marginBottom: 4 }}>
-              Поиск
-            </Typography.Text>
-            <Input.Search
-              allowClear
-              disabled={busy}
-              placeholder="Номер, телефон, S/N, штрихкод"
-              defaultValue={search}
-              onSearch={setSearch}
-              data-scan-target
-            />
-          </div>
-        </Space>
-      </Card>
-
       {results.length > 0 && (
         <Alert
           type="info"
@@ -325,14 +315,7 @@ export function OrderIssuePage() {
           }}
         />
       )}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: wide ? "minmax(0, 1fr) minmax(280px, 340px)" : "minmax(0,1fr)",
-          gap: 16,
-          alignItems: "start",
-        }}
-      >
+      <div className="issue-layout">
         <IssueQueue
           listQuery={listQuery}
           selectedKeys={selectedKeys}
@@ -343,23 +326,58 @@ export function OrderIssuePage() {
           clientId={clientId}
           wide={Boolean(wide)}
         />
-        <Card
-          size="small"
-          title="Выдача"
-          id="issue-review"
-          style={{
-            position: wide ? "sticky" : undefined,
-            top: wide ? 16 : undefined,
-            marginBottom: wide || !selectedOrders.length ? 0 : 96,
-          }}
-          actions={[
-            <Space
-              key="actions"
-              direction="vertical"
-              style={{ width: "100%", padding: "0 12px 8px" }}
-            >
-              {canPay && hasSelectedDebt ? (
+        <Card size="small" title="Проверка выдачи" id="issue-review" className="issue-review">
+          {selectedOrders.length === 0 ? (
+            <div className="repair-empty">
+              Выберите заказ в очереди. Здесь появятся данные клиента и сумма к оплате.
+            </div>
+          ) : (
+            <Space direction="vertical" style={{ width: "100%" }} size="middle">
+              <ul className="issue-selection">
+                {selectedOrders.map((row) => (
+                  <li key={row.id}>
+                    <div className="repair-between">
+                      <strong>{row.number}</strong>
+                      <span>{formatMoney(row.total)}</span>
+                    </div>
+                    {row.client_name}
+                    <span className="repair-empty">{row.device_label}</span>
+                    {isPositiveMoney(row.debt) && (
+                      <span className="issue-debt">К оплате {formatMoney(row.debt)}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {new Set(selectedOrders.map((row) => row.client)).size > 1 && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message="Выбраны заказы разных клиентов. Проверьте получателей."
+                />
+              )}
+              <dl className="repair-money">
+                <div>
+                  <dt>Выбрано заказов</dt>
+                  <dd>{selectedOrders.length}</dd>
+                </div>
+                <div>
+                  <dt>Итого</dt>
+                  <dd>{formatMoney(selectedTotal)}</dd>
+                </div>
+                <div className="repair-due" data-settled={!hasSelectedDebt && !hasNegativeBalance}>
+                  <dt>
+                    {hasNegativeBalance
+                      ? "Проверьте расчёты"
+                      : hasSelectedDebt
+                        ? "К оплате"
+                        : "Долга нет"}
+                  </dt>
+                  <dd>{hasNegativeBalance ? "—" : formatMoney(selectedDebt)}</dd>
+                </div>
+              </dl>
+              {hasSelectedDebt && canPay && (
                 <Button
+                  type={issuedWithDebt ? "default" : "primary"}
                   block
                   disabled={blocked || Boolean(pendingReview)}
                   onClick={() => {
@@ -369,7 +387,43 @@ export function OrderIssuePage() {
                 >
                   Оплатить долг ({formatMoney(selectedDebt)})
                 </Button>
-              ) : null}
+              )}
+              {hasSelectedDebt && !canPay && (
+                <Alert type="warning" message="Перед выдачей попросите кассира принять оплату." />
+              )}
+              {hasSelectedDebt && canIssueWithDebt && (
+                <Space>
+                  <Switch
+                    aria-label="Выдать с долгом"
+                    checked={issuedWithDebt}
+                    disabled={blocked}
+                    onChange={(value) => {
+                      setIssuedWithDebt(value);
+                      setComment("");
+                    }}
+                  />
+                  Выдать с долгом
+                </Space>
+              )}
+              <div className="issue-comment">
+                <label htmlFor="issue-comment">
+                  {issuedWithDebt ? "Причина выдачи с долгом" : "Комментарий"}
+                </label>
+                <Input.TextArea
+                  id="issue-comment"
+                  rows={2}
+                  placeholder={issuedWithDebt ? "Обязателен при выдаче с долгом" : "Необязательно"}
+                  disabled={busy}
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                />
+              </div>
+              {selectedOrders.length > 1 && (
+                <span className="repair-empty">
+                  Каждый заказ проверяется отдельно. Если возникнет ошибка, остальные заказы могут
+                  быть выданы.
+                </span>
+              )}
               <Button
                 type="primary"
                 block
@@ -377,106 +431,17 @@ export function OrderIssuePage() {
                 loading={busy && !payOpen}
                 onClick={() => void checked(issueSelected)}
               >
-                Выдать{selectedOrders.length > 0 ? ` (${selectedOrders.length})` : ""}
+                Выдать ({selectedOrders.length})
               </Button>
-            </Space>,
-          ]}
-        >
-          <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-            <div>
-              <Typography.Text type="secondary">Выбрано</Typography.Text>
-              <Typography.Title level={4} style={{ margin: "4px 0 0" }}>
-                {selectedOrders.length} заказ(ов)
-              </Typography.Title>
-              <Space direction="vertical" size={0}>
-                <Typography.Text>
-                  Сумма:{" "}
-                  <Typography.Text strong>
-                    {selectedOrders.length > 0 ? formatMoney(selectedTotal) : "—"}
-                  </Typography.Text>
-                </Typography.Text>
-                <Typography.Text>
-                  Долг:{" "}
-                  <Typography.Text strong type={hasSelectedDebt ? "danger" : undefined}>
-                    {selectedOrders.length > 0 ? formatMoney(selectedDebt) : "—"}
-                  </Typography.Text>
-                </Typography.Text>
-              </Space>
-            </div>
-
-            {selectedOrders.length > 0 ? (
-              <Typography.Paragraph type="secondary" style={{ marginBottom: 0, fontSize: 12 }}>
-                {selectedOrders.map((row) => (
-                  <span key={row.id}>
-                    {row.number} · {row.client_name} · долг {formatMoney(row.debt)}
-                    <br />
-                  </span>
-                ))}
-              </Typography.Paragraph>
-            ) : (
-              <Alert type="info" showIcon message="Отметьте заказы в таблице" />
-            )}
-
-            {hasSelectedDebt ? (
-              <Alert
-                type="warning"
-                showIcon
-                message={`Долг по ${selectedWithDebt.length} заказ(ам)`}
-                description="Погасите долг. Выдачу с долгом может разрешить администратор."
-              />
-            ) : null}
-
-            {canIssueWithDebt ? (
-              <Space direction="vertical" size="small" style={{ width: "100%" }}>
-                <Space>
-                  <Switch
-                    aria-label="Выдать с долгом"
-                    checked={issuedWithDebt}
-                    onChange={(value) => {
-                      setIssuedWithDebt(value);
-                      setComment("");
-                    }}
-                    disabled={blocked || !hasSelectedDebt}
-                  />
-                  <span>Выдать с долгом</span>
-                </Space>
-                {issuedWithDebt ? (
-                  <Alert
-                    type="warning"
-                    showIcon
-                    message="Комментарий обязателен. Обычная выдача при долге блокируется на сервере."
-                  />
-                ) : null}
-              </Space>
-            ) : null}
-
-            <div>
-              <Typography.Text type="secondary" style={{ display: "block", marginBottom: 4 }}>
-                Комментарий
-              </Typography.Text>
-              <Input.TextArea
-                rows={3}
-                placeholder={issuedWithDebt ? "Обязателен при выдаче с долгом" : "Необязательно"}
-                disabled={busy}
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-              />
-            </div>
-
-            {selectedOrders.length > 0 ? (
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                Долг и открытые подмены проверяются сервером по каждому заказу. Часть может
-                выдаться, часть — с ошибкой.
-              </Typography.Text>
-            ) : null}
-          </Space>
+            </Space>
+          )}
         </Card>
       </div>
 
       {!wide && selectedOrders.length > 0 && (
         <Card size="small" style={{ position: "fixed", bottom: 0, left: 8, right: 8, zIndex: 10 }}>
           <Button block onClick={() => document.getElementById("issue-review")?.scrollIntoView()}>
-            Проверить ({selectedOrders.length}) · долг {formatMoney(selectedDebt)}
+            Проверить ({selectedOrders.length}) · к оплате {formatMoney(selectedDebt)}
           </Button>
         </Card>
       )}
@@ -498,9 +463,9 @@ export function OrderIssuePage() {
         cancelText="Отмена"
       >
         <Typography.Paragraph type="secondary">
-          Будет принята финальная оплата по каждому выбранному заказу с долгом. Итого:{" "}
-          <Typography.Text strong>{formatMoney(selectedDebt)}</Typography.Text>. Сверх суммы сервер
-          отклонит.
+          К оплате по выбранным заказам{" "}
+          <Typography.Text strong>{formatMoney(selectedDebt)}</Typography.Text>. Каждый платёж будет
+          записан отдельно.
         </Typography.Paragraph>
         <Form<PayFormValues>
           form={payForm}
@@ -520,6 +485,6 @@ export function OrderIssuePage() {
           </Typography.Paragraph>
         </Form>
       </Modal>
-    </Space>
+    </div>
   );
 }

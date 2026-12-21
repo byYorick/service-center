@@ -1,20 +1,10 @@
 from __future__ import annotations
 
-from rest_framework.permissions import SAFE_METHODS
-from rest_framework.request import Request
-from rest_framework.views import APIView
-
-from apps.common.permissions import RolePermission
-
-
-class IsAuthenticatedReadOnlyOr(RolePermission):
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        user = request.user
-        if user is None or not user.is_authenticated:
-            return False
-        if request.method in SAFE_METHODS:
-            return True
-        return super().has_permission(request, view)
+from apps.common.permissions import (
+    CanDeactivateCatalogEntry,
+    IsAuthenticatedReadOnlyOr,
+    RolePermission,
+)
 
 
 class CanViewSupplier(RolePermission):
@@ -30,14 +20,9 @@ class CanEditSupplier(IsAuthenticatedReadOnlyOr):
     permission_codenames = ("trade.change_supplier",)
 
 
-class CanDeactivateSupplier(RolePermission):
+class CanDeactivateSupplier(CanDeactivateCatalogEntry):
     message = "Недостаточно прав для удаления поставщика."
-
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        user = request.user
-        if user is None or not user.is_authenticated:
-            return False
-        return user.has_perm("trade.change_supplier") or user.has_perm("trade.delete_supplier")
+    permission_codenames = ("trade.change_supplier", "trade.delete_supplier")
 
 
 class CanViewPurchase(RolePermission):

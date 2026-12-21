@@ -317,7 +317,6 @@ class Sale(DocumentModel):
         indexes = [
             models.Index(fields=["status", "date"], name="trade_sale_status_date_idx"),
             models.Index(fields=["client", "date"], name="trade_sale_client_date_idx"),
-            models.Index(fields=["number"], name="trade_sale_number_idx"),
         ]
         constraints = [
             models.CheckConstraint(

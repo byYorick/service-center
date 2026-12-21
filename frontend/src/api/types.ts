@@ -137,12 +137,6 @@ export type OrderListItem = components["schemas"]["RepairOrderList"];
 export type RepairOrder = components["schemas"]["RepairOrderDetail"];
 export type OrderWork = components["schemas"]["OrderWork"];
 export type OrderPart = components["schemas"]["OrderPart"];
-export type OrderCreateWrite = Omit<
-  components["schemas"]["RepairOrderCreate"],
-  "defect_declared"
-> & {
-  defect_declared?: string;
-};
 export type OrderBulkCreateItemWrite = {
   device: number;
   device_location?: number | null;
@@ -231,10 +225,7 @@ export type PurchaseItemWrite = components["schemas"]["PurchaseItemWrite"];
 export type PurchaseWrite = components["schemas"]["PurchaseCreate"];
 export type PurchaseUpdate = components["schemas"]["PatchedPurchaseUpdate"];
 export type PurchaseVoidWrite = components["schemas"]["PurchaseVoid"];
-export type PendingPurchaseItem = components["schemas"]["PendingPurchaseItem"];
 export type PaginatedPurchaseList = components["schemas"]["PaginatedPurchaseListList"];
-export type PaginatedPendingPurchaseItemList =
-  components["schemas"]["PaginatedPendingPurchaseItemList"];
 
 /* ——— Давальческий учёт (слой 07) ——— */
 
@@ -254,9 +245,7 @@ export type PaginatedClientStockMovementList =
 
 export type TakeForRepairWrite = components["schemas"]["TakeForRepair"];
 export type ClientStockReturnWrite = components["schemas"]["ReturnToClient"];
-export type ReceiveRemovedWrite = components["schemas"]["ReceiveRemoved"];
 export type ClientStockTransferResult = components["schemas"]["ConsignmentTransferResponse"];
-export type RemovedLot = components["schemas"]["RemovedLot"];
 
 export type ClientConsignmentLine = components["schemas"]["ClientConsignmentLine"];
 export type ClientConsignmentReport = components["schemas"]["ClientConsignmentReport"];
@@ -284,12 +273,7 @@ export type CashShiftReport = components["schemas"]["CashShiftReport"];
 
 export type SaleStatus = components["schemas"]["DocumentStatusEnum"];
 export type SaleListItem = components["schemas"]["SaleList"];
-export type Sale = components["schemas"]["SaleDetail"] & {
-  /** Не в OpenAPI detail; UI показывает при наличии. */
-  items_total?: string;
-  paid?: string;
-  refunded?: string;
-};
+export type Sale = components["schemas"]["SaleDetail"];
 export type SaleItem = components["schemas"]["SaleItem"];
 /** Create с default-полями spectacular; вызов может слать частичный черновик. */
 export type SaleWrite = Partial<components["schemas"]["SaleCreate"]> & {
@@ -297,7 +281,7 @@ export type SaleWrite = Partial<components["schemas"]["SaleCreate"]> & {
 };
 export type SaleUpdate = components["schemas"]["PatchedSaleUpdate"];
 export type SaleItemWrite = components["schemas"]["SaleItemWrite"];
-export type SaleItemAddResult = SaleItem | { count: number; results: SaleItem[] };
+export type SaleItemAddResult = components["schemas"]["SaleItemAddResult"];
 export type SalePostWrite = components["schemas"]["SalePost"];
 export type SaleVoidWrite = components["schemas"]["SaleVoid"];
 export type SaleReturnItemWrite = components["schemas"]["SaleReturnItemWrite"];
@@ -393,7 +377,6 @@ export type PrintJobStatus = components["schemas"]["PrintJobStatusEnum"];
 export type PrintJob = components["schemas"]["PrintJob"];
 export type PaginatedPrintJobList = components["schemas"]["PaginatedPrintJobList"];
 export type LabelPrintWrite = components["schemas"]["LabelPrint"];
-export type LabelPrintBatchWrite = components["schemas"]["LabelPrintBatch"];
 export type LabelPrintBatchResult = components["schemas"]["PrintJobBatchResponse"];
 export type ScanResult = components["schemas"]["ScanResult"];
 export type ScanObjectType = components["schemas"]["LabelTemplateEnum"];

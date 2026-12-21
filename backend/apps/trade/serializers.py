@@ -6,6 +6,7 @@ from rest_framework import serializers
 
 from apps.common.exceptions import BusinessRuleViolation
 from apps.finance.models import PaymentMethod
+from apps.finance.selectors import sale_settlement
 from apps.finance.serializers import PaymentSerializer
 from apps.trade.models import (
     Purchase,
@@ -348,6 +349,11 @@ class SaleItemSerializer(serializers.ModelSerializer):
         return _money(obj.quantity * obj.price - obj.quantity * obj.unit_cost)
 
 
+class SaleItemBatchSerializer(serializers.Serializer):
+    count = serializers.IntegerField(read_only=True)
+    results = SaleItemSerializer(many=True, read_only=True)
+
+
 class SaleReturnItemSerializer(serializers.ModelSerializer):
     sale_item = serializers.IntegerField(source="sale_item_id", read_only=True)
     quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
@@ -464,7 +470,10 @@ class SaleListSerializer(serializers.ModelSerializer):
 class SaleDetailSerializer(SaleListSerializer):
     comment = serializers.CharField(read_only=True)
     items = SaleItemSerializer(many=True, read_only=True)
-    payments = serializers.SerializerMethodField()
+    payments = PaymentSerializer(many=True, read_only=True)
+    items_total = serializers.SerializerMethodField()
+    paid = serializers.SerializerMethodField()
+    refunded = serializers.SerializerMethodField()
     returns = SaleReturnBriefSerializer(many=True, read_only=True)
 
     class Meta(SaleListSerializer.Meta):
@@ -473,13 +482,27 @@ class SaleDetailSerializer(SaleListSerializer):
             "comment",
             "items",
             "payments",
+            "items_total",
+            "paid",
+            "refunded",
+            "updated_at",
             "returns",
         )
         read_only_fields = fields
 
-    def get_payments(self, obj: Sale) -> list:
-        qs = obj.payments.select_related("user", "cash_transaction").all()
-        return PaymentSerializer(qs, many=True).data
+    def get_items_total(self, obj: Sale) -> str:
+        return _money(self._totals(obj).items_total) or "0.00"
+
+    def _settlement(self, obj: Sale):
+        if not hasattr(obj, "_settlement"):
+            obj._settlement = sale_settlement(obj)
+        return obj._settlement
+
+    def get_paid(self, obj: Sale) -> str:
+        return _money(self._settlement(obj).paid) or "0.00"
+
+    def get_refunded(self, obj: Sale) -> str:
+        return _money(self._settlement(obj).refunded) or "0.00"
 
 
 class SaleCreateSerializer(serializers.Serializer):
@@ -496,6 +519,7 @@ class SaleCreateSerializer(serializers.Serializer):
 
 
 class SaleUpdateSerializer(serializers.Serializer):
+    expected_updated_at = serializers.DateTimeField(required=False)
     client = serializers.IntegerField(required=False, allow_null=True)
     date = serializers.DateField(required=False)
     discount = serializers.DecimalField(
@@ -507,7 +531,13 @@ class SaleUpdateSerializer(serializers.Serializer):
     comment = serializers.CharField(required=False, allow_blank=True)
 
 
+class SaleAllocationSerializer(serializers.Serializer):
+    lot = serializers.IntegerField(min_value=1)
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=3)
+
+
 class SaleItemWriteSerializer(serializers.Serializer):
+    allocations = SaleAllocationSerializer(many=True, required=False, allow_empty=False)
     lot = serializers.IntegerField(required=False, allow_null=True, default=None)
     part = serializers.IntegerField(required=False, allow_null=True, default=None)
     quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
@@ -525,6 +555,12 @@ class SaleItemWriteSerializer(serializers.Serializer):
         part = attrs.get("part")
         has_lot = lot is not None
         has_part = part is not None
+        if "allocations" in attrs:
+            ids = [row["lot"] for row in attrs["allocations"]]
+            if not has_part or len(set(ids)) != len(ids):
+                raise serializers.ValidationError(
+                    {"allocations": ["Укажите номенклатуру и выберите каждую партию один раз."]}
+                )
         if has_lot == has_part:
             raise serializers.ValidationError(
                 {
@@ -536,6 +572,7 @@ class SaleItemWriteSerializer(serializers.Serializer):
 
 
 class SalePostSerializer(serializers.Serializer):
+    expected_updated_at = serializers.DateTimeField(required=False)
     method = serializers.ChoiceField(choices=PaymentMethod.choices)
 
 

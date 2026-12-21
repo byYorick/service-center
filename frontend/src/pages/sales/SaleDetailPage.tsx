@@ -10,7 +10,6 @@ import {
   Input,
   Modal,
   Popconfirm,
-  Radio,
   Row,
   Space,
   Spin,
@@ -19,16 +18,13 @@ import {
   Typography,
 } from "antd";
 import { notification } from "@/shared/feedback";
-import type { InputRef } from "antd/es/input";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { getApiErrorDetail } from "@/api/errors";
+import { getApiErrorDetail, isApiConflict } from "@/api/errors";
 import { offerDocumentPrint, useOpenDocument } from "@/api/hooks/useDocuments";
-import { useLots } from "@/api/hooks/useLots";
 import {
-  useAddSaleItem,
   useCreateSale,
   useCreateSaleReturn,
   useDeleteSale,
@@ -38,11 +34,9 @@ import {
   useUpdateSale,
   useVoidSale,
 } from "@/api/hooks/useSales";
-import { useWarehouses } from "@/api/hooks/useWarehouses";
 import type { LotCondition, PaymentMethod, SaleItem, SaleStatus } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
 import { EntitySelect } from "@/components/EntitySelect";
-import { LotPicker, type LotAllocation } from "@/components/LotPicker";
 import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { RoleGate } from "@/components/RoleGate";
 import { applyApiFieldErrors } from "@/shared/form";
@@ -62,7 +56,8 @@ import {
   PERM_VOID_DOCUMENT,
 } from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
-import { isPositiveQuantity } from "./saleQuantity";
+import { isPositiveQuantity, remainingReturnQty, normalizeDecimal } from "./saleQuantity";
+import { SaleItemPicker } from "./SaleItemPicker";
 import { SaleTotals } from "./SaleTotals";
 import { SaleReturnModal } from "./SaleReturnModal";
 type HeaderFormValues = {
@@ -70,12 +65,6 @@ type HeaderFormValues = {
   date?: string;
   discount?: string;
   comment?: string;
-};
-
-type AddFormValues = {
-  part?: number;
-  quantity: string;
-  price?: string;
 };
 
 function statusColor(status: SaleStatus): string {
@@ -101,175 +90,83 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
   const saleQuery = useSale(saleId);
   const updateSale = useUpdateSale(saleId);
   const deleteSale = useDeleteSale();
-  const addItem = useAddSaleItem(saleId);
   const deleteItem = useDeleteSaleItem(saleId);
   const postSale = usePostSale();
   const voidSale = useVoidSale();
   const createReturn = useCreateSaleReturn(saleId);
   const openDocument = useOpenDocument();
 
-  const warehousesQuery = useWarehouses({
-    kind: "service_main",
-    is_active: true,
-    page_size: 1,
-  });
-  const serviceWarehouseId = warehousesQuery.data?.results[0]?.id ?? null;
-
   const sale = saleQuery.data;
   const isDraft = sale?.status === "draft";
   const isPosted = sale?.status === "posted";
 
   const [headerForm] = Form.useForm<HeaderFormValues>();
-  const [addForm] = Form.useForm<AddFormValues>();
-  const scanRef = useRef<InputRef>(null);
-  const [scanCode, setScanCode] = useState("");
-  const [pickMode, setPickMode] = useState<"fifo" | "manual">("fifo");
-  const [allocations, setAllocations] = useState<LotAllocation[]>([]);
+  const [dirty, setDirty] = useState(false);
+  const original = useRef<HeaderFormValues>({});
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
   const [returnOpen, setReturnOpen] = useState(false);
-  const [lotLookupEnabled, setLotLookupEnabled] = useState(false);
-  const [lotLookupSearch, setLotLookupSearch] = useState("");
-
-  const lotLookup = useLots(
-    lotLookupEnabled ? { search: lotLookupSearch, page_size: 10 } : undefined,
-    lotLookupEnabled,
-  );
-
-  const partId = Form.useWatch("part", addForm) as number | undefined;
-  const quantity = Form.useWatch("quantity", addForm) as string | undefined;
-
   useEffect(() => {
-    if (!sale) {
-      return;
-    }
-    headerForm.setFieldsValue({
+    if (!sale || dirty || !isDraft) return;
+    original.current = {
       client: sale.client,
       date: sale.date,
       discount: sale.discount,
       comment: sale.comment,
-    });
-  }, [sale, headerForm]);
-
-  useEffect(() => {
-    if (isDraft && canChange) {
-      scanRef.current?.focus();
-    }
-  }, [isDraft, canChange, saleId]);
-
-  useEffect(() => {
-    if (!lotLookupEnabled || lotLookup.isFetching) {
-      return;
-    }
-    const results = lotLookup.data?.results ?? [];
-    const exact =
-      results.find((lot) => lot.barcode === lotLookupSearch) ??
-      (results.length === 1 ? results[0] : undefined);
-    setLotLookupEnabled(false);
-    if (!exact) {
-      notification.error({ message: `Партия со штрихкодом «${lotLookupSearch}» не найдена` });
-      return;
-    }
-    void (async () => {
-      try {
-        await addItem.mutateAsync({ lot: exact.id, quantity: "1" });
-        notification.success({ message: `Добавлено: ${exact.barcode}` });
-        setScanCode("");
-        scanRef.current?.focus();
-      } catch (error) {
-        notification.error({
-          message: getApiErrorDetail(error, "Не удалось добавить позицию"),
-        });
-      }
-    })();
-  }, [lotLookupEnabled, lotLookup.isFetching, lotLookup.data, lotLookupSearch, addItem]);
+    };
+    headerForm.setFieldsValue(original.current);
+  }, [sale, headerForm, dirty, isDraft]);
 
   const saveHeader = async () => {
-    const values = await headerForm.validateFields();
+    if (!sale) return;
+    const values = headerForm.getFieldsValue();
+    const before = original.current;
     try {
+      if (
+        sale.client !== before.client ||
+        sale.date !== before.date ||
+        sale.discount !== before.discount ||
+        sale.comment !== before.comment
+      ) {
+        notification.warning({
+          message: "Реквизиты изменил другой сотрудник. Обновите форму и проверьте изменения.",
+        });
+        return;
+      }
       await updateSale.mutateAsync({
+        expected_updated_at: sale.updated_at,
         client: values.client ?? null,
         date: values.date || undefined,
-        discount: values.discount || "0.00",
+        discount: normalizeDecimal(values.discount ?? "") || "0.00",
         comment: values.comment || "",
       });
+      setDirty(false);
       notification.success({ message: "Сохранено" });
     } catch (error) {
+      if (isApiConflict(error)) await saleQuery.refetch();
       if (!applyApiFieldErrors(headerForm, error)) {
-        notification.error({
-          message: getApiErrorDetail(error, "Не удалось сохранить"),
-        });
+        notification.error({ message: getApiErrorDetail(error, "Не удалось сохранить") });
       }
-      throw error;
-    }
-  };
-
-  const onScanSubmit = () => {
-    const code = scanCode.trim();
-    if (!code) {
-      return;
-    }
-    setLotLookupSearch(code);
-    setLotLookupEnabled(true);
-  };
-
-  const onAddLines = async () => {
-    const values = await addForm.validateFields();
-    if (!isPositiveQuantity(values.quantity)) {
-      notification.error({ message: "Укажите количество больше нуля" });
-      return;
-    }
-    try {
-      if (pickMode === "fifo") {
-        if (!values.part) {
-          notification.error({ message: "Выберите номенклатуру" });
-          return;
-        }
-        await addItem.mutateAsync({
-          part: values.part,
-          quantity: values.quantity,
-          price: values.price || undefined,
-        });
-      } else {
-        if (allocations.length === 0) {
-          notification.error({ message: "Выберите партии вручную" });
-          return;
-        }
-        for (const row of allocations) {
-          await addItem.mutateAsync({
-            lot: row.lot_id,
-            quantity: row.quantity,
-            price: values.price || undefined,
-          });
-        }
-      }
-      notification.success({ message: "Позиция добавлена" });
-      addForm.setFieldsValue({ part: undefined, quantity: "1", price: undefined });
-      setAllocations([]);
-      scanRef.current?.focus();
-    } catch (error) {
-      notification.error({
-        message: getApiErrorDetail(error, "Не удалось добавить позицию"),
-      });
     }
   };
 
   const onPost = async () => {
+    if (!sale || dirty) return;
     try {
-      if (isDraft && canChange) {
-        await saveHeader();
-      }
-      await postSale.mutateAsync({ id: saleId, method: paymentMethod });
+      await postSale.mutateAsync({
+        id: saleId,
+        method: paymentMethod,
+        expected_updated_at: sale.updated_at,
+      });
       notification.success({ message: "Продажа проведена" });
       offerDocumentPrint((args) => openDocument.mutateAsync(args), {
         type: "sale_receipt",
         id: saleId,
       });
     } catch (error) {
-      notification.error({
-        message: getApiErrorDetail(error, "Не удалось провести продажу"),
-      });
+      if (isApiConflict(error)) await saleQuery.refetch();
+      notification.error({ message: getApiErrorDetail(error, "Не удалось провести продажу") });
     }
   };
 
@@ -431,7 +328,12 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
             }
           >
             {isDraft && canChange ? (
-              <Form form={headerForm} layout="vertical">
+              <Form
+                form={headerForm}
+                layout="vertical"
+                onValuesChange={() => setDirty(true)}
+                disabled={updateSale.isPending || postSale.isPending}
+              >
                 <Row gutter={16}>
                   <Col xs={24} md={12}>
                     <Form.Item name="client" label="Клиент (необязательно)">
@@ -485,14 +387,29 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
 
         <Space wrap>
           {isDraft && canChange ? (
-            <Button loading={updateSale.isPending} onClick={() => void saveHeader()}>
-              Сохранить
-            </Button>
+            <Space wrap>
+              <Button
+                disabled={!dirty}
+                loading={updateSale.isPending}
+                onClick={() => void saveHeader()}
+              >
+                Сохранить
+              </Button>
+              {dirty && (
+                <>
+                  <Button onClick={() => setDirty(false)}>Сбросить изменения</Button>
+                  <Typography.Text type="secondary">
+                    Сохраните реквизиты, чтобы проверить итог перед оплатой.
+                  </Typography.Text>
+                </>
+              )}
+            </Space>
           ) : null}
           {isDraft && canChange ? (
             <Popconfirm
+              key={sale.updated_at + paymentMethod}
               title="Провести продажу?"
-              description="Списание партий, оплата и касса sale_revenue. Документ станет неизменяемым."
+              description={`Списать партии и принять ${formatMoney(sale.total)}. Способ оплаты — ${PAYMENT_METHOD_LABELS[paymentMethod]}.`}
               onConfirm={() => void onPost()}
               okText="Провести"
               cancelText="Отмена"
@@ -500,7 +417,9 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
               <Button
                 type="primary"
                 loading={postSale.isPending || updateSale.isPending}
-                disabled={!sale || sale.items.length === 0}
+                disabled={
+                  dirty || sale.items.length === 0 || deleteItem.isPending || saleQuery.isFetching
+                }
               >
                 Провести
               </Button>
@@ -519,12 +438,14 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
               </Button>
             </Popconfirm>
           ) : null}
-          {isPosted && canVoid ? (
+          {isPosted && canVoid && !sale.returns.length ? (
             <Button danger onClick={() => setVoidOpen(true)}>
               Отменить проведение
             </Button>
           ) : null}
-          {isPosted && canReturn ? (
+          {isPosted &&
+          canReturn &&
+          sale.items.some((item) => isPositiveQuantity(remainingReturnQty(item, sale.returns))) ? (
             <Button onClick={() => setReturnOpen(true)}>Возврат</Button>
           ) : null}
           {isPosted ? (
@@ -536,90 +457,7 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
           ) : null}
         </Space>
 
-        {isDraft && canChange ? (
-          <Card size="small" title="Подбор позиции">
-            <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-              <Input
-                ref={scanRef}
-                data-scan-target
-                allowClear
-                size="large"
-                placeholder="Сканер / штрихкод партии — Enter добавляет сразу"
-                value={scanCode}
-                onChange={(e) => setScanCode(e.target.value)}
-                onPressEnter={() => onScanSubmit()}
-                disabled={addItem.isPending || lotLookup.isFetching}
-              />
-              <Radio.Group
-                value={pickMode}
-                onChange={(e) => {
-                  setPickMode(e.target.value as "fifo" | "manual");
-                  setAllocations([]);
-                }}
-                optionType="button"
-                buttonStyle="solid"
-                options={[
-                  { value: "fifo", label: "FIFO (номенклатура)" },
-                  { value: "manual", label: "Партия вручную" },
-                ]}
-              />
-              <Form
-                form={addForm}
-                layout="inline"
-                initialValues={{ quantity: "1" }}
-                style={{ rowGap: 12 }}
-              >
-                <Form.Item
-                  name="part"
-                  rules={
-                    pickMode === "fifo" ? [{ required: true, message: "Номенклатура" }] : undefined
-                  }
-                  style={{ minWidth: 280 }}
-                >
-                  <EntitySelect entity="part" placeholder="Номенклатура" />
-                </Form.Item>
-                <Form.Item name="quantity" rules={[{ required: true, message: "Кол-во" }]}>
-                  <Input placeholder="Кол-во" style={{ width: 100 }} />
-                </Form.Item>
-                <Form.Item name="price">
-                  <Input placeholder="Цена (пусто — из партии)" style={{ width: 160 }} />
-                </Form.Item>
-                <Form.Item>
-                  <Button
-                    type="dashed"
-                    loading={addItem.isPending}
-                    onClick={() => void onAddLines()}
-                  >
-                    Добавить
-                  </Button>
-                </Form.Item>
-              </Form>
-              {pickMode === "manual" ? (
-                <LotPicker
-                  partId={partId ?? null}
-                  warehouseId={serviceWarehouseId}
-                  quantity={quantity ?? "1"}
-                  ownerId={null}
-                  defaultMode="manual"
-                  onChange={setAllocations}
-                />
-              ) : partId && serviceWarehouseId ? (
-                <LotPicker
-                  partId={partId}
-                  warehouseId={serviceWarehouseId}
-                  quantity={quantity ?? "1"}
-                  ownerId={null}
-                  defaultMode="fifo"
-                  onChange={setAllocations}
-                />
-              ) : (
-                <Typography.Text type="secondary">
-                  Выберите номенклатуру — сервер подберёт партии по FIFO
-                </Typography.Text>
-              )}
-            </Space>
-          </Card>
-        ) : null}
+        {sale && isDraft && canChange ? <SaleItemPicker sale={sale} /> : null}
 
         <Table
           scroll={{ x: "max-content" }}
@@ -735,7 +573,7 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
           />
         </Modal>
 
-        {sale ? (
+        {sale && returnOpen ? (
           <SaleReturnModal
             open={returnOpen}
             sale={sale}
@@ -815,5 +653,5 @@ export function SaleDetailPage() {
     return <Alert type="error" showIcon message="Некорректный идентификатор продажи" />;
   }
 
-  return <ExistingSalePage saleId={saleId} />;
+  return <ExistingSalePage key={saleId} saleId={saleId} />;
 }

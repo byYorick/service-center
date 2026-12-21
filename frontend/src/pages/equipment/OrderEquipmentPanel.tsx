@@ -25,27 +25,28 @@ export function OrderEquipmentPanel({
   const revision = Form.useWatch("equipment_revision", form);
   const location = Form.useWatch("device_location", form);
   const update = useUpdateOrderEquipment(order.id);
+  const details = (
+    [
+      ["Модель по каталогу", order.equipment_model_name],
+      ["Ревизия", order.equipment_revision_code],
+      ["Плата", order.board_pcb_code],
+      ["Код ошибки", order.fault_code_label],
+      ["Место хранения при ремонте", order.device_location_code],
+    ] as const
+  ).filter(([, value]) => value);
   return (
     <Card
       title="Оборудование в ремонте"
       size="small"
       extra={editable && <Button onClick={() => setOpen(true)}>Уточнить оборудование</Button>}
     >
-      <Descriptions column={{ xs: 1, sm: 2 }} size="small">
-        <Descriptions.Item label="Модель по каталогу">
-          {order.equipment_model_name ?? "Не указана"}
-        </Descriptions.Item>
-        <Descriptions.Item label="Ревизия">
-          {order.equipment_revision_code ?? "Неизвестна"}
-        </Descriptions.Item>
-        <Descriptions.Item label="Плата">{order.board_pcb_code ?? "Не указана"}</Descriptions.Item>
-        <Descriptions.Item label="Код ошибки">
-          {order.fault_code_label ?? "Не указан"}
-        </Descriptions.Item>
-        <Descriptions.Item label="Место хранения при ремонте">
-          {order.device_location_code ?? "Не указано"}
-        </Descriptions.Item>
-      </Descriptions>
+      {details.length > 0 && (
+        <Descriptions
+          column={{ xs: 1, sm: 2 }}
+          size="small"
+          items={details.map(([label, value]) => ({ key: label, label, children: value }))}
+        />
+      )}
       <Space wrap>
         {order.board_revision != null && (
           <Button type="link" onClick={() => setMap(true)}>

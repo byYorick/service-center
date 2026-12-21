@@ -35,13 +35,7 @@ _MODEL_TO_TYPE: dict[type[models.Model], str] = {
     StorageLocation: LabelTemplate.LOCATION,
 }
 
-_TYPE_TO_MODEL: dict[str, type[models.Model]] = {
-    LabelTemplate.ORDER: RepairOrder,
-    LabelTemplate.LOT: StockLot,
-    LabelTemplate.LOANER_ITEM: LoanerItem,
-    LabelTemplate.WAREHOUSE: Warehouse,
-    LabelTemplate.LOCATION: StorageLocation,
-}
+_TYPE_TO_MODEL = {template: model for model, template in _MODEL_TO_TYPE.items()}
 
 # Фиксированная ширина хвоста id: чётная длина кода для Code128-C.
 _ID_WIDTH = 11
