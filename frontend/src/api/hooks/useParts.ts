@@ -24,7 +24,11 @@ export function useCreatePart() {
       return data;
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.parts.all });
+      await Promise.all(
+        [keys.parts.all, keys.partOptions].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
   });
 }
@@ -37,7 +41,11 @@ export function useUpdatePart() {
       return data;
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.parts.all });
+      await Promise.all(
+        [keys.parts.all, keys.partOptions].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
   });
 }
@@ -49,7 +57,11 @@ export function useDeactivatePart() {
       await apiClient.delete(`/parts/${id}/`);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.parts.all });
+      await Promise.all(
+        [keys.parts.all, keys.partOptions].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
   });
 }

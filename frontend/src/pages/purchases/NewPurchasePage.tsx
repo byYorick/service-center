@@ -15,11 +15,16 @@ import { PurchaseHeaderFields, PurchaseDraftLines } from "./PurchaseDraftFields"
 export function NewPurchasePage() {
   const navigate = useNavigate();
   const createPurchase = useCreatePurchase();
+  const [pendingLine, setPendingLine] = useState(false);
   const [headerForm] = Form.useForm<HeaderFormValues>();
   const [items, setItems] = useState<PurchaseItemWrite[]>([]);
   const { hasPermission } = useAuth();
 
   const onCreate = async () => {
+    if (pendingLine) {
+      notification.warning({ message: "Сначала добавьте позицию или завершите её редактирование" });
+      return;
+    }
     try {
       const header = await headerForm.validateFields();
       if (items.length === 0) {
@@ -56,6 +61,7 @@ export function NewPurchasePage() {
       </Form>
 
       <PurchaseDraftLines
+        onPending={setPendingLine}
         items={items}
         setItems={setItems}
         showCost={hasPermission(PERM_VIEW_COST)}

@@ -107,6 +107,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
   const canEditDraft = isDraft && canChange && linkedRequest == null;
   const isPosted = purchase?.status === "posted";
 
+  const [pendingLine, setPendingLine] = useState(false);
   const [headerForm] = Form.useForm<HeaderFormValues>();
   const [draftItems, setDraftItems] = useState<PurchaseItemWrite[]>([]);
   const [voidOpen, setVoidOpen] = useState(false);
@@ -170,6 +171,10 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
   };
 
   const saveDraft = async () => {
+    if (pendingLine) {
+      notification.warning({ message: "Сначала добавьте позицию или завершите её редактирование" });
+      return false;
+    }
     if (draftItems.length === 0) {
       notification.error({ message: "В документе должна быть хотя бы одна позиция" });
       return false;
@@ -413,9 +418,17 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
 
         {canEditDraft ? (
           <PurchaseDraftLines
+            onPending={setPendingLine}
             items={draftItems}
             setItems={setDraftItems}
             showCost={canViewCost}
+            initialOrders={Object.fromEntries(
+              (purchase?.items ?? []).flatMap((row) =>
+                row.reserved_for_order && row.reserved_for_order_number
+                  ? [[row.reserved_for_order, row.reserved_for_order_number]]
+                  : [],
+              ),
+            )}
             initialLabels={Object.fromEntries(
               (purchase?.items ?? []).map((item) => [
                 item.part,

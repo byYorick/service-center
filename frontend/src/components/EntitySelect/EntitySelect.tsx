@@ -8,6 +8,7 @@ import {
 
 type EntitySelectProps = {
   id?: string;
+  ariaLabel?: string;
   autoFocus?: boolean;
   entity: EntitySearchKind;
   value?: number | null;
@@ -26,6 +27,7 @@ type EntitySelectProps = {
  */
 export function EntitySelect({
   id,
+  ariaLabel,
   autoFocus,
   entity,
   value,
@@ -59,6 +61,7 @@ export function EntitySelect({
   return (
     <Select
       id={id}
+      aria-label={ariaLabel}
       autoFocus={autoFocus}
       showSearch
       filterOption={false}

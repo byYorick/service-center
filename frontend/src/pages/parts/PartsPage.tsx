@@ -26,7 +26,7 @@ import {
   usePartCategories,
   useUpdatePartCategory,
 } from "@/api/hooks/usePartCategories";
-import { useCreatePart, useDeactivatePart, useParts, useUpdatePart } from "@/api/hooks/useParts";
+import { useDeactivatePart, useParts, useUpdatePart } from "@/api/hooks/useParts";
 import type { Part, PartCategory, PartCategoryWrite, PartWrite } from "@/api/types";
 import { DataTable, useDataTableParams } from "@/components/DataTable";
 import { RoleGate } from "@/components/RoleGate";
@@ -69,40 +69,11 @@ function buildCategoryTree(categories: PartCategory[]): DataNode[] {
   return walk(null);
 }
 
-function PartFormFields({
-  categoryOptions,
-}: {
-  categoryOptions: { value: number; label: string }[];
-}) {
-  return (
-    <>
-      <Form.Item name="article" label="Артикул" rules={[{ required: true }]}>
-        <Input />
-      </Form.Item>
-      <Form.Item name="name" label="Наименование" rules={[{ required: true }]}>
-        <Input />
-      </Form.Item>
-      <Form.Item name="category_id" label="Категория">
-        <Select allowClear options={categoryOptions} placeholder="Без категории" />
-      </Form.Item>
-      <Form.Item name="unit" label="Ед. изм.">
-        <Input />
-      </Form.Item>
-      <Form.Item name="sale_price" label="Цена продажи">
-        <Input placeholder="0.00" />
-      </Form.Item>
-      <Form.Item name="min_stock" label="Мин. остаток">
-        <Input placeholder="0" />
-      </Form.Item>
-      <Form.Item name="is_active" label="Активна" valuePropName="checked">
-        <Switch />
-      </Form.Item>
-    </>
-  );
-}
+import { CreatePartDialog, PartFormFields } from "./PartForm";
 
 export function PartsPage() {
-  const desktop = Grid.useBreakpoint().xl;
+  const screens = Grid.useBreakpoint();
+  const desktop = screens.xl;
   const { hasPermission } = useAuth();
   const [showRecognition, setShowRecognition] = useState(false);
   const [showKits, setShowKits] = useState(false);
@@ -114,7 +85,6 @@ export function PartsPage() {
   const categoriesQuery = usePartCategories({ page_size: 200 });
   const partsQuery = useParts(apiParams);
 
-  const createPart = useCreatePart();
   const updatePart = useUpdatePart();
   const deactivatePart = useDeactivatePart();
   const createCategory = useCreatePartCategory();
@@ -129,7 +99,6 @@ export function PartsPage() {
   const [partCreateOpen, setPartCreateOpen] = useState(false);
   const [editPart, setEditPart] = useState<Part | null>(null);
   const [categoryModal, setCategoryModal] = useState<"create" | PartCategory | null>(null);
-  const [partCreateForm] = Form.useForm<PartWrite>();
   const [partEditForm] = Form.useForm<PartWrite>();
   const [categoryForm] = Form.useForm<PartCategoryWrite>();
 
@@ -221,15 +190,6 @@ export function PartsPage() {
               type="primary"
               icon={<PlusOutlined />}
               onClick={() => {
-                partCreateForm.setFieldsValue({
-                  article: "",
-                  name: "",
-                  category_id: selectedCategory ? Number(selectedCategory) : null,
-                  unit: "шт",
-                  sale_price: "0.00",
-                  min_stock: "0",
-                  is_active: true,
-                });
                 setPartCreateOpen(true);
               }}
             >
@@ -303,6 +263,8 @@ export function PartsPage() {
 
         <Space direction="vertical" style={{ flex: 1, minWidth: 0, width: "100%" }}>
           <DataTable<Part>
+            scroll={{ x: screens.md ? 650 : true }}
+            size="middle"
             rowKey="id"
             loading={partsQuery.isLoading}
             error={partsQuery.error}
@@ -319,11 +281,11 @@ export function PartsPage() {
               <Space wrap style={{ marginBottom: 16 }}>
                 <Input.Search
                   allowClear
-                  placeholder="Артикул, SKU, MPN или маркировка"
+                  placeholder="Название, артикул, SKU, MPN"
                   aria-label="Поиск по каталогу"
                   defaultValue={params.search}
                   onSearch={setSearch}
-                  style={{ width: desktop ? 300 : 246 }}
+                  style={{ width: desktop ? 340 : 246, maxWidth: "100%" }}
                 />
                 <Button
                   type={hasCatalogFilter ? "primary" : "default"}
@@ -334,41 +296,79 @@ export function PartsPage() {
               </Space>
             }
             columns={[
-              { title: "Артикул", dataIndex: "article", sorter: true },
+              {
+                title: "Артикул",
+                dataIndex: "article",
+                responsive: ["md"],
+                width: "18%",
+                sorter: true,
+                render: (text: string) => (
+                  <div style={{ maxWidth: 150, overflowWrap: "anywhere" }}>{text}</div>
+                ),
+              },
               {
                 title: "Наименование",
                 dataIndex: "name",
                 sorter: true,
                 render: (name: string, record) => (
-                  <Button
-                    type="link"
-                    style={{ paddingInline: 0 }}
-                    onClick={() => setComponent(record)}
-                  >
-                    {name}
-                  </Button>
+                  <div style={{ overflowWrap: "anywhere" }}>
+                    {!screens.md && (
+                      <div>
+                        <Typography.Text type="secondary">{record.article}</Typography.Text>
+                      </div>
+                    )}
+                    <Button
+                      type="link"
+                      style={{
+                        padding: 0,
+                        height: "auto",
+                        whiteSpace: "normal",
+                        textAlign: "left",
+                        maxWidth: "100%",
+                      }}
+                      onClick={() => setComponent(record)}
+                    >
+                      {name}
+                    </Button>
+                    <div style={{ color: "rgba(0,0,0,.55)", fontSize: 12 }}>
+                      {[record.manufacturer_name, record.mpn, record.category_name]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                    {!screens.md && (
+                      <div>
+                        {formatMoney(record.sale_price)} / {record.unit}{" "}
+                        {!record.is_active && <Tag>Неактивна</Tag>}
+                      </div>
+                    )}
+                  </div>
                 ),
               },
-              { title: "MPN", dataIndex: "mpn" },
-              { title: "Производитель", responsive: ["lg"], dataIndex: "manufacturer_name" },
-              { title: "Категория", responsive: ["lg"], dataIndex: "category_name" },
-              { title: "Ед.", responsive: ["md"], dataIndex: "unit" },
               {
-                title: "Цена",
+                title: "Цена продажи",
                 dataIndex: "sale_price",
+                responsive: ["md"],
+                width: 175,
                 sorter: true,
-                render: (price: string) => formatMoney(price),
+                render: (price: string, record) => (
+                  <>
+                    {formatMoney(price)}{" "}
+                    <Typography.Text type="secondary">/ {record.unit}</Typography.Text>
+                  </>
+                ),
               },
               {
                 title: "Статус",
                 dataIndex: "is_active",
+                responsive: ["md"],
+                width: 120,
                 render: (active: boolean) =>
                   active ? <Tag color="success">Активна</Tag> : <Tag>Неактивна</Tag>,
               },
               {
                 title: "",
                 key: "actions",
-                fixed: "right",
+                fixed: screens.md ? "right" : undefined,
                 width: 56,
                 render: (_, record) =>
                   hasPermission(PERM_CHANGE_PART) ||
@@ -461,37 +461,12 @@ export function PartsPage() {
           }}
         />
       )}
-      <Modal
-        title="Новая позиция"
-        open={partCreateOpen}
-        onCancel={() => setPartCreateOpen(false)}
-        onOk={() => partCreateForm.submit()}
-        confirmLoading={createPart.isPending}
-        destroyOnHidden
-        okText="Создать"
-        cancelText="Отмена"
-      >
-        <Form
-          form={partCreateForm}
-          layout="vertical"
-          onFinish={async (values) => {
-            try {
-              await createPart.mutateAsync(values);
-              notification.success({ message: "Позиция создана" });
-              setPartCreateOpen(false);
-              partCreateForm.resetFields();
-            } catch (error) {
-              applyApiFieldErrors(partCreateForm, error);
-              notification.error({
-                message: getApiErrorDetail(error, "Не удалось создать"),
-              });
-            }
-          }}
-        >
-          <PartFormFields categoryOptions={categoryOptions} />
-        </Form>
-      </Modal>
-
+      {partCreateOpen && (
+        <CreatePartDialog
+          categoryId={selectedCategory ? Number(selectedCategory) : null}
+          onClose={() => setPartCreateOpen(false)}
+        />
+      )}
       <Modal
         title={editPart ? `Позиция «${editPart.article}»` : "Позиция"}
         open={Boolean(editPart)}
