@@ -4,6 +4,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.warehouse.location_serializers import StorageLocationSerializer
 from apps.warehouse.models import (
     Attachment,
     Manufacturer,
@@ -146,7 +147,14 @@ class AttachmentUploadSerializer(serializers.Serializer):
     file = CatalogUploadFile(max_length=180)
 
 
+class VendorCodeSerializer(serializers.Serializer):
+    supplier_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    vendor_sku = serializers.CharField(max_length=128)
+
+
 class ComponentDetailSerializer(serializers.Serializer):
+    vendor_codes = VendorCodeSerializer(many=True)
+    storage_locations = StorageLocationSerializer(many=True)
     manufacturer_id = serializers.IntegerField(allow_null=True)
     mpn = serializers.CharField()
     package = serializers.CharField()

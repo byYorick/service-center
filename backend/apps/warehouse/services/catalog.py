@@ -8,6 +8,7 @@ from apps.common.exceptions import BusinessRuleViolation
 from apps.common.services.amounts import catalog_price
 from apps.warehouse.models import Part, PartCategory
 from apps.warehouse.services.component_parameters import category_tree, invalid
+from apps.warehouse.services.part_cards import next_article, save_card
 
 
 def _as_quantity(value: Decimal | str) -> Decimal:
@@ -86,7 +87,8 @@ def deactivate_part_category(*, category: PartCategory) -> PartCategory:
 @transaction.atomic
 def create_part(
     *,
-    article: str,
+    article: str = "",
+    card: dict | None = None,
     name: str,
     category: PartCategory | None = None,
     unit: str = "шт",
@@ -94,7 +96,7 @@ def create_part(
     min_stock: Decimal | str = "0",
     is_active: bool = True,
 ) -> Part:
-    article_clean = article.strip()
+    article_clean = article.strip() or next_article(category)
     if (
         Part.objects.filter(article=article_clean).exists()
         or Part.objects.filter(sku=article_clean).exists()
@@ -105,7 +107,7 @@ def create_part(
             rule="",
             fields={"article": ["Артикул должен быть уникальным"]},
         )
-    return _create_part(
+    part = _create_part(
         article=article_clean,
         sku=article_clean,
         name=name.strip(),
@@ -115,6 +117,7 @@ def create_part(
         min_stock=_as_quantity(min_stock),
         is_active=is_active,
     )
+    return save_card(part, card)
 
 
 def _create_part(**fields) -> Part:
@@ -135,6 +138,7 @@ def update_part(
     *,
     part: Part,
     article: str | None = None,
+    card: dict | None = None,
     name: str | None = None,
     category: PartCategory | None = None,
     set_category: bool = False,
@@ -175,7 +179,7 @@ def update_part(
         part.is_active = is_active
         fields.append("is_active")
     part.save(update_fields=fields)
-    return part
+    return save_card(part, card)
 
 
 @transaction.atomic

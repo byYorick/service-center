@@ -173,7 +173,11 @@ class PartFilter(django_filters.FilterSet):
     def filter_identifier(self, queryset, name, value):
         return component_selectors.filter_identifier(queryset, value)
 
-    category = django_filters.NumberFilter(field_name="category_id")
+    category = django_filters.NumberFilter(method="filter_category")
+
+    def filter_category(self, queryset, name, value):
+        return component_selectors.filter_category(queryset, value)
+
     is_active = django_filters.BooleanFilter()
 
     class Meta:
@@ -309,7 +313,15 @@ class PartViewSet(viewsets.ModelViewSet):
     serializer_class = PartSerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     filterset_class = PartFilter
-    search_fields = ("article", "sku", "name", "mpn", "markings__key", "manufacturer__name")
+    search_fields = (
+        "article",
+        "sku",
+        "name",
+        "mpn",
+        "markings__key",
+        "manufacturer__name",
+        "vendor_codes__vendor_sku",
+    )
     ordering_fields = ("article", "name", "sale_price", "created_at")
     ordering = ("article",)
 
@@ -363,7 +375,7 @@ class PartViewSet(viewsets.ModelViewSet):
 
     def partial_update(self, request: Request, *args, **kwargs) -> Response:
         part = self.get_object()
-        serializer = PartUpdateSerializer(data=request.data, partial=True)
+        serializer = PartUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
         set_category = "category_id" in data

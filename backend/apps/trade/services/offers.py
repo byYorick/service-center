@@ -8,7 +8,8 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.common.exceptions import BusinessRuleViolation
-from apps.trade.models import SupplierOffer
+from apps.trade.models import Supplier, SupplierOffer
+from apps.warehouse.models import PartVendorCode
 from apps.warehouse.services.stock import positive_quantity
 
 
@@ -79,6 +80,13 @@ def save_offer(*, data: dict, offer_id: int | None = None) -> SupplierOffer:
     for field, value in data.items():
         setattr(offer, field, value)
     validate_offer(offer)
+    Supplier.objects.select_for_update().get(pk=offer.supplier_id)
+    if (
+        PartVendorCode.objects.filter(supplier_id=offer.supplier_id, vendor_sku=offer.vendor_sku)
+        .exclude(part_id=offer.part_id)
+        .exists()
+    ):
+        raise procurement_error("Артикул поставщика связан с другой позицией.")
     try:
         with transaction.atomic():
             offer.save()

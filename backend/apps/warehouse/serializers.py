@@ -3,6 +3,7 @@ from __future__ import annotations
 from rest_framework import serializers
 
 from apps.warehouse import selectors
+from apps.warehouse.component_serializers import ComponentUpdateSerializer, VendorCodeSerializer
 from apps.warehouse.models import (
     ClientReceipt,
     ClientReceiptItem,
@@ -19,6 +20,7 @@ from apps.warehouse.permissions import user_can_view_cost
 
 
 class PartCategorySerializer(serializers.ModelSerializer):
+    template = serializers.ListField(child=serializers.CharField(), read_only=True)
     parent_id = serializers.IntegerField(read_only=True, allow_null=True)
 
     class Meta:
@@ -27,6 +29,8 @@ class PartCategorySerializer(serializers.ModelSerializer):
             "id",
             "name",
             "parent_id",
+            "prefix",
+            "template",
             "is_active",
             "created_at",
             "updated_at",
@@ -84,8 +88,20 @@ class PartSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class PartCardSerializer(serializers.Serializer):
+    component = ComponentUpdateSerializer(required=False)
+    manufacturer_name = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    location_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1, max_value=2**63 - 1),
+        required=False,
+        max_length=100,
+    )
+    vendor_codes = VendorCodeSerializer(many=True, required=False, max_length=100)
+
+
 class PartWriteSerializer(serializers.Serializer):
-    article = serializers.CharField(max_length=64)
+    card = PartCardSerializer(required=False)
+    article = serializers.CharField(max_length=64, required=False, allow_blank=True)
     name = serializers.CharField(max_length=255)
     category_id = serializers.IntegerField(required=False, allow_null=True, default=None)
     unit = serializers.CharField(max_length=16, required=False, allow_blank=True, default="шт")
@@ -107,6 +123,7 @@ class PartWriteSerializer(serializers.Serializer):
 
 
 class PartUpdateSerializer(serializers.Serializer):
+    card = PartCardSerializer(required=False)
     article = serializers.CharField(max_length=64, required=False)
     name = serializers.CharField(max_length=255, required=False)
     category_id = serializers.IntegerField(required=False, allow_null=True)

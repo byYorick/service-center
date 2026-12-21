@@ -3738,7 +3738,10 @@ export interface components {
             address?: string;
             /** Условия хранения оборудования */
             storage_terms?: string;
-            /** Срок гарантии по умолчанию, дней */
+            /**
+             * Срок гарантии по умолчанию, дней
+             * Format: int64
+             */
             default_warranty_days?: number;
             /** Обязательства при выдаче подмены */
             loaner_obligations_text?: string;
@@ -3754,6 +3757,8 @@ export interface components {
             readonly updated_at: string;
         };
         ComponentDetail: {
+            vendor_codes: components["schemas"]["VendorCode"][];
+            storage_locations: components["schemas"]["StorageLocation"][];
             manufacturer_id: number | null;
             mpn: string;
             package: string;
@@ -3773,6 +3778,16 @@ export interface components {
          * @enum {string}
          */
         ComponentParameterKindEnum: "number" | "range" | "enum" | "boolean" | "text";
+        ComponentUpdate: {
+            /** Format: int64 */
+            manufacturer_id?: number | null;
+            mpn?: string;
+            package?: string;
+            /** Format: decimal */
+            target_stock?: string | null;
+            markings?: string[];
+            parameters?: components["schemas"]["ParameterValueWrite"][];
+        };
         ConsignmentTransferResponse: {
             document_ref: string;
             movements: components["schemas"]["StockMovement"][];
@@ -4249,6 +4264,7 @@ export interface components {
         Kit: {
             readonly id: number;
             code: string;
+            /** Format: int64 */
             version: number;
             name: string;
             board?: number | null;
@@ -4837,6 +4853,7 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
+            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -5972,11 +5989,19 @@ export interface components {
              */
             readonly updated_at: string;
         };
+        PartCard: {
+            component?: components["schemas"]["ComponentUpdate"];
+            manufacturer_name?: string;
+            location_ids?: number[];
+            vendor_codes?: components["schemas"]["VendorCode"][];
+        };
         PartCategory: {
             readonly id: number;
             /** Наименование */
             name: string;
             readonly parent_id: number | null;
+            prefix?: string;
+            readonly template: string[];
             /** Активна */
             is_active?: boolean;
             /**
@@ -6027,7 +6052,8 @@ export interface components {
             readonly placements: components["schemas"]["LotPlacement"][];
         };
         PartWrite: {
-            article: string;
+            card?: components["schemas"]["PartCard"];
+            article?: string;
             name: string;
             category_id?: number | null;
             /** @default шт */
@@ -6191,6 +6217,7 @@ export interface components {
             is_active?: boolean;
         };
         PatchedPartUpdate: {
+            card?: components["schemas"]["PartCard"];
             article?: string;
             name?: string;
             category_id?: number | null;
@@ -6262,6 +6289,7 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
+            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -7480,6 +7508,7 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
+            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -7755,6 +7784,11 @@ export interface components {
             role: components["schemas"]["RoleEnum"];
             /** @default true */
             is_active: boolean;
+        };
+        VendorCode: {
+            /** Format: int64 */
+            supplier_id: number;
+            vendor_sku: string;
         };
         Warehouse: {
             readonly id: number;
