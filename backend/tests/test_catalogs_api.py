@@ -443,3 +443,47 @@ def test_schema_contains_catalog_paths(api: APIClient) -> None:
         "/api/v1/warehouses/",
     ):
         assert path in body
+
+
+@pytest.mark.django_db
+def test_supplier_contacts_and_matches(api: APIClient, catalog_perms) -> None:
+    base = "/api/v1/suppliers/"
+    url = base + "matches/"
+    assert api.post(url, {"name": "Детали"}, format="json").status_code == 401
+    api.force_authenticate(make_storekeeper())
+    payload = {
+        "name": "Радио Shop",
+        "phone": "+7 (900) 123-45-67",
+        "contact_person": "Иван",
+        "website": "https://shop.example.org",
+        "note": "Склад №1",
+    }
+    created = api.post(base, payload, format="json")
+    assert created.status_code == 201
+    assert created.data["website"] == payload["website"]
+    assert created.data["phone"] == "+79001234567"
+    pk = created.data["id"]
+    for website in ("ftp://shop.example.org", "javascript:alert(1)", "нет"):
+        assert api.post(base, {**payload, "website": website}, format="json").status_code == 400
+    assert api.post(base, {"name": "Другой"}, format="json").status_code == 201
+    assert (
+        api.post(base, {"name": "Радио Shop", "is_active": False}, format="json").status_code == 201
+    )
+
+    def matches(**params):
+        response = api.post(url, params, format="json")
+        assert response.status_code == 200
+        return [r["id"] for r in response.data]
+
+    assert matches(name="  Радио SHOP ") == [pk]
+    assert matches(name="Магазин", phone="8 900 1234567") == [pk]
+    assert matches(name="Магазин", phone="") == []
+    assert matches(name=payload["name"], phone=payload["phone"], exclude_id=pk) == []
+    duplicate = api.post(base, payload, format="json")
+    assert duplicate.status_code == 201
+    assert matches(name=payload["name"], phone=payload["phone"]) == [pk, duplicate.data["id"]]
+    detail = f"{base}{pk}/"
+    assert (
+        api.patch(detail, {"note": "Доставка"}, format="json").data["website"] == payload["website"]
+    )
+    assert api.patch(detail, {"website": ""}, format="json").data["website"] == ""

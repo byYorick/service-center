@@ -66,6 +66,7 @@ from apps.trade.serializers import (
     SaleReturnDetailSerializer,
     SaleUpdateSerializer,
     SaleVoidSerializer,
+    SupplierMatchSerializer,
     SupplierSerializer,
     SupplierUpdateSerializer,
     SupplierWriteSerializer,
@@ -116,7 +117,7 @@ class SupplierViewSet(viewsets.ModelViewSet):
     serializer_class = SupplierSerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     filterset_class = SupplierFilter
-    search_fields = ("name", "phone", "contact_person")
+    search_fields = ("name", "phone", "contact_person", "website")
     ordering_fields = ("name", "created_at")
     ordering = ("name",)
 
@@ -132,6 +133,18 @@ class SupplierViewSet(viewsets.ModelViewSet):
     def filter_queryset(self, queryset):
         qs = super().filter_queryset(queryset)
         return apply_catalog_active_filter(qs, self.request)
+
+    @extend_schema(
+        request=SupplierMatchSerializer,
+        responses={200: SupplierSerializer(many=True)},
+        tags=["suppliers"],
+    )
+    @action(detail=False, methods=["post"], filter_backends=[], pagination_class=None)
+    def matches(self, request: Request) -> Response:
+        fields = SupplierMatchSerializer(data=request.data)
+        fields.is_valid(raise_exception=True)
+        matches = trade_selectors.matching_suppliers(**fields.validated_data)
+        return Response(SupplierSerializer(matches, many=True).data)
 
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = SupplierWriteSerializer(data=request.data)

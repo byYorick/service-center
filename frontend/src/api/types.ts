@@ -60,6 +60,7 @@ export type WorkTypeUpdate = components["schemas"]["PatchedWorkTypeUpdate"];
 export type PaginatedWorkTypeList = components["schemas"]["PaginatedWorkTypeList"];
 
 export type Supplier = components["schemas"]["Supplier"];
+export type SupplierMatch = components["schemas"]["SupplierMatch"];
 export type SupplierWrite = components["schemas"]["SupplierWrite"];
 export type SupplierUpdate = components["schemas"]["PatchedSupplierUpdate"];
 export type PaginatedSupplierList = components["schemas"]["PaginatedSupplierList"];

@@ -1,56 +1,27 @@
-import { Button, Form, Input, Modal, Space, Switch, Tag, Typography } from "antd";
+import { Button, Input, Space, Tag, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import { PlusOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
-import {
-  useCreateSupplier,
-  useDeactivateSupplier,
-  useSuppliers,
-  useUpdateSupplier,
-} from "@/api/hooks/useSuppliers";
-import type { Supplier, SupplierWrite } from "@/api/types";
+import { useDeactivateSupplier, useSuppliers } from "@/api/hooks/useSuppliers";
+import type { Supplier } from "@/api/types";
 import { DataTable, useDataTableParams } from "@/components/DataTable";
 import { RoleGate } from "@/components/RoleGate";
-import { applyApiFieldErrors } from "@/shared/form";
+import { SupplierDialog } from "./SupplierDialog";
+import { useAuth } from "@/auth/useAuth";
 import {
   PERM_ADD_SUPPLIER,
   PERM_CHANGE_SUPPLIER,
   PERM_DELETE_SUPPLIER,
 } from "@/shared/permissions";
 
-function SupplierFormFields() {
-  return (
-    <>
-      <Form.Item name="name" label="Наименование" rules={[{ required: true }]}>
-        <Input />
-      </Form.Item>
-      <Form.Item name="phone" label="Телефон">
-        <Input placeholder="+7…" />
-      </Form.Item>
-      <Form.Item name="contact_person" label="Контактное лицо">
-        <Input />
-      </Form.Item>
-      <Form.Item name="note" label="Комментарий">
-        <Input.TextArea rows={2} />
-      </Form.Item>
-      <Form.Item name="is_active" label="Активен" valuePropName="checked">
-        <Switch />
-      </Form.Item>
-    </>
-  );
-}
-
 export function SuppliersPage() {
   const { params, apiParams, setPage, setOrdering, setSearch } = useDataTableParams();
   const listQuery = useSuppliers(apiParams);
-  const createItem = useCreateSupplier();
-  const updateItem = useUpdateSupplier();
+  const { hasPermission } = useAuth();
   const deactivateItem = useDeactivateSupplier();
   const [createOpen, setCreateOpen] = useState(false);
   const [editItem, setEditItem] = useState<Supplier | null>(null);
-  const [createForm] = Form.useForm<SupplierWrite>();
-  const [editForm] = Form.useForm<SupplierWrite>();
 
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
@@ -59,20 +30,7 @@ export function SuppliersPage() {
           Поставщики
         </Typography.Title>
         <RoleGate permission={PERM_ADD_SUPPLIER}>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => {
-              createForm.setFieldsValue({
-                name: "",
-                phone: "",
-                contact_person: "",
-                note: "",
-                is_active: true,
-              });
-              setCreateOpen(true);
-            }}
-          >
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
             Добавить
           </Button>
         </RoleGate>
@@ -94,16 +52,28 @@ export function SuppliersPage() {
         toolbar={
           <Input.Search
             allowClear
-            placeholder="Название, телефон, контакт"
+            placeholder="Название, телефон, контакт, сайт"
             defaultValue={params.search}
             onSearch={setSearch}
-            style={{ width: 300, marginBottom: 16 }}
+            style={{ width: "100%", maxWidth: 350, marginBottom: 16 }}
           />
         }
         columns={[
           { title: "Наименование", dataIndex: "name", sorter: true },
           { title: "Телефон", dataIndex: "phone" },
           { title: "Контакт", dataIndex: "contact_person" },
+          {
+            title: "Сайт",
+            dataIndex: "website",
+            render: (value?: string) =>
+              value && /^https?:\/\//i.test(value) ? (
+                <a href={value} target="_blank" rel="noopener noreferrer">
+                  {value.replace(/^https?:\/\//i, "")}
+                </a>
+              ) : (
+                "—"
+              ),
+          },
           {
             title: "Статус",
             dataIndex: "is_active",
@@ -116,19 +86,7 @@ export function SuppliersPage() {
             render: (_, record) => (
               <Space>
                 <RoleGate permission={PERM_CHANGE_SUPPLIER}>
-                  <Button
-                    type="link"
-                    onClick={() => {
-                      setEditItem(record);
-                      editForm.setFieldsValue({
-                        name: record.name,
-                        phone: record.phone,
-                        contact_person: record.contact_person,
-                        note: record.note,
-                        is_active: record.is_active,
-                      });
-                    }}
-                  >
+                  <Button type="link" onClick={() => setEditItem(record)}>
                     Изменить
                   </Button>
                 </RoleGate>
@@ -158,69 +116,13 @@ export function SuppliersPage() {
         ]}
       />
 
-      <Modal
-        title="Новый поставщик"
-        open={createOpen}
-        onCancel={() => setCreateOpen(false)}
-        onOk={() => createForm.submit()}
-        confirmLoading={createItem.isPending}
-        destroyOnHidden
-        okText="Создать"
-        cancelText="Отмена"
-      >
-        <Form
-          form={createForm}
-          layout="vertical"
-          onFinish={async (values) => {
-            try {
-              await createItem.mutateAsync(values);
-              notification.success({ message: "Поставщик создан" });
-              setCreateOpen(false);
-              createForm.resetFields();
-            } catch (error) {
-              applyApiFieldErrors(createForm, error);
-              notification.error({
-                message: getApiErrorDetail(error, "Не удалось создать"),
-              });
-            }
-          }}
-        >
-          <SupplierFormFields />
-        </Form>
-      </Modal>
-
-      <Modal
-        title={editItem ? `Поставщик «${editItem.name}»` : "Поставщик"}
-        open={Boolean(editItem)}
-        onCancel={() => setEditItem(null)}
-        onOk={() => editForm.submit()}
-        confirmLoading={updateItem.isPending}
-        destroyOnHidden
-        okText="Сохранить"
-        cancelText="Отмена"
-      >
-        <Form
-          form={editForm}
-          layout="vertical"
-          onFinish={async (values) => {
-            if (!editItem) {
-              return;
-            }
-            try {
-              await updateItem.mutateAsync({ id: editItem.id, ...values });
-              notification.success({ message: "Поставщик обновлён" });
-              setEditItem(null);
-            } catch (error) {
-              applyApiFieldErrors(editForm, error);
-              notification.error({
-                message: getApiErrorDetail(error, "Не удалось сохранить"),
-              });
-            }
-          }}
-        >
-          <SupplierFormFields />
-        </Form>
-      </Modal>
+      {createOpen && (
+        <SupplierDialog
+          onClose={() => setCreateOpen(false)}
+          onChoose={hasPermission(PERM_CHANGE_SUPPLIER) ? setEditItem : undefined}
+        />
+      )}
+      {editItem && <SupplierDialog supplier={editItem} onClose={() => setEditItem(null)} />}
     </Space>
   );
 }

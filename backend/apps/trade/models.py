@@ -29,6 +29,7 @@ class Supplier(TimeStampedModel):
     name = models.CharField("Наименование", max_length=255)
     phone = models.CharField("Телефон", max_length=32, blank=True, default="")
     contact_person = models.CharField("Контактное лицо", max_length=255, blank=True, default="")
+    website = models.URLField("Сайт", max_length=500, blank=True, default="")
     note = models.TextField("Комментарий", blank=True, default="")
     is_active = models.BooleanField("Активен", default=True)
 

@@ -17,6 +17,7 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce, Round
 
+from apps.common.phone import normalize_phone
 from apps.finance.models import Payment
 from apps.trade.models import (
     Purchase,
@@ -45,6 +46,20 @@ class SaleTotals:
     total: Decimal
     cost_total: Decimal
     margin: Decimal
+
+
+def matching_suppliers(
+    *, name: str, phone: str = "", exclude_id: int | None = None
+) -> QuerySet[Supplier]:
+    """Поиск совпадений ничего не изменяет и не запрещает одинаковые названия."""
+    matches = Q(name__iexact=name.strip())
+    normalized = normalize_phone(phone)
+    if normalized:
+        matches |= Q(phone=normalized)
+    suppliers = Supplier.objects.filter(matches, is_active=True)
+    if exclude_id is not None:
+        suppliers = suppliers.exclude(pk=exclude_id)
+    return suppliers.order_by("name", "pk")
 
 
 def search_suppliers(

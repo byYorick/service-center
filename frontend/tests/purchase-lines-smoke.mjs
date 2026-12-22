@@ -88,6 +88,51 @@ try {
   const line = page.getByRole("row").filter({ hasText: article });
   await line.getByText("2,5", { exact: true }).waitFor();
   await page.getByText("25,50 ₽", { exact: true }).waitFor();
+  const newName = "Электроника " + vendor;
+  const phone = "900" + String(parseInt(vendor.slice(3), 16) % 10000000).padStart(7, "0");
+  const selected = page.locator(".ant-select-selection-item");
+  await field("Номер документа поставщика").fill("Т-001");
+  await button("Добавить поставщика").click();
+  await modal.getByLabel("Наименование").fill(newName);
+  await modal.getByLabel("Телефон").fill("8 " + phone);
+  await modal.getByLabel("Контактное лицо").fill("Мария");
+  await modal.getByLabel("Сайт").fill("shop.example.org");
+  await modal.getByLabel("Комментарий").fill("Доставка в мастерскую");
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/supplier.png" });
+  const [supplierCreated] = await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/suppliers/") && r.request().method() === "POST"),
+    button("Создать").click(),
+  ]);
+  assert.equal(supplierCreated.status(), 201);
+  const added = await supplierCreated.json();
+  assert.equal(added.website, "https://shop.example.org");
+  await modal.waitFor({ state: "hidden" });
+  await selected.filter({ hasText: newName }).waitFor();
+  await button("Добавить поставщика").click();
+  await modal.getByLabel("Наименование").fill(vendor.toLowerCase());
+  await button("Создать").click();
+  await button("Выбрать").click();
+  await modal.waitFor({ state: "hidden" });
+  await selected.filter({ hasText: new RegExp("^" + vendor + "$") }).waitFor();
+  await button("Добавить поставщика").click();
+  await modal.getByLabel("Наименование").fill("Филиал " + vendor);
+  await modal.getByLabel("Телефон").fill("+7" + phone);
+  await button("Создать").click();
+  await button("К полям").waitFor();
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/supplier-match.png" });
+  await button("К полям").click();
+  assert.equal(await modal.getByLabel("Наименование").inputValue(), "Филиал " + vendor);
+  await button("Создать").click();
+  await button("Создать нового").click();
+  await modal.waitFor({ state: "hidden" });
+  await selected.filter({ hasText: "Филиал " + vendor }).waitFor();
+  await button("Добавить поставщика").click();
+  await modal.getByLabel("Наименование").fill("Отмена");
+  await modal.getByRole("button", { name: "Отмена" }).click();
+  await modal.waitFor({ state: "hidden" });
+  assert.equal(await field("Номер документа поставщика").inputValue(), "Т-001");
+  await line.getByText("2,5", { exact: true }).waitFor();
+  await page.getByText("25,50 ₽", { exact: true }).waitFor();
   const table = page.locator(".purchase-lines table");
   assert.ok(
     await table.evaluate((t) =>
@@ -144,7 +189,16 @@ try {
       Math.abs((Number(media[1]) * 25.4) / 72 - 30) < 0.6 &&
       Math.abs((Number(media[2]) * 25.4) / 72 - 20) < 0.6,
   );
+  await page.goto(origin + "/suppliers?search=" + encodeURIComponent(newName));
+  const contact = page.getByRole("row").filter({ hasText: newName });
+  await contact.getByRole("link", { name: "shop.example.org" }).waitFor();
+  await contact.getByRole("button", { name: "Изменить" }).click();
+  assert.equal(await modal.getByLabel("Комментарий").inputValue(), "Доставка в мастерскую");
+  await modal.getByLabel("Сайт").fill("https://store.example.org");
+  await button("Сохранить").click();
+  await contact.getByRole("link", { name: "store.example.org" }).waitFor();
   assert.deepEqual(errors, []);
+  console.log("Проверены закупка, поставщики, совпадения, карточка детали и этикетка.");
 } catch (error) {
   if (process.env.SHOTS)
     await page.screenshot({ path: process.env.SHOTS + "/failure.png", fullPage: true });

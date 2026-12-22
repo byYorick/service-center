@@ -2839,6 +2839,22 @@ export interface paths {
         patch: operations["v1_suppliers_partial_update"];
         trace?: never;
     };
+    "/api/v1/suppliers/matches/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_suppliers_matches_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/teardowns/": {
         parameters: {
             query?: never;
@@ -6346,6 +6362,7 @@ export interface components {
             source?: string;
         };
         PatchedSupplierUpdate: {
+            website?: string;
             name?: string;
             phone?: string;
             contact_person?: string;
@@ -7543,6 +7560,8 @@ export interface components {
             phone?: string;
             /** Контактное лицо */
             contact_person?: string;
+            /** Сайт */
+            website?: string;
             /** Комментарий */
             note?: string;
             /** Активен */
@@ -7557,6 +7576,11 @@ export interface components {
              * Format: date-time
              */
             readonly updated_at: string;
+        };
+        SupplierMatch: {
+            name: string;
+            phone?: string;
+            exclude_id?: number;
         };
         SupplierOffer: {
             readonly id: number;
@@ -7589,6 +7613,7 @@ export interface components {
             source: string;
         };
         SupplierWrite: {
+            website?: string;
             name: string;
             /** @default  */
             phone: string;
@@ -14546,6 +14571,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Supplier"];
+                };
+            };
+        };
+    };
+    v1_suppliers_matches_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierMatch"];
+                "application/x-www-form-urlencoded": components["schemas"]["SupplierMatch"];
+                "multipart/form-data": components["schemas"]["SupplierMatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supplier"][];
                 };
             };
         };

@@ -216,7 +216,9 @@ export function PartsPage() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: desktop ? "240px minmax(0,1fr)" : "minmax(0,1fr)",
+          gridTemplateColumns: desktop
+            ? "clamp(196px, 100vw - 1030px, 240px) minmax(0,1fr)"
+            : "minmax(0,1fr)",
           gap: 16,
         }}
       >

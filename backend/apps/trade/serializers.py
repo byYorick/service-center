@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.core.validators import URLValidator
 from rest_framework import serializers
 
 from apps.common.exceptions import BusinessRuleViolation
@@ -45,6 +46,7 @@ class SupplierSerializer(serializers.ModelSerializer):
             "name",
             "phone",
             "contact_person",
+            "website",
             "note",
             "is_active",
             "created_at",
@@ -53,7 +55,24 @@ class SupplierSerializer(serializers.ModelSerializer):
         read_only_fields = ("id", "created_at", "updated_at")
 
 
+class SupplierMatchSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=255)
+    phone = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    exclude_id = serializers.IntegerField(min_value=1, required=False)
+
+
+class SupplierWebsiteField(serializers.URLField):
+    def __init__(self):
+        super().__init__(
+            max_length=500,
+            required=False,
+            allow_blank=True,
+            validators=[URLValidator(schemes=["https", "http"])],
+        )
+
+
 class SupplierWriteSerializer(serializers.Serializer):
+    website = SupplierWebsiteField()
     name = serializers.CharField(max_length=255)
     phone = serializers.CharField(max_length=32, required=False, allow_blank=True, default="")
     contact_person = serializers.CharField(
@@ -67,6 +86,7 @@ class SupplierWriteSerializer(serializers.Serializer):
 
 
 class SupplierUpdateSerializer(serializers.Serializer):
+    website = SupplierWebsiteField()
     name = serializers.CharField(max_length=255, required=False)
     phone = serializers.CharField(max_length=32, required=False, allow_blank=True)
     contact_person = serializers.CharField(max_length=255, required=False, allow_blank=True)
