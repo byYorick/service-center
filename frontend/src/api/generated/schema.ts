@@ -1891,6 +1891,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/parts/{id}/vendor-codes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_parts_vendor_codes_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/purchase-options/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_parts_purchase_options_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/print-jobs/": {
         parameters: {
             query?: never;
@@ -5682,6 +5714,21 @@ export interface components {
             /** Format: decimal */
             period_total?: string | null;
         };
+        PaginatedPurchaseOptionList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["PurchaseOption"][];
+        };
         PaginatedPurchaseRequestList: {
             /** @example 123 */
             count: number;
@@ -6590,6 +6637,22 @@ export interface components {
             readonly voided_at: string | null;
             readonly items_count: number;
         };
+        PurchaseLocation: {
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            available: string;
+            code: string;
+            warehouse: string;
+            kind: string;
+        };
+        PurchaseOption: {
+            part: components["schemas"]["Part"];
+            stock: components["schemas"]["PurchaseStock"] | null;
+            markings: string[];
+            vendor_codes: components["schemas"]["VendorCodeDetail"][];
+            parameters: components["schemas"]["ParameterValue"][];
+        };
         PurchaseRequest: {
             readonly id: number;
             /**
@@ -6658,6 +6721,13 @@ export interface components {
             /** @default  */
             comment: string;
             items: components["schemas"]["PurchaseRequestLineWrite"][];
+        };
+        PurchaseStock: {
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            available: string;
+            locations: components["schemas"]["PurchaseLocation"][];
         };
         PurchaseVoid: {
             /** @default  */
@@ -12454,6 +12524,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedPartLotList"];
+                };
+            };
+        };
+    };
+    v1_parts_vendor_codes_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Номенклатура. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorCode"];
+                "application/x-www-form-urlencoded": components["schemas"]["VendorCode"];
+                "multipart/form-data": components["schemas"]["VendorCode"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorCode"];
+                };
+            };
+        };
+    };
+    v1_parts_purchase_options_list: {
+        parameters: {
+            query?: {
+                category?: number;
+                package?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                parameter?: string;
+                parameter_max?: string;
+                parameter_min?: string;
+                parameter_unit?: string;
+                parameter_value?: string;
+                q?: string;
+                supplier?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPurchaseOptionList"];
                 };
             };
         };

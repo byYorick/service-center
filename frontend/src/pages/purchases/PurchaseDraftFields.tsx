@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
 import { Button, Col, Form, Input, Row, Select, Typography } from "antd";
 import { useState, type Dispatch, type SetStateAction } from "react";
-import type { PurchaseItemWrite } from "@/api/types";
+import type { Part, PurchaseItemWrite } from "@/api/types";
 import { EntitySelect, type EntityOption } from "@/components/EntitySelect";
 import { LOT_CONDITION_LABELS, LOT_CONDITION_OPTIONS } from "@/shared/labels";
 import { formatMoney } from "@/shared/money";
@@ -17,6 +17,7 @@ import {
 import { RoleGate } from "@/components/RoleGate";
 import { PERM_ADD_PART } from "@/shared/permissions";
 import { CreatePartDialog } from "../parts/PartForm";
+import { PurchasePicker, QuickPartSelect, VendorLink } from "./PurchasePicker";
 import "./PurchaseDraft.css";
 
 export function PurchaseHeaderFields() {
@@ -80,6 +81,7 @@ export function PurchaseDraftLines({
   const [partLabels, setPartLabels] = useState<Record<number, string>>({});
   const [orderLabels, setOrderLabels] = useState<Record<number, string>>({});
   const [editing, setEditing] = useState<number | null>(null);
+  const [search, setSearch] = useState<string>();
   const [creating, setCreating] = useState(false);
   const [markup, setMarkup] = useState("50");
   const [manual, setManual] = useState(false);
@@ -122,19 +124,24 @@ export function PurchaseDraftLines({
     );
     reset();
   };
+  const rememberPart = (part: Part) =>
+    setPartLabels((prev) => ({ ...prev, [part.id]: part.article + " — " + part.name }));
+  const choosePart = (part: Part) => {
+    if (!part.is_active) return;
+    rememberPart(part);
+    form.setFieldValue("part", part.id);
+    onPending(true);
+    setSearch(undefined);
+  };
   const editor = (key: string | number) => (
     <tr key={key} className="purchase-entry">
       <td data-label="Номенклатура">
         <Form.Item name="part" rules={[{ required: true, message: "Выберите позицию" }]}>
-          <EntitySelect
-            entity="part"
-            ariaLabel="Номенклатура"
-            placeholder="Артикул, название"
-            params={{ is_active: true }}
-            extraOptions={option(partId, labelOf)}
-            onChange={(id, entry) => {
-              if (id != null && entry) setPartLabels((prev) => ({ ...prev, [id]: entry.label }));
-            }}
+          <QuickPartSelect
+            supplier={supplierId}
+            selectedLabel={partId ? labelOf(partId) : undefined}
+            onPick={rememberPart}
+            onCompare={setSearch}
           />
         </Form.Item>
       </td>
@@ -221,15 +228,18 @@ export function PurchaseDraftLines({
     <section className="purchase-lines" aria-label="Позиции закупки">
       <div className="purchase-lines-title">
         <Typography.Text strong>Позиции закупки · {items.length}</Typography.Text>
-        <RoleGate permission={PERM_ADD_PART}>
-          <Button
-            aria-label="Новая номенклатура"
-            icon={<PlusOutlined />}
-            onClick={() => setCreating(true)}
-          >
-            Новая номенклатура
-          </Button>
-        </RoleGate>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Button onClick={() => setSearch("")}>Подбор по складу</Button>
+          <RoleGate permission={PERM_ADD_PART}>
+            <Button
+              aria-label="Новая номенклатура"
+              icon={<PlusOutlined />}
+              onClick={() => setCreating(true)}
+            >
+              Новая номенклатура
+            </Button>
+          </RoleGate>
+        </div>
       </div>
       {showCost && (
         <div className="purchase-markup">
@@ -351,6 +361,22 @@ export function PurchaseDraftLines({
           </tbody>
         </table>
       </Form>
+      {partId && supplierId ? (
+        <VendorLink
+          key={partId + "-" + supplierId}
+          part={partId}
+          supplier={supplierId}
+          title={labelOf(partId)}
+        />
+      ) : null}
+      {search !== undefined && (
+        <PurchasePicker
+          initialSearch={search}
+          supplier={supplierId}
+          onClose={() => setSearch(undefined)}
+          onChoose={choosePart}
+        />
+      )}
       {items.length > 0 && showCost && (
         <div className="purchase-estimate">
           Предварительная сумма{" "}
@@ -370,12 +396,7 @@ export function PurchaseDraftLines({
         <CreatePartDialog
           supplierId={supplierId}
           onClose={() => setCreating(false)}
-          onCreated={(part) => {
-            if (!part.is_active) return;
-            setPartLabels((prev) => ({ ...prev, [part.id]: `${part.article} — ${part.name}` }));
-            form.setFieldValue("part", part.id);
-            onPending(true);
-          }}
+          onCreated={choosePart}
         />
       )}
     </section>

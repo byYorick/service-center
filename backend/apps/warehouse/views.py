@@ -19,8 +19,8 @@ from apps.clients.models import Client, Warehouse, WarehouseKind
 from apps.common.catalog import apply_catalog_active_filter, hard_or_soft_delete
 from apps.common.idempotency import replayable
 from apps.common.pagination import StandardPagination
-from apps.warehouse import component_selectors, selectors
-from apps.warehouse.component_serializers import ComponentFilterSerializer
+from apps.warehouse import component_selectors, purchase_selectors, selectors
+from apps.warehouse.component_serializers import ComponentFilterSerializer, VendorCodeSerializer
 from apps.warehouse.models import Inventory, Part, PartCategory, StockLot, StorageLocation
 from apps.warehouse.permissions import (
     CanAddInventory,
@@ -55,6 +55,8 @@ from apps.warehouse.serializers import (
     PartUpdateSerializer,
     PartWriteSerializer,
     PickPreviewSerializer,
+    PurchaseOptionFilterSerializer,
+    PurchaseOptionSerializer,
     StockMovementSerializer,
     StockOpeningResultSerializer,
     StockOpeningSerializer,
@@ -67,6 +69,7 @@ from apps.warehouse.serializers import (
 from apps.warehouse.services import catalog as catalog_service
 from apps.warehouse.services import inventory as inventory_service
 from apps.warehouse.services import stock as stock_service
+from apps.warehouse.services.part_cards import link_vendor_code
 from apps.warehouse.services.storage_locations import validate_location
 
 
@@ -326,6 +329,8 @@ class PartViewSet(viewsets.ModelViewSet):
     ordering = ("article",)
 
     def get_permissions(self):
+        if self.action == "link_vendor":
+            return [CanViewPart(), CanEditPart()]
         if self.action == "create":
             return [CanAddPart()]
         if self.action in ("partial_update", "update"):
@@ -356,6 +361,33 @@ class PartViewSet(viewsets.ModelViewSet):
                 filtered = filtered.filter(pk__in=lots.order_by().values("part_id"))
 
         return apply_catalog_active_filter(filtered, self.request)
+
+    @extend_schema(
+        parameters=[PurchaseOptionFilterSerializer],
+        responses={200: PurchaseOptionSerializer(many=True)},
+        tags=["parts"],
+    )
+    @action(detail=False, methods=["get"], url_path="purchase-options", filter_backends=[])
+    def purchase_options(self, request):
+        filters = PurchaseOptionFilterSerializer(data=request.query_params)
+        filters.is_valid(raise_exception=True)
+        options = purchase_selectors.purchase_options(self.get_queryset(), filters.validated_data)
+        page = self.paginate_queryset(options)
+        rows = purchase_selectors.purchase_rows(
+            page, show_stock=CanViewStockLot().has_permission(request, self)
+        )
+        return self.get_paginated_response(PurchaseOptionSerializer(rows, many=True).data)
+
+    @extend_schema(
+        request=VendorCodeSerializer, responses={200: VendorCodeSerializer}, tags=["parts"]
+    )
+    @action(detail=True, methods=["post"], url_path="vendor-codes", filter_backends=[])
+    def link_vendor(self, request, pk=None):
+        part = self.get_object()
+        serializer = VendorCodeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        code = link_vendor_code(part_id=part.pk, **serializer.validated_data)
+        return Response(VendorCodeSerializer(code).data)
 
     def check_stock_filter_permission(self):
         permission = CanViewStockLot()

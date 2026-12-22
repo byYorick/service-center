@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Q
 
 from apps.trade.models import Supplier, SupplierOffer
@@ -67,3 +68,31 @@ def save_card(part: Part, card: dict | None) -> Part:
         update_component(part_id=part.pk, data=data)
         part.refresh_from_db()
     return part
+
+
+@transaction.atomic
+def link_vendor_code(*, part_id: int, supplier_id: int, vendor_sku: str) -> PartVendorCode:
+    """Добавляем один код, сохраняя остальные привязки, включая параллельные."""
+    part = Part.objects.select_for_update().filter(pk=part_id, is_active=True).first()
+    if not part:
+        raise invalid("part", "Выберите активную позицию.")
+    supplier = Supplier.objects.select_for_update().filter(pk=supplier_id, is_active=True).first()
+    if not supplier:
+        raise invalid("supplier_id", "Выберите активного поставщика.")
+    code = vendor_sku.strip()
+    if not code or len(code) > 128:
+        raise invalid("vendor_sku", "Укажите артикул поставщика длиной до 128 символов.")
+    for model in (PartVendorCode, SupplierOffer):
+        other = (
+            model.objects.filter(supplier=supplier, vendor_sku=code)
+            .exclude(part=part)
+            .select_related("part")
+            .first()
+        )
+        if other:
+            raise invalid(
+                "vendor_sku",
+                f"Артикул поставщика уже у позиции {other.part.article} — {other.part.name}.",
+            )
+    link, _ = PartVendorCode.objects.get_or_create(part=part, supplier=supplier, vendor_sku=code)
+    return link

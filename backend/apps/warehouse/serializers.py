@@ -3,7 +3,12 @@ from __future__ import annotations
 from rest_framework import serializers
 
 from apps.warehouse import selectors
-from apps.warehouse.component_serializers import ComponentUpdateSerializer, VendorCodeSerializer
+from apps.warehouse.component_serializers import (
+    ComponentUpdateSerializer,
+    ParameterValueSerializer,
+    VendorCodeDetailSerializer,
+    VendorCodeSerializer,
+)
 from apps.warehouse.models import (
     ClientReceipt,
     ClientReceiptItem,
@@ -789,3 +794,38 @@ class ClientConsignmentReportSerializer(serializers.Serializer):
         decimal_places=3,
         coerce_to_string=True,
     )
+
+
+class PurchaseOptionFilterSerializer(serializers.Serializer):
+    q = serializers.CharField(required=False, allow_blank=True, max_length=255)
+    supplier = serializers.IntegerField(required=False, min_value=1, max_value=2**63 - 1)
+    category = serializers.IntegerField(required=False, min_value=1, max_value=2**63 - 1)
+    package = serializers.CharField(required=False, max_length=80)
+    parameter = serializers.SlugField(required=False, max_length=64)
+    parameter_min = serializers.CharField(required=False, max_length=65)
+    parameter_max = serializers.CharField(required=False, max_length=65)
+    parameter_unit = serializers.CharField(required=False, max_length=12)
+    parameter_value = serializers.CharField(required=False, max_length=255)
+
+
+class PurchaseQuantitiesSerializer(serializers.Serializer):
+    quantity = serializers.DecimalField(max_digits=24, decimal_places=3, coerce_to_string=True)
+    available = serializers.DecimalField(max_digits=24, decimal_places=3, coerce_to_string=True)
+
+
+class PurchaseLocationSerializer(PurchaseQuantitiesSerializer):
+    code = serializers.CharField()
+    warehouse = serializers.CharField()
+    kind = serializers.CharField()
+
+
+class PurchaseStockSerializer(PurchaseQuantitiesSerializer):
+    locations = PurchaseLocationSerializer(many=True)
+
+
+class PurchaseOptionSerializer(serializers.Serializer):
+    part = PartSerializer()
+    stock = PurchaseStockSerializer(allow_null=True)
+    markings = serializers.ListField(child=serializers.CharField())
+    vendor_codes = VendorCodeDetailSerializer(many=True)
+    parameters = ParameterValueSerializer(many=True)

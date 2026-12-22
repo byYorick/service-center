@@ -140,6 +140,8 @@ export const keys = {
   },
   parts: {
     all: ["parts"] as const,
+    purchaseOptions: (params: Record<string, string>) =>
+      ["parts", "purchase-options", params] as const,
     list: (params?: Record<string, unknown>) => ["parts", "list", params] as const,
     detail: (id: number) => ["parts", "detail", id] as const,
     component: (id: number, includeInactive: boolean) =>
