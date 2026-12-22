@@ -11,13 +11,16 @@ import { applyApiFieldErrors } from "@/shared/form";
 import { PERM_ADD_PURCHASE, PERM_VIEW_COST } from "@/shared/permissions";
 import { useAuth } from "@/auth/useAuth";
 import { type HeaderFormValues, purchasePayload } from "./purchaseForms";
-import { PurchaseHeaderFields, PurchaseDraftLines } from "./PurchaseDraftFields";
+import { PurchaseHeaderFields } from "./PurchaseHeaderFields";
+import { useInvoiceCheck } from "./useInvoiceCheck";
+import { PurchaseDraftLines } from "./PurchaseDraftFields";
 export function NewPurchasePage() {
   const navigate = useNavigate();
   const createPurchase = useCreatePurchase();
   const [pendingLine, setPendingLine] = useState(false);
   const [headerForm] = Form.useForm<HeaderFormValues>();
   const supplierId = Form.useWatch("supplier", headerForm);
+  const invoice = useInvoiceCheck(headerForm, supplierId);
   const [items, setItems] = useState<PurchaseItemWrite[]>([]);
   const { hasPermission } = useAuth();
 
@@ -58,7 +61,7 @@ export function NewPurchasePage() {
         layout="vertical"
         initialValues={{ date: dayjs().format("YYYY-MM-DD") }}
       >
-        <PurchaseHeaderFields />
+        <PurchaseHeaderFields invoice={invoice} hasLines={items.length > 0 || pendingLine} />
       </Form>
 
       <PurchaseDraftLines
@@ -70,7 +73,12 @@ export function NewPurchasePage() {
       />
       <Space>
         <RoleGate permission={PERM_ADD_PURCHASE}>
-          <Button type="primary" loading={createPurchase.isPending} onClick={() => void onCreate()}>
+          <Button
+            type="primary"
+            disabled={invoice.checking}
+            loading={createPurchase.isPending}
+            onClick={() => void onCreate()}
+          >
             Создать черновик
           </Button>
         </RoleGate>

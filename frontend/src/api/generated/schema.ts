@@ -12947,6 +12947,8 @@ export interface operations {
             query?: {
                 date_from?: string;
                 date_to?: string;
+                document_number?: string;
+                exclude_id?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /** @description A page number within the paginated result set. */
@@ -13156,6 +13158,8 @@ export interface operations {
             query?: {
                 date_from?: string;
                 date_to?: string;
+                document_number?: string;
+                exclude_id?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /** @description A page number within the paginated result set. */

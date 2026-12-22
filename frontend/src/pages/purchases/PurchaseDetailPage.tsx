@@ -44,7 +44,9 @@ import {
 } from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
 import { type HeaderFormValues, purchasePayload } from "./purchaseForms";
-import { PurchaseHeaderFields, PurchaseDraftLines } from "./PurchaseDraftFields";
+import { PurchaseHeaderFields } from "./PurchaseHeaderFields";
+import { useInvoiceCheck } from "./useInvoiceCheck";
+import { PurchaseDraftLines } from "./PurchaseDraftFields";
 import { NewPurchasePage } from "./NewPurchasePage";
 function statusColor(status: Purchase["status"]): string {
   switch (status) {
@@ -110,6 +112,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
   const [pendingLine, setPendingLine] = useState(false);
   const [headerForm] = Form.useForm<HeaderFormValues>();
   const supplierId = Form.useWatch("supplier", headerForm);
+  const invoice = useInvoiceCheck(headerForm, canEditDraft ? supplierId : undefined, purchaseId);
   const [draftItems, setDraftItems] = useState<PurchaseItemWrite[]>([]);
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
@@ -335,7 +338,11 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
           >
             {canEditDraft ? (
               <Form form={headerForm} layout="vertical">
-                <PurchaseHeaderFields />
+                <PurchaseHeaderFields
+                  invoice={invoice}
+                  hasLines={draftItems.length > 0 || pendingLine}
+                  original={purchase}
+                />
               </Form>
             ) : (
               <Descriptions bordered size="small" column={{ xs: 1, md: 2 }}>
@@ -370,7 +377,11 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
             <Link to="/procurement?tab=requests">Заявка №{linkedRequest}</Link>
           )}
           {canEditDraft ? (
-            <Button loading={updatePurchase.isPending} onClick={() => void saveDraft()}>
+            <Button
+              disabled={invoice.checking}
+              loading={updatePurchase.isPending}
+              onClick={() => void saveDraft()}
+            >
               Сохранить
             </Button>
           ) : null}
@@ -385,7 +396,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
               <Button
                 type="primary"
                 loading={postPurchase.isPending || updatePurchase.isPending}
-                disabled={canEditDraft && !draftItems.length}
+                disabled={canEditDraft && (!draftItems.length || invoice.checking)}
               >
                 Провести
               </Button>

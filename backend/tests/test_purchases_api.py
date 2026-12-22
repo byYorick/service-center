@@ -593,3 +593,23 @@ def test_filters_by_status_and_supplier(api: APIClient, purchase_perms) -> None:
     search = api.get("/api/v1/purchases/?search=Альфа", **_auth(user))
     assert search.status_code == 200
     assert any(r["id"] == draft_a["id"] for r in search.data["results"])
+
+
+@pytest.mark.django_db
+def test_purchase_document_number_matches_within_supplier(api: APIClient, purchase_perms) -> None:
+    user = make_storekeeper()
+    service_main_warehouse()
+    supplier = SupplierFactory()
+    first = _create_draft_via_api(api, user, supplier=supplier.pk, document_number=" INV-010 ")
+    second = _create_draft_via_api(api, user, supplier=supplier.pk, document_number="inv-010")
+    _create_draft_via_api(api, user, supplier=supplier.pk, document_number="INV-0100")
+    _create_draft_via_api(api, user, supplier=supplier.pk, document_number="")
+    _create_draft_via_api(api, user, document_number="INV-010")
+    params = {"supplier": supplier.pk, "document_number": " inv-010 "}
+    response = api.get("/api/v1/purchases/", params, **_auth(user))
+    assert response.status_code == 200
+    assert {row["id"] for row in response.data["results"]} == {first["id"], second["id"]}
+    params["exclude_id"] = first["id"]
+    response = api.get("/api/v1/purchases/", params, **_auth(user))
+    assert [row["id"] for row in response.data["results"]] == [second["id"]]
+    assert not StockMovement.objects.exists()

@@ -173,6 +173,8 @@ class SupplierViewSet(viewsets.ModelViewSet):
 
 
 class PurchaseFilter(django_filters.FilterSet):
+    document_number = django_filters.CharFilter(lookup_expr="iexact")
+    exclude_id = django_filters.NumberFilter(field_name="id", exclude=True)
     supplier = django_filters.NumberFilter(field_name="supplier_id")
     status = django_filters.CharFilter()
     date_from = django_filters.DateFilter(field_name="date", lookup_expr="gte")
@@ -180,7 +182,7 @@ class PurchaseFilter(django_filters.FilterSet):
 
     class Meta:
         model = Purchase
-        fields = ("supplier", "status", "date_from", "date_to")
+        fields = ("supplier", "status", "date_from", "date_to", "document_number", "exclude_id")
 
 
 def _build_item_inputs(raw_items: list[dict]) -> list[PurchaseItemInput]:

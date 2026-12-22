@@ -1,7 +1,7 @@
 import Decimal from "decimal.js";
-import { Button, Col, Form, Input, Row, Select, Typography } from "antd";
+import { Button, Form, Input, Select, Typography } from "antd";
 import { useState, type Dispatch, type SetStateAction } from "react";
-import type { Part, PurchaseItemWrite, Supplier } from "@/api/types";
+import type { Part, PurchaseItemWrite } from "@/api/types";
 import { EntitySelect, type EntityOption } from "@/components/EntitySelect";
 import { LOT_CONDITION_LABELS, LOT_CONDITION_OPTIONS } from "@/shared/labels";
 import { formatMoney } from "@/shared/money";
@@ -15,90 +15,10 @@ import {
   CloseOutlined,
 } from "@ant-design/icons";
 import { RoleGate } from "@/components/RoleGate";
-import { PERM_ADD_PART, PERM_ADD_SUPPLIER } from "@/shared/permissions";
+import { PERM_ADD_PART } from "@/shared/permissions";
 import { CreatePartDialog } from "../parts/PartForm";
 import { PurchasePicker, QuickPartSelect, VendorLink } from "./PurchasePicker";
-import { SupplierDialog } from "../suppliers/SupplierDialog";
 import "./PurchaseDraft.css";
-
-function PurchaseSupplierSelect({
-  id,
-  value,
-  onChange,
-}: {
-  id?: string;
-  value?: number | null;
-  onChange?: (value: number | null) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [chosen, setChosen] = useState<EntityOption>();
-  function selectSupplier(item: Supplier) {
-    setChosen({
-      value: item.id,
-      label: item.phone ? item.name + " (" + item.phone + ")" : item.name,
-    });
-    onChange?.(item.id);
-  }
-  return (
-    <div style={{ display: "flex", gap: 8, width: "100%" }}>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <EntitySelect
-          id={id}
-          entity="supplier"
-          value={value}
-          onChange={onChange}
-          extraOptions={chosen && chosen.value === value ? [chosen] : undefined}
-        />
-      </div>
-      <RoleGate permission={PERM_ADD_SUPPLIER}>
-        <Button
-          icon={<PlusOutlined />}
-          aria-label="Добавить поставщика"
-          title="Добавить поставщика"
-          onClick={() => setOpen(true)}
-        />
-      </RoleGate>
-      {open && (
-        <SupplierDialog
-          onClose={() => setOpen(false)}
-          onChoose={selectSupplier}
-          onCreated={selectSupplier}
-        />
-      )}
-    </div>
-  );
-}
-
-export function PurchaseHeaderFields() {
-  return (
-    <Row gutter={16}>
-      <Col xs={24} md={8}>
-        <Form.Item
-          name="supplier"
-          label="Поставщик"
-          rules={[{ required: true, message: "Укажите поставщика" }]}
-        >
-          <PurchaseSupplierSelect />
-        </Form.Item>
-      </Col>
-      <Col xs={24} md={8}>
-        <Form.Item name="date" label="Дата">
-          <Input type="date" />
-        </Form.Item>
-      </Col>
-      <Col xs={24} md={8}>
-        <Form.Item name="document_number" label="Номер документа поставщика">
-          <Input />
-        </Form.Item>
-      </Col>
-      <Col span={24}>
-        <Form.Item name="comment" label="Комментарий">
-          <Input.TextArea rows={2} />
-        </Form.Item>
-      </Col>
-    </Row>
-  );
-}
 
 type LinesProps = {
   supplierId?: number;

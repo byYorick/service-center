@@ -21,12 +21,14 @@ function invalidatePurchases(client: QueryClient, changesStock = false) {
   return Promise.all(affected.map((queryKey) => client.invalidateQueries({ queryKey })));
 }
 
-export function usePurchases(params?: ListQueryParams) {
+export function usePurchases(params?: ListQueryParams, enabled = true) {
   return useQuery({
     queryKey: keys.purchases.list(params),
-    queryFn: async (): Promise<PaginatedPurchaseList> => {
+    enabled,
+    queryFn: async ({ signal }): Promise<PaginatedPurchaseList> => {
       const { data } = await apiClient.get<PaginatedPurchaseList>("/purchases/", {
         params: toSearchParams(params),
+        signal,
       });
       return data;
     },
