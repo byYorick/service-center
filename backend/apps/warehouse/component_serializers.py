@@ -152,8 +152,12 @@ class VendorCodeSerializer(serializers.Serializer):
     vendor_sku = serializers.CharField(max_length=128)
 
 
+class VendorCodeDetailSerializer(VendorCodeSerializer):
+    supplier_name = serializers.CharField(source="supplier.name", read_only=True)
+
+
 class ComponentDetailSerializer(serializers.Serializer):
-    vendor_codes = VendorCodeSerializer(many=True)
+    vendor_codes = VendorCodeDetailSerializer(many=True)
     storage_locations = StorageLocationSerializer(many=True)
     manufacturer_id = serializers.IntegerField(allow_null=True)
     mpn = serializers.CharField()

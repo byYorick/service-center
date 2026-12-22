@@ -16,7 +16,16 @@ export function usePartCategories(params?: ListQueryParams) {
       const { data } = await apiClient.get<PaginatedPartCategoryList>("/part-categories/", {
         params: toSearchParams(params),
       });
-      return data;
+      const results = [...data.results];
+      let next = data.next;
+      for (let page = 2; next && !params?.page; page++) {
+        const response = await apiClient.get<PaginatedPartCategoryList>("/part-categories/", {
+          params: toSearchParams({ ...params, page }),
+        });
+        results.push(...response.data.results);
+        next = response.data.next;
+      }
+      return { ...data, results, next };
     },
   });
 }

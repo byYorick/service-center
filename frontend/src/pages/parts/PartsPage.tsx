@@ -26,8 +26,8 @@ import {
   usePartCategories,
   useUpdatePartCategory,
 } from "@/api/hooks/usePartCategories";
-import { useDeactivatePart, useParts, useUpdatePart } from "@/api/hooks/useParts";
-import type { Part, PartCategory, PartCategoryWrite, PartWrite } from "@/api/types";
+import { useDeactivatePart, useParts } from "@/api/hooks/useParts";
+import type { Part, PartCategory, PartCategoryWrite } from "@/api/types";
 import { DataTable, useDataTableParams } from "@/components/DataTable";
 import { RoleGate } from "@/components/RoleGate";
 import { useAuth } from "@/auth/useAuth";
@@ -69,7 +69,7 @@ function buildCategoryTree(categories: PartCategory[]): DataNode[] {
   return walk(null);
 }
 
-import { CreatePartDialog, PartFormFields } from "./PartForm";
+import { CreatePartDialog, EditPartDialog } from "./PartForm";
 
 export function PartsPage() {
   const screens = Grid.useBreakpoint();
@@ -85,7 +85,6 @@ export function PartsPage() {
   const categoriesQuery = usePartCategories({ page_size: 200 });
   const partsQuery = useParts(apiParams);
 
-  const updatePart = useUpdatePart();
   const deactivatePart = useDeactivatePart();
   const createCategory = useCreatePartCategory();
   const updateCategory = useUpdatePartCategory();
@@ -99,7 +98,7 @@ export function PartsPage() {
   const [partCreateOpen, setPartCreateOpen] = useState(false);
   const [editPart, setEditPart] = useState<Part | null>(null);
   const [categoryModal, setCategoryModal] = useState<"create" | PartCategory | null>(null);
-  const [partEditForm] = Form.useForm<PartWrite>();
+
   const [categoryForm] = Form.useForm<PartCategoryWrite>();
 
   const categories = useMemo(
@@ -223,7 +222,13 @@ export function PartsPage() {
                     <Tree
                       treeData={[{ key: "all", title: "Все категории", children: treeData }]}
                       selectedKeys={selectedCategory ? [selectedCategory] : ["all"]}
-                      defaultExpandAll
+                      key={categories.length ? "ready" : "loading"}
+                      defaultExpandedKeys={[
+                        "all",
+                        ...categories
+                          .filter((c) => c.name === "Радиокомпоненты")
+                          .map((c) => String(c.id)),
+                      ]}
                       onSelect={(keys) => {
                         const key = keys[0];
                         if (!key || key === "all") {
@@ -383,15 +388,6 @@ export function PartsPage() {
                               type="link"
                               onClick={() => {
                                 setEditPart(record);
-                                partEditForm.setFieldsValue({
-                                  article: record.article,
-                                  name: record.name,
-                                  category_id: record.category_id,
-                                  unit: record.unit,
-                                  sale_price: record.sale_price,
-                                  min_stock: record.min_stock,
-                                  is_active: record.is_active,
-                                });
                               }}
                             >
                               Изменить
@@ -467,39 +463,7 @@ export function PartsPage() {
           onClose={() => setPartCreateOpen(false)}
         />
       )}
-      <Modal
-        title={editPart ? `Позиция «${editPart.article}»` : "Позиция"}
-        open={Boolean(editPart)}
-        onCancel={() => setEditPart(null)}
-        onOk={() => partEditForm.submit()}
-        confirmLoading={updatePart.isPending}
-        destroyOnHidden
-        okText="Сохранить"
-        cancelText="Отмена"
-      >
-        <Form
-          form={partEditForm}
-          layout="vertical"
-          onFinish={async (values) => {
-            if (!editPart) {
-              return;
-            }
-            try {
-              await updatePart.mutateAsync({ id: editPart.id, ...values });
-              notification.success({ message: "Позиция обновлена" });
-              setEditPart(null);
-            } catch (error) {
-              applyApiFieldErrors(partEditForm, error);
-              notification.error({
-                message: getApiErrorDetail(error, "Не удалось сохранить"),
-              });
-            }
-          }}
-        >
-          <PartFormFields categoryOptions={categoryOptions} />
-        </Form>
-      </Modal>
-
+      {editPart && <EditPartDialog part={editPart} onClose={() => setEditPart(null)} />}
       <Modal
         title={categoryModal === "create" ? "Новая категория" : "Категория"}
         open={Boolean(categoryModal)}

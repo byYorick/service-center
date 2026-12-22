@@ -109,6 +109,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
 
   const [pendingLine, setPendingLine] = useState(false);
   const [headerForm] = Form.useForm<HeaderFormValues>();
+  const supplierId = Form.useWatch("supplier", headerForm);
   const [draftItems, setDraftItems] = useState<PurchaseItemWrite[]>([]);
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
@@ -418,6 +419,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
 
         {canEditDraft ? (
           <PurchaseDraftLines
+            supplierId={supplierId}
             onPending={setPendingLine}
             items={draftItems}
             setItems={setDraftItems}

@@ -80,7 +80,7 @@ try {
   await dialog.getByRole("button", { name: "Закрыть", exact: true }).click();
   await page.getByRole("button", { name: "Фильтры компонентов" }).click();
   const filter = page.getByRole("dialog", { name: "Фильтры компонентов" });
-  await filter.getByLabel("Технический параметр", { exact: true }).click();
+  await filter.getByLabel("Технический параметр", { exact: true }).fill(code);
   await page
     .locator(".ant-select-item-option-content")
     .getByText(`Ёмкость CI (${code})`, { exact: true })

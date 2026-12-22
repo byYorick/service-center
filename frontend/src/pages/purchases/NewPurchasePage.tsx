@@ -17,6 +17,7 @@ export function NewPurchasePage() {
   const createPurchase = useCreatePurchase();
   const [pendingLine, setPendingLine] = useState(false);
   const [headerForm] = Form.useForm<HeaderFormValues>();
+  const supplierId = Form.useWatch("supplier", headerForm);
   const [items, setItems] = useState<PurchaseItemWrite[]>([]);
   const { hasPermission } = useAuth();
 
@@ -61,6 +62,7 @@ export function NewPurchasePage() {
       </Form>
 
       <PurchaseDraftLines
+        supplierId={supplierId}
         onPending={setPendingLine}
         items={items}
         setItems={setItems}

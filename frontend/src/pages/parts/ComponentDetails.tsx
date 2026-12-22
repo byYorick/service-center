@@ -33,6 +33,7 @@ import { notification } from "@/shared/feedback";
 import { useAuth } from "@/auth/useAuth";
 import { ComponentStock } from "./ComponentStock";
 import { ComponentAlternatives } from "./ComponentAlternatives";
+import { LabelEditor } from "./LabelEditor";
 import { valueLabel } from "./parameterValue";
 
 function ParameterEditor({
@@ -151,6 +152,7 @@ export function ComponentDetails({
   const manufacturers = useCatalogRegistry("manufacturers");
   const mutation = useUpdateComponent(part.id, includeInactive);
   const upload = useUploadComponentFile(part.id, includeInactive);
+  const [label, setLabel] = useState(false);
   const [editMetadata, setEditMetadata] = useState(false);
   const [parameter, setParameter] = useState<ParameterDefinition>();
   const [selected, setSelected] = useState<string>();
@@ -196,7 +198,21 @@ export function ComponentDetails({
                 <Tag key={marking}>{marking}</Tag>
               ))}
             </Descriptions.Item>
+            <Descriptions.Item label="Места хранения" span={2}>
+              {component.storage_locations
+                .map((l) => l.warehouse_name + " / " + l.code)
+                .join(", ") || "—"}
+            </Descriptions.Item>
+            <Descriptions.Item label="Артикулы поставщиков" span={2}>
+              {component.vendor_codes
+                .map((v) => v.supplier_name + " · " + v.vendor_sku)
+                .join(", ") || "—"}
+            </Descriptions.Item>
           </Descriptions>
+          <Button type="primary" onClick={() => setLabel(true)}>
+            Этикетка 30 × 20 мм
+          </Button>
+          {label && <LabelEditor part={part} detail={component} onClose={() => setLabel(false)} />}
           {editable && (
             <Button onClick={() => setEditMetadata(true)}>Изменить данные компонента</Button>
           )}

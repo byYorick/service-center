@@ -16,6 +16,7 @@ pytestmark = pytest.mark.django_db
 def test_templates_and_numbering():
     definitions = PartParameterDefinition.objects.in_bulk(field_name="code")
     templates = PartCategory.objects.exclude(template=[])
+    assert definitions["sc_temp"].kind == "range"
     assert templates.count() == 43
     for category in templates:
         assert category.prefix
@@ -57,7 +58,9 @@ def test_card_and_supplier_search():
     assert part.parameters.get().number == Decimal("0.1")
     assert part.manufacturer.name == "Murata"
     detail = api.get(f"{path}{part.pk}/component/").data
-    assert detail["vendor_codes"] == codes
+    assert detail["vendor_codes"] == [
+        dict(row, supplier_name=s.name) for row, s in zip(codes, suppliers, strict=True)
+    ]
     assert detail["storage_locations"][0]["code"] == "A1"
     assert (
         api.get(path, {"search": codes[0]["vendor_sku"], "category": category.parent_id}).data[

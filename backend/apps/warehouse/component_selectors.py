@@ -31,7 +31,7 @@ def component_detail(part: Part) -> dict[str, Any]:
     ]
     return {
         "storage_locations": part.storage_locations.select_related("parent", "warehouse"),
-        "vendor_codes": part.vendor_codes.all().order_by("pk"),
+        "vendor_codes": part.vendor_codes.select_related("supplier").order_by("pk"),
         "manufacturer_id": part.manufacturer_id,
         "mpn": part.mpn,
         "package": part.package,

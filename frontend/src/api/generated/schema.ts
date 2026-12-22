@@ -3757,7 +3757,7 @@ export interface components {
             readonly updated_at: string;
         };
         ComponentDetail: {
-            vendor_codes: components["schemas"]["VendorCode"][];
+            vendor_codes: components["schemas"]["VendorCodeDetail"][];
             storage_locations: components["schemas"]["StorageLocation"][];
             manufacturer_id: number | null;
             mpn: string;
@@ -7789,6 +7789,12 @@ export interface components {
             /** Format: int64 */
             supplier_id: number;
             vendor_sku: string;
+        };
+        VendorCodeDetail: {
+            /** Format: int64 */
+            supplier_id: number;
+            vendor_sku: string;
+            readonly supplier_name: string;
         };
         Warehouse: {
             readonly id: number;

@@ -1,0 +1,45 @@
+.label-preview {
+  padding: 16px;
+  background: #eef2f6;
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.label-preview svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  box-shadow: 0 2px 6px #0002;
+}
+.label-line {
+  margin-bottom: 16px;
+}
+.label-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 92px auto;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 5px;
+}
+.label-print {
+  display: none;
+}
+@media print {
+  body:has(> .label-print) > :not(.label-print) {
+    display: none !important;
+  }
+  html:has(.label-print),
+  body:has(> .label-print) {
+    width: 30mm !important;
+    height: 20mm !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+  .label-print,
+  .label-print svg {
+    display: block;
+    width: 30mm;
+    height: 20mm;
+  }
+}

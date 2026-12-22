@@ -51,6 +51,7 @@ export function PurchaseHeaderFields() {
 }
 
 type LinesProps = {
+  supplierId?: number;
   items: PurchaseItemWrite[];
   setItems: Dispatch<SetStateAction<PurchaseItemWrite[]>>;
   initialLabels?: Record<number, string>;
@@ -67,6 +68,7 @@ const quantityRule = {
 };
 
 export function PurchaseDraftLines({
+  supplierId,
   items,
   setItems,
   initialLabels = {},
@@ -79,6 +81,21 @@ export function PurchaseDraftLines({
   const [orderLabels, setOrderLabels] = useState<Record<number, string>>({});
   const [editing, setEditing] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
+  const [markup, setMarkup] = useState("50");
+  const [manual, setManual] = useState(false);
+  const markupValid = /^\d{1,5}(?:\.\d{1,2})?$/.test(markup);
+  function recalculate(cost: string, percent: string) {
+    const price =
+      moneyRule.pattern.test(cost) &&
+      /^\d{1,5}(?:\.\d{1,2})?$/.test(percent) &&
+      new Decimal(cost).gt(0)
+        ? new Decimal(cost)
+            .times(new Decimal(percent).plus(100))
+            .div(100)
+            .toFixed(2, Decimal.ROUND_HALF_UP)
+        : "";
+    form.setFieldValue("sale_price", price);
+  }
   const partId = Form.useWatch("part", form);
   const orderId = Form.useWatch("reserved_for_order", form);
   const labelOf = (id: number) => partLabels[id] || initialLabels[id] || `#${id}`;
@@ -87,10 +104,13 @@ export function PurchaseDraftLines({
     id == null ? [] : [{ value: id, label: label(id) }];
   const reset = () => {
     setEditing(null);
+    setManual(false);
+    setMarkup("50");
     form.resetFields();
     onPending(false);
   };
   const save = (values: PurchaseItemWrite) => {
+    if (showCost && !manual && !markupValid) return;
     const line = {
       ...values,
       unit_cost: showCost ? values.unit_cost : editing === null ? "0" : items[editing].unit_cost,
@@ -211,12 +231,56 @@ export function PurchaseDraftLines({
           </Button>
         </RoleGate>
       </div>
+      {showCost && (
+        <div className="purchase-markup">
+          <label htmlFor="line-markup">Наценка</label>
+          <Input
+            aria-label="Наценка"
+            id="line-markup"
+            suffix="%"
+            inputMode="decimal"
+            style={{ width: 108 }}
+            status={!manual && !markupValid ? "error" : undefined}
+            value={markup}
+            onChange={(e) => {
+              const next = normalize(e.target.value);
+              setManual(false);
+              setMarkup(next);
+              recalculate(form.getFieldValue("unit_cost"), next);
+            }}
+          />
+          {manual ? (
+            <>
+              <Typography.Text>Цена задана вручную</Typography.Text>
+              <Button
+                size="small"
+                onClick={() => {
+                  setManual(false);
+                  recalculate(form.getFieldValue("unit_cost"), markup);
+                }}
+              >
+                Рассчитать по наценке
+              </Button>
+            </>
+          ) : (
+            <Typography.Text type={markupValid ? "secondary" : "danger"}>
+              {markupValid
+                ? "От себестоимости за единицу. Цену можно изменить вручную."
+                : "Введите процент с точностью до сотых"}
+            </Typography.Text>
+          )}
+        </div>
+      )}
       <Form
         name="purchase-line"
         form={form}
         layout="inline"
         initialValues={{ condition: "new", quantity: "1", unit_cost: "0" }}
-        onValuesChange={(_, values) => onPending(editing !== null || values.part != null)}
+        onValuesChange={(changed, values) => {
+          if ("sale_price" in changed) setManual(true);
+          if (showCost && !manual && "unit_cost" in changed) recalculate(values.unit_cost, markup);
+          onPending(editing !== null || values.part != null);
+        }}
         onFinish={save}
       >
         <table aria-label="Состав закупки">
@@ -265,6 +329,7 @@ export function PurchaseDraftLines({
                       icon={<EditOutlined />}
                       onClick={() => {
                         setEditing(index);
+                        setManual(true);
                         form.setFieldsValue(row);
                         onPending(true);
                       }}
@@ -303,6 +368,7 @@ export function PurchaseDraftLines({
       )}
       {creating && (
         <CreatePartDialog
+          supplierId={supplierId}
           onClose={() => setCreating(false)}
           onCreated={(part) => {
             if (!part.is_active) return;
