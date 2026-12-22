@@ -19,7 +19,7 @@ from apps.clients.models import Client, Warehouse, WarehouseKind
 from apps.common.catalog import apply_catalog_active_filter, hard_or_soft_delete
 from apps.common.idempotency import replayable
 from apps.common.pagination import StandardPagination
-from apps.warehouse import component_selectors, purchase_selectors, selectors
+from apps.warehouse import component_selectors, location_selectors, purchase_selectors, selectors
 from apps.warehouse.component_serializers import ComponentFilterSerializer, VendorCodeSerializer
 from apps.warehouse.models import Inventory, Part, PartCategory, StockLot, StorageLocation
 from apps.warehouse.permissions import (
@@ -325,7 +325,7 @@ class PartViewSet(viewsets.ModelViewSet):
         "manufacturer__name",
         "vendor_codes__vendor_sku",
     )
-    ordering_fields = ("article", "name", "sale_price", "created_at")
+    ordering_fields = ("article", "name", "sale_price", "created_at", "available")
     ordering = ("article",)
 
     def get_permissions(self):
@@ -339,14 +339,36 @@ class PartViewSet(viewsets.ModelViewSet):
             return [CanDeactivatePart()]
         return [CanViewPart()]
 
+    def list(self, request: Request, *args, **kwargs) -> Response:
+        items = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(items)
+        if self.catalog_filters.get("with_stock"):
+            stock = location_selectors.stock_at_locations(page)
+            for part in page:
+                part.catalog_stock = stock[part.pk]
+        return self.get_paginated_response(self.get_serializer(page, many=True).data)
+
     def filter_queryset(self, queryset):
-        filtered = super().filter_queryset(queryset)
+        data = {}
         if self.action == "list":
             filters = ComponentFilterSerializer(data=self.request.query_params)
             filters.is_valid(raise_exception=True)
-            filtered = component_selectors.filter_parameter(filtered, filters.validated_data)
-            available = filters.validated_data.get("available_only", False)
-            location_id = filters.validated_data.get("stock_location")
+            data = filters.validated_data
+            self.catalog_filters = data
+        stock_status = data.get("stock_status")
+        order = self.request.query_params.get("ordering", "").split(",")
+        order_stock = any(field.strip().lstrip("-") == "available" for field in order)
+        if stock_status or order_stock or data.get("with_stock"):
+            self.check_stock_filter_permission()
+        if stock_status or order_stock:
+            queryset = selectors.with_catalog_availability(queryset, stock_status)
+        filtered = super().filter_queryset(queryset)
+        if self.action == "list":
+            if order_stock:
+                filtered = filtered.order_by(*filtered.query.order_by, "pk")
+            filtered = component_selectors.filter_parameter(filtered, data)
+            available = data.get("available_only", False)
+            location_id = data.get("stock_location")
             if available or location_id is not None:
                 self.check_stock_filter_permission()
                 location = (

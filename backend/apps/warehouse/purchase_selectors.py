@@ -1,16 +1,13 @@
-from decimal import Decimal
-
-from django.db.models import Case, Exists, OuterRef, Prefetch, Q, QuerySet, Sum, When
+from django.db.models import Case, Exists, OuterRef, Prefetch, Q, QuerySet, When
 
 from apps.warehouse.component_selectors import filter_category, filter_parameter
+from apps.warehouse.location_selectors import stock_at_locations
 from apps.warehouse.models import (
     Part,
     PartMarking,
     PartParameterValue,
     PartVendorCode,
-    StockMovement,
 )
-from apps.warehouse.reservation_selectors import UNAVAILABLE_KINDS, active_reservations
 from apps.warehouse.services.components import identifier_key
 
 
@@ -66,47 +63,7 @@ def purchase_options(queryset: QuerySet, data: dict) -> QuerySet:
 
 
 def purchase_rows(parts: list[Part], *, show_stock: bool) -> list[dict]:
-    """Два групповых запроса на всю страницу. Количество клиента не входит в остаток."""
-    stock = {
-        p.pk: {"quantity": Decimal(0), "available": Decimal(0), "locations": []} for p in parts
-    }
-    if show_stock and parts:
-        held = {
-            (r["lot__part_id"], r["location_id"]): r["quantity"]
-            for r in active_reservations()
-            .filter(lot__part_id__in=stock)
-            .values("lot__part_id", "location_id")
-            .annotate(quantity=Sum("reserved"))
-        }
-        placements = (
-            StockMovement.objects.filter(owner=None, lot__part_id__in=stock)
-            .values(
-                "lot__part_id", "location_id", "location__code", "location__kind", "warehouse__name"
-            )
-            .annotate(quantity=Sum("quantity"))
-            .filter(quantity__gt=0)
-            .order_by("warehouse__name", "location__code")
-        )
-        for place in placements:
-            part_id = place["lot__part_id"]
-            row = stock[part_id]
-            qty = place["quantity"]
-            free = (
-                Decimal(0)
-                if place["location__kind"] in UNAVAILABLE_KINDS
-                else max(Decimal(0), qty - held.get((part_id, place["location_id"]), 0))
-            )
-            row["quantity"] += qty
-            row["available"] += free
-            row["locations"].append(
-                {
-                    "code": place["location__code"],
-                    "kind": place["location__kind"],
-                    "warehouse": place["warehouse__name"],
-                    "quantity": qty,
-                    "available": free,
-                }
-            )
+    stock = stock_at_locations(parts) if show_stock else {}
     return [
         {
             "part": p,

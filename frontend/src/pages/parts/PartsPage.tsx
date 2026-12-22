@@ -47,9 +47,11 @@ import { RepairKitsDialog } from "./RepairKitsDialog";
 import { ComponentFilter, ComponentRegistries } from "./ComponentCatalogControls";
 import { CATALOG_FILTER_KEYS } from "./componentFilters";
 import { ComponentDetails } from "./ComponentDetails";
+import { FreeStock, PartLocations } from "./CatalogStock";
+import "./PartsPage.css";
 import { ComponentImport } from "./ComponentImport";
 
-const FILTER_KEYS = ["category", "is_active", ...CATALOG_FILTER_KEYS];
+const FILTER_KEYS = ["category", "is_active", "stock_status", ...CATALOG_FILTER_KEYS];
 
 function buildCategoryTree(categories: PartCategory[]): DataNode[] {
   const byParent = new Map<number | null, PartCategory[]>();
@@ -83,7 +85,10 @@ export function PartsPage() {
     });
 
   const categoriesQuery = usePartCategories({ page_size: 200 });
-  const partsQuery = useParts(apiParams);
+  const showStock = hasPermission("warehouse.view_stocklot");
+  const partsQuery = useParts({ ...apiParams, with_stock: showStock || undefined });
+  const stockFilter =
+    params.filters.available_only === "true" ? "available" : params.filters.stock_status || "all";
 
   const deactivatePart = useDeactivatePart();
   const createCategory = useCreatePartCategory();
@@ -92,7 +97,9 @@ export function PartsPage() {
 
   const [component, setComponent] = useState<Part | null>(null);
   const [catalogModal, setCatalogModal] = useState<"registry" | "import" | "filter">();
-  const hasCatalogFilter = CATALOG_FILTER_KEYS.some((filter) => params.filters[filter]);
+  const hasCatalogFilter = CATALOG_FILTER_KEYS.some(
+    (filter) => filter !== "available_only" && params.filters[filter],
+  );
   const canEditComponents = hasPermission(PERM_CHANGE_PART);
 
   const [partCreateOpen, setPartCreateOpen] = useState(false);
@@ -145,6 +152,35 @@ export function PartsPage() {
     return items;
   };
 
+  const tools = [
+    { label: "Распознать маркировку", onClick: () => setShowRecognition(true) },
+    { label: "Комплекты ремонта", onClick: () => setShowKits(true) },
+    {
+      label: "Справочники",
+      onClick: () => setCatalogModal("registry"),
+      hidden: !canEditComponents,
+    },
+    {
+      label: "Импорт Excel/CSV",
+      onClick: () => setCatalogModal("import"),
+      hidden: !canEditComponents || !hasPermission(PERM_ADD_PART),
+    },
+    {
+      label: "Категория",
+      hidden: !hasPermission(PERM_ADD_PART_CATEGORY),
+      onClick: () => {
+        categoryForm.setFieldsValue({
+          name: "",
+          parent_id: selectedCategory ? Number(selectedCategory) : null,
+          is_active: true,
+        });
+        setCategoryModal("create");
+      },
+    },
+  ]
+    .filter((tool) => !tool.hidden)
+    .map((tool) => ({ ...tool, key: tool.label }));
+
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Space wrap style={{ width: "100%", justifyContent: "space-between" }}>
@@ -152,38 +188,17 @@ export function PartsPage() {
           Номенклатура
         </Typography.Title>
         <Space wrap>
-          <Button onClick={() => setShowRecognition(true)}>Распознать маркировку</Button>
-          {showRecognition && (
-            <MarkingRecognitionDialog
-              close={() => setShowRecognition(false)}
-              search={(term) => {
-                setFilter("identifier", term);
-                setShowRecognition(false);
-              }}
-            />
+          {screens.xl ? (
+            tools.map((tool) => (
+              <Button key={tool.key} onClick={tool.onClick}>
+                {tool.label}
+              </Button>
+            ))
+          ) : (
+            <Dropdown trigger={["click"]} menu={{ items: tools }}>
+              <Button>Ещё</Button>
+            </Dropdown>
           )}
-          <Button onClick={() => setShowKits(true)}>Комплекты ремонта</Button>
-          {showKits && <RepairKitsDialog close={() => setShowKits(false)} />}
-          {canEditComponents && (
-            <Button onClick={() => setCatalogModal("registry")}>Справочники</Button>
-          )}
-          {canEditComponents && hasPermission(PERM_ADD_PART) && (
-            <Button onClick={() => setCatalogModal("import")}>Импорт Excel/CSV</Button>
-          )}
-          <RoleGate permission={PERM_ADD_PART_CATEGORY}>
-            <Button
-              onClick={() => {
-                categoryForm.setFieldsValue({
-                  name: "",
-                  parent_id: selectedCategory ? Number(selectedCategory) : null,
-                  is_active: true,
-                });
-                setCategoryModal("create");
-              }}
-            >
-              Категория
-            </Button>
-          </RoleGate>
           <RoleGate permission={PERM_ADD_PART}>
             <Button
               type="primary"
@@ -220,6 +235,7 @@ export function PartsPage() {
                     </Typography.Text>
                   ) : (
                     <Tree
+                      className="parts-category-tree"
                       treeData={[{ key: "all", title: "Все категории", children: treeData }]}
                       selectedKeys={selectedCategory ? [selectedCategory] : ["all"]}
                       key={categories.length ? "ready" : "loading"}
@@ -268,7 +284,7 @@ export function PartsPage() {
 
         <Space direction="vertical" style={{ flex: 1, minWidth: 0, width: "100%" }}>
           <DataTable<Part>
-            scroll={{ x: screens.md ? 650 : true }}
+            scroll={{ x: screens.md ? (showStock ? 640 : 580) : true }}
             size="middle"
             rowKey="id"
             loading={partsQuery.isLoading}
@@ -283,29 +299,64 @@ export function PartsPage() {
             emptyText="Позиции не найдены"
             emptyDescription="Выберите категорию или добавьте номенклатуру"
             toolbar={
-              <Space wrap style={{ marginBottom: 16 }}>
+              <div className="parts-filter-bar">
                 <Input.Search
                   allowClear
-                  placeholder="Название, артикул, SKU, MPN"
+                  placeholder="Название, артикул или маркировка"
+                  key={params.search}
                   aria-label="Поиск по каталогу"
                   defaultValue={params.search}
                   onSearch={setSearch}
-                  style={{ width: desktop ? 340 : 246, maxWidth: "100%" }}
                 />
+                {showStock && (
+                  <Select
+                    aria-label="Наличие в каталоге"
+                    value={stockFilter}
+                    options={[
+                      { value: "all", label: "Все позиции" },
+                      { value: "available", label: "Есть свободные" },
+                      { value: "empty", label: "Нет свободных" },
+                      { value: "below_min", label: "Ниже минимума" },
+                    ]}
+                    onChange={(value) =>
+                      patchParams({
+                        page: 1,
+                        filters: {
+                          available_only: value === "available" ? "true" : null,
+                          stock_status: value === "empty" || value === "below_min" ? value : null,
+                        },
+                      })
+                    }
+                  />
+                )}
                 <Button
                   type={hasCatalogFilter ? "primary" : "default"}
                   onClick={() => setCatalogModal("filter")}
                 >
                   Фильтры компонентов
                 </Button>
-              </Space>
+                {(params.search || Object.keys(params.filters).length > 0 || params.ordering) && (
+                  <Button
+                    onClick={() =>
+                      patchParams({
+                        search: null,
+                        ordering: null,
+                        page: 1,
+                        filters: Object.fromEntries(FILTER_KEYS.map((k) => [k, null])),
+                      })
+                    }
+                  >
+                    Сбросить
+                  </Button>
+                )}
+              </div>
             }
             columns={[
               {
                 title: "Артикул",
                 dataIndex: "article",
                 responsive: ["md"],
-                width: "18%",
+                width: 100,
                 sorter: true,
                 render: (text: string) => (
                   <div style={{ maxWidth: 150, overflowWrap: "anywhere" }}>{text}</div>
@@ -335,25 +386,49 @@ export function PartsPage() {
                     >
                       {name}
                     </Button>
-                    <div style={{ color: "rgba(0,0,0,.55)", fontSize: 12 }}>
+                    <div className="catalog-meta">
+                      {record.package && <span className="catalog-package">{record.package}</span>}
+                      {!record.is_active && <Tag>Неактивна</Tag>}
                       {[record.manufacturer_name, record.mpn, record.category_name]
                         .filter(Boolean)
                         .join(" · ")}
                     </div>
                     {!screens.md && (
                       <div>
-                        {formatMoney(record.sale_price)} / {record.unit}{" "}
-                        {!record.is_active && <Tag>Неактивна</Tag>}
+                        {showStock && (
+                          <div className="catalog-mobile-stock">
+                            <FreeStock part={record} compact />
+                            <PartLocations part={record} />
+                          </div>
+                        )}
+                        {formatMoney(record.sale_price)} / {record.unit}
                       </div>
                     )}
                   </div>
                 ),
               },
               {
+                title: "Свободно",
+                dataIndex: "available",
+                responsive: ["md"],
+                width: 110,
+                sorter: true,
+                hidden: !showStock,
+                render: (_, record) => <FreeStock part={record} />,
+              },
+              {
+                title: "Ячейки",
+                key: "locations",
+                responsive: ["md"],
+                width: 132,
+                hidden: !showStock,
+                render: (_, record) => <PartLocations part={record} />,
+              },
+              {
                 title: "Цена продажи",
                 dataIndex: "sale_price",
                 responsive: ["md"],
-                width: 175,
+                width: 140,
                 sorter: true,
                 render: (price: string, record) => (
                   <>
@@ -363,18 +438,10 @@ export function PartsPage() {
                 ),
               },
               {
-                title: "Статус",
-                dataIndex: "is_active",
-                responsive: ["md"],
-                width: 120,
-                render: (active: boolean) =>
-                  active ? <Tag color="success">Активна</Tag> : <Tag>Неактивна</Tag>,
-              },
-              {
                 title: "",
                 key: "actions",
                 fixed: screens.md ? "right" : undefined,
-                width: 56,
+                width: 48,
                 render: (_, record) =>
                   hasPermission(PERM_CHANGE_PART) ||
                   (record.is_active && hasPermission(PERM_DELETE_PART)) ? (
@@ -432,6 +499,16 @@ export function PartsPage() {
         </Space>
       </div>
 
+      {showRecognition && (
+        <MarkingRecognitionDialog
+          close={() => setShowRecognition(false)}
+          search={(term) => {
+            setFilter("identifier", term);
+            setShowRecognition(false);
+          }}
+        />
+      )}
+      {showKits && <RepairKitsDialog close={() => setShowKits(false)} />}
       {component && (
         <ComponentDetails
           key={component.id}
@@ -452,7 +529,10 @@ export function PartsPage() {
           values={params.filters}
           onClose={() => setCatalogModal(undefined)}
           onChange={(filters) => {
-            patchParams({ filters, page: 1 });
+            patchParams({
+              filters: { ...filters, ...(filters.available_only ? { stock_status: null } : {}) },
+              page: 1,
+            });
             setCatalogModal(undefined);
           }}
         />

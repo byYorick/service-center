@@ -116,3 +116,31 @@ def test_stock_at_addresses_and_marking():
     assert row["markings"] == ["103"]
     assert api.get(OPTIONS, {**filters, "package": "1206"}).data["count"] == 0
     assert api.get(OPTIONS, {**filters, "parameter_unit": "V"}).status_code == 400
+
+    # В каталоге и в подборе должен быть одинаковый остаток, независимо от пагинации.
+    empty = create_part(article="A-00", name="Запас", min_stock="1")
+    create_part(article="A-01", name="Без минимума")
+    create_part(article="A-02", name="Архив", is_active=False)
+    assert api.get(BASE).data["results"][0]["stock"] is None
+    data = api.get(BASE, {"with_stock": True, "ordering": "-available", "page_size": 1}).data
+    assert data["count"] == 3
+    assert data["results"][0]["id"] == part.pk
+    assert data["results"][0]["stock"] == row["stock"]
+    assert addresses["A-11"]["id"] == cell.pk
+    assert api.get(BASE, {"stock_status": "empty"}).data["count"] == 2
+    assert api.get(BASE, {"available_only": "true"}).data["count"] == 1
+    low = api.get(BASE, {"stock_status": "below_min", "with_stock": "true"}).data["results"]
+    assert [r["id"] for r in low] == [empty.pk]
+    assert low[0]["stock"] == {"available": "0.000", "quantity": "0.000", "locations": []}
+    assert api.get(BASE, {"stock_status": "invalid"}).status_code == 400
+
+
+def test_catalog_stock_requires_permission(monkeypatch):
+    from apps.warehouse.permissions import CanViewStockLot
+
+    api = APIClient()
+    api.force_authenticate(make_storekeeper())
+    monkeypatch.setattr(CanViewStockLot, "has_permission", lambda *args: False)
+    for params in ({"with_stock": "true"}, {"stock_status": "empty"}, {"ordering": "-available"}):
+        assert api.get(BASE, params).status_code == 403
+    assert api.get(BASE).status_code == 200

@@ -55,7 +55,26 @@ class PartCategoryUpdateSerializer(serializers.Serializer):
     is_active = serializers.BooleanField(required=False)
 
 
+class PurchaseQuantitiesSerializer(serializers.Serializer):
+    quantity = serializers.DecimalField(max_digits=24, decimal_places=3, coerce_to_string=True)
+    available = serializers.DecimalField(max_digits=24, decimal_places=3, coerce_to_string=True)
+
+
+class PurchaseLocationSerializer(PurchaseQuantitiesSerializer):
+    id = serializers.IntegerField()
+    code = serializers.CharField()
+    warehouse = serializers.CharField()
+    kind = serializers.CharField()
+
+
+class PurchaseStockSerializer(PurchaseQuantitiesSerializer):
+    locations = PurchaseLocationSerializer(many=True)
+
+
 class PartSerializer(serializers.ModelSerializer):
+    stock = PurchaseStockSerializer(
+        read_only=True, source="catalog_stock", allow_null=True, default=None
+    )
     manufacturer_id = serializers.IntegerField(read_only=True, allow_null=True)
     manufacturer_name = serializers.CharField(
         source="manufacturer.name", read_only=True, default=None, allow_null=True
@@ -78,6 +97,7 @@ class PartSerializer(serializers.ModelSerializer):
             "category_name",
             "article",
             "sku",
+            "stock",
             "manufacturer_id",
             "manufacturer_name",
             "mpn",
@@ -806,21 +826,6 @@ class PurchaseOptionFilterSerializer(serializers.Serializer):
     parameter_max = serializers.CharField(required=False, max_length=65)
     parameter_unit = serializers.CharField(required=False, max_length=12)
     parameter_value = serializers.CharField(required=False, max_length=255)
-
-
-class PurchaseQuantitiesSerializer(serializers.Serializer):
-    quantity = serializers.DecimalField(max_digits=24, decimal_places=3, coerce_to_string=True)
-    available = serializers.DecimalField(max_digits=24, decimal_places=3, coerce_to_string=True)
-
-
-class PurchaseLocationSerializer(PurchaseQuantitiesSerializer):
-    code = serializers.CharField()
-    warehouse = serializers.CharField()
-    kind = serializers.CharField()
-
-
-class PurchaseStockSerializer(PurchaseQuantitiesSerializer):
-    locations = PurchaseLocationSerializer(many=True)
 
 
 class PurchaseOptionSerializer(serializers.Serializer):

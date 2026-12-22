@@ -765,3 +765,24 @@ def client_consignment_report(
         movements_sum=_qty3(movements_sum),
         lines=lines,
     )
+
+
+def with_catalog_availability(parts: QuerySet[Part], status: str | None) -> QuerySet[Part]:
+    """Остаток мастерской для сортировки и фильтра до разбивки на страницы."""
+    movements = StockMovement.objects.filter(owner=None, lot__part_id=OuterRef("pk")).exclude(
+        location__kind__in=UNAVAILABLE_KINDS
+    )
+    held = active_reservations().filter(lot__part_id=OuterRef("pk"))
+
+    def total(rows, field):
+        amounts = rows.order_by().values("lot__part_id").annotate(total=Sum(field)).values("total")
+        return Coalesce(
+            Subquery(amounts, output_field=QUANTITY), Value(Decimal(0), output_field=QUANTITY)
+        )
+
+    parts = parts.annotate(available=total(movements, "quantity") - total(held, "reserved"))
+    if status == "empty":
+        return parts.filter(available__lte=0)
+    if status == "below_min":
+        return parts.filter(available__lt=F("min_stock"))
+    return parts

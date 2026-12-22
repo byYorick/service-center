@@ -199,6 +199,8 @@ class ComponentUpdateSerializer(serializers.Serializer):
 
 
 class ComponentFilterSerializer(serializers.Serializer):
+    with_stock = serializers.BooleanField(required=False)
+    stock_status = serializers.ChoiceField(choices=["empty", "below_min"], required=False)
     available_only = serializers.BooleanField(required=False)
     stock_location = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
 

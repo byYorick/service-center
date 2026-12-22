@@ -6010,6 +6010,7 @@ export interface components {
             /** Артикул */
             readonly article: string;
             readonly sku: string;
+            readonly stock: components["schemas"]["PurchaseStock"] | null;
             readonly manufacturer_id: number | null;
             readonly manufacturer_name: string | null;
             readonly mpn: string;
@@ -6642,6 +6643,7 @@ export interface components {
             quantity: string;
             /** Format: decimal */
             available: string;
+            id: number;
             code: string;
             warehouse: string;
             kind: string;
@@ -12278,6 +12280,12 @@ export interface operations {
                 /** @description A search term. */
                 search?: string;
                 stock_location?: number;
+                /**
+                 * @description * `empty` - empty
+                 *     * `below_min` - below_min
+                 */
+                stock_status?: "empty" | "below_min";
+                with_stock?: boolean;
             };
             header?: never;
             path?: never;
