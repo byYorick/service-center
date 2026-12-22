@@ -129,3 +129,37 @@
   flex-wrap: wrap;
   margin: 10px 0;
 }
+.purchase-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+.purchase-pack-grid .ant-select {
+  width: 100%;
+}
+.purchase-pack-note {
+  color: #566473;
+  font-size: 12px;
+  margin-top: 4px;
+  display: block;
+  line-height: 1.4;
+}
+.purchase-pending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  background: #fffbe6;
+  border: 1px solid #ffe58f;
+  border-radius: 6px;
+  margin-top: 12px;
+}
+.purchase-pending button {
+  margin-left: auto;
+}
+@media (max-width: 500px) {
+  .purchase-pack-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

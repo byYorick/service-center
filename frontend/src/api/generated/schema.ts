@@ -6562,6 +6562,8 @@ export interface components {
             readonly comment: string;
             /** Кассовая операция */
             readonly cash_transaction_id: number | null;
+            /** Причина отмены */
+            readonly void_reason: string;
             readonly created_by: number;
             readonly created_by_name: string;
             /**
@@ -6599,6 +6601,12 @@ export interface components {
             readonly id: number;
             readonly part: number;
             readonly part_article: string;
+            readonly part_unit: string;
+            /**
+             * Количество в упаковке
+             * Format: decimal
+             */
+            readonly pack_size: string | null;
             readonly part_name: string;
             /** Состояние */
             readonly condition: components["schemas"]["LotConditionEnum"];
@@ -6615,6 +6623,8 @@ export interface components {
             readonly lot: number | null;
         };
         PurchaseItemWrite: {
+            /** Format: decimal */
+            pack_size?: string | null;
             part: number;
             condition: components["schemas"]["LotConditionEnum"];
             /** Format: decimal */

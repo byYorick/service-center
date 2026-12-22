@@ -65,3 +65,10 @@ export function useDeactivatePart() {
     },
   });
 }
+
+export function usePart(id: number) {
+  return useQuery({
+    queryKey: keys.parts.detail(id),
+    queryFn: async () => (await apiClient.get<Part>("/parts/" + id + "/")).data,
+  });
+}

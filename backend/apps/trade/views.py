@@ -196,6 +196,7 @@ def _build_item_inputs(raw_items: list[dict]) -> list[PurchaseItemInput]:
         result.append(
             PurchaseItemInput(
                 part=part,
+                pack_size=raw.get("pack_size"),
                 condition=raw.get("condition", "new"),
                 quantity=raw["quantity"],
                 unit_cost=raw["unit_cost"],
@@ -266,6 +267,7 @@ class PurchaseViewSet(viewsets.ModelViewSet):
             return PurchaseListSerializer
         return PurchaseDetailSerializer
 
+    @replayable()
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = PurchaseCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

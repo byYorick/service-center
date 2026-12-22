@@ -1,4 +1,5 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useReplayablePost } from "./useReplayablePost";
 import { apiClient } from "../client";
 import { keys } from "../keys";
 import { toSearchParams, type ListQueryParams } from "../listParams";
@@ -16,7 +17,16 @@ function invalidatePurchases(client: QueryClient, changesStock = false) {
   const affected = [
     keys.purchases.all,
     keys.procurement.all,
-    ...(changesStock ? [keys.stock.all, keys.lots.all, keys.cash.all, keys.reports.all] : []),
+    ...(changesStock
+      ? [
+          keys.stock.all,
+          keys.lots.all,
+          keys.cash.all,
+          keys.reports.all,
+          keys.parts.all,
+          keys.orders.all,
+        ]
+      : []),
   ];
   return Promise.all(affected.map((queryKey) => client.invalidateQueries({ queryKey })));
 }
@@ -47,10 +57,11 @@ export function usePurchase(id: number | undefined) {
 }
 
 export function useCreatePurchase() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: PurchaseWrite) => {
-      const { data } = await apiClient.post<Purchase>("/purchases/", payload);
+      const { data } = await post<Purchase>("/purchases/", payload);
       return data;
     },
     onSuccess: () => invalidatePurchases(queryClient),
@@ -79,10 +90,11 @@ export function useDeletePurchase() {
 }
 
 export function usePostPurchase() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      const { data } = await apiClient.post<Purchase>(`/purchases/${id}/post/`, {});
+      const { data } = await post<Purchase>(`/purchases/${id}/post/`, {});
       return data;
     },
     onSuccess: () => invalidatePurchases(queryClient, true),
@@ -90,11 +102,12 @@ export function usePostPurchase() {
 }
 
 export function useVoidPurchase() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, reason }: { id: number; reason?: string }) => {
-      const body: PurchaseVoidWrite = { reason: reason ?? "" };
-      const { data } = await apiClient.post<Purchase>(`/purchases/${id}/void/`, body);
+    mutationFn: async ({ id, reason }: { id: number; reason: string }) => {
+      const body: PurchaseVoidWrite = { reason };
+      const { data } = await post<Purchase>(`/purchases/${id}/void/`, body);
       return data;
     },
     onSuccess: () => invalidatePurchases(queryClient, true),

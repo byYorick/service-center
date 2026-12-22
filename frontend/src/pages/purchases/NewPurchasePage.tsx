@@ -1,7 +1,7 @@
 import { Button, Form, Space, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import dayjs from "dayjs";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { useCreatePurchase } from "@/api/hooks/usePurchases";
@@ -14,7 +14,10 @@ import { type HeaderFormValues, purchasePayload } from "./purchaseForms";
 import { PurchaseHeaderFields } from "./PurchaseHeaderFields";
 import { useInvoiceCheck } from "./useInvoiceCheck";
 import { PurchaseDraftLines } from "./PurchaseDraftFields";
+import { PurchaseLeaveGuard } from "./PurchaseLeaveGuard";
 export function NewPurchasePage() {
+  const leaving = useRef(false);
+  const [changed, setChanged] = useState(false);
   const navigate = useNavigate();
   const createPurchase = useCreatePurchase();
   const [pendingLine, setPendingLine] = useState(false);
@@ -37,6 +40,7 @@ export function NewPurchasePage() {
       }
       const created = await createPurchase.mutateAsync(purchasePayload(header, items));
       notification.success({ message: "Черновик создан" });
+      leaving.current = true;
       navigate(`/purchases/${created.id}`, { replace: true });
     } catch (error) {
       if (!applyApiFieldErrors(headerForm, error)) {
@@ -56,7 +60,9 @@ export function NewPurchasePage() {
         <Link to="/purchases">← К списку</Link>
       </Space>
 
+      <PurchaseLeaveGuard dirty={changed || pendingLine || items.length > 0} leaving={leaving} />
       <Form
+        onValuesChange={() => setChanged(true)}
         form={headerForm}
         layout="vertical"
         initialValues={{ date: dayjs().format("YYYY-MM-DD") }}
@@ -66,22 +72,24 @@ export function NewPurchasePage() {
 
       <PurchaseDraftLines
         supplierId={supplierId}
+        pending={pendingLine}
         onPending={setPendingLine}
         items={items}
         setItems={setItems}
         showCost={hasPermission(PERM_VIEW_COST)}
       />
-      <Space>
+      <Space wrap>
         <RoleGate permission={PERM_ADD_PURCHASE}>
           <Button
             type="primary"
-            disabled={invoice.checking}
+            disabled={invoice.checking || pendingLine || !items.length}
             loading={createPurchase.isPending}
             onClick={() => void onCreate()}
           >
             Создать черновик
           </Button>
         </RoleGate>
+        <Typography.Text type="secondary">Черновик не меняет остатки и кассу.</Typography.Text>
       </Space>
     </Space>
   );

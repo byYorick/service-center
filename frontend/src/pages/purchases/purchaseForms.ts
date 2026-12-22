@@ -1,3 +1,5 @@
+import { formatQuantity } from "@/shared/quantity";
+import Decimal from "decimal.js";
 import type { PurchaseItemWrite, PurchaseWrite } from "@/api/types";
 
 export type HeaderFormValues = {
@@ -18,4 +20,20 @@ export function purchasePayload(
     comment: header.comment || "",
     items,
   };
+}
+
+export function purchaseEstimate(items: PurchaseItemWrite[]) {
+  return items
+    .reduce((sum, row) => sum.plus(new Decimal(row.quantity).times(row.unit_cost)), new Decimal(0))
+    .toFixed(2, Decimal.ROUND_HALF_UP);
+}
+
+export function packLabel(quantity: string, size: string, unit: string) {
+  return (
+    new Decimal(quantity).div(size).toFixed() +
+    " уп. × " +
+    formatQuantity(size).replace(".", ",") +
+    " " +
+    unit
+  );
 }

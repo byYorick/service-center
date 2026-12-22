@@ -180,6 +180,7 @@ class Purchase(DocumentModel):
     )
     posted_at = models.DateTimeField("Проведена", null=True, blank=True)
     voided_at = models.DateTimeField("Отменена", null=True, blank=True)
+    void_reason = models.CharField("Причина отмены", max_length=500, blank=True, default="")
 
     class Meta:
         verbose_name = "Закупка"
@@ -220,6 +221,9 @@ class PurchaseItem(TimeStampedModel):
         "Количество",
         max_digits=12,
         decimal_places=3,
+    )
+    pack_size = models.DecimalField(
+        "Количество в упаковке", max_digits=12, decimal_places=3, null=True, blank=True
     )
     unit_cost = models.DecimalField(
         "Себестоимость единицы",

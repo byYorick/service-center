@@ -613,3 +613,68 @@ def test_purchase_document_number_matches_within_supplier(api: APIClient, purcha
     response = api.get("/api/v1/purchases/", params, **_auth(user))
     assert [row["id"] for row in response.data["results"]] == [second["id"]]
     assert not StockMovement.objects.exists()
+
+
+@pytest.mark.django_db
+def test_purchase_packs_across_suppliers_and_void_reason(api: APIClient, purchase_perms) -> None:
+    admin = make_admin()
+    service_main_warehouse()
+    part = PartFactory(unit="шт")
+    root = "/api/v1/purchases/"
+    posted = []
+    for cost in ("2.40", "3.20"):
+        line = {**_item_payload(part=part, quantity="100", unit_cost=cost), "pack_size": "50"}
+        draft = _create_draft_via_api(api, admin, items=[line])
+        url = f"{root}{draft['id']}/"
+        for size in ("0", "-1", "30"):
+            invalid = api.patch(
+                url, {"items": [{**line, "pack_size": size}]}, format="json", **_auth(admin)
+            )
+            assert invalid.status_code == 400
+        saved = api.get(url, **_auth(admin)).data
+        assert saved["items"][0]["pack_size"] == "50.000"
+        assert saved["items"][0]["part_unit"] == "шт"
+        result = api.post(url + "post/", {}, format="json", **_auth(admin))
+        assert result.status_code == 200
+        assert Decimal(result.data["total"]) == Decimal(cost) * 100
+        assert result.data["items"][0]["part"] == part.pk
+        posted.append(result.data)
+    first, second = posted
+    assert first["supplier"] != second["supplier"]
+    assert first["items"][0]["lot"] != second["items"][0]["lot"]
+    assert first["cash_transaction_id"] != second["cash_transaction_id"]
+    url = f"{root}{second['id']}/"
+    assert (
+        api.post(url + "void/", {"reason": "  "}, format="json", **_auth(admin)).status_code == 400
+    )
+    assert api.get(url, **_auth(admin)).data["status"] == "posted"
+    assert (
+        api.post(url + "void/", {"reason": " Дубль "}, format="json", **_auth(admin)).status_code
+        == 200
+    )
+    assert api.get(url, **_auth(admin)).data["void_reason"] == "Дубль"
+    assert api.get(f"{root}{first['id']}/", **_auth(admin)).data["status"] == "posted"
+
+
+@pytest.mark.django_db
+def test_purchase_zero_cost_keeps_void_reason(api: APIClient, purchase_perms) -> None:
+    admin = make_admin()
+    service_main_warehouse()
+    draft = _create_draft_via_api(api, admin, items=[_item_payload(unit_cost="0")])
+    url = f"/api/v1/purchases/{draft['id']}/"
+    posted = api.post(url + "post/", {}, format="json", **_auth(admin))
+    assert posted.data["cash_transaction_id"] is None
+    voided = api.post(url + "void/", {"reason": "Лишняя строка"}, format="json", **_auth(admin))
+    assert voided.data["void_reason"] == "Лишняя строка"
+
+
+@pytest.mark.django_db
+def test_same_purchase_request_can_be_retried(api: APIClient, purchase_perms) -> None:
+    user = make_storekeeper()
+    payload = {"supplier": SupplierFactory().pk, "items": [_item_payload()]}
+    headers = {**_auth(user), "HTTP_IDEMPOTENCY_KEY": "purchase-draft-retry"}
+    first = api.post("/api/v1/purchases/", payload, format="json", **headers)
+    retry = api.post("/api/v1/purchases/", payload, format="json", **headers)
+    assert first.status_code == retry.status_code == 201
+    assert retry.data["id"] == first.data["id"]
+    assert api.get("/api/v1/purchases/", **_auth(user)).data["count"] == 1

@@ -18,12 +18,16 @@ import { RoleGate } from "@/components/RoleGate";
 import { PERM_ADD_PART } from "@/shared/permissions";
 import { CreatePartDialog } from "../parts/PartForm";
 import { PurchasePicker, QuickPartSelect, VendorLink } from "./PurchasePicker";
+import { PurchaseCalculator } from "./PurchaseCalculator";
+import { purchaseEstimate, packLabel } from "./purchaseForms";
 import "./PurchaseDraft.css";
 
 type LinesProps = {
   supplierId?: number;
   items: PurchaseItemWrite[];
   setItems: Dispatch<SetStateAction<PurchaseItemWrite[]>>;
+  initialUnits?: Record<number, string>;
+  pending: boolean;
   initialLabels?: Record<number, string>;
   initialOrders?: Record<number, string>;
   showCost: boolean;
@@ -41,12 +45,19 @@ export function PurchaseDraftLines({
   supplierId,
   items,
   setItems,
+  initialUnits = {},
+  pending,
   initialLabels = {},
   initialOrders = {},
   showCost,
   onPending,
 }: LinesProps) {
   const [form] = Form.useForm<PurchaseItemWrite>();
+  const [units, setUnits] = useState<Record<number, string>>({});
+  const [packSize, setPackSize] = useState<string | null>(null);
+  const [calculating, setCalculating] = useState(false);
+  const unitOf = (id: number) => units[id] || initialUnits[id] || "";
+  const quantity = Form.useWatch("quantity", form);
   const [partLabels, setPartLabels] = useState<Record<number, string>>({});
   const [orderLabels, setOrderLabels] = useState<Record<number, string>>({});
   const [editing, setEditing] = useState<number | null>(null);
@@ -75,6 +86,7 @@ export function PurchaseDraftLines({
     id == null ? [] : [{ value: id, label: label(id) }];
   const reset = () => {
     setEditing(null);
+    setPackSize(null);
     setManual(false);
     setMarkup("50");
     form.resetFields();
@@ -84,6 +96,7 @@ export function PurchaseDraftLines({
     if (showCost && !manual && !markupValid) return;
     const line = {
       ...values,
+      pack_size: packSize,
       unit_cost: showCost ? values.unit_cost : editing === null ? "0" : items[editing].unit_cost,
       sale_price: values.sale_price || null,
       reserved_for_order: values.reserved_for_order ?? null,
@@ -93,8 +106,11 @@ export function PurchaseDraftLines({
     );
     reset();
   };
-  const rememberPart = (part: Part) =>
+  const rememberPart = (part: Part) => {
+    if (partId !== part.id) setPackSize(null);
+    setUnits((prev) => ({ ...prev, [part.id]: part.unit }));
     setPartLabels((prev) => ({ ...prev, [part.id]: part.article + " — " + part.name }));
+  };
   const choosePart = (part: Part) => {
     if (!part.is_active) return;
     rememberPart(part);
@@ -127,6 +143,11 @@ export function PurchaseDraftLines({
         >
           <Input inputMode="decimal" aria-label="Кол-во" placeholder="Кол-во" />
         </Form.Item>
+        {partId && (
+          <span className="purchase-pack-note">
+            {packSize && quantity ? packLabel(quantity, packSize, unitOf(partId)) : unitOf(partId)}
+          </span>
+        )}
       </td>
       {showCost && (
         <td data-label="Себестоимость">
@@ -198,6 +219,9 @@ export function PurchaseDraftLines({
       <div className="purchase-lines-title">
         <Typography.Text strong>Позиции закупки · {items.length}</Typography.Text>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Button disabled={!partId} onClick={() => setCalculating(true)}>
+            Расчёт по накладной
+          </Button>
           <Button onClick={() => setSearch("")}>Подбор по складу</Button>
           <RoleGate permission={PERM_ADD_PART}>
             <Button
@@ -256,9 +280,18 @@ export function PurchaseDraftLines({
         layout="inline"
         initialValues={{ condition: "new", quantity: "1", unit_cost: "0" }}
         onValuesChange={(changed, values) => {
+          if ("quantity" in changed) setPackSize(null);
           if ("sale_price" in changed) setManual(true);
           if (showCost && !manual && "unit_cost" in changed) recalculate(values.unit_cost, markup);
-          onPending(editing !== null || values.part != null);
+          onPending(
+            editing !== null ||
+              values.part != null ||
+              values.quantity !== "1" ||
+              (showCost && values.unit_cost !== "0") ||
+              !!values.sale_price ||
+              values.condition !== "new" ||
+              !!values.reserved_for_order,
+          );
         }}
         onFinish={save}
       >
@@ -291,7 +324,14 @@ export function PurchaseDraftLines({
                 <tr key={index}>
                   <td data-label="Номенклатура">{labelOf(row.part)}</td>
                   <td data-label="Состояние">{LOT_CONDITION_LABELS[row.condition]}</td>
-                  <td data-label="Кол-во">{formatQuantity(row.quantity).replace(".", ",")}</td>
+                  <td data-label="Кол-во">
+                    <span>{formatQuantity(row.quantity).replace(".", ",")}</span> {unitOf(row.part)}
+                    {row.pack_size && (
+                      <span className="purchase-pack-note">
+                        {packLabel(row.quantity, row.pack_size, unitOf(row.part))}
+                      </span>
+                    )}
+                  </td>
                   {showCost && <td data-label="Себестоимость">{formatMoney(row.unit_cost)}</td>}
                   <td data-label="Цена продажи">
                     {row.sale_price ? formatMoney(row.sale_price) : "По каталогу"}
@@ -304,10 +344,11 @@ export function PurchaseDraftLines({
                       aria-label="Изменить"
                       title="Изменить"
                       type="text"
-                      disabled={editing !== null || partId != null}
+                      disabled={pending || editing !== null || partId != null}
                       icon={<EditOutlined />}
                       onClick={() => {
                         setEditing(index);
+                        setPackSize(row.pack_size ?? null);
                         setManual(true);
                         form.setFieldsValue(row);
                         onPending(true);
@@ -330,6 +371,37 @@ export function PurchaseDraftLines({
           </tbody>
         </table>
       </Form>
+      {pending && (
+        <div role="status" className="purchase-pending">
+          {editing === null
+            ? "Строка ещё не добавлена. Добавьте её или очистите поля."
+            : "Изменения строки ещё не применены."}
+          {editing === null && (
+            <Button size="small" onClick={reset}>
+              Очистить строку
+            </Button>
+          )}
+        </div>
+      )}
+      {calculating && partId && (
+        <PurchaseCalculator
+          unit={unitOf(partId)}
+          showCost={showCost}
+          initial={{
+            quantity: form.getFieldValue("quantity"),
+            unit_cost: form.getFieldValue("unit_cost"),
+            pack_size: packSize,
+          }}
+          onClose={() => setCalculating(false)}
+          onApply={({ quantity, unit_cost, pack_size }) => {
+            setPackSize(pack_size ?? null);
+            form.setFieldsValue({ quantity, unit_cost });
+            if (showCost && !manual) recalculate(unit_cost, markup);
+            onPending(true);
+            setCalculating(false);
+          }}
+        />
+      )}
       {partId && supplierId ? (
         <VendorLink
           key={partId + "-" + supplierId}
@@ -348,17 +420,7 @@ export function PurchaseDraftLines({
       )}
       {items.length > 0 && showCost && (
         <div className="purchase-estimate">
-          Предварительная сумма{" "}
-          <strong>
-            {formatMoney(
-              items
-                .reduce(
-                  (sum, row) => sum.plus(new Decimal(row.quantity).times(row.unit_cost)),
-                  new Decimal(0),
-                )
-                .toFixed(2),
-            )}
-          </strong>
+          Предварительная сумма <strong>{formatMoney(purchaseEstimate(items))}</strong>
         </div>
       )}
       {creating && (

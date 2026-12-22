@@ -97,6 +97,7 @@ class SupplierUpdateSerializer(serializers.Serializer):
 class PurchaseItemSerializer(serializers.ModelSerializer):
     part = serializers.IntegerField(source="part_id", read_only=True)
     part_article = serializers.CharField(source="part.article", read_only=True)
+    part_unit = serializers.CharField(source="part.unit", read_only=True)
     part_name = serializers.CharField(source="part.name", read_only=True)
     quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
     unit_cost = serializers.SerializerMethodField()
@@ -127,6 +128,8 @@ class PurchaseItemSerializer(serializers.ModelSerializer):
             "id",
             "part",
             "part_article",
+            "part_unit",
+            "pack_size",
             "part_name",
             "condition",
             "quantity",
@@ -218,6 +221,7 @@ class PurchaseDetailSerializer(serializers.ModelSerializer):
             "total",
             "comment",
             "cash_transaction_id",
+            "void_reason",
             "created_by",
             "created_by_name",
             "posted_at",
@@ -235,6 +239,9 @@ class PurchaseDetailSerializer(serializers.ModelSerializer):
 
 
 class PurchaseItemWriteSerializer(serializers.Serializer):
+    pack_size = serializers.DecimalField(
+        max_digits=12, decimal_places=3, required=False, allow_null=True, coerce_to_string=True
+    )
     part = serializers.IntegerField()
     condition = serializers.ChoiceField(choices=LotCondition.choices)
     quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
@@ -272,7 +279,7 @@ class PurchaseUpdateSerializer(serializers.Serializer):
 
 
 class PurchaseVoidSerializer(serializers.Serializer):
-    reason = serializers.CharField(required=False, allow_blank=True, default="")
+    reason = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
 
 
 class PendingPurchaseItemSerializer(serializers.ModelSerializer):

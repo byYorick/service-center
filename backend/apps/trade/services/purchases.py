@@ -41,6 +41,7 @@ class PurchaseItemInput:
     sale_price: Decimal | str | None = None
     reserved_for_order: RepairOrder | None = None
     request_item: PurchaseRequestItem | None = None
+    pack_size: Decimal | str | None = None
 
 
 def _document_ref(purchase: Purchase) -> str:
@@ -79,6 +80,17 @@ def _validate_condition(condition: str) -> str:
 
 
 def _normalize_item(item: PurchaseItemInput) -> dict:
+    quantity = positive_quantity(item.quantity)
+    pack_size = None
+    if item.pack_size is not None:
+        pack_size = positive_quantity(item.pack_size, field="pack_size")
+        if quantity % pack_size:
+            raise BusinessRuleViolation(
+                "Количество должно соответствовать целому числу упаковок",
+                code="purchase_incomplete_pack",
+                rule="",
+                fields={"pack_size": ["Проверьте размер упаковки и количество"]},
+            )
     sale: Decimal | None
     if item.sale_price is None:
         sale = None
@@ -87,7 +99,8 @@ def _normalize_item(item: PurchaseItemInput) -> dict:
     return {
         "part": item.part,
         "condition": _validate_condition(item.condition),
-        "quantity": positive_quantity(item.quantity),
+        "quantity": quantity,
+        "pack_size": pack_size,
         "unit_cost": non_negative_money(item.unit_cost, field="unit_cost", rule="BR-03"),
         "sale_price": sale,
         "reserved_for_order": item.reserved_for_order,
@@ -316,6 +329,14 @@ def void(*, purchase: Purchase, user: User, reason: str = "") -> Purchase:
 
     stock_service.lock_lots(purchase.items.values_list("lot_id", flat=True))
     _assert_lots_fully_available(purchase)
+    reason = reason.strip()
+    if not reason or len(reason) > 500:
+        raise BusinessRuleViolation(
+            "Укажите причину отмены закупки",
+            code="purchase_void_reason_required",
+            rule="",
+            fields={"reason": ["От 1 до 500 символов"]},
+        )
     _reverse_stock(purchase=purchase, user=user)
 
     if purchase.cash_transaction_id is not None:
@@ -323,10 +344,11 @@ def void(*, purchase: Purchase, user: User, reason: str = "") -> Purchase:
         cash_service.reverse(
             transaction=purchase.cash_transaction,
             user=user,
-            reason=reason or f"Отмена закупки #{purchase.pk}",
+            reason=reason,
         )
 
     purchase.status = PurchaseStatus.VOIDED
     purchase.voided_at = timezone.now()
-    purchase.save(update_fields=["status", "voided_at", "updated_at"])
+    purchase.void_reason = reason
+    purchase.save(update_fields=["status", "voided_at", "void_reason", "updated_at"])
     return purchase
