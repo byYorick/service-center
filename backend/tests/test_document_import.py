@@ -178,3 +178,54 @@ def test_concurrent_import_confirmation_applies_only_once(api_client):
     assert all(status == 200 for status, _ in results), results
     assert sorted(data["repeated"] for _, data in results) == [False, True]
     assert StockMovement.objects.count() == 1
+
+
+def test_offer_preview_requires_consent_preserves_pack_and_checks_state(api_client):
+    supplier, part = SupplierFactory(), PartFactory()
+    api_client.force_authenticate(make_admin())
+    offer = SupplierOffer.objects.create(
+        supplier=supplier,
+        part=part,
+        vendor_sku="M-01",
+        unit_price="10.00",
+        pack_size="20",
+        source="Каталог",
+        observed_at=timezone.now() - timedelta(days=2),
+        valid_until=timezone.localdate(),
+    )
+    csv = (
+        "sku;supplier;vendor_sku;unit_price;currency;observed_at;valid_until;source\n"
+        f"{part.sku};{supplier.pk};M-01;5,45;RUB;{timezone.now().isoformat()};"
+        f"{timezone.localdate() + timedelta(days=2)};Прайс\n"
+    )
+    assert "token" not in _send(api_client, csv, "offer", "preview").data
+    review = _send(api_client, csv, "offer", "preview", update_offers=True).data
+    assert review["preview"][0]["action"] == "Обновление"
+    assert "10.00 RUB → 5.45 RUB" in review["preview"][0]["details"]
+    assert _send(api_client, csv, "offer", "apply", token=review["token"]).status_code == 409
+    offer.source = "Другая версия"
+    offer.save()
+    stale = _send(api_client, csv, "offer", "apply", update_offers=True, token=review["token"])
+    assert stale.data["code"] == "stale_document_import"
+    review = _send(api_client, csv, "offer", "preview", update_offers=True).data
+    done = _send(api_client, csv, "offer", "apply", update_offers=True, token=review["token"])
+    assert done.status_code == 200 and done.data["applied"] == 1, done.data
+    offer.refresh_from_db()
+    assert str(offer.unit_price) == "5.45" and str(offer.pack_size) == "20.000"
+    assert SupplierOffer.objects.count() == 1
+
+
+def test_preview_shows_valid_rows_but_blocks_duplicate_document(api_client):
+    supplier, part = SupplierFactory(), PartFactory()
+    api_client.force_authenticate(make_admin())
+    csv = "sku;supplier;document_number;date;unit_cost;quantity\n"
+    line = f"{part.sku};{supplier.pk};SC-4;{timezone.localdate()};25,70;3\n"
+    review = _send(api_client, csv + line + line, "purchase", "preview").data
+    conflict = _send(
+        api_client, csv + line + line.replace("SC-4", "sc-4"), "purchase", "preview"
+    ).data
+    assert "token" not in conflict
+    assert review["errors"][0]["row"] == 3 and "token" not in review
+    assert review["preview"][0]["sku"] == part.sku
+    assert "25.70" in review["preview"][0]["details"]
+    assert not Purchase.objects.exists()

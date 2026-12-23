@@ -2115,6 +2115,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/purchase-requests/{id}/revise/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_purchase_requests_revise_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/purchases/": {
         parameters: {
             query?: never;
@@ -3205,6 +3221,10 @@ export interface components {
         BasketQuoteLine: {
             part: number;
             part_article: string;
+            part_name: string;
+            /** Format: decimal */
+            required: string;
+            unit: string;
             offer: number;
             vendor_sku: string;
             /** Format: decimal */
@@ -3864,6 +3884,7 @@ export interface components {
             part: number;
             article: string;
             name: string;
+            unit: string;
             /** Format: decimal */
             target: string;
             /** Format: decimal */
@@ -4187,6 +4208,13 @@ export interface components {
         ImportIssue: {
             row: number;
             message: string;
+        };
+        ImportPreviewLine: {
+            row: number;
+            sku: string;
+            name: string;
+            action: string;
+            details: string;
         };
         ImportPreviewRow: {
             row: number;
@@ -4964,6 +4992,8 @@ export interface components {
             headers: string[];
             fields: string[];
             total: number;
+            required_fields: string[];
+            preview?: components["schemas"]["ImportPreviewLine"][];
             applied: number;
             repeated: boolean;
             errors: components["schemas"]["ImportIssue"][];
@@ -6699,6 +6729,11 @@ export interface components {
              * Format: date
              */
             readonly date: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
             readonly supplier: number;
             readonly supplier_name: string;
             readonly status: components["schemas"]["PurchaseRequestStatusEnum"];
@@ -6734,6 +6769,8 @@ export interface components {
             /** Format: decimal */
             readonly quoted_price: string | null;
             readonly quoted_currency: components["schemas"]["OfferCurrencyEnum"];
+            readonly unit: string;
+            readonly receipts: components["schemas"]["SupplyReceipt"][];
             /** Format: decimal */
             readonly received: string;
             /** Format: decimal */
@@ -6829,6 +6866,8 @@ export interface components {
             price?: string | null;
         };
         ReceiptCreate: {
+            /** Format: date */
+            date?: string;
             items: components["schemas"]["ReceiptItemWrite"][];
             /** @default  */
             document_number: string;
@@ -7045,6 +7084,20 @@ export interface components {
             readonly total: string;
             readonly paid: string;
             readonly debt: string;
+        };
+        RequestConfirm: {
+            /** Format: date-time */
+            revision?: string;
+        };
+        RequestRevision: {
+            supplier: number;
+            /** Format: date */
+            expected_on: string;
+            /** @default  */
+            comment: string;
+            items: components["schemas"]["PurchaseRequestLineWrite"][];
+            /** Format: date-time */
+            revision: string;
         };
         Requirement: {
             readonly id: number;
@@ -7642,6 +7695,17 @@ export interface components {
             note: string;
             /** @default true */
             is_active: boolean;
+        };
+        SupplyReceipt: {
+            purchase_id: number;
+            status: string;
+            document_number: string;
+            /** Format: date */
+            date: string;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            reserved: string;
         };
         TakeForRepair: {
             lot: number;
@@ -12803,6 +12867,7 @@ export interface operations {
         parameters: {
             query?: {
                 expected_on?: string;
+                id?: number;
                 order?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12921,7 +12986,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestConfirm"];
+                "application/x-www-form-urlencoded": components["schemas"]["RequestConfirm"];
+                "multipart/form-data": components["schemas"]["RequestConfirm"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -12957,6 +13028,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PurchaseDetail"];
+                };
+            };
+        };
+    };
+    v1_purchase_requests_revise_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this purchase request. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestRevision"];
+                "application/x-www-form-urlencoded": components["schemas"]["RequestRevision"];
+                "multipart/form-data": components["schemas"]["RequestRevision"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseRequest"];
                 };
             };
         };

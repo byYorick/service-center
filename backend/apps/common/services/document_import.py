@@ -12,7 +12,13 @@ from apps.equipment.models import BoardRevision
 from apps.trade.models import Purchase, Supplier, SupplierOffer
 from apps.trade.services.offers import save_offer, validate_offer
 from apps.trade.services.purchases import PurchaseItemInput, create_draft
-from apps.warehouse.models import Part, PartAlternative, StorageLocation, StorageLocationKind
+from apps.warehouse.models import (
+    Part,
+    PartAlternative,
+    PartVendorCode,
+    StorageLocation,
+    StorageLocationKind,
+)
 from apps.warehouse.repair_catalog_models import AlternativeStatus
 from apps.warehouse.services import consignment, stock
 from apps.warehouse.services.component_spreadsheets import parse_sheet
@@ -77,19 +83,31 @@ def _opening(row):
 
 def _purchase(row):
     if Purchase.objects.filter(
-        supplier=row["supplier"], document_number=row["document_number"]
+        supplier=row["supplier"], document_number__iexact=row["document_number"]
     ).exists():
         raise error("Закупка с этим номером документа уже есть у поставщика.")
     return row
 
 
-def _offer(row):
-    if SupplierOffer.objects.filter(
-        supplier=row["supplier"], vendor_sku=row["vendor_sku"]
-    ).exists():
-        raise error("Артикул поставщика уже используется.")
+def _offer(row: dict, *, update: bool, supplied: set[str], lock: bool) -> dict:
+    key = {"supplier": row["supplier"], "vendor_sku": row["vendor_sku"]}
+    if PartVendorCode.objects.filter(**key).exclude(part=row["part"]).exists():
+        raise error("Артикул поставщика связан с другой позицией.")
+    offers = SupplierOffer.objects.filter(**key)
+    current = (offers.select_for_update(of=("self",)) if lock else offers).first()
+    if current:
+        if current.part_id != row["part"].pk:
+            raise error("Предложение относится к другой номенклатуре.")
+        if not update:
+            raise error("Артикул уже есть. Для замены цены разрешите обновление предложений.")
+        if row["observed_at"] < current.observed_at:
+            raise error("В базе уже есть более свежие данные поставщика.")
+        if row["currency"] != current.currency and "delivery_cost" not in supplied:
+            raise error("При смене валюты укажите стоимость доставки в новой валюте.")
+        for field in row.keys() - supplied - {"part"}:
+            row[field] = getattr(current, field)
     validate_offer(SupplierOffer(**row))
-    return row
+    return {**row, "existing": current}
 
 
 def _alternative(row):
@@ -113,12 +131,11 @@ def _alternative(row):
 PREPARE = {
     "opening": _opening,
     "purchase": _purchase,
-    "offer": _offer,
     "alternative": _alternative,
 }
 
 
-def _prepare_row(kind, row):
+def _prepare_row(kind, row, config, supplied):
     part = _part(row.pop("sku"))
     unit = row.pop("unit", None)
     if unit is not None and unit != part.unit:
@@ -127,6 +144,13 @@ def _prepare_row(kind, row):
     if kind in {"purchase", "offer"}:
         row["supplier"] = _get(
             Supplier.objects.filter(is_active=True), "Поставщик", pk=row["supplier"]
+        )
+    if kind == "offer":
+        return _offer(
+            row,
+            update=config.get("update_offers", False),
+            supplied=supplied,
+            lock=config["mode"] == "apply",
         )
     return PREPARE[kind](row)
 
@@ -143,7 +167,60 @@ def _row_key(kind, row):
     return (row["part"].pk, row["replacement"].pk, getattr(row["board"], "pk", None))
 
 
-def _plan(sheet, config, input_serializer):
+def _preview_line(number: int, kind: str, row: dict) -> dict:
+    part = row["part"]
+    if kind == "offer":
+        old = row["existing"]
+        action = "Обновление" if old else "Предложение"
+        previous = f"{old.unit_price} {old.currency} → " if old else ""
+        details = (
+            f"{row['supplier'].name} · {row['vendor_sku']} · {previous}"
+            f"{row['unit_price']} {row['currency']} · до {row['valid_until']}"
+        )
+    elif kind == "alternative":
+        action = "Кандидат в аналоги"
+        details = f"{row['replacement'].sku} · {row['replacement'].name} · {row['source']}"
+    else:
+        if kind == "opening":
+            action = "Ввод остатка"
+            destination = (
+                f"{row['warehouse'].code} · {getattr(row['location'], 'code', 'Без размещения')}"
+            )
+        else:
+            action = "Черновик закупки"
+            destination = f"{row['supplier'].name} · № {row['document_number']} от {row['date']}"
+        details = f"{destination} · {row['quantity']} {part.unit} × {row['unit_cost']} ₽"
+    return {"row": number, "sku": part.sku, "name": part.name, "action": action, "details": details}
+
+
+def _validate_cells(source: dict, *, formula: bool, serializer: type) -> dict:
+    if formula or any(
+        isinstance(value, ValueError) or isinstance(value, str) and value.lstrip().startswith("=")
+        for value in source.values()
+    ):
+        raise error("Формулы и ошибочные ячейки недопустимы.")
+    for key, value in source.items():
+        if isinstance(value, str) and key in {
+            "quantity",
+            "unit_cost",
+            "sale_price",
+            "client_unit_price",
+            "unit_price",
+            "delivery_cost",
+            "pack_size",
+            "minimum_quantity",
+            "order_multiple",
+            "available_quantity",
+        }:
+            source[key] = value.replace(",", ".")
+    form = serializer(data=source)
+    if not form.is_valid():
+        messages = [f"{field}: {values[0]}" for field, values in form.errors.items()]
+        raise error(" ".join(messages))
+    return form.validated_data
+
+
+def _plan(sheet, config, input_serializer, *, preview=None):
     fields = input_serializer().fields
     kind = config["kind"]
     columns = config.get("mapping") or {name: name for name in sheet.headers if name in fields}
@@ -159,6 +236,7 @@ def _plan(sheet, config, input_serializer):
     errors = []
     seen = set()
     purchase_dates = {}
+    numbers = {}
     if not sheet.rows or len(sheet.rows) > MAX_LINES:
         raise error(f"Укажите от 1 до {MAX_LINES} строк.")
     for number, cells in sheet.rows:
@@ -168,26 +246,23 @@ def _plan(sheet, config, input_serializer):
             if index < len(cells) and cells[index] not in ("", None)
         }
         try:
-            if number in sheet.formula_rows or any(
-                isinstance(value, ValueError)
-                or isinstance(value, str)
-                and value.lstrip().startswith("=")
-                for value in source.values()
-            ):
-                raise error("Формулы и ошибочные ячейки недопустимы.")
-            form = input_serializer(data=source)
-            if not form.is_valid():
-                messages = [f"{field}: {values[0]}" for field, values in form.errors.items()]
-                raise error(" ".join(messages))
-            row = _prepare_row(kind, form.validated_data)
+            values = _validate_cells(
+                source, formula=number in sheet.formula_rows, serializer=input_serializer
+            )
+            row = _prepare_row(kind, values, config, set(source))
             identity = _row_key(kind, row)
             if identity in seen:
                 raise error("Позиция повторяется в файле.")
             seen.add(identity)
             if kind == "purchase":
                 group = identity[:2]
+                key = (group[0], group[1].casefold())
+                if numbers.setdefault(key, group[1]) != group[1]:
+                    raise error("Укажите номер одного документа в одинаковом регистре.")
                 if purchase_dates.setdefault(group, row["date"]) != row["date"]:
                     raise error("У строк одного документа даты должны совпадать.")
+            if preview is not None:
+                preview.append(_preview_line(number, kind, row))
             plan.append(row)
         except BusinessRuleViolation as exc:
             errors.append({"row": number, "message": str(exc)})
@@ -245,7 +320,8 @@ def _apply_purchases(rows, user, _digest_value):
 
 def _apply_offers(rows, _user, _digest_value):
     for row in rows:
-        save_offer(data=row)
+        previous = row.pop("existing")
+        save_offer(data=row, offer_id=previous.pk if previous else None)
 
 
 def _apply_alternatives(rows, user, _digest_value):
@@ -308,13 +384,18 @@ def import_documents(*, suffix, raw, config, user, fields):
             "mapping": {name: name for name in sheet.headers if name in fields().fields},
         }
     digest = _digest([suffix, sha256(raw).hexdigest(), config["kind"], config.get("mapping", {})])
+    if config["kind"] == "offer" and config.get("update_offers"):
+        digest = _digest([digest, "update_offers"])
     identity = _digest([digest, user.pk])
     if config["mode"] == "apply":
         expected = _token(identity, config.get("token", ""))
         return {**base, **_apply(sheet, config, fields, digest, user, expected)}
     receipt = DocumentImport.objects.filter(digest=digest).first()
-    rows, errors = ([], []) if receipt is not None else _plan(sheet, config, fields)
-    result = {**base, "errors": errors, "repeated": receipt is not None}
+    preview = []
+    rows, errors = (
+        ([], []) if receipt is not None else _plan(sheet, config, fields, preview=preview)
+    )
+    result = {**base, "preview": preview, "errors": errors, "repeated": receipt is not None}
     if not errors:
         result["token"] = signing.dumps({"identity": identity, "state": _state(rows)}, salt=SALT)
     return result

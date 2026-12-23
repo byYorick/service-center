@@ -1,4 +1,16 @@
-import { Alert, Button, Modal, Select, Space, Table, Typography, Upload } from "antd";
+import { guessMapping, label } from "./importFields";
+import {
+  Checkbox,
+  Flex,
+  Alert,
+  Button,
+  Modal,
+  Select,
+  Space,
+  Table,
+  Typography,
+  Upload,
+} from "antd";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
 import {
@@ -28,17 +40,37 @@ export function DocumentImportDialog({
   const [ready, setReady] = useState<string>();
   const [applied, setApplied] = useState(false);
   const action = useDocumentImport();
+  const [updates, setUpdates] = useState(false);
+  const [reviewed, setReviewed] = useState(false);
   const report = action.data;
-  function reset() {
+  const mapped = Object.values(mapping);
+  const missing = report?.required_fields.filter((field) => !mapped.includes(field)) ?? [];
+  const duplicates = mapped.filter((field, i) => mapped.indexOf(field) !== i);
+  function invalidate() {
     setReady(undefined);
+    setReviewed(false);
+  }
+
+  function reset() {
+    invalidate();
+    setUpdates(false);
     setApplied(false);
     setMapping({});
     action.reset();
   }
 
   return (
-    <Modal title="Импорт документов и справочников" open width={720} onCancel={close} footer={null}>
-      <Space direction="vertical" size="middle">
+    <Modal
+      title="Импорт документов и справочников"
+      open
+      width={880}
+      closable={!action.isPending}
+      maskClosable={!action.isPending}
+      keyboard={!action.isPending}
+      onCancel={close}
+      footer={null}
+    >
+      <Flex vertical gap="middle">
         <Space wrap>
           <Select
             aria-label="Вид импорта"
@@ -61,7 +93,26 @@ export function DocumentImportDialog({
             Скачать шаблон
           </Button>
         </Space>
+        <Alert
+          type={kind === "opening" ? "warning" : "info"}
+          message={
+            {
+              opening: "При применении остатки сразу поступят на склад.",
+              offer:
+                "Сопоставление по поставщику и его артикулу. Пустые необязательные поля при обновлении сохранят прежние значения.",
+              purchase: "Закупки будут созданы как черновики без движений склада и кассы.",
+              alternative: "Аналоги добавляются как кандидаты и требуют проверки.",
+            }[kind]
+          }
+          description={
+            "До 500 строк, один лист Excel или CSV в UTF-8. Артикулы и даты введите текстом. Формат даты ГГГГ-ММ-ДД." +
+            (kind === "offer"
+              ? " Для проверки укажите также время, например 2026-01-15T10:00:00+03:00."
+              : "")
+          }
+        />
         <Upload
+          disabled={action.isPending}
           accept=".csv,.xlsx"
           key={kind}
           showUploadList={false}
@@ -72,13 +123,7 @@ export function DocumentImportDialog({
               { file: next, config: { kind, mode: "inspect" } },
               {
                 onSuccess: (inspected) =>
-                  setMapping(
-                    Object.fromEntries(
-                      inspected.headers
-                        .filter((header) => inspected.fields.includes(header))
-                        .map((header) => [header, header]),
-                    ),
-                  ),
+                  setMapping(guessMapping(inspected.headers, inspected.fields)),
               },
             );
             return false;
@@ -93,6 +138,7 @@ export function DocumentImportDialog({
             <Table
               size="small"
               rowKey="header"
+              scroll={{ x: 510 }}
               pagination={{ pageSize: 8 }}
               dataSource={report.headers.map((header) => ({ header }))}
               columns={[
@@ -107,12 +153,20 @@ export function DocumentImportDialog({
                       disabled={action.isPending}
                       popupMatchSelectWidth={false}
                       placeholder="Пропустить"
-                      options={report.fields.map((field) => ({ value: field, label: field }))}
+                      options={report.fields.map((field) => ({
+                        value: field,
+                        label:
+                          (report.required_fields.includes(field) ? "* " : "") +
+                          label(field) +
+                          " (" +
+                          field +
+                          ")",
+                      }))}
                       onChange={(value?: string) => {
                         const next = { ...mapping };
                         if (value) next[header] = value;
                         else delete next[header];
-                        setReady(undefined);
+                        invalidate();
                         setMapping(next);
                       }}
                     />
@@ -121,7 +175,46 @@ export function DocumentImportDialog({
               ]}
             />
             <Typography.Text>Строк в таблице: {report.total}</Typography.Text>
-            {report.errors.length > 0 && (
+            {missing.length > 0 && (
+              <Alert
+                type="warning"
+                message={"Выберите обязательные поля — " + missing.map(label).join(", ")}
+              />
+            )}
+            {duplicates.length > 0 && (
+              <Alert
+                type="error"
+                message={"Повторное сопоставление — " + duplicates.map(label).join(", ")}
+              />
+            )}
+            {kind === "offer" && (
+              <Checkbox
+                checked={updates}
+                disabled={action.isPending}
+                onChange={(event) => {
+                  invalidate();
+                  setUpdates(event.target.checked);
+                }}
+              >
+                Разрешить обновление существующих предложений
+              </Checkbox>
+            )}
+            {reviewed && !!report.preview?.length && (
+              <Table
+                size="small"
+                rowKey="row"
+                dataSource={report.preview}
+                pagination={{ pageSize: 6 }}
+                scroll={{ x: 650 }}
+                columns={[
+                  { title: "Строка", dataIndex: "row" },
+                  { title: "Действие", dataIndex: "action" },
+                  { title: "Деталь", render: (_, r) => r.sku + " · " + r.name },
+                  { title: "Что будет записано", dataIndex: "details" },
+                ]}
+              />
+            )}
+            {reviewed && report.errors.length > 0 && (
               <Table
                 rowKey="row"
                 size="small"
@@ -145,14 +238,17 @@ export function DocumentImportDialog({
             <Space wrap>
               <Button
                 loading={action.isPending}
-                disabled={!file || !Object.keys(mapping).length}
+                disabled={!file || !!missing.length || !!duplicates.length || !mapped.length}
                 onClick={() => {
                   if (!file) return;
                   setReady(undefined);
                   action.mutate(
-                    { file, config: { kind, mode: "preview", mapping } },
+                    { file, config: { kind, mode: "preview", mapping, update_offers: updates } },
                     {
-                      onSuccess: (preview) => setReady(preview.token),
+                      onSuccess: (preview) => {
+                        setReviewed(true);
+                        setReady(preview.token);
+                      },
                     },
                   );
                 }}
@@ -167,11 +263,20 @@ export function DocumentImportDialog({
                   file &&
                   ready &&
                   action.mutate(
-                    { file, config: { kind, mode: "apply", mapping, token: ready } },
+                    {
+                      file,
+                      config: {
+                        kind,
+                        mode: "apply",
+                        mapping,
+                        token: ready,
+                        update_offers: updates,
+                      },
+                    },
                     {
                       onSuccess: () => {
                         setApplied(true);
-                        setReady(undefined);
+                        invalidate();
                       },
                     },
                   )
@@ -192,7 +297,7 @@ export function DocumentImportDialog({
             }
           />
         )}
-      </Space>
+      </Flex>
     </Modal>
   );
 }

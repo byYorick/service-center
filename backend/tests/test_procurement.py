@@ -344,3 +344,85 @@ def test_compare_baskets_rounds_quantities_and_counts_shipping_once(api_client):
     assert incomplete["lines"][0]["availability"] == "shortfall"
     assert incomplete["delivery_cost"] is None and incomplete["total"] is None
     assert not StockMovement.objects.exists() and not CashTransaction.objects.exists()
+
+
+def test_request_revision_rechecks_prices_and_rejects_stale_editor(api_client):
+    user, part, need, request = _planned()
+    api_client.force_authenticate(user)
+    offer = SupplierOffer.objects.create(
+        supplier=request.supplier,
+        part=part,
+        vendor_sku="S-1",
+        unit_price=Decimal("3.10"),
+        pack_size=Decimal("2"),
+        observed_at=timezone.now(),
+        valid_until=request.expected_on,
+        source="Прайс",
+    )
+    root = f"{BASE}/purchase-requests/{request.pk}/"
+    data = {
+        "revision": api_client.get(root).data["updated_at"],
+        "supplier": request.supplier_id,
+        "expected_on": request.expected_on.isoformat(),
+        "items": [{"part": part.pk, "quantity": "3", "requirement": need.pk, "offer": offer.pk}],
+    }
+    updated = api_client.post(root + "revise/", data, format="json")
+    assert updated.status_code == 200, updated.data
+    assert updated.data["items"][0]["quantity"] == "4.000"
+    assert api_client.post(root + "revise/", data, format="json").data["code"] == "request_changed"
+    stale = api_client.post(root + "confirm/", {"revision": data["revision"]}, format="json")
+    assert stale.data["code"] == "request_changed"
+    assert api_client.get(BASE + "/purchase-requests/", {"id": request.pk + 1}).data["count"] == 0
+    offer.unit_price = Decimal("5.30")
+    offer.save()
+    with pytest.raises(BusinessRuleViolation) as exc:
+        supply.confirm_request(request)
+    assert exc.value.code == "quote_changed"
+    data["revision"] = updated.data["updated_at"]
+    revised = api_client.post(root + "revise/", data, format="json")
+    assert revised.data["items"][0]["quoted_price"] == "5.30"
+    supply.confirm_request(request)
+    data["revision"] = api_client.get(root).data["updated_at"]
+    assert api_client.post(root + "revise/", data, format="json").data["code"] == "request_changed"
+    assert not StockMovement.objects.exists() and not CashTransaction.objects.exists()
+
+
+def test_remaining_need_and_linked_receipt_history(api_client):
+    user, part, need, request = _planned()
+    api_client.force_authenticate(user)
+    endpoint = BASE + f"/procurement/needs/?part={part.pk}"
+    root = BASE + f"/purchase-requests/{request.pk}/"
+    request.items.update(quantity=Decimal("2"))
+    request = supply.confirm_request(request)
+    assert api_client.get(endpoint).data[0]["remaining"] == "1.000"
+    yesterday = timezone.localdate() - timedelta(days=1)
+    draft = supply.create_receipt(
+        request=request,
+        rows=[{"item": request.items.get().pk, "quantity": "1", "unit_cost": "12"}],
+        date=yesterday,
+        document_number="Ч-1",
+        user=user,
+    )
+    line = api_client.get(root).data["items"][0]
+    assert line["drafted"] == "1.000" and line["receipts"][0]["reserved"] == "0.000"
+    purchases.post(purchase=draft, user=user)
+    assert api_client.get(root).data["items"][0]["receipts"] == [
+        {
+            "purchase_id": draft.pk,
+            "status": "posted",
+            "quantity": "1.000",
+            "reserved": "1.000",
+            "date": yesterday.isoformat(),
+            "document_number": "Ч-1",
+        }
+    ]
+    assert api_client.get(endpoint).data[0]["remaining"] == "1.000"
+    supply.cancel_request(request, "Остаток не отгружен")
+    assert api_client.get(endpoint).data[0]["remaining"] == "2.000"
+    assert (
+        api_client.get(BASE + "/purchase-requests/", {"search": need.order.number}).data["count"]
+        == 1
+    )
+    assert (
+        api_client.get(BASE + "/procurement/deficit/", {"search": part.article}).status_code == 200
+    )

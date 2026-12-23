@@ -417,7 +417,9 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
 
         <Space wrap>
           {linkedRequest != null && (
-            <Link to="/procurement?tab=requests">Заявка №{linkedRequest}</Link>
+            <Link to={"/procurement?tab=requests&request=" + linkedRequest}>
+              Заявка №{linkedRequest}
+            </Link>
           )}
           {canEditDraft ? (
             <Button

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import django_filters
-from django.db.models import Prefetch, Q
+from django.db.models import CharField, Prefetch, Q, Sum, Value
+from django.db.models.functions import Cast, Concat
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
@@ -16,6 +18,7 @@ from apps.orders.models import RepairPartRequirement
 from apps.orders.selectors import orders_visible_to
 from apps.orders.services.requirements import ACTIVE_STATUSES
 from apps.trade.models import (
+    PurchaseItem,
     PurchaseRequest,
     PurchaseRequestItem,
     PurchaseRequestStatus,
@@ -28,7 +31,7 @@ from apps.trade.services.offers import save_offer
 from apps.trade.supply_selectors import (
     compare_offers,
     deficit_rows,
-    need_balances,
+    remaining_needs,
     with_receipt_totals,
 )
 from apps.trade.supply_serializers import (
@@ -40,6 +43,8 @@ from apps.trade.supply_serializers import (
     PurchaseRequestSerializer,
     PurchaseRequestWriteSerializer,
     ReceiptCreateSerializer,
+    RequestConfirmSerializer,
+    RequestRevisionSerializer,
     SupplierOfferSerializer,
 )
 from apps.warehouse.models import Part
@@ -64,7 +69,14 @@ class SupplierOfferViewSet(
     queryset = SupplierOffer.objects.select_related("supplier", "part")
     serializer_class = SupplierOfferSerializer
     filterset_class = OfferFilter
-    search_fields = ("vendor_sku", "part__article", "part__name", "supplier__name")
+    search_fields = (
+        "vendor_sku",
+        "part__article",
+        "part__name",
+        "supplier__name",
+        "part__mpn",
+        "part__markings__text",
+    )
 
     def get_permissions(self):
         if self.action in {"create", "partial_update"}:
@@ -115,13 +127,25 @@ class RequestFilter(django_filters.FilterSet):
 
     class Meta:
         model = PurchaseRequest
-        fields = ("supplier", "status", "expected_on")
+        fields = ("id", "supplier", "status", "expected_on")
 
 
 def _request_queryset():
+    receipts = PurchaseItem.objects.select_related("purchase").annotate(
+        reserved=Sum(
+            "lot__reservations__reserved",
+            filter=Q(
+                lot__reservations__document_ref=Concat(
+                    Value("repairpartrequirement:"),
+                    Cast("request_item__requirement_id", CharField()),
+                )
+            ),
+            default=0,
+        )
+    )
     items = with_receipt_totals(
         PurchaseRequestItem.objects.select_related("part", "requirement__order")
-    )
+    ).prefetch_related(Prefetch("receipt_items", queryset=receipts))
     return PurchaseRequest.objects.select_related("supplier").prefetch_related(
         Prefetch("items", queryset=items, to_attr="received_items"),
     )
@@ -144,6 +168,14 @@ class PurchaseRequestViewSet(
     mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet
 ):
     queryset = PurchaseRequest.objects.all()
+    search_fields = (
+        "=id",
+        "supplier__name",
+        "items__part__article",
+        "items__part__name",
+        "items__requirement__order__number",
+        "items__offer__vendor_sku",
+    )
     filterset_class = RequestFilter
     serializer_class = PurchaseRequestSerializer
 
@@ -153,7 +185,7 @@ class PurchaseRequestViewSet(
     def get_permissions(self):
         if self.action in {"create", "receipts"}:
             return [CanViewProcurement(), CanAddPurchase()]
-        if self.action in {"confirm", "cancel"}:
+        if self.action in {"confirm", "cancel", "revise"}:
             return [CanViewProcurement(), CanChangePurchase()]
         return [CanViewProcurement()]
 
@@ -179,26 +211,44 @@ class PurchaseRequestViewSet(
     )
     @replayable()
     def create(self, request):
-        serializer = PurchaseRequestWriteSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = dict(serializer.validated_data)
-        for row in data["items"]:
-            if row.get("requirement"):
-                row["requirement"] = get_object_or_404(
-                    RepairPartRequirement.objects.filter(
-                        order__in=orders_visible_to(user=request.user)
-                    ),
-                    pk=row["requirement"],
-                )
+        data = self._validated_lines(request, PurchaseRequestWriteSerializer)
         return self._render(
             supply.create_request(user=request.user, **data), status.HTTP_201_CREATED
         )
 
-    @extend_schema(request=None, responses=PurchaseRequestSerializer, tags=["procurement"])
+    @extend_schema(
+        request=RequestRevisionSerializer, responses=PurchaseRequestSerializer, tags=["procurement"]
+    )
+    @action(detail=True, methods=["post"])
+    @replayable(access="get_object")
+    def revise(self, request, pk=None):
+        data = self._validated_lines(request, RequestRevisionSerializer)
+        return self._render(supply.revise_request(request=self.get_object(), **data))
+
+    def _validated_lines(self, request, schema):
+        serializer = schema(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        ids = {row["requirement"] for row in data["items"] if row.get("requirement")}
+        needs = RepairPartRequirement.objects.filter(
+            order__in=orders_visible_to(user=request.user)
+        ).in_bulk(ids)
+        if ids - needs.keys():
+            raise Http404
+        for row in data["items"]:
+            if row.get("requirement"):
+                row["requirement"] = needs[row["requirement"]]
+        return data
+
+    @extend_schema(
+        request=RequestConfirmSerializer, responses=PurchaseRequestSerializer, tags=["procurement"]
+    )
     @action(detail=True, methods=["post"])
     @replayable(access="get_object")
     def confirm(self, request, pk=None):
-        return self._render(supply.confirm_request(self.get_object()))
+        serializer = RequestConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return self._render(supply.confirm_request(self.get_object(), **serializer.validated_data))
 
     @extend_schema(
         request=PurchaseRequestCancelSerializer,
@@ -255,8 +305,14 @@ class DeficitView(APIView):
         term = request.query_params.get("search", "").strip()
         if term:
             query = query.filter(
-                Q(article__icontains=term) | Q(name__icontains=term) | Q(sku__iexact=term)
-            )
+                Q(article__icontains=term)
+                | Q(name__icontains=term)
+                | Q(sku__iexact=term)
+                | Q(mpn__icontains=term)
+                | Q(markings__text__icontains=term)
+                | Q(vendor_codes__vendor_sku__icontains=term)
+                | Q(supplier_offers__vendor_sku__icontains=term)
+            ).distinct()
         results = [row for row in deficit_rows(list(query)) if row["suggested"] > 0]
         results.sort(
             key=lambda row: (
@@ -292,9 +348,4 @@ class ProcurementNeedsView(APIView):
                 order__in=orders_visible_to(user=request.user),
             ).select_related("order")
         )
-        coverage = need_balances(rows)
-        for row in rows:
-            row.remaining = row.quantity - coverage[row.pk]
-        return Response(
-            ProcurementNeedSerializer([row for row in rows if row.remaining > 0], many=True).data
-        )
+        return Response(ProcurementNeedSerializer(remaining_needs(rows), many=True).data)

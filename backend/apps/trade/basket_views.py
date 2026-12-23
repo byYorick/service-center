@@ -26,6 +26,9 @@ class BasketRequestSerializer(serializers.Serializer):
 class BasketQuoteLineSerializer(serializers.Serializer):
     part = serializers.IntegerField()
     part_article = serializers.CharField()
+    part_name = serializers.CharField()
+    required = serializers.DecimalField(max_digits=12, decimal_places=3)
+    unit = serializers.CharField()
     offer = serializers.IntegerField()
     vendor_sku = serializers.CharField()
     quantity = serializers.DecimalField(max_digits=12, decimal_places=3)
