@@ -6314,6 +6314,7 @@ export interface components {
             items?: components["schemas"]["PurchaseItemWrite"][];
         };
         PatchedRepairOrderUpdate: {
+            defect_declared?: string;
             diagnosis?: string;
             /** Format: date-time */
             promised_at?: string | null;
@@ -8538,6 +8539,10 @@ export interface operations {
             query?: {
                 is_active?: boolean;
                 kind?: string;
+                match_email?: string;
+                match_inn?: string;
+                match_name?: string;
+                match_phone?: string;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /** @description A page number within the paginated result set. */
@@ -8601,6 +8606,7 @@ export interface operations {
                 page_size?: number;
                 /** @description A search term. */
                 search?: string;
+                serial_number?: string;
                 site?: number;
             };
             header?: never;
@@ -9068,6 +9074,7 @@ export interface operations {
                 page_size?: number;
                 /** @description A search term. */
                 search?: string;
+                serial_number?: string;
                 site?: number;
             };
             header?: never;

@@ -7,6 +7,7 @@ type RetriableConfig = InternalAxiosRequestConfig & {
 };
 
 const replayablePosts = [
+  /^\/clients\/(?:\d+\/(?:devices|warehouses)\/)?$/,
   /^\/(?:inventories|storage-locations)\/$/,
   /^\/purchases\/$/,
   /^\/orders\/\d+\/repair-kits\/$/,

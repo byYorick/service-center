@@ -7,6 +7,7 @@ from typing import Any
 
 import django_filters
 from django.apps import apps
+from django.db import transaction
 from django.db.models import Count
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -19,6 +20,7 @@ from rest_framework.views import APIView
 
 from apps.clients.models import Client, Warehouse
 from apps.common.dates import parse_query_boundary
+from apps.common.exceptions import BusinessRuleViolation
 from apps.common.idempotency import replayable
 from apps.common.pagination import StandardPagination
 from apps.reports.serializers import serialize_client_consignment
@@ -53,7 +55,10 @@ from apps.warehouse.services import consignment as consignment_service
 def _get_repair_order(*, pk: int, client: Client):
     """Загрузка заказа без статического импорта apps.orders (AR-03)."""
     repair_order = apps.get_model("orders", "RepairOrder")
-    return get_object_or_404(repair_order, pk=pk, client=client)
+    order = get_object_or_404(repair_order.objects.select_for_update(), pk=pk, client=client)
+    if order.closed_at is not None:
+        raise BusinessRuleViolation("Заказ уже закрыт", code="order_closed", rule="BR-20")
+    return order
 
 
 class ClientReceiptFilter(django_filters.FilterSet):
@@ -244,6 +249,7 @@ class ClientStockViewSet(viewsets.ViewSet):
     )
     @action(detail=False, methods=["post"], url_path="take-for-repair")
     @replayable(access="_client")
+    @transaction.atomic
     def take_for_repair(self, request: Request, client_pk: int | None = None) -> Response:
         client = self._client()
         serializer = TakeForRepairSerializer(data=request.data)
@@ -308,6 +314,7 @@ class ClientStockViewSet(viewsets.ViewSet):
     )
     @action(detail=False, methods=["post"], url_path="receive-removed")
     @replayable(access="_client")
+    @transaction.atomic
     def receive_removed(self, request: Request, client_pk: int | None = None) -> Response:
         client = self._client()
         serializer = ReceiveRemovedSerializer(data=request.data)

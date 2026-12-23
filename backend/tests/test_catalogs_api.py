@@ -487,3 +487,40 @@ def test_supplier_contacts_and_matches(api: APIClient, catalog_perms) -> None:
         api.patch(detail, {"note": "Доставка"}, format="json").data["website"] == payload["website"]
     )
     assert api.patch(detail, {"website": ""}, format="json").data["website"] == ""
+
+
+@pytest.mark.django_db
+def test_intake_contact_and_serial_matches_with_replay(api, catalog_perms):
+    from apps.equipment.models import EquipmentModel, EquipmentRevision
+
+    api.force_authenticate(make_receptionist())
+    payload = {"name": "Иван Петров", "kind": "person", "phone": "8 (900) 123-45-67"}
+    url = "/api/v1/clients/"
+
+    def save(path, data, key):
+        result = api.post(path, data, format="json", HTTP_IDEMPOTENCY_KEY=key)
+        assert result.status_code == 201, result.data
+        return result.data["id"]
+
+    client = save(url, payload, "client")
+    assert save(url, payload, "client") == client
+    second = ClientFactory(email="contacts@example.com")
+    assert api.get(url, {"search": "8 900 123-45-67"}).data["results"][0]["id"] == client
+    rows = api.get(url, {"match_phone": "9001234567", "match_email": "Contacts@example.com"}).data
+    assert {row["id"] for row in rows["results"]} == {client, second.pk}
+    path = f"{url}{client}/devices/"
+    data = {"kind": "Блок питания", "serial_number": "TEST-05", "model": "Маркировка"}
+    device = save(path, data, "device")
+    assert save(path, data, "device") == device
+    assert api.get(path, {"serial_number": "test-05"}).data["count"] == 1
+    model = EquipmentModel.objects.create(name="A", manufacturer="M", kind="БП")
+    revision = EquipmentRevision.objects.create(equipment_model=model, code="A1")
+    api.force_authenticate(make_admin())
+    updated = api.patch(
+        f"{path}{device}/",
+        {"equipment_model": model.pk, "equipment_revision": revision.pk},
+        format="json",
+    )
+    assert updated.status_code == 200, updated.data
+    assert updated.data["model"] == "Маркировка"
+    assert updated.data["equipment_revision"] == revision.pk

@@ -47,7 +47,7 @@ export function EquipmentSelect({
   const label = selectedLabel ?? (selected.data ? labelOf(selected.data) : null);
   if (needsOption && label) options.push({ value, label });
   const scanLocation = path === "orders/device-locations" && !disabled;
-  const warehouses = useWarehouses();
+  const warehouses = useWarehouses({ kind: "service_main", is_active: true });
   const scanRef = useScanField(
     "location",
     async ({ id: locationId }) => {

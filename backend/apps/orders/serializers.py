@@ -597,6 +597,7 @@ class OpenWarrantyReturnSerializer(serializers.Serializer):
 
 
 class RepairOrderUpdateSerializer(serializers.Serializer):
+    defect_declared = serializers.CharField(required=False, allow_blank=True)
     diagnosis = serializers.CharField(required=False, allow_blank=True)
     promised_at = serializers.DateTimeField(required=False, allow_null=True)
     urgency = serializers.ChoiceField(choices=OrderUrgency.choices, required=False)

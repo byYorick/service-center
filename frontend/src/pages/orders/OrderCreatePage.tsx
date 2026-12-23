@@ -1,9 +1,14 @@
-import { Button, DatePicker, Form, Input, Modal, Select, Space, Typography } from "antd";
+import { PrintDocumentButton } from "@/components/PrintDocumentButton";
+import { PrintLabelButton } from "@/components/PrintLabelButton";
+import { routeId } from "@/shared/routeId";
+import { useClient } from "@/api/hooks/useClients";
+import type { RepairOrder } from "@/api/types";
+import { Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Typography } from "antd";
 import { modal, notification } from "@/shared/feedback";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import type { Dayjs } from "dayjs";
 import { useMemo, useState, useRef } from "react";
-import { useNavigate, useBeforeUnload, useBlocker } from "react-router-dom";
+import { Link, useSearchParams, useNavigate, useBeforeUnload, useBlocker } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { useCreateClient } from "@/api/hooks/useClients";
 import { useClientDevices, useCreateClientDevice } from "@/api/hooks/useDevices";
@@ -48,6 +53,10 @@ type OrderFormValues = {
  */
 export function OrderCreatePage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const presetClient = routeId(params.get("client") ?? undefined);
+  const presetDevice = presetClient ? routeId(params.get("device") ?? undefined) : undefined;
+  const [accepted, setAccepted] = useState<RepairOrder[]>([]);
 
   const submitted = useRef(false);
   const [form] = Form.useForm<OrderFormValues>();
@@ -59,11 +68,16 @@ export function OrderCreatePage() {
   const [selectedClientOption, setSelectedClientOption] = useState<EntityOption | null>(null);
 
   const clientId = Form.useWatch("client", form) as number | undefined;
+  const client = useClient(clientId).data;
   const intakeItems = Form.useWatch("items", form) ?? [];
   const clientKind = Form.useWatch("kind", clientForm) as ClientKind | undefined;
 
   const dirty = () =>
-    !submitted.current && (form.isFieldsTouched() || Boolean(form.getFieldValue("client")));
+    !submitted.current &&
+    (form.isFieldsTouched() ||
+      (Boolean(clientId) && clientId !== presetClient) ||
+      (clientModalOpen && clientForm.isFieldsTouched()) ||
+      (deviceModalOpen && deviceForm.isFieldsTouched()));
   const blocker = useBlocker(({ nextLocation }) => nextLocation.pathname !== "/login" && dirty());
   useBeforeUnload((event) => {
     if (dirty()) {
@@ -102,10 +116,14 @@ export function OrderCreatePage() {
   const createOrders = useCreateOrdersBulk();
   const createClient = useCreateClient();
   const createDevice = useCreateClientDevice(clientId ?? 0);
-  const devicesQuery = useClientDevices(clientId, {
-    page_size: 200,
-    is_active: true,
-  });
+  const devicesQuery = useClientDevices(
+    clientId,
+    {
+      page_size: 200,
+      is_active: true,
+    },
+    true,
+  );
   const techniciansQuery = useTechnicians();
   const technicians = techniciansQuery.data ?? [];
 
@@ -126,6 +144,43 @@ export function OrderCreatePage() {
     [devicesQuery.data?.results],
   );
 
+  function pickDevice(id: number) {
+    const target = deviceTargetIndex ?? 0;
+    form.setFieldValue(["items", target, "device"], id);
+    setDeviceModalOpen(false);
+    setDeviceTargetIndex(null);
+    deviceForm.resetFields();
+  }
+  if (accepted.length)
+    return (
+      <div className="repair-page">
+        <Typography.Title level={3}>Принято аппаратов · {accepted.length}</Typography.Title>
+        {accepted.map((order) => (
+          <section className="repair-box" key={order.id}>
+            <Space wrap>
+              <Link to={`/orders/${order.id}`}>{order.number}</Link>
+              <span style={{ overflowWrap: "anywhere" }}>
+                {order.device_label} · {order.device_serial_number || "Без серийного номера"}
+              </span>
+              <PrintDocumentButton
+                documentType="acceptance_receipt"
+                objectId={order.id}
+                label="Квитанция"
+              />
+              <PrintLabelButton template="order" objectId={order.id} />
+            </Space>
+          </section>
+        ))}
+        <Link to={`/orders?client=${accepted[0].client}`}>Все заказы клиента</Link>
+        <Button
+          onClick={() => {
+            window.location.replace("/orders/intake");
+          }}
+        >
+          Новая приёмка
+        </Button>
+      </div>
+    );
   return (
     <div className="repair-page">
       <OrdersTabs />
@@ -137,7 +192,8 @@ export function OrderCreatePage() {
         onCancel={() => blocker.reset?.()}
         onOk={() => blocker.proceed?.()}
       >
-        Введённые данные будут потеряны.
+        Строки приёмки будут потеряны. Уже созданные карточки клиента и устройств останутся в
+        справочнике.
       </Modal>
       <header className="repair-title">
         <Typography.Title level={3}>Приём оборудования</Typography.Title>
@@ -148,11 +204,21 @@ export function OrderCreatePage() {
         layout="vertical"
         scrollToFirstError
         className="intake-layout"
+        disabled={createOrders.isPending}
         initialValues={{
+          client: presetClient,
           urgency: "normal",
-          items: [{ device: undefined, defect_declared: "", completeness: "", appearance: "" }],
+          items: [{ device: presetDevice, defect_declared: "", completeness: "", appearance: "" }],
         }}
         onFinish={async (values) => {
+          if (
+            values.items.some((row) => !deviceOptions.some((option) => option.value === row.device))
+          ) {
+            notification.error({
+              message: "Выберите доступный аппарат этого клиента в каждой строке",
+            });
+            return;
+          }
           const payload: OrderBulkCreateWrite = {
             client: values.client,
             urgency: values.urgency,
@@ -182,7 +248,7 @@ export function OrderCreatePage() {
               message: `Принято заказов: ${created.length}`,
               description: created.map((order) => order.number).join(", "),
             });
-            navigate(`/orders?client=${values.client}`, { replace: true });
+            setAccepted(created);
           } catch (error) {
             applyApiFieldErrors(form, error);
             notification.error({
@@ -211,7 +277,18 @@ export function OrderCreatePage() {
                     entity="client"
                     autoFocus
                     placeholder="Поиск по имени или телефону"
-                    extraOptions={selectedClientOption ? [selectedClientOption] : undefined}
+                    extraOptions={
+                      client
+                        ? [
+                            {
+                              value: client.id,
+                              label: [client.name, client.phone].filter(Boolean).join(" · "),
+                            },
+                          ]
+                        : selectedClientOption
+                          ? [selectedClientOption]
+                          : undefined
+                    }
                     onChange={(value) => changeClient(value)}
                   />
                 </Form.Item>
@@ -238,16 +315,40 @@ export function OrderCreatePage() {
                 </RoleGate>
               </Space.Compact>
             </Form.Item>
+            {client && (
+              <Space wrap style={{ marginTop: 8, overflowWrap: "anywhere" }}>
+                {client.phone && <a href={`tel:${client.phone}`}>{client.phone}</a>}
+                {client.email && <a href={`mailto:${client.email}`}>{client.email}</a>}
+                <Link target="_blank" to={`/clients/${client.id}`}>
+                  Карточка клиента
+                </Link>
+                <Link target="_blank" to={`/orders?client=${client.id}`}>
+                  История заказов
+                </Link>
+              </Space>
+            )}
           </section>
           <section className="repair-box">
             <h4 className="intake-heading">
               <b>2</b>Оборудование
             </h4>
+            {devicesQuery.isError && (
+              <Alert
+                type="error"
+                message="Не удалось загрузить устройства клиента"
+                action={<Button onClick={() => void devicesQuery.refetch()}>Повторить</Button>}
+              />
+            )}
             <Form.List
               name="items"
               rules={[
                 {
                   validator: async (_, items) => {
+                    const ids = (items ?? [])
+                      .map((item: IntakeItem) => item?.device)
+                      .filter(Boolean);
+                    if (new Set(ids).size !== ids.length)
+                      throw new Error("Аппарат уже добавлен в эту приёмку");
                     if (!items || items.length < 1) {
                       return Promise.reject(new Error("Добавьте хотя бы одну позицию"));
                     }
@@ -287,7 +388,12 @@ export function OrderCreatePage() {
                               disabled={!clientId}
                               loading={devicesQuery.isFetching}
                               placeholder={clientId ? "Оборудование" : "Сначала выберите клиента"}
-                              options={deviceOptions}
+                              options={deviceOptions.map((option) => ({
+                                ...option,
+                                disabled: intakeItems.some(
+                                  (row, i) => i !== index && row?.device === option.value,
+                                ),
+                              }))}
                               style={{ width: "100%" }}
                               notFoundContent={
                                 clientId ? "Нет оборудования — создайте новое" : "Выберите клиента"
@@ -320,6 +426,11 @@ export function OrderCreatePage() {
                           </RoleGate>
                         </Space.Compact>
                       </Form.Item>
+                      {intakeItems[index]?.device && (
+                        <Link target="_blank" to={`/orders?device=${intakeItems[index].device}`}>
+                          История ремонтов аппарата
+                        </Link>
+                      )}
                       <Form.Item
                         label="Неисправность со слов клиента"
                         name={[field.name, "defect_declared"]}
@@ -418,6 +529,7 @@ export function OrderCreatePage() {
                 size="large"
                 block
                 htmlType="submit"
+                disabled={devicesQuery.isFetching || devicesQuery.isError}
                 loading={createOrders.isPending}
               >
                 {intakeItems.length > 1 ? "Принять (" + intakeItems.length + ")" : "Принять"}
@@ -434,6 +546,7 @@ export function OrderCreatePage() {
         title="Новый клиент"
         open={clientModalOpen}
         onCancel={() => {
+          if (createClient.isPending) return;
           setClientModalOpen(false);
           clientForm.resetFields();
         }}
@@ -462,7 +575,14 @@ export function OrderCreatePage() {
             }
           }}
         >
-          <ClientFormFields kind={clientKind} />
+          <ClientFormFields
+            kind={clientKind}
+            onPick={(row) => {
+              changeClient(row.id, { value: row.id, label: row.name });
+              setClientModalOpen(false);
+              clientForm.resetFields();
+            }}
+          />
         </Form>
       </Modal>
 
@@ -470,6 +590,7 @@ export function OrderCreatePage() {
         title="Новое оборудование"
         open={deviceModalOpen}
         onCancel={() => {
+          if (createDevice.isPending) return;
           setDeviceModalOpen(false);
           setDeviceTargetIndex(null);
           deviceForm.resetFields();
@@ -487,19 +608,8 @@ export function OrderCreatePage() {
             onFinish={async (values) => {
               try {
                 const device = await createDevice.mutateAsync(values);
-                const items = form.getFieldValue("items") as IntakeItem[];
-                const index =
-                  deviceTargetIndex ??
-                  items.findIndex((row) => row.device == null) ??
-                  items.length - 1;
-                const next = [...items];
-                const target = index >= 0 ? index : next.length - 1;
-                next[target] = { ...next[target], device: device.id };
-                form.setFieldsValue({ items: next });
+                pickDevice(device.id);
                 notification.success({ message: "Оборудование добавлено" });
-                setDeviceModalOpen(false);
-                setDeviceTargetIndex(null);
-                deviceForm.resetFields();
               } catch (error) {
                 applyApiFieldErrors(deviceForm, error);
                 notification.error({
@@ -508,7 +618,11 @@ export function OrderCreatePage() {
               }
             }}
           >
-            <DeviceFormFields clientId={clientId} showActive={false} />
+            <DeviceFormFields
+              clientId={clientId}
+              showActive={false}
+              onPick={(device) => pickDevice(device.id)}
+            />
           </Form>
         ) : null}
       </Modal>

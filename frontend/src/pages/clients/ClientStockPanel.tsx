@@ -1,3 +1,4 @@
+import { decimalInput, quantityRules } from "../stock/stockInput";
 import { Button, Form, Input, Modal, Select, Space, Tag, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
@@ -72,7 +73,11 @@ export function ClientStockPanel({ clientId }: { clientId: number }) {
   });
 
   const warehousesQuery = useClientWarehouses(clientId, { page_size: 200, is_active: true });
-  const ordersQuery = useOrders({ client: clientId, page_size: 50, ordering: "-id" });
+  const [orderSearch, setOrderSearch] = useState("");
+  const ordersQuery = useOrders(
+    { client: clientId, status_group: "open", search: orderSearch, page_size: 50, ordering: "-id" },
+    { enabled: canTake },
+  );
 
   const takeForRepair = useTakeForRepair(clientId);
   const returnStock = useReturnClientStock(clientId);
@@ -146,6 +151,7 @@ export function ClientStockPanel({ clientId }: { clientId: number }) {
               type="link"
               size="small"
               onClick={() => {
+                setOrderSearch("");
                 setTakeRow(row);
                 takeForm.setFieldsValue({
                   quantity: row.quantity,
@@ -385,7 +391,8 @@ export function ClientStockPanel({ clientId }: { clientId: number }) {
       >
         {takeRow ? (
           <Typography.Paragraph type="secondary">
-            {takeRow.part_article} · {takeRow.part_name} · партия {takeRow.barcode}
+            {takeRow.part_article} · {takeRow.part_name} · партия {takeRow.barcode} · Остаток{" "}
+            {formatQuantity(takeRow.quantity)}
           </Typography.Paragraph>
         ) : null}
         <Form<TakeFormValues>
@@ -421,7 +428,10 @@ export function ClientStockPanel({ clientId }: { clientId: number }) {
           >
             <Select
               showSearch
-              optionFilterProp="label"
+              filterOption={false}
+              onSearch={setOrderSearch}
+              loading={ordersQuery.isFetching}
+              notFoundContent="Нет открытых заказов по запросу"
               options={(ordersQuery.data?.results ?? []).map((o) => ({
                 value: o.id,
                 label: `${o.number} · ${o.device_label || "без устройства"}`,
@@ -432,9 +442,10 @@ export function ClientStockPanel({ clientId }: { clientId: number }) {
           <Form.Item
             name="quantity"
             label="Количество"
-            rules={[{ required: true, message: "Укажите количество" }]}
+            normalize={decimalInput}
+            rules={quantityRules}
           >
-            <Input />
+            <Input inputMode="decimal" />
           </Form.Item>
           <Form.Item name="from_warehouse" label="Со склада" hidden>
             <Input />
@@ -454,7 +465,8 @@ export function ClientStockPanel({ clientId }: { clientId: number }) {
       >
         {returnRow ? (
           <Typography.Paragraph type="secondary">
-            {returnRow.part_article} · {returnRow.part_name} · партия {returnRow.barcode}
+            {returnRow.part_article} · {returnRow.part_name} · партия {returnRow.barcode} · Остаток{" "}
+            {formatQuantity(returnRow.quantity)}
           </Typography.Paragraph>
         ) : null}
         <Form<ReturnFormValues>
@@ -497,9 +509,10 @@ export function ClientStockPanel({ clientId }: { clientId: number }) {
           <Form.Item
             name="quantity"
             label="Количество"
-            rules={[{ required: true, message: "Укажите количество" }]}
+            normalize={decimalInput}
+            rules={quantityRules}
           >
-            <Input />
+            <Input inputMode="decimal" />
           </Form.Item>
           <Form.Item name="from_warehouse" hidden>
             <Input />

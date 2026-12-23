@@ -166,7 +166,7 @@ export function ClientStockReconciliationPage() {
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
         <Space direction="vertical" size={4}>
-          <Link to={`/clients/${validId}`}>← К карточке клиента</Link>
+          <Link to={`/clients/${validId}?tab=stock`}>← К складу клиента</Link>
           <Typography.Title level={3} style={{ margin: 0 }}>
             Сверка остатков · {clientName}
           </Typography.Title>

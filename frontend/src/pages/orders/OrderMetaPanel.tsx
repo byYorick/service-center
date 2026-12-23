@@ -11,6 +11,7 @@ import { applyApiFieldErrors } from "@/shared/form";
 import { ORDER_URGENCY_LABELS, ORDER_URGENCY_OPTIONS } from "@/shared/labels";
 
 type MetaFormValues = {
+  defect_declared: string;
   diagnosis: string;
   completeness: string;
   appearance: string;
@@ -100,6 +101,7 @@ export function OrderMetaPanel({ order }: { order: RepairOrder }) {
           style={{ marginTop: 16 }}
           key={order.id}
           initialValues={{
+            defect_declared: order.defect_declared,
             diagnosis: order.diagnosis,
             completeness: order.completeness,
             appearance: order.appearance,
@@ -130,6 +132,9 @@ export function OrderMetaPanel({ order }: { order: RepairOrder }) {
             }
           }}
         >
+          <Form.Item name="defect_declared" label="Неисправность со слов клиента">
+            <Input.TextArea rows={2} />
+          </Form.Item>
           <Row gutter={16}>
             <Col xs={24} md={12}>
               <Form.Item name="diagnosis" label="Диагноз">

@@ -144,6 +144,12 @@ def _validate_create_inputs(
     urgency: str,
     technician: User | None,
 ) -> str:
+    if not client.is_active or not device.is_active:
+        raise BusinessRuleViolation(
+            "Для приёмки выберите активного клиента и активное оборудование",
+            code="inactive_intake_record",
+            rule="",
+        )
     if device.client_id != client.pk:
         raise BusinessRuleViolation(
             "Оборудование принадлежит другому клиенту",
@@ -582,6 +588,8 @@ def update(*, order: RepairOrder, user: User, **fields: object) -> RepairOrder:
     """Правка незакрытых полей карточки (диагноз, срок, скидка и т.п.)."""
     order = lock_editable_order(order=order, user=user)
 
+    if "defect_declared" in fields:
+        order.defect_declared = str(fields["defect_declared"] or "").strip()
     if "diagnosis" in fields:
         order.diagnosis = str(fields["diagnosis"] or "").strip()
     if "promised_at" in fields:

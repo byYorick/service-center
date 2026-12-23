@@ -84,7 +84,7 @@ export function ClientsPage() {
           <Space wrap style={{ marginBottom: 16 }}>
             <Input.Search
               allowClear
-              placeholder="Имя, телефон, ИНН"
+              placeholder="Имя, телефон, email, ИНН"
               defaultValue={params.search}
               onSearch={setSearch}
               style={{ width: 280 }}
@@ -248,7 +248,7 @@ export function ClientsPage() {
             }
           }}
         >
-          <ClientFormFields kind={editKind} />
+          <ClientFormFields kind={editKind} exclude={editClient?.id} />
         </Form>
       </Modal>
     </Space>

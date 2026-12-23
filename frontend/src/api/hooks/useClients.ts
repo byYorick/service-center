@@ -1,12 +1,14 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import { keys } from "../keys";
 import { toSearchParams, type ListQueryParams } from "../listParams";
 import type { Client, ClientUpdate, ClientWrite, PaginatedClientList } from "../types";
 
-export function useClients(params?: ListQueryParams) {
+export function useClients(params?: ListQueryParams, enabled = true) {
   return useQuery({
     queryKey: keys.clients.list(params),
+    enabled,
     queryFn: async (): Promise<PaginatedClientList> => {
       const { data } = await apiClient.get<PaginatedClientList>("/clients/", {
         params: toSearchParams(params),
@@ -28,10 +30,11 @@ export function useClient(id: number | undefined) {
 }
 
 export function useCreateClient() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: ClientWrite) => {
-      const { data } = await apiClient.post<Client>("/clients/", payload);
+      const { data } = await post<Client>("/clients/", payload);
       return data;
     },
     onSuccess: async () => {

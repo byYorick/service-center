@@ -1,3 +1,4 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import { keys } from "../keys";
@@ -36,10 +37,11 @@ export function useWarehouses(params?: ListQueryParams) {
 }
 
 export function useCreateClientWarehouse(clientId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: ClientWarehouseWrite) => {
-      const { data } = await apiClient.post<Warehouse>(`/clients/${clientId}/warehouses/`, payload);
+      const { data } = await post<Warehouse>(`/clients/${clientId}/warehouses/`, payload);
       return data;
     },
     onSuccess: async () => {

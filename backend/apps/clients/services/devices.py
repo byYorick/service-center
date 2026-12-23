@@ -69,10 +69,10 @@ def update_device(
 ) -> Device:
     device = Device.objects.select_for_update().get(pk=device.pk)
     if "equipment_model" in identification:
-        model = identification["equipment_model"]
-        if model != device.equipment_model:
+        catalog_model = identification["equipment_model"]
+        if catalog_model != device.equipment_model:
             device.equipment_revision = None
-        device.equipment_model = model
+        device.equipment_model = catalog_model
     if "equipment_revision" in identification:
         device.equipment_revision = identification["equipment_revision"]
     validate_identification(device.equipment_model_id, device.equipment_revision_id)

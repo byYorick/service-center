@@ -135,6 +135,11 @@ function CatalogForm({
             key={field.key}
             name={field.key}
             label={field.label}
+            normalize={
+              field.type === "decimal"
+                ? (value: string) => value.trim().replace(",", ".")
+                : undefined
+            }
             rules={[{ required: field.required }]}
           >
             {field.type === "text" ? (

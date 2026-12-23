@@ -23,6 +23,7 @@ from apps.clients.permissions import (
     CanViewDevice,
     CanViewWarehouse,
 )
+from apps.clients.selectors import client_matches, client_search
 from apps.clients.serializers import (
     ClientSerializer,
     ClientUpdateSerializer,
@@ -39,9 +40,28 @@ from apps.clients.services import clients as clients_service
 from apps.clients.services import devices as devices_service
 from apps.clients.services import warehouses as warehouses_service
 from apps.common.catalog import apply_catalog_active_filter, hard_or_soft_delete
+from apps.common.idempotency import replayable
 
 
 class ClientFilter(django_filters.FilterSet):
+    search = django_filters.CharFilter(method="search_clients")
+    match_phone = django_filters.CharFilter(method="match_clients")
+    match_email = django_filters.CharFilter(method="match_clients")
+    match_name = django_filters.CharFilter(method="match_clients")
+    match_inn = django_filters.CharFilter(method="match_clients")
+
+    def search_clients(self, queryset, name, value):
+        return client_search(queryset, value)
+
+    def match_clients(self, queryset, name, value):
+        # Совпадения по любому заполненному реквизиту, а не по их пересечению.
+        first = next(
+            key
+            for key in self.filters
+            if key.startswith("match_") and self.data.get(key, "").strip()
+        )
+        return client_matches(queryset, self.data) if name == first else queryset
+
     kind = django_filters.CharFilter()
     is_active = django_filters.BooleanFilter()
 
@@ -61,6 +81,7 @@ class WarehouseFilter(django_filters.FilterSet):
 
 
 class DeviceFilter(django_filters.FilterSet):
+    serial_number = django_filters.CharFilter(lookup_expr="iexact")
     client = django_filters.NumberFilter(field_name="client_id")
     site = django_filters.NumberFilter(field_name="site_id")
     is_active = django_filters.BooleanFilter()
@@ -90,7 +111,6 @@ class ClientViewSet(viewsets.ModelViewSet):
     serializer_class = ClientSerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     filterset_class = ClientFilter
-    search_fields = ("name", "phone", "inn")
     ordering_fields = ("name", "created_at", "phone")
     ordering = ("name",)
 
@@ -107,6 +127,7 @@ class ClientViewSet(viewsets.ModelViewSet):
         qs = super().filter_queryset(queryset)
         return apply_catalog_active_filter(qs, self.request)
 
+    @replayable()
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = ClientWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -182,6 +203,7 @@ class ClientWarehouseViewSet(
         qs = super().filter_queryset(queryset)
         return apply_catalog_active_filter(qs, self.request)
 
+    @replayable()
     def create(self, request: Request, *args, **kwargs) -> Response:
         client = self.get_client()
         serializer = ClientWarehouseWriteSerializer(data=request.data)
@@ -304,6 +326,7 @@ class ClientDeviceViewSet(mixins.CreateModelMixin, _BaseDeviceViewSet):
             return Device.objects.none()
         return super().get_queryset().filter(client_id=self.kwargs["client_pk"])
 
+    @replayable()
     def create(self, request: Request, *args, **kwargs) -> Response:
         client = self.get_client()
         serializer = DeviceWriteSerializer(data=request.data)

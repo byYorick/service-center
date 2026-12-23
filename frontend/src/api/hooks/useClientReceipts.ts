@@ -1,3 +1,4 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import { keys } from "../keys";
@@ -28,16 +29,20 @@ export function useClientReceipt(id: number | undefined) {
 }
 
 export function useCreateClientReceipt() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: ClientReceiptWrite) => {
-      const { data } = await apiClient.post<ClientReceipt>("/client-receipts/", payload);
+      const { data } = await post<ClientReceipt>("/client-receipts/", payload);
       return data;
     },
     onSuccess: async (data) => {
       await queryClient.invalidateQueries({ queryKey: keys.clientReceipts.all });
+      await queryClient.invalidateQueries({ queryKey: keys.reports.all });
       await queryClient.invalidateQueries({ queryKey: keys.clients.stockAll(data.client) });
       await queryClient.invalidateQueries({ queryKey: keys.stock.all });
+      await queryClient.invalidateQueries({ queryKey: keys.parts.all });
+      await queryClient.invalidateQueries({ queryKey: keys.storageLocations.all });
       await queryClient.invalidateQueries({ queryKey: keys.lots.all });
     },
   });

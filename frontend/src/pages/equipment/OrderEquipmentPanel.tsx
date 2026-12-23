@@ -48,6 +48,9 @@ export function OrderEquipmentPanel({
         />
       )}
       <Space wrap>
+        <Link to="/equipment" target="_blank">
+          Каталог оборудования
+        </Link>
         {order.board_revision != null && (
           <Button type="link" onClick={() => setMap(true)}>
             Карта платы
@@ -111,6 +114,10 @@ export function OrderEquipmentPanel({
             }
           }}
         >
+          <p>
+            Уточнение относится к этому заказу. При смене модели или ревизии проверьте плату и код
+            ошибки заново.
+          </p>
           <Form.Item name="equipment_model" label="Модель по каталогу">
             <EquipmentSelect path="equipment-models" />
           </Form.Item>
