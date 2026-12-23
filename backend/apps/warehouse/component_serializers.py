@@ -239,7 +239,16 @@ class ImportRowErrorSerializer(serializers.Serializer):
     message = serializers.CharField()
 
 
+class ImportPreviewRowSerializer(serializers.Serializer):
+    row = serializers.IntegerField()
+    sku = serializers.CharField()
+    name = serializers.CharField()
+    action = serializers.CharField()
+    fields = serializers.ListField(child=serializers.CharField())
+
+
 class ImportReportSerializer(serializers.Serializer):
+    preview = ImportPreviewRowSerializer(many=True)
     headers = serializers.ListField(child=serializers.CharField())
     available_fields = serializers.ListField(child=serializers.CharField())
     total = serializers.IntegerField()

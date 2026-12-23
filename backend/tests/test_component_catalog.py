@@ -427,3 +427,60 @@ def test_concurrent_import_cannot_create_duplicate_sku():
     assert results.count("created") == 1
     assert set(results) <= {"created", "unchanged", "conflict"}
     assert Part.objects.filter(sku="SC-RACE").count() == 1
+
+
+def test_category_template_inheritance_and_reparent(api):
+    api.force_authenticate(make_admin())
+    url = "/api/v1/part-categories/"
+    for code in ("sc_peak_test", "sc_power_test"):
+        assert (
+            api.post(
+                DEFINITIONS,
+                {"code": code, "name": code, "kind": "number", "unit": "V"},
+                format="json",
+            ).status_code
+            == 201
+        )
+    codes = ["sc_power_test", "sc_peak_test"]
+    parent = api.post(url, {"name": "Входы", "template": codes}, format="json")
+    assert parent.status_code == 201
+    assert parent.data["template"] == codes
+    pk = parent.data["id"]
+    child = PartCategoryFactory(parent_id=pk)
+    part = PartFactory(category=child)
+    info = f"{PARTS}{part.pk}/component/"
+    assert set(codes).issubset({item["code"] for item in api.get(info).data["definitions"]})
+    values = {"parameters": [{"code": codes[0], "number": "2", "source": "Тест", "confidence": 0}]}
+    assert api.patch(info, values, format="json").status_code == 200
+    for template in ([codes[0], codes[0]], ["missing_test"]):
+        assert api.patch(f"{url}{pk}/", {"template": template}, format="json").status_code == 400
+    assert api.patch(f"{url}{pk}/", {"parent_id": child.pk}, format="json").status_code == 400
+    assert api.patch(f"{url}{child.pk}/", {"parent_id": None}, format="json").status_code == 200
+    after = api.get(info).data
+    assert not set(codes).intersection(item["code"] for item in after["definitions"])
+    assert after["parameters"][0]["confidence"] == 0
+    assert api.patch(f"{url}{pk}/", {"is_active": False}, format="json").status_code == 200
+    assert api.post(url, {"name": "Дочерняя", "parent_id": pk}, format="json").status_code == 400
+    assert (
+        api.patch(
+            f"{url}{pk}/?include_inactive=true", {"is_active": True}, format="json"
+        ).status_code
+        == 200
+    )
+
+
+def test_preview_shows_only_changed_fields_without_writing(api):
+    part = PartFactory(name="Было")
+    data = f"sku,name,package\n{part.sku},Стало,0603\nNEW-02,Диод,SMD\n".encode()
+    report = _import(api, "parts.csv", data, "preview", update_fields=["name"]).data
+    assert report["preview"][0] == {
+        "row": 2,
+        "sku": part.sku,
+        "action": "updated",
+        "name": "Стало",
+        "fields": ["name"],
+    }
+    assert report["preview"][1]["action"] == "created"
+    part.refresh_from_db()
+    assert part.name == "Было"
+    assert not Part.objects.filter(sku="NEW-02").exists()

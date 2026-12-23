@@ -25,8 +25,8 @@ export function useCreatePart() {
     },
     onSuccess: async () => {
       await Promise.all(
-        [keys.parts.all, keys.partOptions].map((queryKey) =>
-          queryClient.invalidateQueries({ queryKey }),
+        [keys.parts.all, keys.partOptions, keys.componentRegistry.list("manufacturers")].map(
+          (queryKey) => queryClient.invalidateQueries({ queryKey }),
         ),
       );
     },
@@ -42,8 +42,8 @@ export function useUpdatePart() {
     },
     onSuccess: async () => {
       await Promise.all(
-        [keys.parts.all, keys.partOptions].map((queryKey) =>
-          queryClient.invalidateQueries({ queryKey }),
+        [keys.parts.all, keys.partOptions, keys.componentRegistry.list("manufacturers")].map(
+          (queryKey) => queryClient.invalidateQueries({ queryKey }),
         ),
       );
     },
@@ -54,12 +54,12 @@ export function useDeactivatePart() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      await apiClient.delete(`/parts/${id}/`);
+      await apiClient.patch(`/parts/${id}/`, { is_active: false });
     },
     onSuccess: async () => {
       await Promise.all(
-        [keys.parts.all, keys.partOptions].map((queryKey) =>
-          queryClient.invalidateQueries({ queryKey }),
+        [keys.parts.all, keys.partOptions, keys.componentRegistry.list("manufacturers")].map(
+          (queryKey) => queryClient.invalidateQueries({ queryKey }),
         ),
       );
     },

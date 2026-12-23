@@ -4,6 +4,7 @@ import { getApiErrorDetail } from "@/api/errors";
 import {
   downloadCatalogFile,
   useImportComponents,
+  useCatalogRegistry,
   type ImportReport,
 } from "@/api/hooks/useComponents";
 import { notification } from "@/shared/feedback";
@@ -31,6 +32,21 @@ function canUpdate(field: string) {
 
 export function ComponentImport({ onClose }: { onClose: () => void }) {
   const request = useImportComponents();
+  const defs = useCatalogRegistry("part-parameter-definitions");
+  const names: Record<string, string> = {
+    ...FIELD_NAMES,
+    ...Object.fromEntries(
+      (defs.data ?? []).map((d) => [
+        "param." + d.code,
+        [d.name, d.unit].filter(Boolean).join(" · "),
+      ]),
+    ),
+  };
+  const actions: Record<string, string> = {
+    created: "Создание",
+    updated: "Обновление",
+    unchanged: "Без изменений",
+  };
   const [file, setFile] = useState<File>();
   const [info, setInfo] = useState<ImportReport>();
   const [mapping, setMapping] = useState<Record<string, string>>({});
@@ -47,9 +63,18 @@ export function ComponentImport({ onClose }: { onClose: () => void }) {
     setError("");
     try {
       const data = await request.mutateAsync({ file: input, config: { mode: "inspect" } });
-      const fields = data.headers.filter((header) => data.available_fields.includes(header));
-      setMapping(Object.fromEntries(fields.map((field) => [field, field])));
-      setUpdates(fields.filter(canUpdate));
+      const guessed: Record<string, string> = Object.create(null);
+      const normalize = (text: string) => text.trim().toLowerCase();
+      for (const header of data.headers) {
+        const key = normalize(header);
+        const options = data.available_fields.filter(
+          (field) => normalize(field) === key || normalize(names[field] ?? field) === key,
+        );
+        if (options.length === 1 && !Object.values(guessed).includes(options[0]))
+          guessed[header] = options[0];
+      }
+      setMapping(guessed);
+      setUpdates([]);
       setInfo(data);
     } catch (failure) {
       setError(getApiErrorDetail(failure, "Не удалось прочитать таблицу"));
@@ -62,9 +87,7 @@ export function ComponentImport({ onClose }: { onClose: () => void }) {
     delete mapped[header];
     if (next) mapped[header] = next;
     setMapping(mapped);
-    setUpdates((fields) =>
-      fields.filter((field) => field !== previous).concat(next && canUpdate(next) ? [next] : []),
-    );
+    setUpdates((fields) => fields.filter((field) => field !== previous));
     setReport(undefined);
     setApplied(false);
     setError("");
@@ -92,12 +115,12 @@ export function ComponentImport({ onClose }: { onClose: () => void }) {
     <Modal
       title="Импорт каталога"
       open
-      width={760}
+      width={920}
       onCancel={() => {
         if (!request.isPending) onClose();
       }}
       footer={
-        <Space>
+        <Space wrap>
           <Button disabled={request.isPending} onClick={onClose}>
             Закрыть
           </Button>
@@ -145,7 +168,7 @@ export function ComponentImport({ onClose }: { onClose: () => void }) {
         </Space>
         <Typography.Text type="secondary">
           До 5000 строк и 5 МиБ. Для существующих SKU изменяются только отмеченные поля. Пустые
-          ячейки пропускаются.
+          ячейки пропускаются. По умолчанию существующие записи не меняются.
         </Typography.Text>
         {error && <Alert type="error" message={error} />}
         {info && (
@@ -154,7 +177,7 @@ export function ComponentImport({ onClose }: { onClose: () => void }) {
             rowKey={(header) => header}
             dataSource={info.headers}
             pagination={false}
-            scroll={{ y: 340 }}
+            scroll={{ y: 340, x: 580 }}
             columns={[
               { title: "Колонка файла", render: (_, header) => header },
               {
@@ -177,7 +200,7 @@ export function ComponentImport({ onClose }: { onClose: () => void }) {
                       )
                       .map((field) => ({
                         value: field,
-                        label: FIELD_NAMES[field] ? `${FIELD_NAMES[field]} (${field})` : field,
+                        label: names[field] ? `${names[field]} (${field})` : field,
                       }))}
                   />
                 ),
@@ -214,10 +237,36 @@ export function ComponentImport({ onClose }: { onClose: () => void }) {
             description={`Строк: ${report.total}. Новые: ${report.created}. Обновления: ${report.updated}. Без изменений: ${report.unchanged}. Ошибки: ${report.errors.length}.`}
           />
         )}
+        {Boolean(report?.preview?.length) && (
+          <Table
+            rowKey="row"
+            size="small"
+            scroll={{ x: 630 }}
+            dataSource={report?.preview}
+            pagination={{ pageSize: 8, hideOnSinglePage: true }}
+            columns={[
+              { title: "Строка", dataIndex: "row", width: 80 },
+              { title: "SKU", dataIndex: "sku" },
+              { title: "Наименование", dataIndex: "name" },
+              {
+                title: "Действие",
+                dataIndex: "action",
+                filters: Object.entries(actions).map(([value, text]) => ({ text, value })),
+                onFilter: (value, r) => r.action === value,
+                render: (v: string) => actions[v],
+              },
+              {
+                title: "Поля записи",
+                render: (_, r) => r.fields.map((f) => names[f] ?? f).join(", ") || "—",
+              },
+            ]}
+          />
+        )}
         {Boolean(report?.errors.length) && (
           <Table
             rowKey="row"
             size="small"
+            scroll={{ x: 520 }}
             dataSource={report?.errors}
             pagination={{ pageSize: 10 }}
             columns={[

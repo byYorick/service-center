@@ -79,7 +79,7 @@ class AlternativeReviewView(RepairCatalogView):
 
 class KitListView(generics.ListAPIView, RepairCatalogView):
     serializer_class = KitSerializer
-    queryset = RepairKit.objects.prefetch_related("items__part")
+    queryset = RepairKit.objects.select_related("board").prefetch_related("items__part")
     filter_backends = (SearchFilter,)
     search_fields = ("code", "name")
 

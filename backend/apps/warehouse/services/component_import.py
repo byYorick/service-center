@@ -186,6 +186,15 @@ def _plan_row(
         plan.previous[row.sku] = [part.pk, previous]
     outcome = "created" if is_new else ("updated" if previous else "unchanged")
     plan.report[outcome] += 1
+    plan.report["preview"].append(
+        {
+            "row": row.number,
+            "sku": row.sku,
+            "name": fields.get("name", part.name),
+            "action": outcome,
+            "fields": sorted(previous),
+        }
+    )
 
 
 def _part_changes(
@@ -293,6 +302,7 @@ def inspect_or_import(*, suffix: str, data: bytes, config: dict, user_id: int) -
         "updated": 0,
         "unchanged": 0,
         "errors": [],
+        "preview": [],
     }
     if mode == "inspect":
         return report

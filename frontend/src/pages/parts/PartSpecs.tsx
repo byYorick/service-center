@@ -1,4 +1,4 @@
-import { Button, Input, Select, Space, Typography } from "antd";
+import { Button, Modal, InputNumber, Input, Select, Space, Typography } from "antd";
 import { useState } from "react";
 import type { ParameterDefinition } from "@/api/hooks/useComponents";
 import type { Entry, Specs } from "./partParameters";
@@ -20,6 +20,7 @@ export function PartSpecs({
   onChange: (value: Specs) => void;
 }) {
   const register = useRegisterCatalogItem();
+  const [editing, setEditing] = useState<{ field: ParameterDefinition; item: Entry }>();
   const [custom, setCustom] = useState("");
   async function add() {
     if (!custom.trim()) return;
@@ -55,7 +56,22 @@ export function PartSpecs({
           const numeric = d.kind === "number" || d.kind === "range";
           return (
             <div key={d.code}>
-              <Typography.Text>{d.name}</Typography.Text>
+              <div className="spec-caption">
+                <Typography.Text>{d.name}</Typography.Text>
+                <Button
+                  type="link"
+                  size="small"
+                  aria-label={"Источник · " + d.name}
+                  title="Источник, условия и достоверность"
+                  onClick={() => setEditing({ field: d, item })}
+                >
+                  {item.confidence != null
+                    ? item.confidence + "%"
+                    : item.source || item.conditions
+                      ? "Данные"
+                      : "＋"}
+                </Button>
+              </div>
               <Space.Compact block>
                 {d.kind === "enum" || d.kind === "boolean" ? (
                   <Select
@@ -100,6 +116,59 @@ export function PartSpecs({
           );
         })}
       </div>
+      {editing && (
+        <Modal
+          title={editing.field.name + " · сведения о значении"}
+          open
+          cancelText="Отмена"
+          okText="Применить"
+          onCancel={() => setEditing(undefined)}
+          onOk={() => {
+            onChange({ ...specs, [editing.field.code]: editing.item });
+            setEditing(undefined);
+          }}
+        >
+          <Space direction="vertical" style={{ width: "100%" }}>
+            <label>
+              Источник
+              <Input
+                placeholder="Например, паспорт производителя"
+                maxLength={255}
+                value={editing.item.source}
+                onChange={(e) =>
+                  setEditing({ ...editing, item: { ...editing.item, source: e.target.value } })
+                }
+              />
+            </label>
+            <label>
+              Условия измерения
+              <Input
+                maxLength={255}
+                placeholder="Например, 25 °C, 1 кГц"
+                value={editing.item.conditions}
+                onChange={(e) =>
+                  setEditing({ ...editing, item: { ...editing.item, conditions: e.target.value } })
+                }
+              />
+            </label>
+            <label>
+              Достоверность, %{" "}
+              <InputNumber
+                min={0}
+                max={100}
+                precision={0}
+                value={editing.item.confidence}
+                onChange={(confidence) =>
+                  setEditing({ ...editing, item: { ...editing.item, confidence } })
+                }
+              />
+            </label>
+            <Typography.Text type="secondary">
+              Сведения сохраняются вместе со значением при сохранении карточки.
+            </Typography.Text>
+          </Space>
+        </Modal>
+      )}
       <RoleGate permission={PERM_CHANGE_PART}>
         <Space.Compact block style={{ marginTop: 16 }}>
           <Input

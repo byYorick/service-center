@@ -38,7 +38,11 @@ export function useCreatePartCategory() {
       return data;
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.partCategories.all });
+      await Promise.all(
+        [keys.partCategories.all, keys.parts.all].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
   });
 }
@@ -47,23 +51,17 @@ export function useUpdatePartCategory() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...payload }: PartCategoryUpdate & { id: number }) => {
-      const { data } = await apiClient.patch<PartCategory>(`/part-categories/${id}/`, payload);
+      const { data } = await apiClient.patch<PartCategory>(`/part-categories/${id}/`, payload, {
+        params: payload.is_active === true ? { include_inactive: true } : undefined,
+      });
       return data;
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.partCategories.all });
-    },
-  });
-}
-
-export function useDeactivatePartCategory() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: number) => {
-      await apiClient.delete(`/part-categories/${id}/`);
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.partCategories.all });
+      await Promise.all(
+        [keys.partCategories.all, keys.parts.all].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
   });
 }

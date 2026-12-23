@@ -48,7 +48,7 @@ def review_alternative(*, alternative, user, data):
     return row
 
 
-def publish_kit(*, user, code, name, board, items):
+def publish_kit(*, user, code, name, board, items, base_version=None):
     ids = {row["part"].pk for row in items}
     if not items or len(ids) != len(items):
         raise invalid("Укажите разные запчасти в составе комплекта.")
@@ -57,6 +57,12 @@ def publish_kit(*, user, code, name, board, items):
             if Part.objects.filter(pk__in=ids, is_active=True).count() != len(ids):
                 raise invalid("Выберите активные запчасти.")
             latest = RepairKit.objects.filter(code=code).order_by("-version").first()
+            if base_version is not None and base_version != (latest.version if latest else 0):
+                raise invalid(
+                    "Код уже используется. Откройте последнюю версию комплекта.",
+                    code="kit_conflict",
+                    status=409,
+                )
             kit = RepairKit.objects.create(
                 code=code,
                 version=latest.version + 1 if latest else 1,

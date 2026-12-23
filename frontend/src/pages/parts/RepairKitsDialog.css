@@ -1,0 +1,19 @@
+.kit-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px auto;
+  align-items: baseline;
+  gap: 12px;
+}
+.kit-line .ant-form-item {
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .kit-line {
+    grid-template-columns: 1fr auto;
+    gap: 0 10px;
+  }
+  .kit-line .ant-form-item:first-child {
+    grid-column: 1/-1;
+    margin-bottom: 4px;
+  }
+}

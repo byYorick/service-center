@@ -3085,6 +3085,7 @@ export interface components {
             readonly replacement_name: string;
             board?: number | null;
             readonly board_code: string | null;
+            readonly board_version: string | null;
             status: components["schemas"]["AlternativeStatusEnum"];
             source: string;
             conditions?: string;
@@ -3786,10 +3787,7 @@ export interface components {
             address?: string;
             /** Условия хранения оборудования */
             storage_terms?: string;
-            /**
-             * Срок гарантии по умолчанию, дней
-             * Format: int64
-             */
+            /** Срок гарантии по умолчанию, дней */
             default_warranty_days?: number;
             /** Обязательства при выдаче подмены */
             loaner_obligations_text?: string;
@@ -4190,7 +4188,15 @@ export interface components {
             row: number;
             message: string;
         };
+        ImportPreviewRow: {
+            row: number;
+            sku: string;
+            name: string;
+            action: string;
+            fields: string[];
+        };
         ImportReport: {
+            preview: components["schemas"]["ImportPreviewRow"][];
             headers: string[];
             available_fields: string[];
             total: number;
@@ -4312,10 +4318,11 @@ export interface components {
         Kit: {
             readonly id: number;
             code: string;
-            /** Format: int64 */
             version: number;
             name: string;
             board?: number | null;
+            readonly board_code: string | null;
+            readonly board_version: string | null;
             /** Format: date-time */
             readonly created_at: string;
             readonly items: components["schemas"]["KitItem"][];
@@ -4332,6 +4339,8 @@ export interface components {
             available: string;
         };
         KitItem: {
+            part_name: string;
+            unit: string;
             part: number;
             part_article: string;
             /** Format: decimal */
@@ -4343,6 +4352,7 @@ export interface components {
             quantity: string;
         };
         KitWrite: {
+            base_version?: number;
             code: string;
             name: string;
             board?: number | null;
@@ -4901,7 +4911,6 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
-            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -6080,6 +6089,7 @@ export interface components {
             readonly updated_at: string;
         };
         PartCategoryWrite: {
+            template?: string[];
             name: string;
             parent_id?: number | null;
             /** @default true */
@@ -6276,6 +6286,7 @@ export interface components {
             alternative?: number | null;
         };
         PatchedPartCategoryUpdate: {
+            template?: string[];
             name?: string;
             parent_id?: number | null;
             is_active?: boolean;
@@ -6353,7 +6364,6 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
-            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -7614,7 +7624,6 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
-            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;

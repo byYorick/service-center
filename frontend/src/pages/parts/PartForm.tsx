@@ -16,16 +16,18 @@ import { useState } from "react";
 import { useCreatePart, useUpdatePart } from "@/api/hooks/useParts";
 import { usePartCategories } from "@/api/hooks/usePartCategories";
 import { useCatalogRegistry, useComponent } from "@/api/hooks/useComponents";
-import type { Part, PartWrite, PartCategory } from "@/api/types";
+import type { Part, PartWrite } from "@/api/types";
 import type { components } from "@/api/generated/schema";
 import { getApiErrorDetail } from "@/api/errors";
 import { EntitySelect } from "@/components/EntitySelect";
 import { notification } from "@/shared/feedback";
 import { applyApiFieldErrors } from "@/shared/form";
 import { StorageLocationSelect } from "../stock/StorageLocationSelect";
+import { ReadMarking } from "./MarkingRecognitionDialog";
 import { PartSpecs } from "./PartSpecs";
 import { initialSpecs, parameterChanges } from "./partParameters";
 import "./PartForm.css";
+import { lineage } from "./categoryPath";
 
 type Detail = components["schemas"]["ComponentDetail"];
 type Props = {
@@ -60,17 +62,6 @@ export function EditPartDialog({ part, onClose }: { part: Part; onClose: () => v
       categoryId={part.category_id}
     />
   );
-}
-
-function lineage(categories: PartCategory[], id?: number | null) {
-  const result: PartCategory[] = [];
-  let node = categories.find((c) => c.id === id);
-  while (node && !result.includes(node)) {
-    result.push(node);
-    const parent = node.parent_id;
-    node = categories.find((c) => c.id === parent);
-  }
-  return result;
 }
 
 const normalize = (value: string) => value.trim().replace(",", ".");
@@ -283,10 +274,19 @@ export function CreatePartDialog({
               </Col>
               <Col span={14}>
                 <Form.Item name="markings" label="Маркировки">
-                  <Select mode="tags" placeholder="Вводите через Enter" open={false} />
+                  <Select
+                    mode="tags"
+                    maxCount={30}
+                    placeholder="Вводите через Enter"
+                    open={false}
+                  />
                 </Form.Item>
               </Col>
             </Row>
+            <ReadMarking
+              read={() => form.getFieldValue("markings")}
+              write={(values) => form.setFieldValue("markings", values)}
+            />
             <Typography.Title level={5}>Артикулы поставщиков</Typography.Title>
             <Form.List name="codes">
               {(rows, { add, remove }) => (
@@ -335,6 +335,9 @@ export function CreatePartDialog({
           <Col xs={24} md={13}>
             <div className="part-specs">
               <Typography.Title level={5}>Характеристики</Typography.Title>
+              <Typography.Text type="secondary">
+                Кнопка «＋» у поля открывает источник, условия и достоверность.
+              </Typography.Text>
               {category ? (
                 <PartSpecs fields={fields} category={category} specs={specs} onChange={setSpecs} />
               ) : (

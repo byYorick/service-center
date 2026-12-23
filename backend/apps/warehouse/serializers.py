@@ -44,12 +44,18 @@ class PartCategorySerializer(serializers.ModelSerializer):
 
 
 class PartCategoryWriteSerializer(serializers.Serializer):
+    template = serializers.ListField(
+        child=serializers.SlugField(max_length=64), max_length=200, required=False
+    )
     name = serializers.CharField(max_length=255)
     parent_id = serializers.IntegerField(required=False, allow_null=True, default=None)
     is_active = serializers.BooleanField(required=False, default=True)
 
 
 class PartCategoryUpdateSerializer(serializers.Serializer):
+    template = serializers.ListField(
+        child=serializers.SlugField(max_length=64), max_length=200, required=False
+    )
     name = serializers.CharField(max_length=255, required=False)
     parent_id = serializers.IntegerField(required=False, allow_null=True)
     is_active = serializers.BooleanField(required=False)

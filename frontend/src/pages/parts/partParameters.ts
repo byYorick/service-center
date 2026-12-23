@@ -3,7 +3,14 @@ import type {
   ParameterValue,
   ParameterValueWrite,
 } from "@/api/hooks/useComponents";
-export type Entry = { raw: string; end?: string; unit?: string };
+export type Entry = {
+  raw: string;
+  end?: string;
+  unit?: string;
+  source?: string;
+  conditions?: string;
+  confidence?: number | null;
+};
 export type Specs = Record<string, Entry>;
 
 export function initialSpecs(values: ParameterValue[]): Specs {
@@ -14,6 +21,9 @@ export function initialSpecs(values: ParameterValue[]): Specs {
         raw: v.number ?? (v.boolean == null ? v.text : v.boolean ? "Да" : "Нет"),
         end: v.range_end ?? "",
         unit: v.definition.unit,
+        source: v.source,
+        conditions: v.conditions,
+        confidence: v.confidence,
       },
     ]),
   );
@@ -32,15 +42,22 @@ export function parameterChanges(
     if (!item || JSON.stringify(original[code]) === JSON.stringify(item)) continue;
     const text = item.raw.trim();
     if (!text && !item.end?.trim()) {
-      if (original[code]) changes.push({ code, remove: true });
+      if (item.source?.trim() || item.conditions?.trim() || item.confidence != null) {
+        changes.push({
+          code,
+          source: item.source?.trim(),
+          conditions: item.conditions?.trim(),
+          confidence: item.confidence,
+        });
+      } else if (original[code]) changes.push({ code, remove: true });
       continue;
     }
-    const old = existing.find((v) => v.definition.code === code);
+
     const entry: ParameterValueWrite = {
       code,
-      source: old?.source,
-      conditions: old?.conditions,
-      confidence: old?.confidence,
+      source: item.source?.trim(),
+      conditions: item.conditions?.trim(),
+      confidence: item.confidence,
     };
     if (d.kind === "number" || d.kind === "range") {
       const number = (value = "") => {

@@ -6,7 +6,7 @@ from django.db import IntegrityError, transaction
 
 from apps.common.exceptions import BusinessRuleViolation
 from apps.common.services.amounts import catalog_price
-from apps.warehouse.models import Part, PartCategory
+from apps.warehouse.models import Part, PartCategory, PartParameterDefinition
 from apps.warehouse.services.component_parameters import category_tree, invalid
 from apps.warehouse.services.part_cards import next_article, save_card
 
@@ -26,14 +26,32 @@ def _as_quantity(value: Decimal | str) -> Decimal:
     return qty
 
 
+def _check_template(codes: list[str]) -> list[str]:
+    if len(codes) != len(set(codes)):
+        raise invalid("template", "В шаблоне есть повторяющиеся поля.")
+    # Локальные определения уже наследуются всеми потомками своей категории.
+    shared = PartParameterDefinition.objects.filter(category_id__isnull=True, code__in=codes)
+    if shared.count() != len(codes):
+        raise invalid("template", "Добавлять в шаблон можно только общие параметры справочника.")
+    return codes
+
+
+def _check_parent(parent: PartCategory | None) -> None:
+    if parent and not PartCategory.objects.filter(pk=parent.pk, is_active=True).exists():
+        raise invalid("parent_id", "Выберите активную родительскую категорию.")
+
+
 @transaction.atomic
 def create_part_category(
     *,
     name: str,
     parent: PartCategory | None = None,
     is_active: bool = True,
+    template: list[str] | None = None,
 ) -> PartCategory:
+    _check_parent(parent)
     return PartCategory.objects.create(
+        template=_check_template(template or []),
         name=name.strip(),
         parent=parent,
         is_active=is_active,
@@ -48,6 +66,7 @@ def update_part_category(
     parent: PartCategory | None = None,
     set_parent: bool = False,
     is_active: bool | None = None,
+    template: list[str] | None = None,
 ) -> PartCategory:
     if set_parent:
         tree = category_tree(lock=True)
@@ -61,12 +80,17 @@ def update_part_category(
             )
         if parent is not None and category.pk in tree.ancestors(parent.pk):
             raise invalid("parent_id", "Нельзя переместить категорию в её подкатегорию.")
+        if parent is not None and category.parent_id != parent.pk:
+            _check_parent(parent)
         category.parent = parent
     if name is not None:
         category.name = name.strip()
     if is_active is not None:
         category.is_active = is_active
     fields = ["updated_at"]
+    if template is not None:
+        category.template = _check_template(template)
+        fields.append("template")
     if set_parent:
         fields.append("parent")
     if name is not None:

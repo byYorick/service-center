@@ -1,3 +1,4 @@
+import "./RepairKitsDialog.css";
 import { Alert, Button, Form, Input, InputNumber, Modal, Select, Space, Table, Tag } from "antd";
 import Decimal from "decimal.js";
 import { useState } from "react";
@@ -15,12 +16,25 @@ import { EntitySelect } from "@/components/EntitySelect";
 import { EquipmentSelect } from "@/pages/equipment/EquipmentSelect";
 import { formatQuantity } from "@/shared/quantity";
 
-function KitEditor({ close, previous }: { close: () => void; previous?: RepairKit }) {
+function KitEditor({
+  close,
+  previous,
+  published,
+}: {
+  close: () => void;
+  previous?: RepairKit;
+  published: (kit: RepairKit) => void;
+}) {
   const [form] = Form.useForm<KitWrite>();
   const publish = usePublishKit();
   return (
     <Modal
-      title="Новая версия комплекта ремонта"
+      width={700}
+      title={
+        previous
+          ? "Новая версия · " + previous.code + " · на основе версии " + previous.version
+          : "Новый комплект ремонта"
+      }
       open
       onCancel={close}
       okText="Опубликовать"
@@ -32,13 +46,28 @@ function KitEditor({ close, previous }: { close: () => void; previous?: RepairKi
       <Form
         form={form}
         layout="vertical"
-        initialValues={previous ?? { items: [{}] }}
-        onFinish={(fields) =>
+        initialValues={previous ?? { items: [{ quantity: "1" }] }}
+        onFinish={(fields) => {
+          const ids = fields.items.map((row) => row.part);
+          if (new Set(ids).size !== ids.length) {
+            form.setFields(
+              ids.flatMap((id, index) =>
+                ids.indexOf(id) !== index
+                  ? [{ name: ["items", index, "part"], errors: ["Деталь повторяется"] }]
+                  : [],
+              ),
+            );
+            return;
+          }
           void publish
-            .mutateAsync(fields)
-            .then(close)
-            .catch(() => undefined)
-        }
+            .mutateAsync({
+              ...fields,
+              items: fields.items.map(({ part, quantity }) => ({ part, quantity })),
+              base_version: previous?.version ?? 0,
+            })
+            .then(({ data }) => published(data))
+            .catch(() => undefined);
+        }}
       >
         <Form.Item label="Код" name="code" rules={[{ required: true }]}>
           <Input disabled={!!previous} maxLength={48} />
@@ -53,13 +82,19 @@ function KitEditor({ close, previous }: { close: () => void; previous?: RepairKi
           {(fields, { add, remove }) => (
             <>
               {fields.map((field) => (
-                <Space key={field.key} align="baseline" wrap>
+                <div className="kit-line" key={field.key}>
                   <Form.Item
                     label="Запчасть"
                     name={[field.name, "part"]}
                     rules={[{ required: true }]}
                   >
-                    <EntitySelect entity="part" />
+                    <EntitySelect
+                      entity="part"
+                      extraOptions={previous?.items.map((i) => ({
+                        value: i.part,
+                        label: i.part_article + " · " + i.part_name,
+                      }))}
+                    />
                   </Form.Item>
                   <Form.Item
                     label="Количество"
@@ -71,9 +106,9 @@ function KitEditor({ close, previous }: { close: () => void; previous?: RepairKi
                   <Button onClick={() => remove(field.name)} disabled={fields.length < 2}>
                     Убрать строку
                   </Button>
-                </Space>
+                </div>
               ))}
-              <Button onClick={() => add()} disabled={fields.length >= 50}>
+              <Button onClick={() => add({ quantity: "1" })} disabled={fields.length >= 50}>
                 Добавить запчасть
               </Button>
             </>
@@ -91,13 +126,31 @@ function KitAvailability({ kit }: { kit: RepairKit }) {
       {result.isError && <Alert type="error" message={getApiErrorDetail(result.error)} />}
       <Table
         loading={result.isLoading}
+        scroll={{ x: 470 }}
         dataSource={result.data}
         rowKey="part"
         size="small"
         pagination={false}
         columns={[
-          { title: "Запчасть", dataIndex: "part_article" },
-          { title: "Требуется", render: (_, item) => formatQuantity(item.required) },
+          {
+            title: "Запчасть",
+            render: (_, row) =>
+              [row.part_article, kit.items.find((i) => i.part === row.part)?.part_name].join(" · "),
+          },
+          {
+            title: "Требуется",
+            render: (_, item) =>
+              formatQuantity(item.required) +
+              " " +
+              (kit.items.find((i) => i.part === item.part)?.unit ?? ""),
+          },
+          {
+            title: "Не хватает",
+            render: (_, row) =>
+              formatQuantity(
+                Decimal.max(0, new Decimal(row.required).minus(row.available)).toFixed(),
+              ),
+          },
           {
             title: "Свободно на основном складе",
             render: (_, item) => (
@@ -146,11 +199,13 @@ export function RepairKitsDialog({
           .catch(() => undefined)
       }
     >
-      <Space direction="vertical" size="middle">
+      <Space direction="vertical" size="middle" style={{ width: "100%" }}>
         {kits.isError && <Alert type="error" message={getApiErrorDetail(kits.error)} />}
         {apply.isError && <Alert type="error" message={getApiErrorDetail(apply.error)} />}
         <Space wrap>
           <Select
+            style={{ width: "min(330px,70vw)" }}
+            aria-label="Выбор комплекта"
             showSearch
             filterOption={false}
             onSearch={(term) => {
@@ -170,7 +225,7 @@ export function RepairKitsDialog({
             }
             options={kits.data?.results.map((row) => ({
               value: row.id,
-              label: `${row.name} · версия ${row.version}`,
+              label: `${row.code} · ${row.name} · версия ${row.version}`,
             }))}
             loading={kits.isFetching}
           />
@@ -188,10 +243,32 @@ export function RepairKitsDialog({
         {order && selected && !fits && (
           <Alert type="warning" message="Комплект предназначен для другой ревизии платы." />
         )}
-        {selected && <KitAvailability kit={selected} />}
+        {selected && (
+          <>
+            <strong>
+              {selected.code} · {selected.name} · версия {selected.version}
+            </strong>
+            <div>
+              {[
+                selected.board_code || "Без привязки к плате",
+                selected.board_version,
+                new Date(selected.created_at).toLocaleDateString("ru-RU"),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </div>
+            <KitAvailability kit={selected} />
+          </>
+        )}
       </Space>
       {editor && (
         <KitEditor
+          published={(kit) => {
+            setEditor(undefined);
+            setSelected(kit);
+            setSearch(kit.code);
+            setPage(1);
+          }}
           previous={editor === "new" ? undefined : editor}
           close={() => setEditor(undefined)}
         />

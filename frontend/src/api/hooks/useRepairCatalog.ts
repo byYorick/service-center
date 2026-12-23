@@ -11,8 +11,13 @@ export type RepairKit = Schemas["Kit"];
 export type KitWrite = Schemas["KitWrite"];
 type Page<Row> = { results: Row[]; count: number };
 
-export function useAlternatives(part: number, page: number, replacement?: number) {
-  const params = { part, page, replacement };
+export function useAlternatives(
+  part: number,
+  page: number,
+  replacement?: number,
+  board?: number | null,
+) {
+  const params = { part, page, replacement, board };
   return useQuery({
     queryKey: keys.repairCatalog.list("part-alternatives", params),
     enabled: part > 0,
@@ -71,7 +76,7 @@ export function useKitAvailability(id: number) {
 export function usePublishKit() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (data: KitWrite) => apiClient.post("/repair-kits/", data),
+    mutationFn: (data: KitWrite) => apiClient.post<RepairKit>("/repair-kits/", data),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.repairCatalog.all }),
   });
 }
