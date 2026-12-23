@@ -1,3 +1,6 @@
+import { countPattern, decimalInput } from "./stockInput";
+import { useScanField } from "@/components/ScannerListener/useScanField";
+import { useLotLocations } from "@/api/hooks/useStorageLocations";
 import { routeId } from "@/shared/routeId";
 import {
   Alert,
@@ -16,13 +19,12 @@ import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import Decimal from "decimal.js";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import {
   useApplyInventory,
   useInventory,
-  useInventoryLines,
   useUpdateInventoryLines,
 } from "@/api/hooks/useInventories";
 import { useLots } from "@/api/hooks/useLots";
@@ -46,7 +48,7 @@ export function InventoryDetailPage() {
   const validId = routeId(id);
 
   const inventoryQuery = useInventory(validId);
-  const linesQuery = useInventoryLines(validId);
+  const [search, setSearch] = useState("");
   const updateLines = useUpdateInventoryLines(validId ?? 0);
   const applyInventory = useApplyInventory();
 
@@ -57,32 +59,50 @@ export function InventoryDetailPage() {
     inventory?.warehouse
       ? {
           warehouse: inventory.warehouse,
-          page_size: 200,
+          page_size: 50,
+          search,
           only_positive: false,
         }
       : undefined,
-    Boolean(inventory?.warehouse),
+    Boolean(inventory?.warehouse && isDraft),
   );
 
-  const serverLines = useMemo(
-    () => linesQuery.data?.results ?? inventory?.items ?? [],
-    [linesQuery.data?.results, inventory?.items],
-  );
+  const serverLines = useMemo(() => inventory?.items ?? [], [inventory?.items]);
 
   const [actualByLine, setActualByLine] = useState<Record<number, string>>({});
   const [addForm] = Form.useForm<AddLineValues>();
 
-  useEffect(() => {
-    const next: Record<number, string> = {};
-    for (const line of serverLines) {
-      next[line.id] = line.actual_quantity;
-    }
-    setActualByLine(next);
-  }, [serverLines]);
+  const selectedLot = Form.useWatch("lot", addForm);
+  const placements = useLotLocations(selectedLot);
+  const places =
+    placements.data?.filter(
+      (p) => p.warehouse_id === inventory?.warehouse && p.location_kind !== "repair",
+    ) ?? [];
+  const scanRef = useScanField(
+    "lot",
+    ({ id, barcode }) => {
+      setSearch(barcode);
+      addForm.setFieldsValue({ lot: id, location: undefined, owner: null });
+    },
+    isDraft,
+  );
+  const [savedMessage, setSavedMessage] = useState("");
+  const [onlyDiff, setOnlyDiff] = useState(false);
+  const busy = updateLines.isPending || applyInventory.isPending;
+  const differences = serverLines.filter((row) => {
+    const value = actualByLine[row.id] ?? row.actual_quantity;
+    return !countPattern.test(value) || !new Decimal(value).eq(row.expected_quantity);
+  });
 
+  const pendingFact = Form.useWatch("actual_quantity", addForm);
+  const incomplete = Boolean(selectedLot || pendingFact);
   const columns: ColumnsType<InventoryItem> = [
     { title: "Артикул", dataIndex: "part_article", key: "part_article" },
-    { title: "Штрихкод", dataIndex: "lot_barcode", key: "lot_barcode" },
+    {
+      title: "Штрихкод",
+      dataIndex: "lot_barcode",
+      render: (value: string, row) => <Link to={`/stock/lots/${row.lot}`}>{value}</Link>,
+    },
     {
       title: "Адрес",
       dataIndex: "location_code",
@@ -108,8 +128,16 @@ export function InventoryDetailPage() {
       render: (_: string, row) =>
         isDraft ? (
           <Input
+            disabled={busy}
+            inputMode="decimal"
+            aria-label={`Факт ${row.lot_barcode} ${row.location_code}`}
+            status={
+              countPattern.test(actualByLine[row.id] ?? row.actual_quantity) ? undefined : "error"
+            }
             value={actualByLine[row.id] ?? row.actual_quantity}
-            onChange={(e) => setActualByLine((prev) => ({ ...prev, [row.id]: e.target.value }))}
+            onChange={(e) =>
+              setActualByLine((prev) => ({ ...prev, [row.id]: decimalInput(e.target.value) }))
+            }
             style={{ width: 120 }}
           />
         ) : (
@@ -125,6 +153,7 @@ export function InventoryDetailPage() {
           return formatQuantity(v);
         }
         const actual = actualByLine[row.id] ?? row.actual_quantity;
+        if (!countPattern.test(actual)) return "Проверьте факт";
         try {
           return formatQuantity(
             new Decimal(actual || "0").minus(row.expected_quantity || "0").toFixed(),
@@ -188,17 +217,29 @@ export function InventoryDetailPage() {
     }
     try {
       const payload = buildPayload(extra);
-      if (payload.length === 0) return;
-      await updateLines.mutateAsync(payload);
-      notification.success({ message: "Строки сохранены" });
-      if (extra) {
+      if (payload.length === 0) {
+        setActualByLine({});
+        return;
+      }
+      if (payload.some((line) => !countPattern.test(line.actual_quantity)))
+        throw new Error("Укажите фактическое количество от нуля, до трёх знаков после запятой");
+      const saved = await updateLines.mutateAsync(payload);
+      setActualByLine((previous) => {
+        const remaining = { ...previous };
+        if (!extra) return {};
+        for (const row of saved) delete remaining[row.id];
+        return remaining;
+      });
+      setSavedMessage(extra?.recount ? "Пересчёт сохранён" : "Факт сохранён");
+      if (extra && !extra.recount) {
+        setSearch("");
         addForm.resetFields();
       }
     } catch (error) {
       notification.error({
         message: getApiErrorDetail(error, "Не удалось сохранить строки"),
       });
-      throw error;
+      return false;
     }
   };
 
@@ -208,7 +249,7 @@ export function InventoryDetailPage() {
     }
     try {
       if (serverLines.length > 0) {
-        await saveLines();
+        if ((await saveLines()) === false) return;
       }
       await applyInventory.mutateAsync(validId);
       notification.success({ message: "Инвентаризация проведена" });
@@ -262,81 +303,160 @@ export function InventoryDetailPage() {
         ) : null}
 
         {isDraft ? (
-          <Space>
+          <Space wrap>
             <Button
               onClick={() => {
                 void saveLines();
               }}
               loading={updateLines.isPending}
-              disabled={serverLines.length === 0}
+              disabled={busy || serverLines.length === 0}
             >
               Сохранить факт
             </Button>
             <Popconfirm
               title="Провести инвентаризацию?"
-              description="Будут созданы корректирующие движения. Документ станет неизменяемым."
+              description={`Всего строк — ${serverLines.length}, расхождений — ${differences.length}. Будут проведены все строки. После этого документ нельзя изменить.`}
               onConfirm={onApply}
               okText="Провести"
               cancelText="Отмена"
             >
-              <Button type="primary" loading={applyInventory.isPending}>
+              <Button
+                disabled={busy || incomplete || !serverLines.length}
+                type="primary"
+                loading={applyInventory.isPending}
+              >
                 Провести
               </Button>
             </Popconfirm>
           </Space>
         ) : null}
 
+        <Space wrap>
+          <Typography.Text>
+            Строк {serverLines.length} · Расхождений {differences.length}
+          </Typography.Text>
+          {isDraft && (
+            <Typography.Text role="status" type="secondary">
+              {Object.keys(actualByLine).length ? "Есть несохранённые изменения" : savedMessage}
+            </Typography.Text>
+          )}
+          <Button type={onlyDiff ? "primary" : "default"} onClick={() => setOnlyDiff(!onlyDiff)}>
+            {onlyDiff ? "Показать все" : "Только расхождения"}
+          </Button>
+        </Space>
+        {isDraft && incomplete && (
+          <Alert
+            type="info"
+            message="Добавьте начатую строку или очистите поля перед проведением."
+          />
+        )}
         <Table<InventoryItem>
           rowKey="id"
           size="middle"
-          loading={linesQuery.isFetching}
+          loading={inventoryQuery.isFetching}
+          scroll={{ x: 940 }}
           columns={columns}
-          dataSource={serverLines}
-          pagination={false}
-          locale={{ emptyText: "Нет строк — добавьте партию ниже" }}
+          dataSource={onlyDiff ? differences : serverLines}
+          pagination={{ defaultPageSize: 25, hideOnSinglePage: true }}
+          locale={{ emptyText: onlyDiff ? "Расхождений нет" : "Нет строк — добавьте партию ниже" }}
         />
 
         {isDraft ? (
           <Form
             form={addForm}
-            layout="inline"
+            layout="vertical"
+            disabled={busy}
+            style={{ maxWidth: 620 }}
             onFinish={async (values) => {
-              try {
-                await saveLines(values);
-              } catch {
-                /* notification already shown */
+              if (
+                serverLines.some(
+                  (row) =>
+                    row.lot === values.lot &&
+                    (row.owner ?? null) === (values.owner ?? null) &&
+                    (values.location
+                      ? row.location === values.location
+                      : row.location_code === "UNPLACED"),
+                )
+              ) {
+                notification.warning({ message: "Строка уже есть. Измените факт в таблице." });
+                return;
               }
+              await saveLines(values);
             }}
           >
-            <Form.Item
-              name="lot"
-              rules={[{ required: true, message: "Партия" }]}
-              style={{ minWidth: 280 }}
-            >
-              <Select
-                showSearch
-                optionFilterProp="label"
-                placeholder="Партия"
-                loading={lotsQuery.isFetching}
-                options={(lotsQuery.data?.results ?? []).map((lot) => ({
-                  value: lot.id,
-                  label:
-                    `${lot.barcode || `#${lot.id}`} — ${lot.part_article ?? ""} ${lot.part_name ?? ""}`.trim(),
-                }))}
-              />
-            </Form.Item>
-            <Form.Item name="owner">
+            <div ref={scanRef} data-scan-target="lookup">
+              <Form.Item label="Партия" name="lot" rules={[{ required: true, message: "Партия" }]}>
+                <Select
+                  showSearch
+                  allowClear
+                  filterOption={false}
+                  onSearch={setSearch}
+                  onChange={(lot) => {
+                    if (!lot) setSearch("");
+                    addForm.setFieldsValue({ location: undefined, owner: null });
+                  }}
+                  placeholder="Партия"
+                  loading={lotsQuery.isFetching}
+                  options={(lotsQuery.data?.results ?? []).map((lot) => ({
+                    value: lot.id,
+                    label:
+                      `${lot.barcode || `#${lot.id}`} — ${lot.part_article ?? ""} ${lot.part_name ?? ""}`.trim(),
+                  }))}
+                />
+              </Form.Item>
+            </div>
+            {places.length > 0 && (
+              <Form.Item label="По учёту · выберите размещение для заполнения адреса и владельца">
+                <Space wrap>
+                  {places.map((place) => (
+                    <Button
+                      key={`${place.location_id}-${place.owner_id}`}
+                      style={{ height: "auto", whiteSpace: "normal" }}
+                      onClick={() =>
+                        addForm.setFieldsValue({
+                          location: place.location_id,
+                          owner: place.owner_id,
+                        })
+                      }
+                    >
+                      {place.location_code} · {place.owner_name ?? "Сервис"} ·{" "}
+                      {formatQuantity(place.quantity)}
+                    </Button>
+                  ))}
+                </Space>
+              </Form.Item>
+            )}
+            <Form.Item name="owner" label="Владелец">
               <EntitySelect entity="client" placeholder="Владелец (сервис)" />
             </Form.Item>
             <Form.Item name="location" label="Адрес">
               <StorageLocationSelect warehouse={inventory?.warehouse} />
             </Form.Item>
-            <Form.Item name="actual_quantity" rules={[{ required: true, message: "Факт" }]}>
-              <Input placeholder="Факт" style={{ width: 120 }} />
+            <Form.Item
+              name="actual_quantity"
+              normalize={decimalInput}
+              label="Факт"
+              rules={[
+                { required: true, message: "Укажите факт" },
+                {
+                  pattern: countPattern,
+                  message: "Введите число от нуля, до трёх знаков после запятой",
+                },
+              ]}
+            >
+              <Input inputMode="decimal" placeholder="Факт" style={{ width: 120 }} />
             </Form.Item>
             <Form.Item>
               <Button type="dashed" htmlType="submit" loading={updateLines.isPending}>
                 Добавить строку
+              </Button>
+              <Button
+                onClick={() => {
+                  addForm.resetFields();
+                  setSearch("");
+                }}
+              >
+                Очистить
               </Button>
             </Form.Item>
           </Form>

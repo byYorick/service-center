@@ -7,6 +7,10 @@ import { apiClient, newReplayKey } from "../client";
  * текущей формы. После подтверждения даже одинаковые платежи являются разными.
  */
 export function useReplayablePost() {
+  return useReplayableWrite("post");
+}
+
+export function useReplayableWrite(method: "put" | "post") {
   const pending = useRef<{ signature: string; key: string } | null>(null);
   return async function post<Result>(path: string, payload: unknown) {
     const signature = JSON.stringify([path, payload]);
@@ -14,7 +18,7 @@ export function useReplayablePost() {
       pending.current = { signature, key: newReplayKey() };
     }
     const attempt = pending.current;
-    const response = await apiClient.post<Result>(path, payload, {
+    const response = await apiClient[method]<Result>(path, payload, {
       headers: { "Idempotency-Key": attempt.key },
     });
     if (pending.current === attempt) pending.current = null;

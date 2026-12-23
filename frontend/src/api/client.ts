@@ -7,6 +7,7 @@ type RetriableConfig = InternalAxiosRequestConfig & {
 };
 
 const replayablePosts = [
+  /^\/(?:inventories|storage-locations)\/$/,
   /^\/purchases\/$/,
   /^\/orders\/\d+\/repair-kits\/$/,
   /^\/repair-kits\/$/,
@@ -31,6 +32,7 @@ const replayablePosts = [
 
 function isReplayableWrite(method: string | undefined, url: string | undefined): boolean {
   const path = url?.split("?", 1)[0] ?? "";
+  if (method === "put" && /^\/inventories\/\d+\/lines\/$/.test(path)) return true;
   if (method === "post") {
     return replayablePosts.some((pattern) => pattern.test(path));
   }

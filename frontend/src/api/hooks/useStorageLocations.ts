@@ -1,3 +1,4 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import type { components } from "../generated/schema";
@@ -62,12 +63,13 @@ export function useLotLocations(id?: number) {
 
 export function useSaveStorageLocation() {
   const queryClient = useQueryClient();
+  const post = useReplayablePost();
   return useMutation({
     mutationFn: async (data: StorageLocationWrite | { id: number; name: string }) => {
       if ("id" in data) {
         await apiClient.patch(`/storage-locations/${data.id}/`, { name: data.name });
       } else {
-        await apiClient.post("/storage-locations/", data);
+        await post("/storage-locations/", data);
       }
     },
     onSuccess: async () => {
@@ -78,14 +80,10 @@ export function useSaveStorageLocation() {
 
 export function useReleaseQuarantine() {
   const queryClient = useQueryClient();
+  const post = useReplayablePost();
   return useMutation({
     mutationFn: async (payload: QuarantineRelease) =>
-      (
-        await apiClient.post<Schemas["StockTransferResponse"]>(
-          "/stock/quarantine-releases/",
-          payload,
-        )
-      ).data,
+      (await post<Schemas["StockTransferResponse"]>("/stock/quarantine-releases/", payload)).data,
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: keys.storageLocations.all }),

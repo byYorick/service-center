@@ -57,6 +57,7 @@ class StorageLocationViewSet(
         responses={201: StorageLocationSerializer},
         tags=["storage-locations"],
     )
+    @replayable()
     def create(self, request):
         serializer = StorageLocationWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

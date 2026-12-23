@@ -696,12 +696,12 @@ export interface paths {
             cookie?: never;
         };
         get: operations["v1_inventories_retrieve"];
-        put: operations["v1_inventories_update"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch: operations["v1_inventories_partial_update"];
+        patch?: never;
         trace?: never;
     };
     "/api/v1/inventories/{id}/apply/": {
@@ -6272,34 +6272,6 @@ export interface components {
             /** Format: date */
             source_date?: string | null;
         };
-        PatchedInventory: {
-            readonly id?: number;
-            /** Склад */
-            readonly warehouse?: number;
-            readonly warehouse_name?: string;
-            /**
-             * Дата
-             * Format: date
-             */
-            readonly date?: string;
-            /** Статус */
-            readonly status?: components["schemas"]["InventoryStatusEnum"];
-            /** Комментарий */
-            readonly comment?: string;
-            /** Автор */
-            readonly created_by?: number;
-            /**
-             * Проведена
-             * Format: date-time
-             */
-            readonly posted_at?: string | null;
-            /**
-             * Создано
-             * Format: date-time
-             */
-            readonly created_at?: string;
-            readonly items?: components["schemas"]["InventoryItem"][];
-        };
         PatchedLoanerRepairNote: {
             /** @default  */
             note: string;
@@ -9703,62 +9675,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Inventory"];
-                };
-            };
-        };
-    };
-    v1_inventories_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A unique integer value identifying this Инвентаризация. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["Inventory"];
-                "application/x-www-form-urlencoded": components["schemas"]["Inventory"];
-                "multipart/form-data": components["schemas"]["Inventory"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Inventory"];
-                };
-            };
-        };
-    };
-    v1_inventories_partial_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A unique integer value identifying this Инвентаризация. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["PatchedInventory"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedInventory"];
-                "multipart/form-data": components["schemas"]["PatchedInventory"];
-            };
-        };
         responses: {
             200: {
                 headers: {

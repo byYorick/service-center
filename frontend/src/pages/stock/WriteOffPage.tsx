@@ -1,3 +1,4 @@
+import { decimalInput, quantityRules, matchesQuantity } from "./stockInput";
 import { Button, Form, Input, Select, Space, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import { useState } from "react";
@@ -35,8 +36,8 @@ export function WriteOffPage() {
   const owner = Form.useWatch("owner", form) as number | null | undefined;
 
   const onFinish = async (values: WriteOffFormValues) => {
-    if (allocations.length === 0) {
-      notification.error({ message: "Выберите партии для списания" });
+    if (!matchesQuantity(allocations, values.quantity)) {
+      notification.error({ message: "Сумма по партиям должна совпадать с количеством списания" });
       return;
     }
     try {
@@ -72,6 +73,22 @@ export function WriteOffPage() {
         layout="vertical"
         style={{ maxWidth: 640 }}
         onFinish={onFinish}
+        onValuesChange={(changed) => {
+          if (
+            Object.keys(changed).some((field) =>
+              [
+                "part_id",
+                "warehouse",
+                "from_warehouse",
+                "location",
+                "from_location",
+                "owner",
+                "condition",
+              ].includes(field),
+            )
+          )
+            setAllocations([]);
+        }}
         initialValues={{ owner: null }}
       >
         <Form.Item
@@ -105,19 +122,25 @@ export function WriteOffPage() {
         <Form.Item
           name="quantity"
           label="Количество"
-          rules={[{ required: true, message: "Укажите количество" }]}
+          normalize={decimalInput}
+          rules={quantityRules}
         >
-          <Input placeholder="0" />
+          <Input inputMode="decimal" placeholder="0" />
         </Form.Item>
         <Form.Item
           name="reason"
           label="Причина"
-          rules={[{ required: true, message: "Укажите причину списания" }]}
+          rules={[{ required: true, whitespace: true, message: "Укажите причину списания" }]}
         >
-          <Input.TextArea rows={2} />
+          <Input.TextArea maxLength={1000} rows={2} />
         </Form.Item>
+        <Typography.Paragraph type="secondary">
+          Списание уменьшит остаток сразу. Для брака укажите дефект в причине. Если партия лежит в
+          нескольких ячейках, выберите конкретный адрес.
+        </Typography.Paragraph>
         <Form.Item label="Партии">
           <LotPicker
+            key={JSON.stringify([partId, owner, warehouse, location, condition])}
             partId={partId ?? null}
             warehouseId={warehouse ?? null}
             locationId={location}

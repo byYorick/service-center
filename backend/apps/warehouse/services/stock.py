@@ -642,6 +642,8 @@ def receive_opening(
             fields={"document_ref": ["Обязательно"]},
         )
 
+    if location and location.kind == StorageLocationKind.QUARANTINE and not comment.strip():
+        raise invalid_location("Укажите причину помещения в карантин.", "comment")
     lot = create_lot(
         part=part,
         condition=condition,

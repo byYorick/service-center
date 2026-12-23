@@ -919,9 +919,10 @@ class StockViewSet(viewsets.ViewSet):
         tags=["inventories"],
     ),
 )
-class InventoryViewSet(viewsets.ModelViewSet):
+class InventoryViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Inventory.objects.select_related("warehouse", "created_by").prefetch_related(
         "items__lot__part",
+        "items__location",
         "items__owner",
     )
     serializer_class = InventorySerializer
@@ -944,6 +945,7 @@ class InventoryViewSet(viewsets.ModelViewSet):
             return InventoryListSerializer
         return InventorySerializer
 
+    @replayable()
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = InventoryCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -984,6 +986,7 @@ class InventoryViewSet(viewsets.ModelViewSet):
         tags=["inventories"],
     )
     @action(detail=True, methods=["get", "put", "patch"], url_path="lines")
+    @replayable(access="get_object")
     def lines(self, request: Request, pk: str | None = None) -> Response:
         inventory = self.get_object()
         if request.method == "GET":

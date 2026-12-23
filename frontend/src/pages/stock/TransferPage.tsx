@@ -1,3 +1,5 @@
+import { useStorageLocation } from "@/api/hooks/useStorageLocations";
+import { decimalInput, quantityRules, matchesQuantity } from "./stockInput";
 import { Button, Form, Input, Space, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import { useState } from "react";
@@ -22,6 +24,8 @@ type TransferFormValues = {
 
 export function TransferPage() {
   const [form] = Form.useForm<TransferFormValues>();
+  const destination = Form.useWatch("to_location", form);
+  const quarantine = useStorageLocation(destination).data?.kind === "quarantine";
   const navigate = useNavigate();
   const createTransfer = useCreateTransfer();
   const [allocations, setAllocations] = useState<LotAllocation[]>([]);
@@ -34,8 +38,10 @@ export function TransferPage() {
   const owner = Form.useWatch("owner", form) as number | null | undefined;
 
   const onFinish = async (values: TransferFormValues) => {
-    if (allocations.length === 0) {
-      notification.error({ message: "Выберите партии для перемещения" });
+    if (!matchesQuantity(allocations, values.quantity)) {
+      notification.error({
+        message: "Сумма по партиям должна совпадать с количеством перемещения",
+      });
       return;
     }
     try {
@@ -73,6 +79,22 @@ export function TransferPage() {
         layout="vertical"
         style={{ maxWidth: 640 }}
         onFinish={onFinish}
+        onValuesChange={(changed) => {
+          if (
+            Object.keys(changed).some((field) =>
+              [
+                "part_id",
+                "warehouse",
+                "from_warehouse",
+                "location",
+                "from_location",
+                "owner",
+                "condition",
+              ].includes(field),
+            )
+          )
+            setAllocations([]);
+        }}
         initialValues={{ owner: null }}
       >
         <Form.Item
@@ -103,16 +125,36 @@ export function TransferPage() {
           />
         </Form.Item>
         {fromWarehouse && (
-          <Form.Item name="from_location" label="С адреса">
+          <Form.Item
+            name="from_location"
+            label="С адреса"
+            rules={[
+              {
+                required: fromWarehouse === toWarehouse,
+                message: "Выберите адрес отправления внутри склада",
+              },
+            ]}
+          >
             <StorageLocationSelect
               warehouse={fromWarehouse}
+              exclude={destination}
+              allowedKinds={["cell", "unplaced"]}
               placeholder="Допущенные остатки склада"
             />
           </Form.Item>
         )}
         {toWarehouse && (
-          <Form.Item name="to_location" label="На адрес">
-            <StorageLocationSelect warehouse={toWarehouse} />
+          <Form.Item
+            name="to_location"
+            label="На адрес"
+            rules={[
+              {
+                required: fromWarehouse === toWarehouse,
+                message: "Выберите другой адрес назначения",
+              },
+            ]}
+          >
+            <StorageLocationSelect warehouse={toWarehouse} exclude={fromLocation} />
           </Form.Item>
         )}
         <Form.Item name="owner" label="Владелец (пусто — сервис)">
@@ -121,22 +163,28 @@ export function TransferPage() {
         <Form.Item
           name="quantity"
           label="Количество"
-          rules={[{ required: true, message: "Укажите количество" }]}
+          normalize={decimalInput}
+          rules={quantityRules}
         >
-          <Input placeholder="0" />
+          <Input inputMode="decimal" placeholder="0" />
         </Form.Item>
         <Form.Item label="Партии">
           <LotPicker
+            key={JSON.stringify([partId, owner, fromWarehouse, fromLocation])}
             partId={partId ?? null}
             warehouseId={fromWarehouse ?? null}
             locationId={fromLocation}
-            availableOnly={!fromLocation}
+            availableOnly
             quantity={quantity ?? ""}
             ownerId={owner === undefined ? null : owner}
             onChange={setAllocations}
           />
         </Form.Item>
-        <Form.Item name="comment" label="Комментарий">
+        <Form.Item
+          name="comment"
+          label={quarantine ? "Причина карантина" : "Комментарий"}
+          rules={[{ required: quarantine, whitespace: true, message: "Укажите причину карантина" }]}
+        >
           <Input.TextArea rows={2} />
         </Form.Item>
         <Button type="primary" htmlType="submit" loading={createTransfer.isPending}>

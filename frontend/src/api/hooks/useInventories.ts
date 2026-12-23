@@ -1,3 +1,4 @@
+import { useReplayablePost, useReplayableWrite } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import { keys } from "../keys";
@@ -53,9 +54,10 @@ export function useInventoryLines(id: number | undefined) {
 
 export function useCreateInventory() {
   const queryClient = useQueryClient();
+  const post = useReplayablePost();
   return useMutation({
     mutationFn: async (payload: InventoryWrite) => {
-      const { data } = await apiClient.post<InventoryDetail>("/inventories/", payload);
+      const { data } = await post<InventoryDetail>("/inventories/", payload);
       return data;
     },
     onSuccess: async () => {
@@ -66,12 +68,10 @@ export function useCreateInventory() {
 
 export function useUpdateInventoryLines(inventoryId: number) {
   const queryClient = useQueryClient();
+  const put = useReplayableWrite("put");
   return useMutation({
     mutationFn: async (lines: InventoryLineWrite[]) => {
-      const { data } = await apiClient.put<InventoryItem[]>(
-        `/inventories/${inventoryId}/lines/`,
-        lines,
-      );
+      const { data } = await put<InventoryItem[]>(`/inventories/${inventoryId}/lines/`, lines);
       return data;
     },
     onSuccess: async () => {
@@ -87,9 +87,10 @@ export function useUpdateInventoryLines(inventoryId: number) {
 
 export function useApplyInventory() {
   const queryClient = useQueryClient();
+  const post = useReplayablePost();
   return useMutation({
     mutationFn: async (id: number) => {
-      const { data } = await apiClient.post<InventoryApplyResult>(`/inventories/${id}/apply/`, {});
+      const { data } = await post<InventoryApplyResult>(`/inventories/${id}/apply/`, {});
       return data;
     },
     onSuccess: async (_data, id) => {
@@ -97,6 +98,8 @@ export function useApplyInventory() {
       await queryClient.invalidateQueries({ queryKey: keys.inventories.detail(id) });
       await queryClient.invalidateQueries({ queryKey: keys.stock.all });
       await queryClient.invalidateQueries({ queryKey: keys.lots.all });
+      await queryClient.invalidateQueries({ queryKey: keys.storageLocations.all });
+      await queryClient.invalidateQueries({ queryKey: keys.parts.all });
     },
   });
 }

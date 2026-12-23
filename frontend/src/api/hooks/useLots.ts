@@ -1,3 +1,4 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import type { components } from "../generated/schema";
@@ -85,9 +86,10 @@ export function useLotPickPreview(
 
 export function useCreateTransfer() {
   const queryClient = useQueryClient();
+  const post = useReplayablePost();
   return useMutation({
     mutationFn: async (payload: StockTransferWrite) => {
-      const { data } = await apiClient.post<StockTransferResult>("/stock/transfers/", payload);
+      const { data } = await post<StockTransferResult>("/stock/transfers/", payload);
       return data;
     },
     onSuccess: async () => {
@@ -101,12 +103,10 @@ export function useCreateTransfer() {
 
 export function useCreateWriteOff() {
   const queryClient = useQueryClient();
+  const post = useReplayablePost();
   return useMutation({
     mutationFn: async (payload: components["schemas"]["StockWriteOffBatch"]) => {
-      const { data } = await apiClient.post<StockTransferResult>(
-        "/stock/write-offs/batch/",
-        payload,
-      );
+      const { data } = await post<StockTransferResult>("/stock/write-offs/batch/", payload);
       return data;
     },
     onSuccess: async () => {
@@ -120,9 +120,10 @@ export function useCreateWriteOff() {
 
 export function useCreateOpeningStock() {
   const queryClient = useQueryClient();
+  const post = useReplayablePost();
   return useMutation({
     mutationFn: async (payload: StockOpeningWrite) => {
-      const { data } = await apiClient.post<StockOpeningResult>("/stock/openings/", payload);
+      const { data } = await post<StockOpeningResult>("/stock/openings/", payload);
       return data;
     },
     onSuccess: async () => {

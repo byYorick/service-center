@@ -22,6 +22,8 @@ const locationTypes: StorageLocationWrite["kind"][] = ["cabinet", "shelf", "bin"
 function LocationForm({ onClose }: { onClose: () => void }) {
   const [form] = Form.useForm<StorageLocationWrite>();
   const warehouse = Form.useWatch("warehouse", form);
+  const kind = Form.useWatch("kind", form);
+  const parents = kind ? LOCATION_CONTAINER_KINDS.slice(0, locationTypes.indexOf(kind)) : [];
   const save = useSaveStorageLocation();
   return (
     <Modal
@@ -54,14 +56,15 @@ function LocationForm({ onClose }: { onClose: () => void }) {
         </Form.Item>
         <Form.Item name="kind" label="Тип адреса" rules={[{ required: true }]}>
           <Select
+            onChange={() => form.setFieldValue("parent", undefined)}
             options={locationTypes.map((value) => ({ value, label: LOCATION_NAMES[value] }))}
           />
         </Form.Item>
-        {warehouse && (
+        {warehouse && parents.length > 0 && (
           <Form.Item name="parent" label="Родительский адрес">
             <StorageLocationSelect
               warehouse={warehouse}
-              allowedKinds={LOCATION_CONTAINER_KINDS}
+              allowedKinds={parents}
               placeholder="Корень склада"
             />
           </Form.Item>
@@ -69,6 +72,7 @@ function LocationForm({ onClose }: { onClose: () => void }) {
         <Form.Item
           name="code"
           label="Код места хранения"
+          extra="Например, A-02-15. Штрихкод создаётся автоматически."
           rules={[
             { required: true },
             {
@@ -79,7 +83,7 @@ function LocationForm({ onClose }: { onClose: () => void }) {
         >
           <Input maxLength={40} />
         </Form.Item>
-        <Form.Item name="name" label="Наименование" rules={[{ required: true }]}>
+        <Form.Item name="name" label="Наименование" rules={[{ required: true, whitespace: true }]}>
           <Input maxLength={120} />
         </Form.Item>
       </Form>

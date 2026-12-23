@@ -1,3 +1,5 @@
+import { useStorageLocation } from "@/api/hooks/useStorageLocations";
+import { decimalInput, quantityRules } from "./stockInput";
 import { Alert, Button, Form, Input, Select, Space, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import { Link, useNavigate } from "react-router-dom";
@@ -30,6 +32,8 @@ type OpeningFormValues = {
 export function OpeningStockPage() {
   const [form] = Form.useForm<OpeningFormValues>();
   const warehouse = Form.useWatch("warehouse", form);
+  const destination = Form.useWatch("location", form);
+  const quarantine = useStorageLocation(destination).data?.kind === "quarantine";
   const navigate = useNavigate();
   const createOpening = useCreateOpeningStock();
   const { hasPermission } = useAuth();
@@ -114,7 +118,8 @@ export function OpeningStockPage() {
         <Form.Item
           name="quantity"
           label="Количество"
-          rules={[{ required: true, message: "Укажите количество" }]}
+          normalize={decimalInput}
+          rules={quantityRules}
         >
           <Input inputMode="decimal" placeholder="0" />
         </Form.Item>
@@ -126,6 +131,7 @@ export function OpeningStockPage() {
         {canViewCost ? (
           <Form.Item
             name="unit_cost"
+            normalize={decimalInput}
             label="Себестоимость единицы"
             extra="Для оценки склада и маржи. Если неизвестна — оставьте 0."
           >
@@ -133,7 +139,7 @@ export function OpeningStockPage() {
           </Form.Item>
         ) : null}
 
-        <Form.Item name="sale_price" label="Цена продажи (необязательно)">
+        <Form.Item name="sale_price" normalize={decimalInput} label="Цена продажи (необязательно)">
           <Input inputMode="decimal" placeholder="Из номенклатуры, если пусто" />
         </Form.Item>
 
@@ -141,7 +147,11 @@ export function OpeningStockPage() {
           <Input.TextArea rows={2} placeholder="Состояние, место хранения…" />
         </Form.Item>
 
-        <Form.Item name="comment" label="Комментарий к движению">
+        <Form.Item
+          name="comment"
+          label={quarantine ? "Причина карантина" : "Комментарий к движению"}
+          rules={[{ required: quarantine, whitespace: true, message: "Укажите причину карантина" }]}
+        >
           <Input.TextArea rows={2} placeholder="Например: остатки на 10.08.2026" />
         </Form.Item>
 
