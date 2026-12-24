@@ -27,7 +27,7 @@ from apps.common.idempotency import replayable
 from apps.loaners.models import LoanerItem
 from apps.orders import selectors as order_selectors
 from apps.orders.models import RepairOrder
-from apps.printing.models import LabelTemplate, PrintJob
+from apps.printing.models import TEST_LABEL, LabelTemplate, PrintJob
 from apps.printing.permissions import (
     TEMPLATE_VIEW_PERMS,
     CanManagePrinter,
@@ -41,6 +41,8 @@ from apps.printing.serializers import (
     LabelPrintBatchSerializer,
     LabelPrintSerializer,
     PrinterCommandResultSerializer,
+    PrinterSelectionSerializer,
+    PrinterSettingsSerializer,
     PrintJobBatchResponseSerializer,
     PrintJobSerializer,
     ScanResultSerializer,
@@ -48,6 +50,7 @@ from apps.printing.serializers import (
 from apps.printing.services import barcode as barcode_service
 from apps.printing.services import jobs as jobs_service
 from apps.printing.services import labels as label_service
+from apps.printing.services import printers
 from apps.printing.services import tspl as tspl_service
 from apps.warehouse.models import StockLot, StorageLocation
 
@@ -244,6 +247,10 @@ class PrintJobViewSet(viewsets.ReadOnlyModelViewSet):
 
     def prepare_retry(self) -> PrintJob:
         job = self.get_object()
+        if job.template == TEST_LABEL:
+            if not CanManagePrinter().has_permission(self.request, self):
+                raise PermissionDenied(CanManagePrinter.message)
+            return job
         template, object_id = barcode_service.parse_object_ref(job.object_ref)
         load_label_object(template=template, object_id=object_id, user=self.request.user)
         return job
@@ -326,3 +333,31 @@ class ScanView(APIView):
                 "barcode": barcode,
             }
         )
+
+
+class PrinterSettingsView(APIView):
+    permission_classes: list[type[BasePermission]] = [CanManagePrinter]
+
+    @extend_schema(responses={200: PrinterSettingsSerializer}, tags=["printing"])
+    def get(self, request: Request) -> Response:  # noqa: ARG002
+        return Response(printers.configuration())
+
+    @extend_schema(
+        request=PrinterSelectionSerializer,
+        responses={200: PrinterSettingsSerializer},
+        tags=["printing"],
+    )
+    def put(self, request: Request) -> Response:
+        serializer = PrinterSelectionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(printers.save_queue(serializer.validated_data["queue"]))
+
+
+@extend_schema(request=None, responses={200: PrinterCommandResultSerializer}, tags=["printing"])
+class PrinterTestLabelView(APIView):
+    permission_classes: list[type[BasePermission]] = [CanManagePrinter]
+
+    @replayable()
+    def post(self, request: Request) -> Response:
+        job = jobs_service.print_test_label(user=request.user)
+        return _printer_result(job.error)

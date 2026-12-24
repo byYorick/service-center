@@ -9,6 +9,7 @@ import type {
   PaginatedPrintJobList,
   PrintJob,
   PrinterActionResult,
+  PrinterSettings,
 } from "../types";
 
 export function usePrintJobs(params?: ListQueryParams) {
@@ -71,20 +72,38 @@ export function useRetryPrintJob() {
   });
 }
 
-export function usePrinterGapDetect() {
-  return useMutation({
-    mutationFn: async () => {
-      const { data } = await apiClient.post<PrinterActionResult>("/printer/gap-detect/", {});
-      return data;
-    },
+export function usePrinterSettings(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.printing.printer,
+    enabled,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) =>
+      (await apiClient.get<PrinterSettings>("/printer/settings/", { signal })).data,
   });
 }
 
-export function usePrinterSelfTest() {
+export function useSavePrinter() {
+  const client = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
-      const { data } = await apiClient.post<PrinterActionResult>("/printer/self-test/", {});
-      return data;
+    mutationFn: async (queue: string) =>
+      (await apiClient.put<PrinterSettings>("/printer/settings/", { queue })).data,
+    onSuccess: (settings) => client.setQueryData(keys.printing.printer, settings),
+  });
+}
+
+export type PrinterCommand = "gap-detect" | "self-test" | "test-label";
+
+export function usePrinterCommand() {
+  const post = useReplayablePost();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (command: PrinterCommand) =>
+      (await post<PrinterActionResult>(`/printer/${command}/`, {})).data,
+    onSuccess: (_, command) => {
+      if (command === "test-label") {
+        void client.invalidateQueries({ queryKey: keys.printing.jobsAll });
+      }
     },
   });
 }

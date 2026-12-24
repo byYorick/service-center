@@ -5,7 +5,7 @@ import type {
   ClientReceiptStatus,
   DepositAction,
   InventoryStatus,
-  LabelTemplate,
+  PrintJob,
   LoanerItemState,
   LoanerOrigin,
   LoanerResolution,
@@ -242,16 +242,17 @@ export const DEPOSIT_ACTION_OPTIONS = (
   Object.entries(DEPOSIT_ACTION_LABELS) as [DepositAction, string][]
 ).map(([value, label]) => ({ value, label }));
 
-export const LABEL_TEMPLATE_LABELS: Record<LabelTemplate, string> = {
+export const LABEL_TEMPLATE_LABELS: Record<PrintJob["template"], string> = {
   order: "Заказ-наряд",
   lot: "Партия",
   loaner_item: "Подменная единица",
   warehouse: "Склад",
   location: "Место хранения",
+  test: "Тестовая этикетка",
 };
 
 export const LABEL_TEMPLATE_OPTIONS = (
-  Object.entries(LABEL_TEMPLATE_LABELS) as [LabelTemplate, string][]
+  Object.entries(LABEL_TEMPLATE_LABELS) as [PrintJob["template"], string][]
 ).map(([value, label]) => ({ value, label }));
 
 export const PRINT_JOB_STATUS_LABELS: Record<PrintJobStatus, string> = {

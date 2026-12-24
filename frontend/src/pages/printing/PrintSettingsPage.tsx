@@ -1,101 +1,268 @@
-import { Alert, Button, Descriptions, Space, Typography } from "antd";
-import { notification } from "@/shared/feedback";
-import { ExperimentOutlined, ScanOutlined } from "@ant-design/icons";
+import {
+  ExperimentOutlined,
+  PrinterOutlined,
+  ReloadOutlined,
+  ScanOutlined,
+} from "@ant-design/icons";
+import { Alert, Button, Card, Select, Space, Spin, Typography } from "antd";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
-import { usePrinterGapDetect, usePrinterSelfTest } from "@/api/hooks/usePrinting";
+import {
+  type PrinterCommand,
+  usePrinterCommand,
+  usePrinterSettings,
+  useSavePrinter,
+} from "@/api/hooks/usePrinting";
 import { useAuth } from "@/auth/useAuth";
+import { notification } from "@/shared/feedback";
 
-function notifyAction(
-  result: { ok: boolean; detail?: string },
-  okMessage: string,
-  failFallback: string,
-): void {
-  if (result.ok) {
-    notification.success({ message: okMessage });
-    return;
-  }
-  notification.warning({
-    message: failFallback,
-    description: result.detail || "Принтер недоступен или устройство не настроено",
-  });
-}
+const messages = {
+  "test-label": "Тестовая этикетка отправлена. Проверьте рамку и штрихкод на ленте.",
+  "self-test": "Команда самопроверки отправлена.",
+  "gap-detect": "Команда калибровки отправлена.",
+};
 
 export function PrintSettingsPage() {
   const { role } = useAuth();
-  const selfTest = usePrinterSelfTest();
-  const gapDetect = usePrinterGapDetect();
-  const [device, setDevice] = useState<string | null>(null);
-  const [lastDetail, setLastDetail] = useState<string | null>(null);
-
+  const settings = usePrinterSettings(role === "admin");
+  const save = useSavePrinter();
+  const command = usePrinterCommand();
+  const [choice, setChoice] = useState<string>();
   if (role !== "admin") {
     return (
       <Alert type="warning" showIcon message="Настройки печати доступны только администратору" />
     );
   }
 
+  const data = settings.data;
+  const queues = data?.printers ?? [];
+  const recommended = queues.filter((q) => q.recommended);
+  const current = data?.queue ?? "";
+  const suggested = !current && recommended.length === 1 ? recommended[0].name : "";
+  const selected = choice ?? (current || suggested);
+  const printer = queues.find((q) => q.name === selected);
+  const missing = current && !queues.some((q) => q.name === current);
+  const changed = selected !== current;
+  const busy = command.isPending || save.isPending || settings.isFetching;
+  const disabled =
+    busy || settings.isError || !data || (data.windows && (changed || !current || !!missing));
+  const result = command.data;
+  const refresh = () => {
+    setChoice(undefined);
+    command.reset();
+    save.reset();
+    void settings.refetch();
+  };
+  const persist = (queue: string) =>
+    save.mutate(queue, {
+      onSuccess: () => {
+        setChoice(undefined);
+        command.reset();
+        notification.success({ message: queue ? "Принтер сохранён" : "Печать отключена" });
+      },
+    });
+  const run = (action: PrinterCommand) => command.mutate(action);
   return (
-    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+    <Space direction="vertical" size="middle" style={{ width: "100%", maxWidth: 760 }}>
       <Typography.Title level={3} style={{ margin: 0 }}>
         Настройки печати этикеток
       </Typography.Title>
-      <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        Gprinter GP-1224T, этикетка 30×20 мм. В Windows задайте точное имя очереди в переменной
-        SC_LABEL_PRINTER и перезапустите программу. На сервере Linux используйте
-        LABEL_PRINTER_DEVICE. После смены рулона выполните калибровку зазора.
-      </Typography.Paragraph>
-
-      <Descriptions bordered size="small" column={1} style={{ maxWidth: 560 }}>
-        <Descriptions.Item label="Устройство">
-          {device || "Выполните самопроверку для определения устройства"}
-        </Descriptions.Item>
-        <Descriptions.Item label="Последний ответ">{lastDetail || "—"}</Descriptions.Item>
-      </Descriptions>
-
-      <Space wrap>
-        <Button
-          icon={<ExperimentOutlined />}
-          disabled={gapDetect.isPending}
-          loading={selfTest.isPending}
-          onClick={async () => {
-            try {
-              const result = await selfTest.mutateAsync();
-              if (result.device) {
-                setDevice(result.device);
-              }
-              setLastDetail(result.detail || (result.ok ? "Команда отправлена" : "ошибка"));
-              notifyAction(result, "Команда самопроверки отправлена", "Ошибка самопроверки");
-            } catch (error) {
-              notification.error({
-                message: getApiErrorDetail(error, "Не удалось выполнить самопроверку"),
-              });
-            }
-          }}
+      {settings.isLoading && <Spin />}
+      {settings.isError && (
+        <Alert
+          type="error"
+          showIcon
+          message={getApiErrorDetail(settings.error, "Не удалось загрузить настройки печати")}
+          action={<Button onClick={refresh}>Повторить</Button>}
+        />
+      )}
+      {data?.windows && (
+        <Card
+          size="small"
+          title="Принтер Windows"
+          extra={
+            <Button
+              type="link"
+              size="small"
+              icon={<ReloadOutlined />}
+              loading={settings.isFetching}
+              disabled={busy}
+              onClick={refresh}
+            >
+              Обновить список
+            </Button>
+          }
         >
-          Самопроверка
-        </Button>
-        <Button
-          icon={<ScanOutlined />}
-          disabled={selfTest.isPending}
-          loading={gapDetect.isPending}
-          onClick={async () => {
-            try {
-              const result = await gapDetect.mutateAsync();
-              if (result.device) {
-                setDevice(result.device);
-              }
-              setLastDetail(result.detail || (result.ok ? "Команда отправлена" : "ошибка"));
-              notifyAction(result, "Команда калибровки отправлена", "Калибровка зазора не удалась");
-            } catch (error) {
-              notification.error({
-                message: getApiErrorDetail(error, "Не удалось выполнить gap-detect"),
-              });
-            }
-          }}
-        >
-          Калибровка зазора
-        </Button>
-      </Space>
+          <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+            <Typography.Text style={{ overflowWrap: "anywhere" }}>
+              Сохранённый принтер — <strong>{current || "не выбран"}</strong>
+            </Typography.Text>
+            {data.detail ? (
+              <Alert showIcon type="error" message={data.detail} />
+            ) : (
+              <>
+                {missing && (
+                  <Alert
+                    showIcon
+                    type="warning"
+                    message="Сохранённый принтер отсутствует в Windows. Проверьте подключение и обновите список."
+                  />
+                )}
+                <Select
+                  aria-label="Принтер этикеток"
+                  style={{ width: "100%" }}
+                  placeholder="Выберите принтер этикеток"
+                  showSearch
+                  optionFilterProp="label"
+                  value={printer?.name}
+                  disabled={busy || !queues.length}
+                  options={queues.map((q) => ({
+                    value: q.name,
+                    label: [
+                      q.name,
+                      q.port,
+                      q.recommended && !/1224[ -]*t/i.test(q.name) ? "GP-1224T" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                  }))}
+                  onChange={(name) => {
+                    setChoice(name);
+                    command.reset();
+                    save.reset();
+                  }}
+                />
+                {printer && (
+                  <Typography.Text type="secondary" style={{ overflowWrap: "anywhere" }}>
+                    Драйвер — {printer.driver || "не указан"}. Порт — {printer.port || "не указан"}.
+                  </Typography.Text>
+                )}
+                {printer && !printer.recommended ? (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    message="Модель GP-1224T не распознана. Выбирайте только принтеры этикеток с поддержкой TSPL."
+                  />
+                ) : !current && !choice && suggested ? (
+                  <Alert
+                    type="info"
+                    showIcon
+                    message="Найден GP-1224T. Сохраните выбор, чтобы включить печать."
+                  />
+                ) : !current && recommended.length > 1 && !choice ? (
+                  <Alert
+                    type="info"
+                    showIcon
+                    message="Найдено несколько GP-1224T. Выберите нужный принтер по имени и порту."
+                  />
+                ) : null}
+                {!recommended.length && (
+                  <Typography.Text>
+                    {queues.length ? "GP-1224T не найден." : "Windows не нашла принтеров."}{" "}
+                    Проверьте подключение, установите{" "}
+                    <Typography.Link
+                      href="https://www.bartendersoftware.com/resources/printer-drivers/gprinter/gprinter-gp-1224t"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      драйвер GP-1224T
+                    </Typography.Link>{" "}
+                    и обновите список.
+                  </Typography.Text>
+                )}
+              </>
+            )}
+            {save.isError && (
+              <Alert
+                type="error"
+                showIcon
+                message={getApiErrorDetail(save.error, "Не удалось сохранить принтер")}
+              />
+            )}
+            <Space wrap>
+              <Button
+                type="primary"
+                disabled={busy || !printer || !changed}
+                loading={save.isPending && !!save.variables}
+                onClick={() => persist(selected)}
+              >
+                Сохранить принтер
+              </Button>
+              {current && (
+                <Button
+                  disabled={busy}
+                  loading={save.isPending && !save.variables}
+                  onClick={() => persist("")}
+                >
+                  Отключить печать
+                </Button>
+              )}
+            </Space>
+          </Space>
+        </Card>
+      )}
+      {data && (
+        <Card size="small" title="Проверка печати">
+          <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+            <Typography.Text>
+              Для проверки заправьте этикетки 30 × 20 мм с зазором 2 мм. После смены рулона
+              выполните калибровку зазора.
+            </Typography.Text>
+            {!data.windows && (
+              <Typography.Text type="secondary">
+                На сервере Linux устройство задаётся в LABEL_PRINTER_DEVICE.
+              </Typography.Text>
+            )}
+            <Space wrap>
+              <Button
+                icon={<PrinterOutlined />}
+                type="primary"
+                disabled={disabled}
+                loading={command.isPending && command.variables === "test-label"}
+                onClick={() => run("test-label")}
+              >
+                Печать тестовой этикетки
+              </Button>
+              <Button
+                icon={<ExperimentOutlined />}
+                disabled={disabled}
+                loading={command.isPending && command.variables === "self-test"}
+                onClick={() => run("self-test")}
+              >
+                Самопроверка
+              </Button>
+              <Button
+                icon={<ScanOutlined />}
+                disabled={disabled}
+                loading={command.isPending && command.variables === "gap-detect"}
+                onClick={() => run("gap-detect")}
+              >
+                Калибровка зазора
+              </Button>
+            </Space>
+            {command.isError && (
+              <Alert
+                showIcon
+                type="error"
+                message={getApiErrorDetail(
+                  command.error,
+                  "Не удалось передать команду. Проверьте очередь печати.",
+                )}
+              />
+            )}
+            {result && (
+              <Alert
+                showIcon
+                type={result.ok ? "success" : "warning"}
+                message={
+                  result.ok ? messages[command.variables] : result.detail || "Проверьте принтер"
+                }
+                description={<span style={{ overflowWrap: "anywhere" }}>{result.device}</span>}
+              />
+            )}
+          </Space>
+        </Card>
+      )}
     </Space>
   );
 }

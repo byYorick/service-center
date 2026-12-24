@@ -15,6 +15,7 @@ from django.conf import settings
 from PIL import Image
 
 from apps.printing.services.labels import LABEL_LAYOUTS
+from apps.printing.services.printers import selected_queue
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +80,7 @@ def device_available(path: str | None = None) -> bool:
 
 
 def printer_name() -> str:
-    queue = getattr(settings, "LABEL_PRINTER_QUEUE", "")
+    queue = selected_queue()
     return queue or ("Не настроен" if _device_path() in _STUB_DEVICES else _device_path())
 
 
@@ -107,9 +108,11 @@ def send(payload: bytes) -> str | None:
     timeout = _timeout_sec()
     if timeout <= 0 or not math.isfinite(timeout):
         return "Некорректный таймаут записи на принтер этикеток"
-    queue = getattr(settings, "LABEL_PRINTER_QUEUE", "")
-    if queue and sys.platform == "win32":
-        return _send_windows(queue, payload, timeout)
+    queue = selected_queue()
+    if sys.platform == "win32":
+        if queue:
+            return _send_windows(queue, payload, timeout)
+        return "Выберите и сохраните принтер этикеток в настройках печати."
     device = _device_path()
     if not device_available(device):
         reason = (

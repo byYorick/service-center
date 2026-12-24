@@ -472,3 +472,82 @@ def test_windows_printer_timeout(settings, monkeypatch):
     assert "проверьте очередь" in tspl.send(b"SELFTEST")
     assert run.call_args.args[0][-1] == "Этикетки"
     assert run.call_args.kwargs["input"] == b"SELFTEST"
+
+
+@pytest.mark.django_db
+def test_windows_queue_selection(api, printing_perms, settings, tmp_path, monkeypatch):
+    import json
+    import subprocess
+    from unittest.mock import Mock
+
+    from apps.printing.services import printers, tspl
+
+    settings.LABEL_PRINTER_FILE = tmp_path / "label-printer.json"
+    settings.LABEL_PRINTER_QUEUE = "Из переменной"
+    admin = _auth(make_admin(username="printer-admin"))
+    user = _auth(make_storekeeper(username="printer-sk"))
+    url = "/api/v1/printer/settings/"
+    assert api.get(url, **user).status_code == 403
+    assert api.put(url, {"queue": ""}, format="json", **user).status_code == 403
+    assert api.post("/api/v1/printer/test-label/", {}, **user).status_code == 403
+    monkeypatch.setenv("SystemRoot", str(tmp_path))
+    queues = [
+        {"Name": "Этикетки", "DriverName": "Gprinter GP-1224T", "PortName": "USB001"},
+        {"Name": "gp1224t (копия 1)", "DriverName": "Generic", "PortName": "USB002"},
+        {"Name": "GP-1224D", "DriverName": "Generic", "PortName": "USB003"},
+    ]
+    run = Mock(return_value=Mock(stdout=json.dumps(queues, ensure_ascii=False).encode()))
+    monkeypatch.setattr(printers.subprocess, "run", run)
+    data = api.get(url, **admin).data
+    assert data["queue"] == "Из переменной"
+    assert [item["recommended"] for item in data["printers"]] == [True, True, False]
+    assert api.put(url, {"queue": "нет"}, format="json", **admin).status_code == 400
+    assert not settings.LABEL_PRINTER_FILE.exists()
+    saved = api.put(url, {"queue": "Этикетки"}, format="json", **admin)
+    assert saved.data["queue"] == "Этикетки"
+    assert json.loads(settings.LABEL_PRINTER_FILE.read_text(encoding="utf-8")) == "Этикетки"
+    monkeypatch.setattr(tspl, "sys", Mock(platform="win32", executable="python.exe"))
+    send = Mock(return_value=None)
+    monkeypatch.setattr(tspl, "_send_windows", send)
+    assert tspl.self_test() is None
+    send.assert_called_once_with("Этикетки", b"SELFTEST\r\n", 5)
+    run.side_effect = subprocess.TimeoutExpired("Get-Printer", 8)
+    assert "Диспетчер печати" in api.get(url, **admin).data["detail"]
+    assert api.put(url, {"queue": "GP-1224D"}, format="json", **admin).status_code == 503
+    assert tspl.printer_name() == "Этикетки"
+    assert api.put(url, {"queue": ""}, format="json", **admin).status_code == 200
+    assert "Выберите" in tspl.self_test()
+    assert send.call_count == 1
+
+
+@pytest.mark.django_db
+def test_printer_test_label_and_retry(api, printing_perms, settings, monkeypatch):
+    from unittest.mock import Mock
+    from uuid import uuid4
+
+    from apps.printing.services import tspl
+
+    admin = _auth(make_admin(username="printer-tester"))
+    url = "/api/v1/printer/test-label/"
+    assert not api.get("/api/v1/printer/settings/", **admin).data["windows"]
+    assert (
+        api.put("/api/v1/printer/settings/", {"queue": "x"}, format="json", **admin).status_code
+        == 400
+    )
+    send = Mock(side_effect=["Нет ответа", None])
+    monkeypatch.setattr(tspl, "send", send)
+    key = str(uuid4())
+    for _ in range(2):
+        result = api.post(url, {}, format="json", HTTP_IDEMPOTENCY_KEY=key, **admin)
+        assert result.status_code == 200
+        assert result.data["ok"] is False
+    assert send.call_count == 1
+    job = PrintJob.objects.get(template="test", status=PrintJobStatus.FAILED)
+    assert job.copies == 1
+    payload = send.call_args.args[0]
+    assert payload.startswith(b"SIZE 30 mm, 20 mm")
+    assert b"BITMAP 0,0,30,160,0," in payload
+    assert payload.endswith(b"PRINT 1,1\r\n")
+    retry = api.post(f"/api/v1/print-jobs/{job.pk}/retry/", {}, **admin)
+    assert retry.data["status"] == PrintJobStatus.PRINTED
+    assert send.call_args.args[0] == payload

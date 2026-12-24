@@ -381,10 +381,8 @@ export type LabelPrintWrite = components["schemas"]["LabelPrint"];
 export type LabelPrintBatchResult = components["schemas"]["PrintJobBatchResponse"];
 export type ScanResult = components["schemas"]["ScanResult"];
 export type ScanObjectType = components["schemas"]["LabelTemplateEnum"];
-export type PrinterActionResult = components["schemas"]["PrinterCommandResult"] & {
-  /** Путь LABEL_PRINTER_DEVICE, если API отдаёт. */
-  device?: string;
-};
+export type PrinterSettings = components["schemas"]["PrinterSettings"];
+export type PrinterActionResult = components["schemas"]["PrinterCommandResult"];
 
 /* ——— Разборки (слой 11) ——— */
 

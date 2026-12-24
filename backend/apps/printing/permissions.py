@@ -47,10 +47,16 @@ class CanRetryPrintJob(RolePermission):
 
 
 class CanManagePrinter(RolePermission):
-    """Калибровка и self-test — только admin."""
+    """Настройки и команды принтера доступны только администратору."""
 
     message = "Недостаточно прав для управления принтером этикеток."
     permission_codenames = ("accounts.view_user",)
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        return (
+            super().has_permission(request, view)
+            and request.user.groups.filter(name=ROLE_ADMIN).exists()
+        )
 
 
 class CanScanBarcode(RolePermission):

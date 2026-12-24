@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from django.db import transaction
 
 from apps.common.exceptions import BusinessRuleViolation
-from apps.printing.models import LabelTemplate, PrintJob, PrintJobStatus
+from apps.printing.models import TEST_LABEL, LabelTemplate, PrintJob, PrintJobStatus
 from apps.printing.services import barcode as barcode_service
 from apps.printing.services import labels as label_service
 from apps.printing.services import tspl as tspl_service
@@ -69,9 +69,20 @@ def print_label(
 
     image = label_service.render(template=template, obj=obj)
     payload = tspl_service.build(image, copies)
+    ref = barcode_service.object_ref(template=template, object_id=int(obj.pk))
+    return _submit(template, ref, payload, copies, user)
+
+
+@transaction.atomic
+def print_test_label(*, user: User) -> PrintJob:
+    payload = tspl_service.build(label_service.render_test_label(), 1)
+    return _submit(TEST_LABEL, "test:0", payload, 1, user)
+
+
+def _submit(template: str, ref: str, payload: bytes, copies: int, user: User | None) -> PrintJob:
     job = PrintJob.objects.create(
         template=template,
-        object_ref=barcode_service.object_ref(template=template, object_id=int(obj.pk)),
+        object_ref=ref,
         payload_size=len(payload),
         copies=copies,
         status=PrintJobStatus.QUEUED,
@@ -113,9 +124,12 @@ def retry_job(*, job: PrintJob, user: User | None = None) -> PrintJob:
             rule="BR-42",
             status_code=409,
         )
-    template, object_id = barcode_service.parse_object_ref(locked.object_ref)
-    obj = barcode_service.load_by_ref(template=template, object_id=object_id)
-    image = label_service.render(template=locked.template, obj=obj)
+    if locked.template == TEST_LABEL:
+        image = label_service.render_test_label()
+    else:
+        template, object_id = barcode_service.parse_object_ref(locked.object_ref)
+        obj = barcode_service.load_by_ref(template=template, object_id=object_id)
+        image = label_service.render(template=locked.template, obj=obj)
     payload = tspl_service.build(image, locked.copies)
     locked.payload_size = len(payload)
     if user is not None:

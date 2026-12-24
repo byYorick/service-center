@@ -2019,6 +2019,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/printer/settings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_printer_settings_retrieve"];
+        put: operations["v1_printer_settings_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printer/test-label/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_printer_test_label_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/procurement/deficit/": {
         parameters: {
             query?: never;
@@ -6546,7 +6578,7 @@ export interface components {
         PrintJob: {
             readonly id: number;
             /** Шаблон */
-            readonly template: components["schemas"]["LabelTemplateEnum"];
+            readonly template: components["schemas"]["TemplateEnum"];
             /**
              * Объект
              * @description шаблон:id, например lot:12
@@ -6587,6 +6619,21 @@ export interface components {
             ok: boolean;
             device: string;
             detail?: string;
+        };
+        PrinterQueue: {
+            name: string;
+            driver: string;
+            port: string;
+            recommended: boolean;
+        };
+        PrinterSelection: {
+            queue: string;
+        };
+        PrinterSettings: {
+            queue: string;
+            windows: boolean;
+            printers: components["schemas"]["PrinterQueue"][];
+            detail: string;
         };
         ProcurementNeed: {
             id: number;
@@ -7864,6 +7911,16 @@ export interface components {
             works_total: string;
             revenue_share: string;
         };
+        /**
+         * @description * `order` - Заказ-наряд
+         *     * `lot` - Партия
+         *     * `loaner_item` - Подменная единица
+         *     * `warehouse` - Склад
+         *     * `location` - Место хранения
+         *     * `test` - Тестовая этикетка
+         * @enum {string}
+         */
+        TemplateEnum: "order" | "lot" | "loaner_item" | "warehouse" | "location" | "test";
         TemplateItem: {
             code: string;
             label: string;
@@ -12807,6 +12864,69 @@ export interface operations {
         };
     };
     v1_printer_self_test_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterCommandResult"];
+                };
+            };
+        };
+    };
+    v1_printer_settings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterSettings"];
+                };
+            };
+        };
+    };
+    v1_printer_settings_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrinterSelection"];
+                "application/x-www-form-urlencoded": components["schemas"]["PrinterSelection"];
+                "multipart/form-data": components["schemas"]["PrinterSelection"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterSettings"];
+                };
+            };
+        };
+    };
+    v1_printer_test_label_create: {
         parameters: {
             query?: never;
             header?: never;

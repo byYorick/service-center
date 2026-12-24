@@ -101,3 +101,20 @@ class ScanResultSerializer(serializers.Serializer):
     title = serializers.CharField()
     url = serializers.CharField()
     barcode = serializers.CharField()
+
+
+class PrinterQueueSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    driver = serializers.CharField(allow_blank=True)
+    port = serializers.CharField(allow_blank=True)
+    recommended = serializers.BooleanField()
+
+
+class PrinterSelectionSerializer(serializers.Serializer):
+    queue = serializers.CharField(max_length=512, allow_blank=True, trim_whitespace=False)
+
+
+class PrinterSettingsSerializer(PrinterSelectionSerializer):
+    windows = serializers.BooleanField()
+    printers = PrinterQueueSerializer(many=True)
+    detail = serializers.CharField(allow_blank=True)

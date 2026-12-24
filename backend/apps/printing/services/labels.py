@@ -164,6 +164,20 @@ def _draw_centered_barcode(draw: ImageDraw.ImageDraw, code: str, layout: dict[st
     )
 
 
+def render_test_label() -> Image.Image:
+    """Проба позиционирования и штрихкода без обращения к рабочим данным."""
+    image, draw, fonts, layout = _base_canvas()
+    center = layout["width_px"] // 2
+    margin = layout["margin_px"]
+    draw.rectangle(
+        (margin, margin, image.width - margin - 1, image.height - margin - 1), outline=0, width=2
+    )
+    draw.text((center, 30), "ТЕСТ 30 × 20 мм", font=fonts.title, fill=0, anchor="mm")
+    _draw_centered_barcode(draw, "000000", layout)
+    draw.text((center, 129), "000000", font=fonts.body, fill=0, anchor="mm")
+    return image
+
+
 def _render_order(obj: RepairOrder) -> Image.Image:
     image, draw, fonts, layout = _base_canvas()
     margin = layout["margin_px"]

@@ -12,6 +12,9 @@ class LabelTemplate(models.TextChoices):
     LOCATION = "location", "Место хранения"
 
 
+TEST_LABEL = "test"
+
+
 class PrintJobStatus(models.TextChoices):
     QUEUED = "queued", "В очереди"
     PRINTED = "printed", "Напечатано"
@@ -24,7 +27,7 @@ class PrintJob(TimeStampedModel):
     template = models.CharField(
         "Шаблон",
         max_length=32,
-        choices=LabelTemplate.choices,
+        choices=[*LabelTemplate.choices, (TEST_LABEL, "Тестовая этикетка")],
     )
     object_ref = models.CharField(
         "Объект",

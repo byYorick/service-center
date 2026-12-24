@@ -4,7 +4,7 @@ import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { getApiErrorDetail } from "@/api/errors";
 import { usePrintJobs, useRetryPrintJob } from "@/api/hooks/usePrinting";
-import type { LabelTemplate, PrintJob, PrintJobStatus } from "@/api/types";
+import type { PrintJob, PrintJobStatus } from "@/api/types";
 import { DataTable, useDataTableParams } from "@/components/DataTable";
 import {
   LABEL_TEMPLATE_LABELS,
@@ -50,7 +50,7 @@ export function PrintJobsPage() {
       title: "Шаблон",
       dataIndex: "template",
       key: "template",
-      render: (template: LabelTemplate) => LABEL_TEMPLATE_LABELS[template] ?? template,
+      render: (template: PrintJob["template"]) => LABEL_TEMPLATE_LABELS[template] ?? template,
     },
     {
       title: "Объект",

@@ -1,1 +1,0 @@
-import{j as s}from"./react-DNjUVMp1.js";import{R as x,C as o}from"./row-De9b9kYh.js";function i({children:r,summary:t}){return s.jsxs(x,{gutter:[16,16],children:[s.jsx(o,{xs:24,lg:16,children:r}),s.jsx(o,{xs:24,lg:8,children:t})]})}export{i as D};
