@@ -1,4 +1,5 @@
-import { Table } from "antd";
+import { BreakdownChart } from "./BreakdownChart";
+import { Space, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { Link } from "react-router-dom";
@@ -10,12 +11,33 @@ import type {
 } from "@/api/types";
 import { formatMoney } from "@/shared/money";
 import { statusLabel, sharePercent } from "./reportLabels";
-export function OrdersByStatusBody({ data }: { data: OrdersByStatusReport }) {
+export function OrdersByStatusBody({
+  data,
+  from,
+  to,
+}: {
+  data: OrdersByStatusReport;
+  from?: string;
+  to?: string;
+}) {
   const columns: ColumnsType<OrdersByStatusReport["results"][number]> = [
     {
       title: "Статус",
       dataIndex: "status",
-      render: (v: string) => statusLabel(v),
+      render: (v: string) => (
+        <Link
+          to={
+            "/orders?" +
+            new URLSearchParams({
+              status: v,
+              ...(from ? { accepted_from: from + "T00:00:00" } : {}),
+              ...(to ? { accepted_to: to + "T23:59:59.999999" } : {}),
+            })
+          }
+        >
+          {statusLabel(v)}
+        </Link>
+      ),
     },
     { title: "Заказов", dataIndex: "orders_count" },
     {
@@ -35,15 +57,27 @@ export function OrdersByStatusBody({ data }: { data: OrdersByStatusReport }) {
     },
   ];
   return (
-    <Table
-      scroll={{ x: "max-content" }}
-      rowKey="status"
-      size="middle"
-      pagination={false}
-      columns={columns}
-      dataSource={data.results}
-      locale={{ emptyText: "Нет данных" }}
-    />
+    <Space direction="vertical" style={{ width: "100%" }}>
+      {data.results.length > 0 && (
+        <BreakdownChart
+          title="Сумма по статусам"
+          items={data.results.map((row) => ({
+            key: row.status,
+            label: statusLabel(row.status),
+            value: row.amount_total,
+          }))}
+        />
+      )}
+      <Table
+        scroll={{ x: "max-content" }}
+        rowKey="status"
+        size="middle"
+        pagination={false}
+        columns={columns}
+        dataSource={data.results}
+        locale={{ emptyText: "Нет данных" }}
+      />
+    </Space>
   );
 }
 

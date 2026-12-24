@@ -417,3 +417,58 @@ def test_print_requires_auth(api: APIClient) -> None:
         format="json",
     )
     assert response.status_code == 401
+
+
+@pytest.mark.django_db
+def test_br42_lost_response_does_not_duplicate_copies(api, printing_perms, monkeypatch):
+    from apps.printing.services import tspl
+
+    calls = []
+    monkeypatch.setattr(tspl, "send", calls.append)
+    headers = _auth(make_storekeeper()) | {"HTTP_IDEMPOTENCY_KEY": "print-twice"}
+    payload = {"template": "lot", "object_id": _create_lot().pk, "copies": 3}
+    for _ in range(2):
+        result = api.post("/api/v1/labels/print/", payload, format="json", **headers)
+        assert result.status_code == 201
+    assert len(calls) == 1
+    assert calls[0].endswith(b"PRINT 3,1\r\n")
+    assert PrintJob.objects.count() == 1
+
+
+@pytest.mark.parametrize("complete", [True, False])
+def test_windows_raw_handles_partial_write(complete):
+    from unittest.mock import Mock
+
+    from apps.printing.services.windows_raw import write_job
+
+    spooler = Mock()
+
+    def write(handle, data, size, written):
+        assert data == b"x\x00y"
+        written._obj.value = size if complete else 1
+        return True
+
+    spooler.WritePrinter.side_effect = write
+    if complete:
+        write_job(spooler, "Принтер", b"x\x00y")
+        spooler.EndDocPrinter.assert_called_once()
+    else:
+        with pytest.raises(OSError):
+            write_job(spooler, "Принтер", b"x\x00y")
+        spooler.AbortPrinter.assert_called_once()
+    spooler.ClosePrinter.assert_called_once()
+
+
+def test_windows_printer_timeout(settings, monkeypatch):
+    import subprocess
+    from unittest.mock import Mock
+
+    from apps.printing.services import tspl
+
+    settings.LABEL_PRINTER_QUEUE = "Этикетки"
+    monkeypatch.setattr(tspl, "sys", Mock(platform="win32", executable="python.exe"))
+    run = Mock(side_effect=subprocess.TimeoutExpired("printer", 5))
+    monkeypatch.setattr(subprocess, "run", run)
+    assert "проверьте очередь" in tspl.send(b"SELFTEST")
+    assert run.call_args.args[0][-1] == "Этикетки"
+    assert run.call_args.kwargs["input"] == b"SELFTEST"

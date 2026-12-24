@@ -62,7 +62,7 @@ export function CashPage() {
   const isAdmin = role === "admin";
   const canReverse = isAdmin || hasPermission(PERM_VOID_DOCUMENT);
 
-  const { params, apiParams, setPage, setOrdering, setFilter } = useDataTableParams({
+  const { params, apiParams, resetFilters, setPage, setOrdering, setFilter } = useDataTableParams({
     filterKeys: FILTER_KEYS,
   });
   const listQuery = useCashTransactions(apiParams);
@@ -269,6 +269,7 @@ export function CashPage() {
               onChange={(v) => setFilter("direction", v ?? null)}
             />
             <DateRangeFilter filters={params.filters} setFilter={setFilter} />
+            <Button onClick={resetFilters}>Сбросить</Button>
           </Space>
         }
       />

@@ -13,6 +13,7 @@ class LoginSerializer(serializers.Serializer):
     password = serializers.CharField(
         label="Пароль",
         write_only=True,
+        trim_whitespace=False,
         style={"input_type": "password"},
     )
 
@@ -68,11 +69,18 @@ class UserSerializer(serializers.ModelSerializer):
         return user_role(obj)
 
 
+def _validate_password(value: str) -> None:
+    if not value.strip():
+        raise serializers.ValidationError("Пароль не может состоять только из пробелов.")
+
+
 class UserCreateSerializer(serializers.Serializer):
     username = serializers.CharField(max_length=150)
     password = serializers.CharField(
         write_only=True,
+        trim_whitespace=False,
         min_length=8,
+        validators=[_validate_password],
         style={"input_type": "password"},
     )
     full_name = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
@@ -88,7 +96,9 @@ class UserUpdateSerializer(serializers.Serializer):
     is_active = serializers.BooleanField(required=False)
     password = serializers.CharField(
         write_only=True,
+        trim_whitespace=False,
         min_length=8,
+        validators=[_validate_password],
         required=False,
         allow_blank=False,
         style={"input_type": "password"},

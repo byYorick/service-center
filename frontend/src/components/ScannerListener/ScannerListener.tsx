@@ -23,7 +23,8 @@ export function ScannerListener() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) {
+        bufferRef.current = "";
         return;
       }
       if (event.isComposing) {
@@ -62,6 +63,12 @@ export function ScannerListener() {
         ) {
           return;
         }
+        if (
+          Array.from(document.querySelectorAll('[role="dialog"]')).some(
+            (dialog) => dialog.getClientRects().length,
+          )
+        )
+          return;
         event.preventDefault();
         busyRef.current = true;
         void lookupScan(code)
@@ -81,7 +88,8 @@ export function ScannerListener() {
         return;
       }
 
-      if (event.key.length !== 1) {
+      if (!/^[0-9]$/.test(event.key)) {
+        bufferRef.current = "";
         return;
       }
 

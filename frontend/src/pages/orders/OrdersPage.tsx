@@ -26,6 +26,8 @@ const HISTORY_FILTERS = {
   diagnostic_part: "История компонента",
 };
 const FILTER_KEYS = [
+  "accepted_from",
+  "accepted_to",
   "status",
   "status_group",
   "urgency",
@@ -102,12 +104,15 @@ export function OrdersPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const view = searchParams.get("view") === "board" ? "board" : "table";
 
-  const { params, apiParams, setPage, setOrdering, setSearch, setFilter } = useDataTableParams({
-    filterKeys: FILTER_KEYS,
-  });
+  const { params, apiParams, setPage, setOrdering, setSearch, setFilter, resetFilters } =
+    useDataTableParams({
+      filterKeys: FILTER_KEYS,
+    });
 
   const listParams = isTechnician ? { ...apiParams, technician: me?.id } : apiParams;
   const boardParams = {
+    accepted_from: listParams.accepted_from,
+    accepted_to: listParams.accepted_to,
     status: listParams.status,
     urgency: listParams.urgency,
     issued_with_debt: listParams.issued_with_debt,
@@ -167,7 +172,20 @@ export function OrdersPage() {
               </Tag>
             ),
         )}
+        {(["accepted_from", "accepted_to"] as const).map(
+          (field) =>
+            params.filters[field] && (
+              <Tag key={field} closable onClose={() => setFilter(field, null)}>
+                {field === "accepted_from" ? "Принят с" : "По"}{" "}
+                {dayjs(params.filters[field]).format("DD.MM.YYYY")}
+              </Tag>
+            ),
+        )}
+        {(params.search || Object.keys(params.filters).length > 0) && (
+          <Button onClick={resetFilters}>Сбросить</Button>
+        )}
         <Input.Search
+          key={params.search}
           allowClear
           aria-label="Поиск заказов"
           placeholder="Номер, S/N или симптом"

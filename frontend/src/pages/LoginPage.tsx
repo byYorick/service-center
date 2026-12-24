@@ -41,10 +41,11 @@ export function LoginPage() {
         <Form<LoginForm>
           layout="vertical"
           onFinish={async (values) => {
+            if (submitting) return;
             setFormError(null);
             setSubmitting(true);
             try {
-              await login(values.username, values.password);
+              await login(values.username.trim(), values.password);
               navigate(next, { replace: true });
             } catch (error) {
               setFormError(getApiErrorDetail(error, "Не удалось войти"));
@@ -56,7 +57,7 @@ export function LoginPage() {
           <Form.Item
             label="Логин"
             name="username"
-            rules={[{ required: true, message: "Введите логин" }]}
+            rules={[{ required: true, whitespace: true, message: "Введите логин" }]}
           >
             <Input autoComplete="username" autoFocus />
           </Form.Item>

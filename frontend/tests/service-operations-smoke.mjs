@@ -179,6 +179,16 @@ try {
   await button("Показать").click();
   await page.getByText("Конец периода раньше начала").waitFor();
   await button("Сегодня").click();
+  await page.waitForURL(
+    (url) =>
+      url.searchParams.get("date_from") === url.searchParams.get("date_to") &&
+      url.searchParams.has("date_from"),
+  );
+  const today = new URL(page.url()).searchParams.get("date_from");
+  await page.waitForFunction((day) => document.querySelector("#date_from")?.value === day, today);
+  await field("С").fill("2025-01-03");
+  await button("Сегодня").click();
+  await page.waitForFunction((day) => document.querySelector("#date_from")?.value === day, today);
   await page.getByText("Залоги и прочее", { exact: true }).waitFor();
   assert.equal(await field("С").inputValue(), await field("По").inputValue());
   assert.deepEqual(errors, []);

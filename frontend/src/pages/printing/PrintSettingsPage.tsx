@@ -40,13 +40,14 @@ export function PrintSettingsPage() {
         Настройки печати этикеток
       </Typography.Title>
       <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
-        Gprinter GP-1224T, этикетка 30×20 мм. Путь устройства задаётся на сервере
-        (`LABEL_PRINTER_DEVICE`). После смены рулона выполните калибровку зазора.
+        Gprinter GP-1224T, этикетка 30×20 мм. В Windows задайте точное имя очереди в переменной
+        SC_LABEL_PRINTER и перезапустите программу. На сервере Linux используйте
+        LABEL_PRINTER_DEVICE. После смены рулона выполните калибровку зазора.
       </Typography.Paragraph>
 
       <Descriptions bordered size="small" column={1} style={{ maxWidth: 560 }}>
         <Descriptions.Item label="Устройство">
-          {device || "Задаётся на сервере (LABEL_PRINTER_DEVICE)"}
+          {device || "Выполните самопроверку для определения устройства"}
         </Descriptions.Item>
         <Descriptions.Item label="Последний ответ">{lastDetail || "—"}</Descriptions.Item>
       </Descriptions>
@@ -54,6 +55,7 @@ export function PrintSettingsPage() {
       <Space wrap>
         <Button
           icon={<ExperimentOutlined />}
+          disabled={gapDetect.isPending}
           loading={selfTest.isPending}
           onClick={async () => {
             try {
@@ -61,19 +63,20 @@ export function PrintSettingsPage() {
               if (result.device) {
                 setDevice(result.device);
               }
-              setLastDetail(result.detail || (result.ok ? "ok" : "ошибка"));
-              notifyAction(result, "Self-test выполнен", "Self-test не удался");
+              setLastDetail(result.detail || (result.ok ? "Команда отправлена" : "ошибка"));
+              notifyAction(result, "Команда самопроверки отправлена", "Ошибка самопроверки");
             } catch (error) {
               notification.error({
-                message: getApiErrorDetail(error, "Не удалось выполнить self-test"),
+                message: getApiErrorDetail(error, "Не удалось выполнить самопроверку"),
               });
             }
           }}
         >
-          Self-test
+          Самопроверка
         </Button>
         <Button
           icon={<ScanOutlined />}
+          disabled={selfTest.isPending}
           loading={gapDetect.isPending}
           onClick={async () => {
             try {
@@ -81,8 +84,8 @@ export function PrintSettingsPage() {
               if (result.device) {
                 setDevice(result.device);
               }
-              setLastDetail(result.detail || (result.ok ? "ok" : "ошибка"));
-              notifyAction(result, "Калибровка зазора выполнена", "Калибровка зазора не удалась");
+              setLastDetail(result.detail || (result.ok ? "Команда отправлена" : "ошибка"));
+              notifyAction(result, "Команда калибровки отправлена", "Калибровка зазора не удалась");
             } catch (error) {
               notification.error({
                 message: getApiErrorDetail(error, "Не удалось выполнить gap-detect"),

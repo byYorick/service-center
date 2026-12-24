@@ -27,9 +27,10 @@ function statusColor(status: PrintJobStatus): string {
 }
 
 export function PrintJobsPage() {
-  const { params, apiParams, setPage, setOrdering, setFilter, patchParams } = useDataTableParams({
-    filterKeys: FILTER_KEYS,
-  });
+  const { params, apiParams, resetFilters, setPage, setOrdering, setFilter, patchParams } =
+    useDataTableParams({
+      filterKeys: FILTER_KEYS,
+    });
   const listQuery = usePrintJobs({
     ...apiParams,
     ordering: apiParams.ordering ?? "-created_at",
@@ -75,7 +76,7 @@ export function PrintJobsPage() {
       title: "Ошибка",
       dataIndex: "error",
       key: "error",
-      ellipsis: true,
+
       render: (error: string) => error || "—",
     },
     {
@@ -86,12 +87,13 @@ export function PrintJobsPage() {
         row.status === "failed" ? (
           <Button
             type="link"
+            disabled={retryJob.isPending}
             loading={retryJob.isPending && retryJob.variables === row.id}
             onClick={async () => {
               try {
                 const job = await retryJob.mutateAsync(row.id);
                 if (job.status === "printed") {
-                  notification.success({ message: "Повторная печать выполнена" });
+                  notification.success({ message: "Повторное задание отправлено" });
                 } else if (job.status === "failed") {
                   notification.warning({
                     message: "Повтор не удался",
@@ -179,6 +181,7 @@ export function PrintJobsPage() {
                 });
               }}
             />
+            <Button onClick={resetFilters}>Сбросить</Button>
           </Space>
         }
       />

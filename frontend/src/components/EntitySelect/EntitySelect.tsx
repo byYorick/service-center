@@ -1,3 +1,4 @@
+import { getApiErrorDetail } from "@/api/errors";
 import { Select, Spin } from "antd";
 import { useMemo, useState } from "react";
 import {
@@ -56,7 +57,9 @@ export function EntitySelect({
         ? "Номенклатура"
         : entity === "supplier"
           ? "Поставщик"
-          : "Склад";
+          : entity === "order"
+            ? "Заказ-наряд"
+            : "Склад";
 
   return (
     <Select
@@ -71,10 +74,22 @@ export function EntitySelect({
       value={value ?? undefined}
       options={options}
       onSearch={setSearch}
+      onOpenChange={(open) => {
+        if (!open) setSearch("");
+      }}
+      loading={query.isFetching}
       onChange={(next, option) =>
         onChange?.(next ?? null, Array.isArray(option) ? undefined : option)
       }
-      notFoundContent={query.isFetching ? <Spin size="small" /> : "Ничего не найдено"}
+      notFoundContent={
+        query.isFetching ? (
+          <Spin size="small" />
+        ) : query.isError ? (
+          getApiErrorDetail(query.error)
+        ) : (
+          "Ничего не найдено"
+        )
+      }
       style={{ width: "100%" }}
     />
   );

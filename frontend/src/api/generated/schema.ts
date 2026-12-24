@@ -6578,6 +6578,7 @@ export interface components {
         PrintJobStatusEnum: "queued" | "printed" | "failed";
         PrinterCommandResult: {
             ok: boolean;
+            device: string;
             detail?: string;
         };
         ProcurementNeed: {

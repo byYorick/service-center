@@ -37,9 +37,10 @@ export function SalesPage() {
   const canViewUsers = hasPermission(PERM_VIEW_USERS);
   const usersQuery = useUsers({ enabled: canViewUsers });
 
-  const { params, apiParams, setPage, setOrdering, setSearch, setFilter } = useDataTableParams({
-    filterKeys: FILTER_KEYS,
-  });
+  const { params, apiParams, resetFilters, setPage, setOrdering, setSearch, setFilter } =
+    useDataTableParams({
+      filterKeys: FILTER_KEYS,
+    });
   const listQuery = useSales(apiParams);
   const rows = listQuery.data?.results ?? [];
 
@@ -156,6 +157,7 @@ export function SalesPage() {
             <Input.Search
               allowClear
               placeholder="Номер, клиент, телефон"
+              key={params.search}
               defaultValue={params.search}
               onSearch={setSearch}
               style={{ width: 280 }}
@@ -190,6 +192,7 @@ export function SalesPage() {
               onChange={(v) => setFilter("status", v ?? null)}
             />
             <DateRangeFilter filters={params.filters} setFilter={setFilter} />
+            <Button onClick={resetFilters}>Сбросить</Button>
           </Space>
         }
       />

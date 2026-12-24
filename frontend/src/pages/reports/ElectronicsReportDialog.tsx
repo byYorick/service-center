@@ -40,6 +40,7 @@ export function ElectronicsReportDialog({ close }: { close: () => void }) {
           />
           <Button
             loading={xlsx.isPending}
+            disabled={!report.isSuccess || report.isFetching}
             onClick={() => xlsx.mutate({ name: "electronics", params: period })}
           >
             Выгрузить Excel

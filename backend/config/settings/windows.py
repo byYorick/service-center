@@ -19,3 +19,6 @@ if not OCR_TESSERACT_BIN and os.name == "nt":
         if executable.is_absolute() and executable.is_file():
             OCR_TESSERACT_BIN = str(executable)
             break
+
+# Только явное имя очереди, чтобы не отправлять TSPL на обычный принтер по умолчанию.
+LABEL_PRINTER_QUEUE = os.environ.get("SC_LABEL_PRINTER", "").strip()

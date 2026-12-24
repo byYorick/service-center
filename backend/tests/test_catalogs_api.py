@@ -529,3 +529,15 @@ def test_intake_contact_and_serial_matches_with_replay(api, catalog_perms):
     assert updated.status_code == 200, updated.data
     assert updated.data["model"] == "Маркировка"
     assert updated.data["equipment_revision"] == revision.pk
+
+
+@pytest.mark.django_db
+def test_company_invalid_contact_and_period(api, catalog_perms):
+    admin = make_admin()
+    for field, value in (("phone", "нет"), ("default_warranty_days", 99999999)):
+        result = api.patch(
+            "/api/v1/company-settings/", {field: value}, format="json", **_auth(admin)
+        )
+        assert result.status_code == 400
+        assert result.data["code"] == "validation_error"
+        assert field in result.data["fields"]

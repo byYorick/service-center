@@ -6,6 +6,8 @@ import logging
 import math
 import os
 import select
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -76,11 +78,38 @@ def device_available(path: str | None = None) -> bool:
     return Path(device).exists()
 
 
+def printer_name() -> str:
+    queue = getattr(settings, "LABEL_PRINTER_QUEUE", "")
+    return queue or ("Не настроен" if _device_path() in _STUB_DEVICES else _device_path())
+
+
+def _send_windows(queue: str, payload: bytes, timeout: float) -> str | None:
+    # Вызовы диспетчера печати могут блокироваться. Ограничиваем время отдельного процесса.
+    try:
+        subprocess.run(
+            [sys.executable, "-I", str(Path(__file__).with_name("windows_raw.py")), queue],
+            input=payload,
+            timeout=timeout,
+            check=True,
+        )
+    except subprocess.TimeoutExpired:
+        return "Нет ответа от Windows. Перед повтором проверьте очередь принтера."
+    except (OSError, subprocess.CalledProcessError):
+        return f"Не удалось передать задание в очередь Windows «{queue}»."
+    return None
+
+
 def send(payload: bytes) -> str | None:
     """
     Запись в LABEL_PRINTER_DEVICE с таймаутом.
     Возвращает текст ошибки или None при успехе. Наружу не бросает (BR-42).
     """
+    timeout = _timeout_sec()
+    if timeout <= 0 or not math.isfinite(timeout):
+        return "Некорректный таймаут записи на принтер этикеток"
+    queue = getattr(settings, "LABEL_PRINTER_QUEUE", "")
+    if queue and sys.platform == "win32":
+        return _send_windows(queue, payload, timeout)
     device = _device_path()
     if not device_available(device):
         reason = (
@@ -91,9 +120,6 @@ def send(payload: bytes) -> str | None:
         logger.info("label_printer_unavailable device=%s", device)
         return reason
 
-    timeout = _timeout_sec()
-    if timeout <= 0 or not math.isfinite(timeout):
-        return "Некорректный таймаут записи на принтер этикеток"
     deadline = time.monotonic() + timeout
     try:
         fd = os.open(device, os.O_WRONLY | os.O_NONBLOCK)

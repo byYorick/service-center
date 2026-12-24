@@ -13,6 +13,7 @@ import {
 } from "antd";
 import { notification } from "@/shared/feedback";
 import { PlusOutlined } from "@ant-design/icons";
+import { useAuth } from "@/auth/useAuth";
 import { useState } from "react";
 import { getApiErrorDetail, getApiFieldErrors } from "@/api/errors";
 import { useCreateUser, useUpdateUser, useUsers } from "@/api/hooks/useUsers";
@@ -21,17 +22,22 @@ import { asRole } from "@/api/types";
 import { RoleGate } from "@/components/RoleGate";
 import { ROLE_LABELS, ROLE_OPTIONS } from "@/shared/permissions";
 
-type CreateForm = UserCreate;
-type EditForm = UserUpdate & { role: Role; is_active: boolean };
+type CreateForm = UserCreate & { confirmation?: string };
+type EditForm = UserUpdate & { confirmation?: string; role: Role; is_active: boolean };
 
 export function UsersPage() {
-  const usersQuery = useUsers();
+  const { me } = useAuth();
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const usersQuery = useUsers({ page, search });
+
   const createUser = useCreateUser();
   const updateUser = useUpdateUser();
   const [createOpen, setCreateOpen] = useState(false);
   const [editUser, setEditUser] = useState<User | null>(null);
   const [createForm] = Form.useForm<CreateForm>();
   const [editForm] = Form.useForm<EditForm>();
+  const active = Form.useWatch("is_active", editForm);
 
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
@@ -54,11 +60,27 @@ export function UsersPage() {
         />
       )}
 
+      <Input.Search
+        allowClear
+        placeholder="Логин, ФИО или телефон"
+        aria-label="Найти сотрудника"
+        onSearch={(v) => {
+          setSearch(v.trim());
+          setPage(1);
+        }}
+      />
       <Table<User>
         rowKey="id"
         loading={usersQuery.isLoading}
         dataSource={usersQuery.data?.results ?? []}
-        pagination={false}
+        scroll={{ x: "max-content" }}
+        pagination={{
+          current: page,
+          pageSize: 20,
+          total: usersQuery.data?.count,
+          showSizeChanger: false,
+          onChange: setPage,
+        }}
         columns={[
           { title: "Логин", dataIndex: "username" },
           { title: "ФИО", dataIndex: "full_name" },
@@ -120,7 +142,10 @@ export function UsersPage() {
           initialValues={{ role: "receptionist", is_active: true }}
           onFinish={async (values) => {
             try {
-              await createUser.mutateAsync(values);
+              if (createUser.isPending) return;
+              const payload = { ...values };
+              delete payload.confirmation;
+              await createUser.mutateAsync(payload);
               notification.success({ message: "Сотрудник создан" });
               setCreateOpen(false);
               createForm.resetFields();
@@ -142,26 +167,46 @@ export function UsersPage() {
         >
           <Form.Item
             name="username"
+            normalize={(value: string) => value.trim()}
             label="Логин"
             rules={[{ required: true, message: "Укажите логин" }]}
           >
-            <Input autoComplete="off" />
+            <Input maxLength={150} autoComplete="off" />
           </Form.Item>
           <Form.Item
             name="password"
             label="Пароль"
             rules={[
               { required: true, message: "Укажите пароль" },
-              { min: 8, message: "Не менее 8 символов" },
+              {
+                min: 8,
+                whitespace: true,
+                message: "Не менее 8 символов, включая хотя бы один непробельный",
+              },
+            ]}
+          >
+            <Input.Password autoComplete="new-password" />
+          </Form.Item>
+          <Form.Item
+            label="Повторите пароль"
+            dependencies={["password"]}
+            name="confirmation"
+            rules={[
+              ({ getFieldValue }) => ({
+                validator: (_, value) =>
+                  value === getFieldValue("password") || (!value && !getFieldValue("password"))
+                    ? Promise.resolve()
+                    : Promise.reject(new Error("Пароли не совпадают")),
+              }),
             ]}
           >
             <Input.Password autoComplete="new-password" />
           </Form.Item>
           <Form.Item name="full_name" label="ФИО">
-            <Input />
+            <Input maxLength={255} />
           </Form.Item>
           <Form.Item name="phone" label="Телефон">
-            <Input />
+            <Input maxLength={32} type="tel" />
           </Form.Item>
           <Form.Item name="role" label="Роль" rules={[{ required: true }]}>
             <Select options={[...ROLE_OPTIONS]} />
@@ -189,15 +234,23 @@ export function UsersPage() {
           form={editForm}
           layout="vertical"
           onFinish={async (values) => {
-            if (!editUser) {
+            if (!editUser || updateUser.isPending) {
               return;
             }
             try {
               const payload = { ...values };
+              delete payload.confirmation;
               if (!payload.password) {
                 delete payload.password;
               }
               await updateUser.mutateAsync({ id: editUser.id, ...payload });
+              if (
+                editUser.id === me?.id &&
+                (payload.password || !payload.is_active || payload.role !== "admin")
+              ) {
+                window.location.replace("/");
+                return;
+              }
               notification.success({ message: "Сотрудник обновлён" });
               setEditUser(null);
               editForm.resetFields();
@@ -218,10 +271,10 @@ export function UsersPage() {
           }}
         >
           <Form.Item name="full_name" label="ФИО">
-            <Input />
+            <Input maxLength={255} />
           </Form.Item>
           <Form.Item name="phone" label="Телефон">
-            <Input />
+            <Input maxLength={32} type="tel" />
           </Form.Item>
           <Form.Item name="role" label="Роль" rules={[{ required: true }]}>
             <Select options={[...ROLE_OPTIONS]} />
@@ -229,16 +282,44 @@ export function UsersPage() {
           <Form.Item
             name="password"
             label="Новый пароль"
-            rules={[{ min: 8, message: "Не менее 8 символов" }]}
+            rules={[
+              {
+                min: 8,
+                whitespace: true,
+                message: "Не менее 8 символов, включая хотя бы один непробельный",
+              },
+            ]}
           >
             <Input.Password
               placeholder="Оставьте пустым, чтобы не менять"
               autoComplete="new-password"
             />
           </Form.Item>
+          <Form.Item
+            label="Повторите пароль"
+            dependencies={["password"]}
+            name="confirmation"
+            rules={[
+              ({ getFieldValue }) => ({
+                validator: (_, value) =>
+                  value === getFieldValue("password") || (!value && !getFieldValue("password"))
+                    ? Promise.resolve()
+                    : Promise.reject(new Error("Пароли не совпадают")),
+              }),
+            ]}
+          >
+            <Input.Password autoComplete="new-password" />
+          </Form.Item>
           <Form.Item name="is_active" label="Активен" valuePropName="checked">
             <Switch />
           </Form.Item>
+          {active === false && editUser?.is_active && (
+            <Alert
+              type="warning"
+              showIcon
+              message="После сохранения сотрудник потеряет доступ. Его документы останутся в истории."
+            />
+          )}
         </Form>
       </Modal>
     </Space>

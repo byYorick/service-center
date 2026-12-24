@@ -91,6 +91,7 @@ class PrintJobBatchResponseSerializer(serializers.Serializer):
 
 class PrinterCommandResultSerializer(serializers.Serializer):
     ok = serializers.BooleanField()
+    device = serializers.CharField()
     detail = serializers.CharField(required=False)
 
 

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useReplayablePost } from "./useReplayablePost";
 import { apiClient } from "../client";
 import { keys } from "../keys";
 import { toSearchParams, type ListQueryParams } from "../listParams";
@@ -23,10 +24,11 @@ export function usePrintJobs(params?: ListQueryParams) {
 }
 
 export function usePrintLabel() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: LabelPrintWrite) => {
-      const { data } = await apiClient.post<PrintJob>("/labels/print/", payload);
+      const { data } = await post<PrintJob>("/labels/print/", payload);
       return data;
     },
     onSuccess: async () => {
@@ -56,10 +58,11 @@ export function useLabelPreview(
 }
 
 export function useRetryPrintJob() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      const { data } = await apiClient.post<PrintJob>(`/print-jobs/${id}/retry/`, {});
+      const { data } = await post<PrintJob>(`/print-jobs/${id}/retry/`, {});
       return data;
     },
     onSuccess: async () => {

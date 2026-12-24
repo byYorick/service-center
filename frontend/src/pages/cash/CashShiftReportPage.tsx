@@ -12,6 +12,7 @@ import {
   Typography,
 } from "antd";
 import dayjs from "dayjs";
+import { useState } from "react";
 
 import { Link, useSearchParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
@@ -32,6 +33,7 @@ function todayIso(): string {
  * Все суммы только с сервера — без пересчёта.
  */
 export function CashShiftReportPage() {
+  const [resetCount, setResetCount] = useState(0);
   const [params, setParams] = useSearchParams();
   const hasPeriod = params.has("date_from") || params.has("date_to");
   const period = {
@@ -56,7 +58,7 @@ export function CashShiftReportPage() {
       </Space>
 
       <Form<PeriodForm>
-        key={params.toString()}
+        key={params.toString() + ":" + resetCount}
         layout="inline"
         initialValues={period}
         onFinish={(values) => {
@@ -93,7 +95,12 @@ export function CashShiftReportPage() {
         <Form.Item>
           <Button
             onClick={() => {
-              setParams({ date_from: todayIso(), date_to: todayIso() });
+              const today = todayIso();
+              if (period.date_from === today && period.date_to === today) {
+                setResetCount((value) => value + 1);
+                void reportQuery.refetch();
+              }
+              setParams({ date_from: today, date_to: today });
             }}
           >
             Сегодня

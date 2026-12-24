@@ -23,6 +23,7 @@ from rest_framework.views import APIView
 from apps.clients.models import Warehouse
 from apps.common.exceptions import BusinessRuleViolation
 from apps.common.filters import CreatedAtRangeFilter
+from apps.common.idempotency import replayable
 from apps.loaners.models import LoanerItem
 from apps.orders import selectors as order_selectors
 from apps.orders.models import RepairOrder
@@ -117,8 +118,11 @@ def scan_title_and_url(*, obj: Any, object_type: str) -> tuple[str, str]:
 
 def _printer_result(error: str | None) -> Response:
     if error:
-        return Response({"ok": False, "detail": error}, status=status.HTTP_200_OK)
-    return Response({"ok": True}, status=status.HTTP_200_OK)
+        return Response(
+            {"ok": False, "detail": error, "device": tspl_service.printer_name()},
+            status=status.HTTP_200_OK,
+        )
+    return Response({"ok": True, "device": tspl_service.printer_name()}, status=status.HTTP_200_OK)
 
 
 @extend_schema(
@@ -129,15 +133,20 @@ def _printer_result(error: str | None) -> Response:
 class LabelPrintView(APIView):
     permission_classes: list[type[BasePermission]] = [CanPrintLabels]
 
-    def post(self, request: Request) -> Response:
-        serializer = LabelPrintSerializer(data=request.data)
+    def prepare_label(self):
+        serializer = LabelPrintSerializer(data=self.request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         obj = load_label_object(
             template=data["template"],
             object_id=data["object_id"],
-            user=request.user,
+            user=self.request.user,
         )
+        return data, obj
+
+    @replayable(access="prepare_label")
+    def post(self, request: Request) -> Response:
+        data, obj = self.prepare_label()
         job = jobs_service.print_label(
             template=data["template"],
             obj=obj,
@@ -155,17 +164,22 @@ class LabelPrintView(APIView):
 class LabelPrintBatchView(APIView):
     permission_classes: list[type[BasePermission]] = [CanPrintLabels]
 
-    def post(self, request: Request) -> Response:
-        serializer = LabelPrintBatchSerializer(data=request.data)
+    def prepare_batch(self):
+        serializer = LabelPrintBatchSerializer(data=self.request.data)
         serializer.is_valid(raise_exception=True)
         items: list[tuple[str, Any, int]] = []
         for item in serializer.validated_data["items"]:
             obj = load_label_object(
                 template=item["template"],
                 object_id=item["object_id"],
-                user=request.user,
+                user=self.request.user,
             )
             items.append((item["template"], obj, item["copies"]))
+        return items
+
+    @replayable(access="prepare_batch")
+    def post(self, request: Request) -> Response:
+        items = self.prepare_batch()
         jobs = jobs_service.print_batch(items=items, user=request.user)
         return Response(
             {"count": len(jobs), "results": PrintJobSerializer(jobs, many=True).data},
@@ -228,16 +242,21 @@ class PrintJobViewSet(viewsets.ReadOnlyModelViewSet):
             return qs
         return qs.filter(user=user)
 
+    def prepare_retry(self) -> PrintJob:
+        job = self.get_object()
+        template, object_id = barcode_service.parse_object_ref(job.object_ref)
+        load_label_object(template=template, object_id=object_id, user=self.request.user)
+        return job
+
     @extend_schema(
         request=None,
         responses={200: PrintJobSerializer},
         tags=["printing"],
     )
     @action(detail=True, methods=["post"], url_path="retry")
+    @replayable(access="prepare_retry")
     def retry(self, request: Request, pk: str | None = None) -> Response:
-        job = self.get_object()
-        template, object_id = barcode_service.parse_object_ref(job.object_ref)
-        load_label_object(template=template, object_id=object_id, user=request.user)
+        job = self.prepare_retry()
         retried = jobs_service.retry_job(job=job, user=request.user)
         return Response(PrintJobSerializer(retried).data)
 

@@ -3,12 +3,17 @@ import { apiClient } from "../client";
 import { keys } from "../keys";
 import type { PaginatedUserList, User, UserCreate, UserUpdate } from "../types";
 
-export function useUsers(options?: { enabled?: boolean }) {
+export function useUsers(options?: { enabled?: boolean; page?: number; search?: string }) {
+  const params = {
+    page: options?.page,
+    search: options?.search || undefined,
+    page_size: options?.page ? 20 : 100,
+  };
   return useQuery({
-    queryKey: keys.users.list(),
+    queryKey: keys.users.list(params),
     enabled: options?.enabled ?? true,
     queryFn: async (): Promise<PaginatedUserList> => {
-      const { data } = await apiClient.get<PaginatedUserList>("/users/");
+      const { data } = await apiClient.get<PaginatedUserList>("/users/", { params });
       return data;
     },
   });
