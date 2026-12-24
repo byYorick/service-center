@@ -251,8 +251,10 @@ def test_zero_estimate_write_off_without_cost_in_lot() -> None:
     assert scrap.lot is not None
     assert scrap.lot.unit_cost == Decimal("0.00")
     assert stock_selectors.lot_balance(scrap.lot, warehouse=main, owner=None) == Decimal("0")
+    receipt = StockMovement.objects.get(lot=scrap.lot, kind=MovementKind.TEARDOWN_IN)
     assert StockMovement.objects.filter(
         lot=scrap.lot,
+        location=receipt.location,
         kind=MovementKind.WRITE_OFF,
         document_ref=f"teardown:{teardown.pk}",
     ).exists()

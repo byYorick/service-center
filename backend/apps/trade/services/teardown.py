@@ -369,7 +369,7 @@ def _create_result_lot(
         source_ref=ref,
         note=f"Разборка #{teardown.pk}",
     )
-    stock_service.receive(
+    receipt = stock_service.receive(
         lot=lot,
         warehouse=warehouse,
         quantity=item.quantity,
@@ -384,6 +384,7 @@ def _create_result_lot(
             lot=lot,
             warehouse=warehouse,
             quantity=item.quantity,
+            location=receipt.location,
             reason=f"Неликвид разборки #{teardown.pk}",
             document_ref=ref,
             user=user,
