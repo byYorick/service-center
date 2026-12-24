@@ -56,3 +56,38 @@ def test_windows_ui_routes_keep_private_files_and_api_separate(client, settings,
     assert b"".join(asset.streaming_content) == b"// ok"
     for path in ("/media/private/test", "/media/file", "/api/unknown", "/assets/missing.js"):
         assert client.get(path).status_code == 404
+
+
+@pytest.mark.parametrize("running", [False, True])
+def test_stop_handles_ctrl_c_race(tmp_path, installer, monkeypatch, running):
+    pid = tmp_path / "postmaster.pid"
+    if running:
+        pid.touch()
+    calls = []
+
+    def interrupted(*args, **kwargs):
+        calls.append(args[-1])
+        if args[-1] == "stop":
+            pid.unlink()
+            raise installer.subprocess.CalledProcessError(1, args)
+        raise installer.subprocess.CalledProcessError(3, args)
+
+    monkeypatch.setattr(installer, "pg_command", interrupted)
+    installer.stop_postgres(tmp_path, tmp_path)
+    assert calls == (["stop", "status"] if running else ["status"])
+
+
+@pytest.mark.parametrize("status", [0, 1, 4])
+def test_stop_reports_uncertain_or_failed_shutdown(tmp_path, installer, monkeypatch, status):
+    def failed(*args, **kwargs):
+        if status:
+            raise installer.subprocess.CalledProcessError(status, args)
+
+    monkeypatch.setattr(installer, "pg_command", failed)
+    with pytest.raises(SystemExit, match="postgres.log"):
+        installer.stop_postgres(tmp_path, tmp_path)
+    if status:
+        (tmp_path / "postmaster.pid").touch()
+        with pytest.raises(SystemExit, match="postgres.log"):
+            installer.stop_postgres(tmp_path, tmp_path)
+        assert (tmp_path / "postmaster.pid").exists()

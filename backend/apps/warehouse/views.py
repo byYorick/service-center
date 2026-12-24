@@ -981,6 +981,7 @@ class InventoryViewSet(viewsets.ReadOnlyModelViewSet):
     )
     @extend_schema(
         methods=["PUT", "PATCH"],
+        parameters=[OpenApiParameter("revision", str, required=False)],
         request=InventoryLineWriteSerializer(many=True),
         responses={200: InventoryItemSerializer(many=True)},
         tags=["inventories"],
@@ -1008,16 +1009,20 @@ class InventoryViewSet(viewsets.ReadOnlyModelViewSet):
         write_ser.is_valid(raise_exception=True)
 
         with transaction.atomic():
-            updated = self._set_lines(inventory, write_ser.validated_data)
+            locked = inventory_service.lock_draft(inventory, self._revision(request))
+            updated = self._set_lines(locked, write_ser.validated_data)
+            items = locked.items.select_related(
+                "lot__part", "owner", "location", "inventory"
+            ).filter(pk__in=updated)
+            return Response(InventoryItemSerializer(items, many=True).data)
 
-        items = inventory.items.select_related("lot__part", "owner", "location").filter(
-            pk__in=updated
-        )
-        return Response(InventoryItemSerializer(items, many=True).data)
+    @staticmethod
+    def _revision(request):
+        value = request.query_params.get("revision")
+        return drf_serializers.DateTimeField().run_validation(value) if value is not None else None
 
     @staticmethod
     def _set_lines(inventory, data):
-        Inventory.objects.select_for_update().get(pk=inventory.pk)
         stock_service.lock_lots(line["lot"] for line in data)
         updated = []
         for line in data:
@@ -1040,13 +1045,16 @@ class InventoryViewSet(viewsets.ReadOnlyModelViewSet):
     @extend_schema(
         request=None,
         responses={200: InventoryApplyResponseSerializer},
+        parameters=[OpenApiParameter("revision", str, required=False)],
         tags=["inventories"],
     )
     @action(detail=True, methods=["post"], url_path="apply")
     @replayable(access="get_object")
     def apply(self, request: Request, pk: str | None = None) -> Response:
         inventory = self.get_object()
-        posted = inventory_service.apply(inventory=inventory, user=request.user)
+        posted = inventory_service.apply(
+            inventory=inventory, user=request.user, revision=self._revision(request)
+        )
         movements = list(selectors.movement_history().filter(document_ref=f"inventory:{posted.pk}"))
         posted = (
             Inventory.objects.select_related("warehouse", "created_by")

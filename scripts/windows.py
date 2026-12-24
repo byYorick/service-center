@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -84,6 +85,9 @@ def backup(data):
 
 def pg_command(bin_dir, command, *args, **kwargs):
     exe = bin_dir / (command + (".exe" if os.name == "nt" else ""))
+    # Ctrl+C в консоли приложения не должен одновременно останавливать базу.
+    if command == "pg_ctl" and os.name == "nt":
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
     return subprocess.run([exe, *args], check=True, **kwargs)
 
 
@@ -139,6 +143,29 @@ def provision(cluster, port, keys, install):
                 )
 
 
+def stop_postgres(bin_dir, cluster):
+    pid_file = cluster / "postmaster.pid"
+    if pid_file.exists():
+        try:
+            pg_command(
+                bin_dir, "pg_ctl", "-D", cluster, "-m", "fast", "-w", "stop", capture_output=True
+            )
+            return
+        except subprocess.CalledProcessError as error:
+            # Сервер мог завершиться между проверкой и запуском pg_ctl.
+            if pid_file.exists():
+                raise SystemExit(
+                    f"Ошибка остановки PostgreSQL (код {error.returncode}). "
+                    "Проверьте postgres.log перед обновлением."
+                ) from None
+    try:
+        pg_command(bin_dir, "pg_ctl", "-D", cluster, "status", capture_output=True)
+    except subprocess.CalledProcessError as error:
+        if error.returncode == 3 and not pid_file.exists():
+            return
+    raise SystemExit("Не удалось подтвердить остановку PostgreSQL. Проверьте postgres.log.")
+
+
 @contextmanager
 def database(bin_dir, data, port, keys, install):
     cluster = data / "pgdata"
@@ -156,7 +183,7 @@ def database(bin_dir, data, port, keys, install):
         )
         if status.returncode == 0:
             provision(cluster, port, keys, False)
-            pg_command(bin_dir, "pg_ctl", "-D", cluster, "-m", "fast", "-w", "stop")
+            stop_postgres(bin_dir, cluster)
         elif status.returncode != 3:
             raise SystemExit("Не удалось определить состояние базы.")
     if install and (data / "media").is_dir():
@@ -179,7 +206,12 @@ def database(bin_dir, data, port, keys, install):
         provision(cluster, port, keys, install)
         yield
     finally:
-        pg_command(bin_dir, "pg_ctl", "-D", cluster, "-m", "fast", "-w", "stop")
+        previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        try:
+            stop_postgres(bin_dir, cluster)
+            sys.stdout.write("PostgreSQL остановлен.\n")
+        finally:
+            signal.signal(signal.SIGINT, previous)
 
 
 def setup_app(data, keys, pg_port, install):
@@ -241,6 +273,8 @@ def serve(port):
                 webbrowser.open(url)
             while worker.is_alive():
                 worker.join(timeout=0.5)
+        except KeyboardInterrupt:
+            sys.stdout.write("Завершение работы сервера…\n")
         finally:
             server.shutdown()
 

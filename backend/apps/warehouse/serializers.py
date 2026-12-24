@@ -506,6 +506,7 @@ class StockOpeningResultSerializer(serializers.Serializer):
 
 
 class InventoryItemSerializer(serializers.ModelSerializer):
+    revision = serializers.DateTimeField(source="inventory.updated_at", read_only=True)
     location_code = serializers.CharField(source="location.code", read_only=True)
     lot_barcode = serializers.CharField(source="lot.barcode", read_only=True)
     part_article = serializers.CharField(source="lot.part.article", read_only=True)
@@ -532,6 +533,7 @@ class InventoryItemSerializer(serializers.ModelSerializer):
             "id",
             "lot",
             "lot_barcode",
+            "revision",
             "part_article",
             "owner",
             "location",
@@ -560,6 +562,7 @@ class InventorySerializer(serializers.ModelSerializer):
             "posted_at",
             "created_at",
             "items",
+            "updated_at",
         )
         read_only_fields = fields
 

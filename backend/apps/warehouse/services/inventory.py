@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -70,6 +70,19 @@ def create_draft(
     )
 
 
+def lock_draft(inventory: Inventory, revision: datetime | None) -> Inventory:
+    current = Inventory.objects.select_for_update().get(pk=inventory.pk)
+    _ensure_draft(current)
+    if revision is not None and revision != current.updated_at:
+        raise BusinessRuleViolation(
+            "Опись изменена в другом окне. Сверьте записи и обновите документ.",
+            code="inventory_revision",
+            rule="AR-08",
+            status_code=409,
+        )
+    return current
+
+
 @transaction.atomic
 def set_item(
     *,
@@ -105,14 +118,14 @@ def set_item(
         defaults=counted if recount else {"actual_quantity": actual},
         create_defaults=counted,
     )
+    inventory.save(update_fields=["updated_at"])
     return item
 
 
 @transaction.atomic
-def apply(*, inventory: Inventory, user: User) -> Inventory:
+def apply(*, inventory: Inventory, user: User, revision: datetime | None = None) -> Inventory:
     """Проводит черновик: расхождения → движения inventory_adjust (AR-07)."""
-    inventory = Inventory.objects.select_for_update().get(pk=inventory.pk)
-    _ensure_draft(inventory)
+    inventory = lock_draft(inventory, revision)
 
     items = list(inventory.items.select_related("lot", "owner", "location"))
     if not items:
