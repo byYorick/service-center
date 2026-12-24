@@ -332,13 +332,18 @@ def test_work_types_and_suppliers(api: APIClient, catalog_perms) -> None:
     receptionist = make_receptionist(username="rec-wt", password="secret123")
     storekeeper = make_storekeeper(username="store-sup", password="secret123")
 
-    wt = api.post(
-        "/api/v1/work-types/",
-        {"name": "Диагностика", "price": "800.00", "default_duration": 30},
-        format="json",
-        **_auth(receptionist),
-    )
+    def create_work():
+        return api.post(
+            "/api/v1/work-types/",
+            {"name": "Диагностика", "price": "800.00", "default_duration": 30},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="create-work",
+            **_auth(receptionist),
+        )
+
+    wt = create_work()
     assert wt.status_code == 201
+    assert create_work().data["id"] == wt.data["id"]
     assert wt.data["price"] == "800.00"
 
     sup = api.post(

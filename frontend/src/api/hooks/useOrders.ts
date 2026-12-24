@@ -134,19 +134,20 @@ export function useUpdateOrder() {
       return data;
     },
     onSuccess: async (_data, variables) => {
-      await invalidateOrder(queryClient, variables.id);
+      await Promise.all([
+        invalidateOrder(queryClient, variables.id),
+        queryClient.invalidateQueries({ queryKey: keys.diagnostics.order(variables.id) }),
+      ]);
     },
   });
 }
 
 export function useTransitionOrder() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...payload }: OrderTransitionWrite & { id: number }) => {
-      const { data } = await apiClient.post<OrderTransitionResult>(
-        `/orders/${id}/transition/`,
-        payload,
-      );
+      const { data } = await post<OrderTransitionResult>(`/orders/${id}/transition/`, payload);
       return data;
     },
     onSuccess: async (_data, variables) => {
@@ -156,13 +157,11 @@ export function useTransitionOrder() {
 }
 
 export function useOpenWarrantyReturn() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...payload }: OpenWarrantyReturnWrite & { id: number }) => {
-      const { data } = await apiClient.post<RepairOrder>(
-        `/orders/${id}/open-warranty-return/`,
-        payload,
-      );
+      const { data } = await post<RepairOrder>(`/orders/${id}/open-warranty-return/`, payload);
       return data;
     },
     onSuccess: async (data, variables) => {
@@ -188,10 +187,11 @@ export function useAssignTechnician() {
 }
 
 export function useAddOrderWorks(orderId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (items: OrderWorkWrite[]) => {
-      const { data } = await apiClient.post<OrderWorksBulkResult>(`/orders/${orderId}/works/`, {
+      const { data } = await post<OrderWorksBulkResult>(`/orders/${orderId}/works/`, {
         items,
       });
       return data;
@@ -215,10 +215,11 @@ export function useRemoveOrderWork(orderId: number) {
 }
 
 export function useAddOrderParts(orderId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (items: OrderPartWrite[]) => {
-      const { data } = await apiClient.post<OrderPartsBulkResult>(`/orders/${orderId}/parts/`, {
+      const { data } = await post<OrderPartsBulkResult>(`/orders/${orderId}/parts/`, {
         items,
       });
       return data;

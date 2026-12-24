@@ -76,7 +76,16 @@ function ApprovalEditor({
         }}
       >
         {action.decision === "requested" && (
-          <Form.Item name="amount" label="Сумма сметы, ₽">
+          <Form.Item
+            name="amount"
+            label="Сумма сметы, ₽"
+            rules={[
+              {
+                pattern: /^\d{1,10}([.,]\d{1,2})?$/,
+                message: "Укажите сумму с точностью до копеек",
+              },
+            ]}
+          >
             <Input inputMode="decimal" />
           </Form.Item>
         )}
@@ -105,7 +114,7 @@ export function ApprovalPanel({
   const [action, setAction] = useState<ApprovalAction>();
   const approvals = useTechnicalList(order, "approvals", page);
   const latest = useTechnicalList(order, "approvals", 1).data?.results[0];
-  const changed = !!latest && latest.amount !== estimate;
+  const changed = !!latest && (latest.outdated || latest.amount !== estimate);
   const pending = !changed && latest?.decision === "requested";
   function open(decision: ApprovalWrite["decision"]) {
     setAction({ decision, quote: decision === "requested" ? undefined : latest });
@@ -116,7 +125,7 @@ export function ApprovalPanel({
         <Alert
           type="warning"
           showIcon
-          message="Сумма изменилась. Отправьте актуальную смету на согласование."
+          message="Смета менялась. Отправьте актуальную смету на согласование."
         />
       )}
       {editable && (

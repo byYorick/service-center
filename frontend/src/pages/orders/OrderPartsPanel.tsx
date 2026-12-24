@@ -188,6 +188,7 @@ export function OrderPartsPanel({ order }: { order: RepairOrder }) {
         title="Списать запчасти"
         open={partOpen}
         onCancel={() => {
+          if (addParts.isPending) return;
           setPartOpen(false);
           partForm.resetFields();
         }}

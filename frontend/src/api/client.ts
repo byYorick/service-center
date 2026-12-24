@@ -8,7 +8,7 @@ type RetriableConfig = InternalAxiosRequestConfig & {
 
 const replayablePosts = [
   /^\/clients\/(?:\d+\/(?:devices|warehouses)\/)?$/,
-  /^\/(?:inventories|storage-locations)\/$/,
+  /^\/(?:inventories|storage-locations|work-types)\/$/,
   /^\/purchases\/$/,
   /^\/orders\/\d+\/repair-kits\/$/,
   /^\/repair-kits\/$/,
@@ -19,7 +19,7 @@ const replayablePosts = [
   /^\/orders\/\d+\/part-requirements\/(?:\d+\/(?:cancel|reserve|reserve-and-use|reservations\/\d+\/(?:issue|use|release|return|scrap|quarantine))\/)?$/,
   /^\/(?:supplier-offers|purchase-requests)\/$/,
   /^\/purchase-requests\/\d+\/(?:confirm|cancel|receipts)\/$/,
-  /^\/orders\/\d+\/(?:approvals|diagnostics(?:\/addendum|\/\d+\/versions)?)\/$/,
+  /^\/orders\/\d+\/(?:approvals|diagnostics(?:\/templates|\/addendum|\/\d+\/versions)?)\/$/,
   /^\/orders\/\d+\/(?:quality|repair-case)\/$/,
   /^\/quality\/templates\/$/,
   /^\/sales\/(?:\d+\/(?:items|returns)\/)?$/,

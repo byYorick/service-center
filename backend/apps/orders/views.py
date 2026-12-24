@@ -131,6 +131,7 @@ class WorkTypeViewSet(viewsets.ModelViewSet):
         qs = super().filter_queryset(queryset)
         return apply_catalog_active_filter(qs, self.request)
 
+    @replayable()
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = WorkTypeWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

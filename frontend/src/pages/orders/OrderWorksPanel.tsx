@@ -141,6 +141,7 @@ export function OrderWorksPanel({ order }: { order: RepairOrder }) {
         title="Добавить работы"
         open={workOpen}
         onCancel={() => {
+          if (addWorks.isPending) return;
           setWorkOpen(false);
           workForm.resetFields();
         }}
@@ -206,8 +207,7 @@ export function OrderWorksPanel({ order }: { order: RepairOrder }) {
                         }))}
                         onChange={(value) => {
                           const wt = workTypesQuery.data?.results.find((item) => item.id === value);
-                          const items = workForm.getFieldValue("items") as WorkRowValues[];
-                          if (wt && items[field.name] && !items[field.name]?.price) {
+                          if (wt) {
                             workForm.setFieldValue(["items", field.name, "price"], wt.price);
                           }
                         }}
@@ -223,6 +223,7 @@ export function OrderWorksPanel({ order }: { order: RepairOrder }) {
                     </Form.Item>
                     <Form.Item
                       label="Цена, ₽"
+                      tooltip="При смене вида работ подставляется его цена из прайса"
                       name={[field.name, "price"]}
                       style={{ marginBottom: 0 }}
                     >

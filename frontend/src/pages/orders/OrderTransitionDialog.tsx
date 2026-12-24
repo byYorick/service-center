@@ -40,11 +40,13 @@ export function OrderTransitionDialog({
   const openDocument = useOpenDocument();
   const [transitionComment, setTransitionComment] = useState("");
   const [issuedWithDebt, setIssuedWithDebt] = useState(false);
+  const reasonRequired = transitionTarget === "declined" || transitionTarget === "irreparable";
   return (
     <Modal
       title={transitionTarget === "issued" ? "Выдать оборудование?" : "Изменить статус заказа?"}
       open={Boolean(transitionTarget)}
       onCancel={() => {
+        if (saving.current) return;
         setTransitionTarget(null);
         setIssuedWithDebt(false);
       }}
@@ -62,6 +64,7 @@ export function OrderTransitionDialog({
       cancelText="Отмена"
       okButtonProps={{
         disabled:
+          (reasonRequired && !transitionComment.trim()) ||
           (transitionTarget === "issued" && hasPendingLoaner) ||
           (transitionTarget === "issued" &&
             isPositiveMoney(order.debt) &&
@@ -235,14 +238,20 @@ export function OrderTransitionDialog({
           <strong>{ORDER_STATUS_LABELS[transitionTarget]}</strong>
         </Typography.Paragraph>
       )}
+      {reasonRequired && (
+        <Typography.Text strong>Укажите причину для истории заказа</Typography.Text>
+      )}
       <Input.TextArea
+        aria-required={reasonRequired || issuedWithDebt}
         rows={2}
         aria-label="Комментарий к переходу"
         style={{ marginTop: 12 }}
         placeholder={
           transitionTarget === "issued" && issuedWithDebt
             ? "Комментарий обязателен при выдаче с долгом"
-            : "Комментарий (необязательно)"
+            : reasonRequired
+              ? "Причина обязательна"
+              : "Комментарий (необязательно)"
         }
         value={transitionComment}
         onChange={(e) => setTransitionComment(e.target.value)}

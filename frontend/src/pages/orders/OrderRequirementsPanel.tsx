@@ -51,12 +51,16 @@ function positive(quantity: string) {
   return new Decimal(quantity).greaterThan(0);
 }
 
+function decimalInput(value: string) {
+  return value.trim().replace(",", ".");
+}
+
 function quantityRule(max?: string) {
   return {
     async validator(_: unknown, value: string | undefined) {
       if (!value) return;
       if (!/^\d+(?:\.\d{1,3})?$/.test(value) || !positive(value)) {
-        throw new Error("Введите положительное количество, до трёх знаков после точки");
+        throw new Error("Введите положительное количество, до трёх знаков после запятой");
       }
       if (max && new Decimal(value).greaterThan(max)) {
         throw new Error(`Укажите не больше ${formatQuantity(max)}`);
@@ -95,6 +99,7 @@ function ReservationActionForm({
       <Form form={form} layout="vertical" initialValues={{ quantity: max }} onFinish={onSave}>
         <Form.Item
           name="quantity"
+          normalize={decimalInput}
           label="Количество"
           extra={`Доступно для операции ${formatQuantity(max)}`}
           rules={[{ required: true }, quantityRule(max)]}
@@ -102,7 +107,7 @@ function ReservationActionForm({
           <Input inputMode="decimal" />
         </Form.Item>
         {operation === "use" && (
-          <Form.Item name="price" label="Цена за единицу">
+          <Form.Item name="price" normalize={decimalInput} label="Цена за единицу">
             <Input inputMode="decimal" placeholder="Цена партии" />
           </Form.Item>
         )}
@@ -204,13 +209,14 @@ function ReserveForm({
         </Form.Item>
         <Form.Item
           name="quantity"
+          normalize={decimalInput}
           label="Количество"
           rules={[{ required: true }, quantityRule(requirement.outstanding)]}
         >
           <Input inputMode="decimal" />
         </Form.Item>
         {quick && (
-          <Form.Item name="price" label="Цена за единицу">
+          <Form.Item name="price" normalize={decimalInput} label="Цена за единицу">
             <Input inputMode="decimal" placeholder="Цена партии" />
           </Form.Item>
         )}
@@ -245,7 +251,12 @@ function CreateRequirementForm({
         <Form.Item name="part" label="Номенклатура" rules={[{ required: true }]}>
           <EntitySelect entity="part" />
         </Form.Item>
-        <Form.Item name="quantity" label="Количество" rules={[{ required: true }]}>
+        <Form.Item
+          name="quantity"
+          normalize={decimalInput}
+          label="Количество"
+          rules={[{ required: true }, quantityRule()]}
+        >
           <Input inputMode="decimal" />
         </Form.Item>
         <Form.Item name="comment" label="Комментарий">

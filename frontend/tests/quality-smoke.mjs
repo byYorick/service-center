@@ -52,6 +52,7 @@ try {
       page.getByRole("button", { name, exact: true }).click(),
     ]).then(([r]) => r.json());
   assert.equal((await savePatch("Сохранить смету")).estimate, "450.50");
+  await page.getByText(/Без оценки → 450,50/).waitFor();
   await stage("Приёмка").click();
   const updated = await savePatch("Сохранить реквизиты");
   assert.equal(updated.diagnosis, "Повторная диагностика");
@@ -128,6 +129,32 @@ try {
   await publish.waitFor({ state: "hidden" });
   await page.getByRole("link", { name: "База знаний", exact: true }).click();
   await page.getByText(symptom, { exact: true }).waitFor();
+  await page.goto(origin + "/orders");
+  const search = page.getByLabel("Поиск заказов");
+  await search.fill(repair.number);
+  await search.press("Enter");
+  await page.getByText(repair.number, { exact: true }).first().waitFor();
+  await page.getByText("Доска", { exact: true }).click();
+  const board = page.locator("#orders-board");
+  await board.getByText(repair.number, { exact: true }).click();
+  await page.waitForURL(origin + order);
+  await page.getByRole("button", { name: "Гарантийный возврат", exact: true }).click();
+  const warranty = page.getByRole("dialog", { name: "Гарантийный возврат" });
+  await warranty.getByText(/Гарантия до/).waitFor();
+  await warranty.getByLabel("Неисправность по гарантии").fill("Повторный отказ");
+  const [returned] = await Promise.all([
+    waitPost(order + "/open-warranty-return/"),
+    warranty.getByRole("button", { name: "Открыть гарантию" }).click(),
+  ]);
+  assert.equal(returned.status(), 201, await returned.text());
+  const child = await returned.json();
+  assert.equal(child.warranty_of, repair.id);
+  await page.waitForURL(origin + "/orders/" + child.id);
+  await page.getByRole("link", { name: repair.number, exact: true }).waitFor();
+  assert.equal(
+    (await (await page.request.get(origin + root + order + "/", { headers })).json()).status,
+    "issued",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Chromium подтвердил возврат после неудачи, допуск по успешному протоколу, PDF и публикацию случая.",
@@ -158,6 +185,8 @@ try {
         .click();
     };
     await choose("Осмотр после ремонта", success ? "Пройдено" : "Не пройдено");
+    await modal.getByLabel("Измерено", { exact: true }).first().fill("12,05");
+    await modal.getByLabel("Единица", { exact: true }).first().fill("В");
     if (success) await choose("Функциональная проверка", "Пройдено");
     else {
       await modal.getByRole("button", { name: "Зафиксировать испытания", exact: true }).click();
@@ -171,6 +200,7 @@ try {
       modal.getByRole("button", { name: "Зафиксировать испытания", exact: true }).click(),
     ]);
     assert.equal(saved.status(), 201, await saved.text());
+    assert.equal(saved.request().postDataJSON().results[0].measured, "12.05");
     assert.ok(saved.request().headers()["idempotency-key"]);
     await modal.waitFor({ state: "hidden" });
     return saved.json();

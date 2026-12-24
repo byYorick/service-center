@@ -21,6 +21,11 @@ urlpatterns = [
         views.JournalVersionsView.as_view(),
         name="diagnostic-versions",
     ),
+    path(
+        "orders/<int:order_id>/estimate-changes/",
+        views.EstimateChangeView.as_view(),
+        name="order-estimate-changes",
+    ),
     path("orders/<int:order_id>/approvals/", views.ApprovalView.as_view(), name="order-approvals"),
     path(
         "orders/<int:order_id>/attachments/",

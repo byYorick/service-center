@@ -7,6 +7,7 @@ import { OrderSectionBar } from "./OrderSectionBar";
 import type { TabsProps } from "antd";
 import { Alert, Button, Space, Spin, Table, Tabs } from "antd";
 import { JournalPanel } from "./diagnostics/JournalPanel";
+import { EstimateHistory } from "./diagnostics/EstimateHistory";
 import { ApprovalPanel } from "./diagnostics/ApprovalPanel";
 import { AttachmentPanel } from "./diagnostics/AttachmentPanel";
 import { OrderEquipmentPanel } from "@/pages/equipment/OrderEquipmentPanel";
@@ -203,10 +204,14 @@ function OrderDetail({ order }: { order: RepairOrder }) {
       key: "estimate",
       label: "Смета",
       children: (
-        <EstimatePanel
-          order={order}
-          editable={!readonly && hasPermission(PERM_CHANGE_REPAIR_ORDER)}
-        />
+        <>
+          {" "}
+          <EstimatePanel
+            order={order}
+            editable={!readonly && hasPermission(PERM_CHANGE_REPAIR_ORDER)}
+          />
+          <EstimateHistory order={order.id} />{" "}
+        </>
       ),
     },
     { key: "stock", label: "Склад и резервы", children: <OrderRequirementsPanel order={order} /> },

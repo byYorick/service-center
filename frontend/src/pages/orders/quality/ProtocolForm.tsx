@@ -65,7 +65,13 @@ export function ProtocolForm({
             const rows = template.items.flatMap(({ code }) => {
               const row = results[code];
               if (!row?.status) return [];
-              return [{ ...row, item_code: code, measured: row.measured || null }];
+              return [
+                {
+                  ...row,
+                  item_code: code,
+                  measured: row.measured?.trim().replace(",", ".") || null,
+                },
+              ];
             });
             if (rows.length === 0) {
               notification.error({ message: "Зафиксируйте результат хотя бы одного испытания" });
@@ -154,6 +160,7 @@ export function ProtocolForm({
                       <Form.Item
                         name={["results", item.code, "exception_reason"]}
                         label="Причина неприменимости"
+                        preserve={false}
                         rules={[{ required: true, whitespace: true }]}
                       >
                         <Input maxLength={500} />

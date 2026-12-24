@@ -9,6 +9,7 @@ from apps.diagnostics.models import (
     DiagnosticRevision,
     DiagnosticTemplate,
     EntryKind,
+    EstimateChange,
     Measurement,
     OrderAttachment,
     RepairApproval,
@@ -136,13 +137,32 @@ class ApprovalWriteSerializer(serializers.Serializer):
     comment = serializers.CharField(max_length=500)
 
 
+class EstimateChangeSerializer(serializers.ModelSerializer):
+    author_name = serializers.CharField(source="author.full_name", read_only=True)
+
+    class Meta:
+        model = EstimateChange
+        fields = ("id", "previous", "amount", "author_name", "created_at")
+        read_only_fields = fields
+
+
 class ApprovalSerializer(serializers.ModelSerializer):
+    outdated = serializers.BooleanField(read_only=True, default=False)
     quote_id = serializers.IntegerField(read_only=True, allow_null=True)
     author_name = serializers.CharField(source="author.full_name", read_only=True)
 
     class Meta:
         model = RepairApproval
-        fields = ("id", "quote_id", "decision", "amount", "comment", "author_name", "created_at")
+        fields = (
+            "id",
+            "outdated",
+            "quote_id",
+            "decision",
+            "amount",
+            "comment",
+            "author_name",
+            "created_at",
+        )
         read_only_fields = fields
 
 

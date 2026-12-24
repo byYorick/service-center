@@ -50,12 +50,27 @@ try {
     )
     .first()
     .click();
-  await works.getByLabel("Цена, ₽").fill("100,00");
+  await works.getByLabel("Цена, ₽").fill("110,50");
+  await works.getByLabel("Скидка, ₽").fill("10,50");
+  const attempts = [];
+  const workRoute = "**" + api + orderPath + "/works/";
+  await page.route(workRoute, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    attempts.push(route.request().headers()["idempotency-key"]);
+    if (attempts.length > 2) return route.continue();
+    if (attempts.length === 1) assert.equal((await route.fetch()).status(), 201);
+    await route.fulfill({ status: 503, body: "temporary gateway interruption" });
+  });
+  await works.getByRole("button", { name: "Добавить", exact: true }).click();
+  await page.getByText(/Не удалось добавить работы/).waitFor();
   await Promise.all([
     responseFor(orderPath + "/works/", "POST", 201),
-    works.getByRole("button", { name: "Добавить", exact: true }).click(),
+    works.locator(".ant-modal-footer button.ant-btn-primary:not(.ant-btn-loading)").click(),
   ]);
   await works.waitFor({ state: "hidden" });
+  assert.ok(attempts[0]);
+  assert.deepEqual(attempts, [attempts[0], attempts[0], attempts[0]]);
+  await page.unroute(workRoute);
   await post(orderPath + "/parts/", { lot: fixture.lot, quantity: "1", price: "50.00" }, 201);
   await post(orderPath + "/transition/", { to_status: "quality_check" }, 200);
   const templates = await page.request.get(origin + api + "/quality/templates/", { headers });

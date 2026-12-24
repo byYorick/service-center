@@ -1,3 +1,4 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import type { components } from "../generated/schema";
@@ -24,6 +25,7 @@ export function useOrderRequirements(orderId: number) {
 }
 
 export function useRequirementMutation(orderId: number) {
+  const post = useReplayablePost();
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (
@@ -41,14 +43,14 @@ export function useRequirementMutation(orderId: number) {
     ) => {
       const root = requirementsPath(orderId);
       if (request.action === "create") {
-        await apiClient.post(root, request.payload);
+        await post(root, request.payload);
       } else if (request.action === "cancel") {
-        await apiClient.post(`${root}${request.requirement}/cancel/`, {});
+        await post(`${root}${request.requirement}/cancel/`, {});
       } else if (request.action === "reservation") {
         const target = `${root}${request.requirement}/reservations/${request.reservation}/`;
-        await apiClient.post(`${target}${request.operation}/`, request.payload);
+        await post(`${target}${request.operation}/`, request.payload);
       } else {
-        await apiClient.post(`${root}${request.requirement}/${request.action}/`, request.payload);
+        await post(`${root}${request.requirement}/${request.action}/`, request.payload);
       }
     },
     onSuccess: async () => {

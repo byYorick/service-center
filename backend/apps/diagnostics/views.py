@@ -25,6 +25,7 @@ from apps.diagnostics.serializers import (
     DiagnosticRevisionSerializer,
     DiagnosticTemplateSerializer,
     DiagnosticTemplateWriteSerializer,
+    EstimateChangeSerializer,
     OrderAttachmentSerializer,
 )
 from apps.diagnostics.services import approvals, files, journal
@@ -157,13 +158,21 @@ class JournalAddendumView(OrderTechnicalView):
         )
 
 
+class EstimateChangeView(OrderTechnicalView):
+    serializer_class = EstimateChangeSerializer
+
+    @extend_schema(responses=EstimateChangeSerializer(many=True), tags=["diagnostics"])
+    def get(self, request, order_id):
+        return self.list_rows(self.get_order().estimate_changes.select_related("author"))
+
+
 class ApprovalView(OrderTechnicalView):
     serializer_class = ApprovalSerializer
     write_permission = CanRecordApproval
 
     @extend_schema(responses=ApprovalSerializer(many=True), tags=["diagnostics"])
     def get(self, request, order_id):
-        return self.list_rows(self.get_order().approvals.select_related("author"))
+        return self.list_rows(selectors.approval_history(self.get_order()).select_related("author"))
 
     @extend_schema(
         request=ApprovalWriteSerializer, responses={201: ApprovalSerializer}, tags=["diagnostics"]

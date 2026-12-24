@@ -13,6 +13,7 @@ from apps.accounts.services.permissions import user_role
 from apps.common.exceptions import BusinessRuleViolation
 from apps.common.models import CompanySettings
 from apps.common.services.amounts import non_negative_money
+from apps.diagnostics.models import EstimateChange
 from apps.orders.models import (
     ClosureType,
     OrderStatus,
@@ -220,6 +221,10 @@ def _create_order_row(
         warranty_days=warranty_days,
         warranty_of=warranty_of,
     )
+    if estimate_amount is not None:
+        EstimateChange.objects.create(
+            order=order, author=receptionist, previous=None, amount=estimate_amount
+        )
     _assign_barcode(order)
     _record_status_change(
         order=order,
@@ -583,6 +588,15 @@ def check_reduced_total(*, order: RepairOrder) -> None:
         )
 
 
+def change_estimate(*, order: RepairOrder, user: User, amount: Decimal | None) -> None:
+    """Вызывается под блокировкой заказа в транзакции сохранения."""
+    if order.estimate != amount:
+        EstimateChange.objects.create(
+            order=order, author=user, previous=order.estimate, amount=amount
+        )
+        order.estimate = amount
+
+
 @transaction.atomic
 def update(*, order: RepairOrder, user: User, **fields: object) -> RepairOrder:
     """Правка незакрытых полей карточки (диагноз, срок, скидка и т.п.)."""
@@ -610,7 +624,8 @@ def update(*, order: RepairOrder, user: User, **fields: object) -> RepairOrder:
         if order.discount > previous_discount:
             check_reduced_total(order=order)
     if "estimate" in fields:
-        order.estimate = _optional_money(fields["estimate"], field="estimate")  # type: ignore[arg-type]
+        amount = _optional_money(fields["estimate"], field="estimate")  # type: ignore[arg-type]
+        change_estimate(order=order, user=user, amount=amount)
     if "completeness" in fields:
         order.completeness = str(fields["completeness"] or "").strip()
     if "appearance" in fields:

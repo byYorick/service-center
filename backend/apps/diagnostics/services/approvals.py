@@ -6,7 +6,8 @@ from django.db import transaction
 
 from apps.common.exceptions import BusinessRuleViolation
 from apps.diagnostics.models import ApprovalDecision, RepairApproval
-from apps.orders.services.orders import lock_editable_order
+from apps.diagnostics.selectors import approval_history
+from apps.orders.services.orders import change_estimate, lock_editable_order
 
 if TYPE_CHECKING:
     from decimal import Decimal
@@ -28,7 +29,7 @@ def record_approval(
     order = lock_editable_order(order=order, user=user)
     if decision == ApprovalDecision.REQUESTED:
         if amount is not None and amount != order.estimate:
-            order.estimate = amount
+            change_estimate(order=order, user=user, amount=amount)
             order.save(update_fields=["estimate", "updated_at"])
         return RepairApproval.objects.create(
             order=order,
@@ -37,11 +38,12 @@ def record_approval(
             comment=comment,
             amount=order.estimate,
         )
-    quote = order.approvals.first()
+    quote = approval_history(order).first()
     if (
         quote is None
         or quote.pk != quote_id
         or quote.decision != ApprovalDecision.REQUESTED
+        or quote.outdated
         or quote.amount != order.estimate
     ):
         raise BusinessRuleViolation(

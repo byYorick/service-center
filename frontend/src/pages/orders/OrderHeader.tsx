@@ -1,3 +1,4 @@
+import dayjs from "dayjs";
 import { PrinterOutlined } from "@ant-design/icons";
 import { Button, Form, Input, Modal, Space, Tag, Typography } from "antd";
 import { notification } from "@/shared/feedback";
@@ -116,7 +117,9 @@ export function OrderHeader({
         title="Гарантийный возврат"
         open={warrantyOpen}
         destroyOnHidden
-        onCancel={() => setWarrantyOpen(false)}
+        onCancel={() => {
+          if (!openWarranty.isPending) setWarrantyOpen(false);
+        }}
         confirmLoading={openWarranty.isPending}
         okText="Открыть гарантию"
         cancelText="Отмена"
@@ -146,6 +149,24 @@ export function OrderHeader({
         <Typography.Paragraph type="secondary">
           Будет создан новый заказ-наряд. Исходный заказ {order.number} останется выданным.
         </Typography.Paragraph>
+        <Typography.Paragraph>
+          {order.device_label} · {order.client_name}
+          {order.closed_at && (
+            <>
+              {" "}
+              · Гарантия до{" "}
+              {dayjs(order.closed_at)
+                .add(order.warranty_days * 24, "hour")
+                .format("DD.MM.YYYY HH:mm")}
+            </>
+          )}
+        </Typography.Paragraph>
+        {order.warranty_children_count > 0 && (
+          <Typography.Paragraph type="warning">
+            Уже открывали гарантийные заказы ({order.warranty_children_count}). Проверьте, что это
+            новое обращение.
+          </Typography.Paragraph>
+        )}
         <Form name="orderWarranty" form={warrantyForm} layout="vertical" preserve={false}>
           <Form.Item name="defect_declared" label="Неисправность по гарантии">
             <Input.TextArea rows={3} placeholder="Необязательно" />
