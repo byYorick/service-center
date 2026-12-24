@@ -1,3 +1,4 @@
+import { LabelOptions, type Options } from "@/pages/printing/LabelOptions";
 import {
   ExperimentOutlined,
   PrinterOutlined,
@@ -26,7 +27,8 @@ const messages = {
 export function PrintSettingsPage() {
   const { role } = useAuth();
   const settings = usePrinterSettings(role === "admin");
-  const save = useSavePrinter();
+  const [draft, setDraft] = useState<Options>();
+  const save = useSavePrinter(false, draft);
   const saveDocument = useSavePrinter(true);
   const testDocument = useTestDocument();
   const [documentChoice, setDocumentChoice] = useState<string>();
@@ -52,7 +54,12 @@ export function PrintSettingsPage() {
   const selected = choice ?? (current || suggested);
   const printer = queues.find((q) => q.name === selected);
   const missing = current && !queues.some((q) => q.name === current);
-  const changed = selected !== current;
+  const changed =
+    selected !== current ||
+    (!!draft &&
+      (draft.mode !== data?.options.mode ||
+        draft.speed !== data?.options.speed ||
+        draft.density !== data?.options.density));
   const busy =
     saveDocument.isPending ||
     testDocument.isPending ||
@@ -79,6 +86,7 @@ export function PrintSettingsPage() {
   const refresh = () => {
     resetDocument();
     setChoice(undefined);
+    setDraft(undefined);
     command.reset();
     save.reset();
     void settings.refetch();
@@ -87,6 +95,7 @@ export function PrintSettingsPage() {
     save.mutate(queue, {
       onSuccess: () => {
         setChoice(undefined);
+        setDraft(undefined);
         command.reset();
         notification.success({ message: queue ? "Принтер сохранён" : "Печать отключена" });
       },
@@ -302,6 +311,17 @@ export function PrintSettingsPage() {
                   </Typography.Text>
                 )}
               </>
+            )}
+            {printer && !data.detail && (
+              <LabelOptions
+                value={draft ?? data.options}
+                disabled={busy}
+                onChange={(value) => {
+                  setDraft(value);
+                  command.reset();
+                  save.reset();
+                }}
+              />
             )}
             {save.isError && (
               <Alert

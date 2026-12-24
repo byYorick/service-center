@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from apps.common.exceptions import BusinessRuleViolation
 from apps.printing.models import LabelTemplate, PrintJob
+from apps.printing.services import printers
 from apps.printing.services.labels import PART_MEDIA
 
 
@@ -116,7 +117,20 @@ class PrinterSelectionSerializer(serializers.Serializer):
     queue = serializers.CharField(max_length=512, allow_blank=True, trim_whitespace=False)
 
 
+class LabelOptionsSerializer(serializers.Serializer):
+    mode = serializers.ChoiceField(choices=printers.MODES)
+    speed = serializers.IntegerField(min_value=printers.MIN_SPEED, max_value=printers.MAX_SPEED)
+    density = serializers.IntegerField(
+        min_value=printers.MIN_DENSITY, max_value=printers.MAX_DENSITY
+    )
+
+
+class LabelPrinterSelectionSerializer(PrinterSelectionSerializer):
+    options = LabelOptionsSerializer(required=False)
+
+
 class PrinterSettingsSerializer(PrinterSelectionSerializer):
+    options = LabelOptionsSerializer()
     document_queue = serializers.CharField(allow_blank=True)
     windows = serializers.BooleanField()
     printers = PrinterQueueSerializer(many=True)

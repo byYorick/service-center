@@ -34,18 +34,55 @@ def _path(*, documents: bool = False) -> Path | None:
     return path.with_name("document-printer.json") if documents and path else path
 
 
-def selected_queue(*, documents: bool = False) -> str:
+MODES = ("printer", "direct", "transfer")
+MIN_SPEED, MAX_SPEED = 2, 4
+MIN_DENSITY, MAX_DENSITY = 0, 15
+DEFAULT_OPTIONS = {"mode": "printer", "speed": 3, "density": 8}
+
+
+def _valid_options(value: object) -> bool:
+    return (
+        isinstance(value, dict)
+        and value.keys() == DEFAULT_OPTIONS.keys()
+        and value["mode"] in MODES
+        and type(value["speed"]) is int
+        and MIN_SPEED <= value["speed"] <= MAX_SPEED
+        and type(value["density"]) is int
+        and MIN_DENSITY <= value["density"] <= MAX_DENSITY
+    )
+
+
+def _read(*, documents: bool = False) -> tuple[str, dict]:
     path = _path(documents=documents)
     if path:
         try:
             value = json.loads(path.read_text(encoding="utf-8"))
-            return value if isinstance(value, str) else ""
+            if isinstance(value, str):
+                return value, DEFAULT_OPTIONS.copy()
+            if (
+                not documents
+                and isinstance(value, dict)
+                and isinstance(value.get("queue"), str)
+                and _valid_options(value.get("options"))
+            ):
+                return value["queue"], value["options"]
+            return "", DEFAULT_OPTIONS.copy()
         except FileNotFoundError:
             pass
         except (ValueError, OSError):
             # При ошибке чтения нельзя незаметно переключиться на другую очередь.
-            return ""
-    return "" if documents else getattr(settings, "LABEL_PRINTER_QUEUE", "")
+            return "", DEFAULT_OPTIONS.copy()
+    return (
+        "" if documents else getattr(settings, "LABEL_PRINTER_QUEUE", "")
+    ), DEFAULT_OPTIONS.copy()
+
+
+def selected_queue(*, documents: bool = False) -> str:
+    return _read(documents=documents)[0]
+
+
+def label_options() -> dict:
+    return _read()[1]
 
 
 def powershell() -> str:
@@ -86,9 +123,11 @@ def _queues() -> list[dict]:
 
 
 def configuration() -> dict:
+    queue, options = _read()
     result = {
+        "options": options,
         "windows": _path() is not None,
-        "queue": selected_queue(),
+        "queue": queue,
         "document_queue": selected_queue(documents=True),
         "printers": [],
         "detail": "",
@@ -101,12 +140,12 @@ def configuration() -> dict:
     return result
 
 
-def save_queue(name: str, *, documents: bool = False) -> dict:
+def save_queue(name: str, *, documents: bool = False, options: dict | None = None) -> dict:
     with _SAVE_LOCK:
-        return _save_queue(name, documents=documents)
+        return _save_queue(name, documents=documents, options=options)
 
 
-def _save_queue(name: str, *, documents: bool) -> dict:
+def _save_queue(name: str, *, documents: bool, options: dict | None) -> dict:
     path = _path(documents=documents)
     if not path:
         raise BusinessRuleViolation(
@@ -133,10 +172,20 @@ def _save_queue(name: str, *, documents: bool) -> dict:
             code="incompatible_printer",
             rule="",
         )
+    value: str | dict = name
+    if not documents:
+        if options is not None:
+            if not _valid_options(options):
+                raise BusinessRuleViolation(
+                    "Проверьте параметры этикеток.", code="invalid_options", rule=""
+                )
+            result["options"] = options
+        if result["options"] != DEFAULT_OPTIONS:
+            value = {"queue": name, "options": result["options"]}
     try:
         with TemporaryDirectory(dir=path.parent) as tmp:
             staged = Path(tmp) / path.name
-            staged.write_text(json.dumps(name, ensure_ascii=False), encoding="utf-8")
+            staged.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
             staged.replace(path)
     except OSError as error:
         raise BusinessRuleViolation(

@@ -4540,6 +4540,11 @@ export interface components {
             board?: number | null;
             items: components["schemas"]["KitItemWrite"][];
         };
+        LabelOptions: {
+            mode: components["schemas"]["ModeEnum"];
+            speed: number;
+            density: number;
+        };
         LabelPrint: {
             template: string;
             object_id: number;
@@ -4554,6 +4559,10 @@ export interface components {
             object_id: number;
             /** @default 1 */
             copies: number;
+        };
+        LabelPrinterSelection: {
+            queue: string;
+            options?: components["schemas"]["LabelOptions"];
         };
         /**
          * @description * `order` - Заказ-наряд
@@ -5039,6 +5048,13 @@ export interface components {
          * @enum {string}
          */
         MethodEnum: "cash" | "card" | "transfer";
+        /**
+         * @description * `printer` - printer
+         *     * `direct` - direct
+         *     * `transfer` - transfer
+         * @enum {string}
+         */
+        ModeEnum: "printer" | "direct" | "transfer";
         /**
          * @description * `purchase_in` - Приход от поставщика
          *     * `transfer_out` - Перемещение: расход
@@ -6748,6 +6764,7 @@ export interface components {
         };
         PrinterSettings: {
             queue: string;
+            options: components["schemas"]["LabelOptions"];
             document_queue: string;
             windows: boolean;
             printers: components["schemas"]["PrinterQueue"][];
@@ -13194,9 +13211,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PrinterSelection"];
-                "application/x-www-form-urlencoded": components["schemas"]["PrinterSelection"];
-                "multipart/form-data": components["schemas"]["PrinterSelection"];
+                "application/json": components["schemas"]["LabelPrinterSelection"];
+                "application/x-www-form-urlencoded": components["schemas"]["LabelPrinterSelection"];
+                "multipart/form-data": components["schemas"]["LabelPrinterSelection"];
             };
         };
         responses: {

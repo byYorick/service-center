@@ -15,7 +15,7 @@ from django.conf import settings
 from PIL import Image
 
 from apps.printing.services.labels import LABEL_LAYOUTS, PART_MEDIA, part_pixels
-from apps.printing.services.printers import selected_queue
+from apps.printing.services.printers import label_options, selected_queue
 
 logger = logging.getLogger(__name__)
 
@@ -54,12 +54,17 @@ def build(image: Image.Image, copies: int) -> bytes:
         (LABEL_LAYOUTS["width_mm"], LABEL_LAYOUTS["height_mm"]),
     )
     width_bytes, height, bitmap = image_to_bitmap(image)
+    options = label_options()
+    ribbon = {"printer": "", "direct": "SET RIBBON OFF\r\n", "transfer": "SET RIBBON ON\r\n"}[
+        options["mode"]
+    ]
     header = (
         f"SIZE {width_mm} mm, {height_mm} mm\r\n"
         f"GAP 2 mm, 0 mm\r\n"
         f"DIRECTION 1\r\n"
-        f"DENSITY 8\r\n"
-        f"SPEED 3\r\n"
+        f"{ribbon}"
+        f"DENSITY {options['density']}\r\n"
+        f"SPEED {options['speed']}\r\n"
         f"CLS\r\n"
         f"BITMAP 0,0,{width_bytes},{height},0,"
     ).encode("ascii")

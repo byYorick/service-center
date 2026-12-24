@@ -95,14 +95,14 @@ export function useDocumentPrinter() {
   });
 }
 
-export function useSavePrinter(documents = false) {
+export function useSavePrinter(documents = false, options?: PrinterSettings["options"]) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (queue: string) =>
       (
         await apiClient.put<PrinterSettings>(
           documents ? "/printer/document/" : "/printer/settings/",
-          { queue },
+          documents || !queue ? { queue } : { queue, options },
         )
       ).data,
     onSuccess: (settings) => {

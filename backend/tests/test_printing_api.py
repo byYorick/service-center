@@ -684,3 +684,33 @@ def test_part_label_uses_preview_and_retries_original(
     assert send.call_args.args[0] == expected
     job.refresh_from_db()
     assert job.part_lines is None
+
+
+@pytest.mark.django_db
+def test_label_options_roundtrip(api, printing_perms, settings, tmp_path, monkeypatch):
+    from apps.printing.services import labels, printers, tspl
+
+    settings.LABEL_PRINTER_FILE = tmp_path / "label-printer.json"
+    settings.LABEL_PRINTER_FILE.write_text('"GP"', encoding="utf-8")
+    monkeypatch.setattr(printers, "_queues", lambda: [{"name": "GP"}])
+    admin = _auth(make_admin(username="label-settings"))
+    url = "/api/v1/printer/settings/"
+    image = labels.render_test_label()
+    assert api.get(url, **admin).data["options"] == {"mode": "printer", "speed": 3, "density": 8}
+    assert b"SET RIBBON" not in tspl.build(image, 1)
+    for mode, speed, density, ribbon in [("transfer", 4, 15, "ON"), ("direct", 2, 0, "OFF")]:
+        options = {"mode": mode, "speed": speed, "density": density}
+        body = {"queue": "GP", "options": options}
+        assert api.put(url, body, format="json", **admin).status_code == 200
+        assert api.put(url, {"queue": "GP"}, format="json", **admin).data["options"] == options
+        assert api.get(url, **admin).data["options"] == options
+        assert printers.selected_queue() == "GP"
+        expected = f"SET RIBBON {ribbon}\r\nDENSITY {density}\r\nSPEED {speed}\r\n"
+        assert expected.encode() in tspl.build(image, 1)
+    for bad in [{"speed": 1}, {"speed": 5}, {"density": -1}, {"density": 16}, {"mode": "bad"}]:
+        body["options"] = options | bad
+        assert api.put(url, body, format="json", **admin).status_code == 400
+        assert printers.label_options() == options
+    settings.LABEL_PRINTER_FILE.write_text('{"queue":"GP","options":{"mode":"bad"}}')
+    assert printers.selected_queue() == ""
+    assert printers.label_options() == printers.DEFAULT_OPTIONS

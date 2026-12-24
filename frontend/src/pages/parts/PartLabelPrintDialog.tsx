@@ -1,3 +1,4 @@
+import { LabelOptions, type Options } from "@/pages/printing/LabelOptions";
 import { Alert, Button, Col, Input, Modal, Row, Select, Space, Spin, Typography } from "antd";
 import { PrinterOutlined, ReloadOutlined } from "@ant-design/icons";
 import { useState, type ReactNode } from "react";
@@ -41,7 +42,9 @@ export function PartLabelPrintDialog({
   const preview = usePartLabelImage(part.id, lines, media);
   const print = usePartLabelPrint(part.id);
   const settings = usePrinterSettings(selecting && role === "admin");
-  const save = useSavePrinter();
+  const [draft, setDraft] = useState<Options>();
+  const save = useSavePrinter(false, draft);
+  const selected = choice ?? settings.data?.queue;
   const device = preview.data?.device;
   const busy = print.isPending || save.isPending;
   const validCopies = /^(?:[1-9][0-9]?|100)$/.test(copies);
@@ -150,6 +153,7 @@ export function PartLabelPrintDialog({
                     onClick={() => {
                       setSelecting(!selecting);
                       setChoice(undefined);
+                      setDraft(undefined);
                       save.reset();
                     }}
                   >
@@ -190,7 +194,7 @@ export function PartLabelPrintDialog({
                     style={{ width: "100%" }}
                     placeholder="Выберите принтер TSPL"
                     disabled={busy}
-                    value={choice}
+                    value={selected || undefined}
                     onChange={setChoice}
                     options={settings.data.printers
                       .filter((q) => q.name !== settings.data?.document_queue)
@@ -199,16 +203,21 @@ export function PartLabelPrintDialog({
                         label: [q.name, q.port].filter(Boolean).join(" · "),
                       }))}
                   />
+                  <LabelOptions
+                    value={draft ?? settings.data.options}
+                    disabled={busy}
+                    onChange={setDraft}
+                  />
                   <Typography.Text type="secondary">
                     Выбор действует для всех этикеток на этом компьютере. Используйте принтер с
                     поддержкой TSPL.
                   </Typography.Text>
                   <Button
                     loading={save.isPending}
-                    disabled={!choice || busy}
+                    disabled={!selected || busy}
                     onClick={() =>
-                      choice &&
-                      save.mutate(choice, {
+                      selected &&
+                      save.mutate(selected, {
                         onSuccess: () => {
                           setSelecting(false);
                           refresh();

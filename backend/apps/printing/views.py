@@ -43,6 +43,7 @@ from apps.printing.permissions import (
 from apps.printing.serializers import (
     LabelPreviewQuerySerializer,
     LabelPrintBatchSerializer,
+    LabelPrinterSelectionSerializer,
     LabelPrintSerializer,
     PartLabelImageSerializer,
     PartLabelPreviewSerializer,
@@ -358,14 +359,18 @@ class PrinterSettingsView(APIView):
         return Response(printers.configuration())
 
     @extend_schema(
-        request=PrinterSelectionSerializer,
+        request=LabelPrinterSelectionSerializer,
         responses={200: PrinterSettingsSerializer},
         tags=["printing"],
     )
     def put(self, request: Request) -> Response:
-        serializer = PrinterSelectionSerializer(data=request.data)
+        serializer = LabelPrinterSelectionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        return Response(printers.save_queue(serializer.validated_data["queue"]))
+        return Response(
+            printers.save_queue(
+                serializer.validated_data["queue"], options=serializer.validated_data.get("options")
+            )
+        )
 
 
 @extend_schema(request=None, responses={200: PrinterCommandResultSerializer}, tags=["printing"])
