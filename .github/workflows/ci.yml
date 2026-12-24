@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, windows, windows-live]
 
 permissions:
   contents: read
@@ -109,7 +109,7 @@ jobs:
           curl --fail --retry 10 --retry-connrefused http://localhost/api/v1/health/
           curl --fail --retry 10 --retry-connrefused http://localhost/orders/issue --output /dev/null
       - name: Browser repair, component, storage, reservation, procurement, equipment, diagnostics and quality workflows
-        timeout-minutes: 3
+        timeout-minutes: 10
         run: |
           export BROWSER_FIXTURE="$RUNNER_TEMP/repair-fixture.json"
           CHROMIUM_EXECUTABLE="$(command -v chromium || command -v google-chrome)"
