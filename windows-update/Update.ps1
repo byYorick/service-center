@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 [CmdletBinding()]
 param([string]$Destination,
-      [ValidateSet('Update')][string]$Mode = 'Update',
+      [ValidateSet('Update','Start')][string]$Mode = 'Update',
       [ValidateSet('Direct','Restricted','Explorer')][string]$Attempt = 'Direct',
       [string]$OwnerSid)
 Set-StrictMode -Version Latest
@@ -96,6 +96,11 @@ function Invoke-ProjectGit {
 }
 
 function Update-Checkout {
+    param([switch]$AutoStart)
+    if ($AutoStart -and -not (Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) {
+        Write-Warning 'Git не найден. Запускаю установленную версию без обновления.'
+        return
+    }
     $origin = Invoke-ProjectGit remote get-url origin
     if ($origin -notmatch '^https://github\.com/byYorick/service-center(?:\.git)?/?$') {
         throw 'Адрес origin отличается от byYorick/service-center. Обновление остановлено.'
@@ -112,13 +117,31 @@ function Update-Checkout {
     Write-Host 'Проверяю windows-live на GitHub...'
     # Установщик v3 клонировал только windows, поэтому ветку запрашиваем явно.
     $ref = 'refs/heads/windows-live:refs/remotes/origin/windows-live'
-    Invoke-ProjectGit fetch --no-tags origin $ref | Out-Host
+    if ($AutoStart) {
+        # В обычном запуске не блокируем работу запросом учётных данных или недоступной сетью.
+        $oldPrompt = $env:GIT_TERMINAL_PROMPT
+        try {
+            $env:GIT_TERMINAL_PROMPT = '0'
+            Invoke-ProjectGit -c credential.interactive=false -c http.lowSpeedLimit=1 -c http.lowSpeedTime=10 fetch --no-tags origin $ref | Out-Host
+        } catch {
+            Write-Warning 'Не удалось получить обновления с GitHub. Запускаю установленную версию. Для проверки доступа запустите Update-ServiceCenter.cmd.'
+            return
+        } finally {
+            $env:GIT_TERMINAL_PROMPT = $oldPrompt
+        }
+    } else {
+        Invoke-ProjectGit fetch --no-tags origin $ref | Out-Host
+    }
     $target = Invoke-ProjectGit rev-parse refs/remotes/origin/windows-live
+    if ($AutoStart -and $before -eq $target -and $branch -eq 'windows-live') {
+        Write-Host 'Установлена актуальная версия.'
+        return
+    }
     $common = Invoke-ProjectGit merge-base $before $target
     if ($common -ne $before) { throw 'История разошлась. Локальные коммиты не будут перезаписаны.' }
     $required = @('frontend/dist/index.html','Windows.ps1','scripts/windows.py','Start.cmd')
     foreach ($file in $required) { Invoke-ProjectGit cat-file -e "${target}:$file" }
-    $newFiles = @(Invoke-ProjectGit diff --name-only $before $target -- backend Windows.ps1 scripts/windows.py)
+    $newFiles = @(Invoke-ProjectGit diff --name-only $before $target '--' backend Windows.ps1 scripts/windows.py)
     if ($newFiles.Count) {
         Write-Host 'Изменился сервер. Сохраняю резервную копию перед обновлением.'
         & $python (Join-Path $Destination 'scripts\windows.py') backup
@@ -162,7 +185,7 @@ while ($true) {
 }
 try {
     $env:PYTHONUTF8 = '1'
-    Update-Checkout
+    Update-Checkout -AutoStart:($Mode -eq 'Start')
 } finally { $lock.Dispose() }
 
 if (Test-Path -LiteralPath $pending) {
