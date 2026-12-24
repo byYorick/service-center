@@ -1,6 +1,6 @@
 # Service Center · план разбора окон ввода
 
-Основа — [windows и windows-live, fdd9b85](https://github.com/byYorick/service-center/tree/fdd9b85). Это рабочий план. Отметка в списке означает, что первый вариант формы реализован. Выбранные по умолчанию настройки и проверку на Windows отмечаем отдельно.
+Код для Windows находится в ветке [windows](https://github.com/byYorick/service-center/tree/windows). Рабочие места получают обновления из [windows-live](https://github.com/byYorick/service-center/tree/windows-live) через [Update-ServiceCenter.cmd](../windows-update/README.md). Отметка в списке означает, что первый вариант формы реализован. Выбранные по умолчанию настройки и проверку на Windows отмечаем отдельно.
 
 **Разделы 01–08 реализованы, 50 из 50 пунктов.** Проверка в мастерской ведётся по [плану пилота](24-pilot.md).
 
