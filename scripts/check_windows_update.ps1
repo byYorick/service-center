@@ -51,5 +51,5 @@ try {
         throw 'Local edits were not protected'
     }
 } finally {
-    if ([IO.Directory]::Exists($root)) { [IO.Directory]::Delete($root, $true) }
+    if ([IO.Directory]::Exists($root)) { Remove-Item -LiteralPath $root -Recurse -Force }
 }
