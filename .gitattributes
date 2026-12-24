@@ -1,2 +1,5 @@
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
+
+imports/1130/items.json text eol=lf
+imports/1130/Check-1130.csv text eol=crlf
