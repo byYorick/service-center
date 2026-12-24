@@ -64,3 +64,10 @@
 .part-address .part-row .ant-form-item {
   margin-bottom: 6px;
 }
+.part-cell-mode {
+  max-width: 100%;
+  margin-bottom: 10px;
+}
+.part-cell-mode .ant-segmented-group {
+  flex-wrap: wrap;
+}

@@ -3995,6 +3995,41 @@ export interface components {
             document_ref: string;
             movements: components["schemas"]["StockMovement"][];
         };
+        CreatedPart: {
+            readonly id: number;
+            readonly category_id: number | null;
+            readonly category_name: string | null;
+            /** Артикул */
+            readonly article: string;
+            readonly sku: string;
+            readonly stock: components["schemas"]["PurchaseStock"] | null;
+            readonly manufacturer_id: number | null;
+            readonly manufacturer_name: string | null;
+            readonly mpn: string;
+            /** Корпус */
+            readonly package: string;
+            /** Наименование */
+            readonly name: string;
+            /** Ед. изм. */
+            readonly unit: string;
+            /** Format: decimal */
+            sale_price: string;
+            /** Format: decimal */
+            min_stock: string;
+            /** Активна */
+            readonly is_active: boolean;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
+            readonly cell_codes: string[];
+        };
         DashboardReport: {
             tiles: components["schemas"]["DashboardTile"][];
             orders_in_progress: number;
@@ -6370,6 +6405,8 @@ export interface components {
             readonly placements: components["schemas"]["LotPlacement"][];
         };
         PartWrite: {
+            cell_code?: string;
+            generate_cell?: boolean;
             card?: components["schemas"]["PartCard"];
             article?: string;
             name: string;
@@ -12726,7 +12763,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Part"];
+                    "application/json": components["schemas"]["CreatedPart"];
                 };
             };
         };

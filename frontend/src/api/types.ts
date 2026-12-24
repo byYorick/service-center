@@ -50,6 +50,7 @@ export type PartCategoryUpdate = components["schemas"]["PatchedPartCategoryUpdat
 export type PaginatedPartCategoryList = components["schemas"]["PaginatedPartCategoryList"];
 
 export type Part = components["schemas"]["Part"];
+export type CreatedPart = components["schemas"]["CreatedPart"];
 export type PartWrite = components["schemas"]["PartWrite"];
 export type PartUpdate = components["schemas"]["PatchedPartUpdate"];
 export type PaginatedPartList = components["schemas"]["PaginatedPartList"];

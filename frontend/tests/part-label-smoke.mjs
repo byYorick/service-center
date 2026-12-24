@@ -46,6 +46,18 @@ try {
   const btn = (name) => page.getByRole("button", { name, exact: true });
   const field = (name) => page.getByLabel(name, { exact: true });
   await page.goto(origin + "/parts?category=" + category.id);
+  for (const mode of ["Вручную", "По категории"]) {
+    await page.getByRole("button", { name: /Добавить позицию/ }).click();
+    await page.locator(".part-cell-mode").getByText(mode, { exact: true }).click();
+    await page.locator("#part-title").fill("Деталь " + suffix + mode);
+    if (mode === "Вручную") await field("Адрес ячейки").fill("test-" + suffix);
+    const [saved] = await Promise.all([wait("/parts/", "POST"), btn("Создать").click()]);
+    assert.equal(saved.status(), 201, await saved.text());
+    const row = await saved.json();
+    if (mode === "Вручную") assert.deepEqual(row.cell_codes, ["TEST-" + suffix]);
+    else assert.match(row.cell_codes[0], /^R-\d{3,}$/);
+    await page.locator("#part-title").waitFor({ state: "hidden" });
+  }
   await page.getByRole("button", { name: /Добавить позицию/ }).click();
   await page.getByRole("combobox", { name: "Место хранения", exact: true }).fill(first.code);
   await page.locator(".ant-select-item-option").filter({ hasText: first.code }).first().click();

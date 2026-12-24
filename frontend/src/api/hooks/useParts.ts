@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import { keys } from "../keys";
 import { toSearchParams, type ListQueryParams } from "../listParams";
-import type { PaginatedPartList, Part, PartUpdate, PartWrite } from "../types";
+import type { CreatedPart, PaginatedPartList, Part, PartUpdate, PartWrite } from "../types";
 
 export function useParts(params?: ListQueryParams) {
   return useQuery({
@@ -20,14 +20,17 @@ export function useCreatePart() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: PartWrite) => {
-      const { data } = await apiClient.post<Part>("/parts/", payload);
+      const { data } = await apiClient.post<CreatedPart>("/parts/", payload);
       return data;
     },
-    onSuccess: async () => {
+    onSuccess: async (created) => {
       await Promise.all(
-        [keys.parts.all, keys.partOptions, keys.componentRegistry.list("manufacturers")].map(
-          (queryKey) => queryClient.invalidateQueries({ queryKey }),
-        ),
+        [
+          ...(created.cell_codes?.length ? [keys.storageLocations.all] : []),
+          keys.parts.all,
+          keys.partOptions,
+          keys.componentRegistry.list("manufacturers"),
+        ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
       );
     },
   });

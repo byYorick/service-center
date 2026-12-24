@@ -9,6 +9,7 @@ from apps.warehouse.component_serializers import (
     VendorCodeDetailSerializer,
     VendorCodeSerializer,
 )
+from apps.warehouse.location_serializers import LOCATION_CODE
 from apps.warehouse.models import (
     ClientReceipt,
     ClientReceiptItem,
@@ -130,7 +131,18 @@ class PartCardSerializer(serializers.Serializer):
     vendor_codes = VendorCodeSerializer(many=True, required=False, max_length=100)
 
 
+class CreatedPartSerializer(PartSerializer):
+    cell_codes = serializers.SlugRelatedField(
+        source="storage_locations", many=True, read_only=True, slug_field="code"
+    )
+
+    class Meta(PartSerializer.Meta):
+        fields = (*PartSerializer.Meta.fields, "cell_codes")
+
+
 class PartWriteSerializer(serializers.Serializer):
+    cell_code = serializers.RegexField(LOCATION_CODE, max_length=40, required=False)
+    generate_cell = serializers.BooleanField(required=False)
     card = PartCardSerializer(required=False)
     article = serializers.CharField(max_length=64, required=False, allow_blank=True)
     name = serializers.CharField(max_length=255)

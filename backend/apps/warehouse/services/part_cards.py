@@ -13,12 +13,16 @@ from apps.warehouse.services.component_parameters import invalid
 from apps.warehouse.services.components import ensure_manufacturer, update_component
 
 
-def next_article(category: PartCategory | None) -> str:
+def category_prefix(category: PartCategory | None) -> str:
     if not category:
-        raise invalid("category_id", "Выберите категорию для присвоения артикула.")
+        raise invalid("category_id", "Выберите категорию для автоматической нумерации.")
     while not category.prefix and category.parent_id:
         category = category.parent
-    prefix = category.prefix or f"P{category.pk}"
+    return category.prefix or f"P{category.pk}"
+
+
+def next_article(category: PartCategory | None) -> str:
+    prefix = category_prefix(category)
     counter, _ = ArticleSequence.objects.select_for_update().get_or_create(prefix=prefix)
     while True:
         counter.last_number += 1

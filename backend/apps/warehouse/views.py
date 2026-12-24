@@ -39,6 +39,7 @@ from apps.warehouse.permissions import (
     user_can_view_cost,
 )
 from apps.warehouse.serializers import (
+    CreatedPartSerializer,
     InventoryApplyResponseSerializer,
     InventoryCreateSerializer,
     InventoryItemSerializer,
@@ -301,7 +302,7 @@ class PartCategoryViewSet(viewsets.ModelViewSet):
     retrieve=extend_schema(responses={200: PartSerializer}, tags=["parts"]),
     create=extend_schema(
         request=PartWriteSerializer,
-        responses={201: PartSerializer},
+        responses={201: CreatedPartSerializer},
         tags=["parts"],
     ),
     partial_update=extend_schema(
@@ -424,8 +425,12 @@ class PartViewSet(viewsets.ModelViewSet):
         category = (
             get_object_or_404(PartCategory, pk=category_id) if category_id is not None else None
         )
+        if data.get("cell_code") or data.get("generate_cell"):
+            for permission in (CanViewStockLot(), CanOperateStock()):
+                if not permission.has_permission(request, self):
+                    self.permission_denied(request, message=permission.message)
         part = catalog_service.create_part(category=category, **data)
-        return Response(PartSerializer(part).data, status=status.HTTP_201_CREATED)
+        return Response(CreatedPartSerializer(part).data, status=status.HTTP_201_CREATED)
 
     def partial_update(self, request: Request, *args, **kwargs) -> Response:
         part = self.get_object()

@@ -7,6 +7,7 @@ import {
   Input,
   Modal,
   Row,
+  Segmented,
   Select,
   Spin,
   Switch,
@@ -106,12 +107,19 @@ export function CreatePartDialog({
   const definitions = useCatalogRegistry("part-parameter-definitions");
   const manufacturers = useCatalogRegistry("manufacturers");
   const [specs, setSpecs] = useState(() => initialSpecs(detail?.parameters ?? []));
+  const [addressMode, setAddressMode] = useState<"existing" | "manual" | "auto">("existing");
+  const canCreateCell =
+    !part &&
+    hasPermission("warehouse.add_stockmovement") &&
+    hasPermission("warehouse.view_stocklot");
   const [manual, setManual] = useState(!!part);
   const category = Form.useWatch("category_id", form);
   const mpn = Form.useWatch("mpn", form);
   const housing = Form.useWatch("package", form);
   const list = categories.data?.results ?? [];
   const path = lineage(list, category);
+  const prefix =
+    path.find((c) => c.prefix)?.prefix || (path.length ? "P" + path[path.length - 1].id : "");
   const template = path.flatMap((c) => c.template);
   const registry = definitions.data ?? [];
   const fields = [
@@ -159,6 +167,8 @@ export function CreatePartDialog({
       const payload: PartWrite = {
         name: manual ? values.name.trim() : suggested,
         category_id: values.category_id,
+        ...(addressMode === "manual" ? { cell_code: values.cell_code?.trim().toUpperCase() } : {}),
+        ...(addressMode === "auto" ? { generate_cell: true } : {}),
         unit: values.unit?.trim() || "шт",
         sale_price: values.sale_price || "0",
         min_stock: values.min_stock || "0",
@@ -166,7 +176,10 @@ export function CreatePartDialog({
         card: {
           vendor_codes,
           manufacturer_name: values.manufacturer ?? "",
-          location_ids: (values.locations ?? []).filter((id): id is number => !!id),
+          location_ids:
+            addressMode === "existing"
+              ? (values.locations ?? []).filter((id): id is number => !!id)
+              : [],
           component: {
             mpn: values.mpn ?? "",
             package: values.package ?? "",
@@ -181,7 +194,12 @@ export function CreatePartDialog({
         ? await update.mutateAsync({ id: part.id, ...payload })
         : await create.mutateAsync(payload);
       if (!part) onCreated?.(result);
-      notification.success({ message: part ? "Позиция обновлена" : "Позиция создана" });
+      const codes =
+        "cell_codes" in result && Array.isArray(result.cell_codes) ? result.cell_codes : [];
+      notification.success({
+        message: part ? "Позиция обновлена" : "Позиция создана",
+        description: codes.length ? "Адрес хранения — " + codes.join(", ") : undefined,
+      });
       if (print) setSaved(result);
       else onClose();
     } catch (error) {
@@ -311,32 +329,89 @@ export function CreatePartDialog({
         <div className="part-address">
           {" "}
           <Typography.Title level={5}>Ячейка хранения</Typography.Title>
-          <Form.List name="locations">
-            {(rows, { add, remove }) => (
-              <>
-                {rows.map(({ key, name }) => (
-                  <div className="part-row" key={key}>
-                    <Form.Item name={name}>
-                      <StorageLocationSelect
-                        label="Место хранения"
-                        allowedKinds={["cell", "bin", "shelf", "cabinet"]}
-                        placeholder="Выберите ячейку или отсканируйте её код"
-                      />
-                    </Form.Item>
-                    <Button type="text" aria-label="Убрать адрес" onClick={() => remove(name)}>
-                      ×
-                    </Button>
+          {canCreateCell && (
+            <Segmented
+              className="part-cell-mode"
+              aria-label="Способ выбора ячейки"
+              value={addressMode}
+              onChange={setAddressMode}
+              options={[
+                { value: "existing", label: "Выбрать" },
+                { value: "manual", label: "Вручную" },
+                { value: "auto", label: "По категории" },
+              ]}
+            />
+          )}
+          {addressMode === "manual" && (
+            <>
+              <Form.Item
+                name="cell_code"
+                label="Адрес ячейки"
+                style={{ marginBottom: 6 }}
+                rules={[
+                  { required: true, whitespace: true, message: "Введите адрес ячейки" },
+                  {
+                    transform: (value: string) => value?.trim(),
+                    pattern: /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/,
+                    message:
+                      "Начните с цифры или латинской буквы. Допустимы точка, дефис и подчёркивание.",
+                  },
+                ]}
+              >
+                <Input
+                  maxLength={40}
+                  placeholder="Например, A-02-15"
+                  style={{ textTransform: "uppercase" }}
+                />
+              </Form.Item>
+              <Typography.Text type="secondary">
+                На основном складе найдём ячейку с этим кодом или создадим новую.
+              </Typography.Text>
+            </>
+          )}
+          {addressMode === "auto" && (
+            <div>
+              {category ? (
+                <>
+                  <Typography.Text strong>Основной склад · {prefix}-…</Typography.Text>
+                  <div>
+                    При сохранении создадим первую свободную ячейку в серии {prefix}-001, {prefix}
+                    -002, {prefix}-003…
                   </div>
-                ))}
-                <Button size="small" onClick={() => add()}>
-                  + Адрес
-                </Button>{" "}
-                <Typography.Text type="secondary">
-                  Адрес сохранится в карточке и на этикетке. Остатки не перемещаются.
-                </Typography.Text>
-              </>
-            )}
-          </Form.List>
+                </>
+              ) : (
+                "Сначала выберите категорию номенклатуры."
+              )}
+            </div>
+          )}
+          {addressMode === "existing" && (
+            <Form.List name="locations">
+              {(rows, { add, remove }) => (
+                <>
+                  {rows.map(({ key, name }) => (
+                    <div className="part-row" key={key}>
+                      <Form.Item name={name}>
+                        <StorageLocationSelect
+                          label="Место хранения"
+                          allowedKinds={["cell", "bin", "shelf", "cabinet"]}
+                          placeholder="Выберите ячейку или отсканируйте её код"
+                        />
+                      </Form.Item>
+                      <Button type="text" aria-label="Убрать адрес" onClick={() => remove(name)}>
+                        ×
+                      </Button>
+                    </div>
+                  ))}
+                  <Button size="small" onClick={() => add()}>
+                    + Адрес
+                  </Button>{" "}
+                  <Typography.Text type="secondary">
+                    Адрес сохранится в карточке и на этикетке. Остатки не перемещаются.
+                  </Typography.Text>
+                </>
+              )}
+            </Form.List>
+          )}
         </div>{" "}
         <Row gutter={[20, 12]}>
           <Col xs={24} md={11}>

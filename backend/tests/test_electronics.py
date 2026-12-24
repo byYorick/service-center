@@ -94,3 +94,48 @@ def test_card_and_supplier_search():
     assert not part.storage_locations.exists()
     assert not part.vendor_codes.exists()
     assert not part.parameters.exists()
+
+
+def test_create_part_with_cell():
+    from apps.clients.selectors import service_main_warehouse
+    from apps.warehouse.models import StockMovement
+
+    api = APIClient()
+    api.force_authenticate(make_storekeeper())
+    root = PartCategory.objects.get(name="SMD-резисторы")
+    child = PartCategory.objects.create(name="Свои", parent=root)
+    warehouse = service_main_warehouse()
+
+    def create(**options):
+        return api.post(
+            "/api/v1/parts/", {"name": "Деталь", "category_id": child.pk, **options}, format="json"
+        )
+
+    first = create(cell_code=" r-001 ")
+    assert first.status_code == 201, first.data
+    assert first.data["cell_codes"] == ["R-001"]
+    cell = Part.objects.get(pk=first.data["id"]).storage_locations.get()
+    assert cell.warehouse == warehouse and cell.kind == "cell" and cell.barcode
+    again = create(cell_code="R-001")
+    assert Part.objects.get(pk=again.data["id"]).storage_locations.get() == cell
+    StorageLocation.objects.create(warehouse=warehouse, code="R-002", kind="bin", name="Коробка")
+    assert create(generate_cell=True).data["cell_codes"] == ["R-003"]
+    assert create(generate_cell=True).data["cell_codes"] == ["R-004"]
+    cap = PartCategory.objects.get(name="Керамические конденсаторы")
+    assert create(category_id=cap.pk, generate_cell=True).data["cell_codes"] == ["C-001"]
+    count = Part.objects.count()
+    for options in [
+        {"cell_code": "R-002"},
+        {"cell_code": "quarantine"},
+        {"cell_code": "?"},
+        {"cell_code": "ABC", "generate_cell": True},
+        {"cell_code": "A1", "card": {"location_ids": [cell.pk]}},
+        {
+            "cell_code": "BAD",
+            "card": {"vendor_codes": [{"supplier_id": 999999, "vendor_sku": "X"}]},
+        },
+    ]:
+        assert create(**options).status_code == 400
+    assert Part.objects.count() == count
+    assert not StorageLocation.objects.filter(code="BAD").exists()
+    assert not StockMovement.objects.exists()

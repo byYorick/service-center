@@ -8,7 +8,8 @@ from apps.common.exceptions import BusinessRuleViolation
 from apps.common.services.amounts import catalog_price
 from apps.warehouse.models import Part, PartCategory, PartParameterDefinition
 from apps.warehouse.services.component_parameters import category_tree, invalid
-from apps.warehouse.services.part_cards import next_article, save_card
+from apps.warehouse.services.part_cards import category_prefix, next_article, save_card
+from apps.warehouse.services.storage_locations import resolve_main_cell
 
 
 def _as_quantity(value: Decimal | str) -> Decimal:
@@ -112,6 +113,8 @@ def deactivate_part_category(*, category: PartCategory) -> PartCategory:
 def create_part(
     *,
     article: str = "",
+    cell_code: str = "",
+    generate_cell: bool = False,
     card: dict | None = None,
     name: str,
     category: PartCategory | None = None,
@@ -141,6 +144,13 @@ def create_part(
         min_stock=_as_quantity(min_stock),
         is_active=is_active,
     )
+    if cell_code or generate_cell:
+        if (cell_code and generate_cell) or (card and card.get("location_ids")):
+            raise invalid("cell_code", "Выберите один способ назначения ячейки.")
+        cell = resolve_main_cell(
+            code=cell_code, prefix=category_prefix(category) if generate_cell else ""
+        )
+        card = {**(card or {}), "location_ids": [cell.pk]}
     return save_card(part, card)
 
 
