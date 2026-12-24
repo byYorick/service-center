@@ -21,7 +21,7 @@ $eventArgs = [pscustomobject]@{
 foreach ($color in @('Red','Blue')) {
     Write-DocumentPage $eventArgs $pdf $state
     $pixel = $bitmap.GetPixel(400,550)
-    if ($pixel.$color -lt 200 -or $pixel.G -gt 50) { throw "Wrong page color: $pixel" }
+    if ($pixel.($color.Substring(0, 1)) -lt 200 -or $pixel.G -gt 50) { throw "Wrong page color: $pixel" }
     if ($eventArgs.HasMorePages -ne ($color -eq 'Red')) { throw 'Incorrect pagination.' }
 }
 if ($state.Index -ne 2) { throw 'Incomplete PDF.' }
