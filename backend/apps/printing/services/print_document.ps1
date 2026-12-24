@@ -31,7 +31,11 @@ function Write-DocumentPage {
         $options.DestinationWidth = [uint32]($page.Size.Width * 300 / 96)
         $options.DestinationHeight = [uint32]($page.Size.Height * 300 / 96)
         $render = $page.RenderToStreamAsync($stream, $options)
-        [System.WindowsRuntimeSystemExtensions]::AsTask($render).GetAwaiter().GetResult() | Out-Null
+        $asAction = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+            $_.Name -eq 'AsTask' -and -not $_.IsGenericMethod -and $_.GetParameters().Count -eq 1 -and
+            $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction'
+        } | Select-Object -First 1
+        $asAction.Invoke($null, @($render)).GetAwaiter().GetResult() | Out-Null
         $stream.Seek(0)
         $inputStream = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream)
         $image = [System.Drawing.Image]::FromStream($inputStream)
@@ -57,7 +61,7 @@ function Send-Document {
     $printer = @(Get-Printer | Where-Object { $_.Name -eq $queue })
     if ($printer.Count -ne 1 -or
         $printer[0].DriverName -match 'GP[ -]*1224[ -]*T' -or
-         $printer[0].PortName -in @('FILE:', 'PORTPROMPT:', 'NUL:', 'FAX:')) {
+        $printer[0].PortName -in @('FILE:', 'PORTPROMPT:', 'NUL:', 'FAX:')) {
         throw 'The document printer is unavailable.'
     }
 
