@@ -30,7 +30,7 @@ export function NewTeardownPage() {
 
   const [lotSearch, setLotSearch] = useState("");
   const lotsQuery = useLots(
-    { search: lotSearch || undefined, page_size: 30 },
+    { owner: "service", only_positive: true, search: lotSearch || undefined, page_size: 30 },
     sourceKind === "lot",
   );
   const loanersQuery = useLoanerItems({ page_size: 100 });

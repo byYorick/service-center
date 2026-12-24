@@ -1,3 +1,4 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import { keys } from "../keys";
@@ -75,10 +76,11 @@ export function useLoanerItem(id: number | undefined) {
 }
 
 export function useCreateLoanerItem() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: LoanerItemCreate) => {
-      const { data } = await apiClient.post<LoanerItemList>("/loaner-items/", payload);
+      const { data } = await post<LoanerItemList>("/loaner-items/", payload);
       return data;
     },
     onSuccess: async () => {
@@ -88,10 +90,11 @@ export function useCreateLoanerItem() {
 }
 
 export function useWriteOffLoanerItem() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...payload }: LoanerWriteOffWrite & { id: number }) => {
-      const { data } = await apiClient.post<LoanerItem>(`/loaner-items/${id}/write-off/`, payload);
+      const { data } = await post<LoanerItem>(`/loaner-items/${id}/write-off/`, payload);
       return data;
     },
     onSuccess: async (data) => {
@@ -126,10 +129,11 @@ export function useLoanerRepair(id: number | undefined) {
 }
 
 export function useCreateLoanerRepair() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: LoanerRepairCreate) => {
-      const { data } = await apiClient.post<LoanerRepair>("/loaner-repairs/", payload);
+      const { data } = await post<LoanerRepair>("/loaner-repairs/", payload);
       return data;
     },
     onSuccess: async (data) => {
@@ -141,13 +145,11 @@ export function useCreateLoanerRepair() {
 }
 
 export function useAddLoanerRepairPart(repairId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: LoanerRepairPartWrite) => {
-      const { data } = await apiClient.post<LoanerRepairPart>(
-        `/loaner-repairs/${repairId}/parts/`,
-        payload,
-      );
+      const { data } = await post<LoanerRepairPart>(`/loaner-repairs/${repairId}/parts/`, payload);
       return data;
     },
     onSuccess: async () => {
@@ -172,13 +174,11 @@ export function useDeleteLoanerRepairPart(repairId: number) {
 }
 
 export function useAddLoanerRepairWork(repairId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: LoanerRepairWorkWrite) => {
-      const { data } = await apiClient.post<LoanerRepairWork>(
-        `/loaner-repairs/${repairId}/works/`,
-        payload,
-      );
+      const { data } = await post<LoanerRepairWork>(`/loaner-repairs/${repairId}/works/`, payload);
       return data;
     },
     onSuccess: async () => {
@@ -201,11 +201,12 @@ export function useDeleteLoanerRepairWork(repairId: number) {
   });
 }
 
-export function usePostLoanerRepair() {
+export function usePostLoanerRepair(action: "post" | "void" = "post") {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      const { data } = await apiClient.post<LoanerRepair>(`/loaner-repairs/${id}/post/`, {});
+      const { data } = await post<LoanerRepair>(`/loaner-repairs/${id}/${action}/`, {});
       return data;
     },
     onSuccess: async (data) => {
@@ -248,13 +249,11 @@ export function useOrderLoaners(orderId: number | undefined, params?: ListQueryP
 }
 
 export function useIssueOrderLoaner(orderId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: OrderLoanerIssueWrite) => {
-      const { data } = await apiClient.post<OrderLoanerIssue>(
-        `/orders/${orderId}/loaners/`,
-        payload,
-      );
+      const { data } = await post<OrderLoanerIssue>(`/orders/${orderId}/loaners/`, payload);
       return data;
     },
     onSuccess: async () => {
@@ -264,13 +263,11 @@ export function useIssueOrderLoaner(orderId: number) {
 }
 
 export function useReturnLoanerIssue(orderId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...payload }: LoanerReturnWrite & { id: number }) => {
-      const { data } = await apiClient.post<LoanerIssueActionResult>(
-        `/loaner-issues/${id}/return/`,
-        payload,
-      );
+      const { data } = await post<LoanerIssueActionResult>(`/loaner-issues/${id}/return/`, payload);
       return data;
     },
     onSuccess: async () => {
@@ -280,10 +277,11 @@ export function useReturnLoanerIssue(orderId: number) {
 }
 
 export function useExchangeLoanerIssue(orderId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...payload }: LoanerExchangeWrite & { id: number }) => {
-      const { data } = await apiClient.post<LoanerIssueActionResult>(
+      const { data } = await post<LoanerIssueActionResult>(
         `/loaner-issues/${id}/exchange/`,
         payload,
       );
@@ -296,13 +294,11 @@ export function useExchangeLoanerIssue(orderId: number) {
 }
 
 export function useLostLoanerIssue(orderId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...payload }: LoanerLostWrite & { id: number }) => {
-      const { data } = await apiClient.post<LoanerIssueActionResult>(
-        `/loaner-issues/${id}/lost/`,
-        payload,
-      );
+      const { data } = await post<LoanerIssueActionResult>(`/loaner-issues/${id}/lost/`, payload);
       return data;
     },
     onSuccess: async () => {

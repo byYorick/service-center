@@ -304,6 +304,7 @@ class LoanerRepairViewSet(viewsets.ModelViewSet):
             return LoanerRepairListSerializer
         return LoanerRepairDetailSerializer
 
+    @replayable()
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = LoanerRepairCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -339,6 +340,7 @@ class LoanerRepairViewSet(viewsets.ModelViewSet):
         tags=["loaner-repairs"],
     )
     @action(detail=True, methods=["post"], url_path="parts")
+    @replayable(access="get_object")
     def parts(self, request: Request, pk: str | None = None) -> Response:
         repair = self.get_object()
         serializer = LoanerRepairPartWriteSerializer(data=request.data)
@@ -377,6 +379,7 @@ class LoanerRepairViewSet(viewsets.ModelViewSet):
         tags=["loaner-repairs"],
     )
     @action(detail=True, methods=["post"], url_path="works")
+    @replayable(access="get_object")
     def works(self, request: Request, pk: str | None = None) -> Response:
         repair = self.get_object()
         serializer = LoanerRepairWorkWriteSerializer(data=request.data)

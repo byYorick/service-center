@@ -24,6 +24,7 @@ export function SaleItemPicker({ sale }: { sale: Sale }) {
   const [allocations, setAllocations] = useState<LotAllocation[]>([]);
   const add = useAddSaleItem(sale.id);
   const lookup = useScanLookup();
+  const scanning = useRef(false);
   const busy = lookup.isPending || add.isPending;
   const warehouses = useWarehouses({ kind: "service_main", is_active: true, page_size: 1 });
   const warehouse = warehouses.data?.results[0]?.id;
@@ -33,7 +34,8 @@ export function SaleItemPicker({ sale }: { sale: Sale }) {
 
   async function scan() {
     const barcode = code.trim();
-    if (!barcode || busy) return;
+    if (!barcode || busy || scanning.current) return;
+    scanning.current = true;
     try {
       const result = await lookup.mutateAsync(barcode);
       if (result.type !== "lot" || result.barcode !== barcode) {
@@ -46,6 +48,7 @@ export function SaleItemPicker({ sale }: { sale: Sale }) {
     } catch (error) {
       notification.error({ message: getApiErrorDetail(error, "Не удалось добавить партию") });
     } finally {
+      scanning.current = false;
       input.current?.focus({ cursor: "all" });
     }
   }

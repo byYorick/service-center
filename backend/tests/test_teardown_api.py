@@ -560,3 +560,23 @@ def test_source_empty_lot(api: APIClient, teardown_perms) -> None:
     )
     assert response.status_code == 400
     assert response.data["code"] == "teardown_source_empty"
+
+
+@pytest.mark.django_db
+def test_repeat_teardown_draft_and_item(api: APIClient, teardown_perms) -> None:
+    user = make_storekeeper(username="repeat-td")
+    donor = _buy_donor(user=user, unit_cost="100.00")
+
+    def send(path, data, key):
+        response = api.post(path, data, format="json", HTTP_IDEMPOTENCY_KEY=key, **_auth(user))
+        assert response.status_code == 201, response.data
+        return response.data["id"]
+
+    root = "/api/v1/teardowns/"
+    body = {"source_lot": donor.pk}
+    draft = send(root, body, "draft")
+    assert send(root, body, "draft") == draft
+    path = f"{root}{draft}/items/"
+    row = {"part": PartFactory().pk, "quantity": "1.5", "estimated_value": "20.50"}
+    assert send(path, row, "row") == send(path, row, "row")
+    assert len(api.get(f"{root}{draft}/", **_auth(user)).data["items"]) == 1

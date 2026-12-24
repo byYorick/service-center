@@ -1,3 +1,4 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import { keys } from "../keys";
@@ -79,10 +80,11 @@ export function useTeardownAllocationPreview(id: number | undefined, enabled = t
 }
 
 export function useCreateTeardown() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: TeardownWrite) => {
-      const { data } = await apiClient.post<Teardown>("/teardowns/", payload);
+      const { data } = await post<Teardown>("/teardowns/", payload);
       return data;
     },
     onSuccess: async () => {
@@ -117,13 +119,11 @@ export function useDeleteTeardown() {
 }
 
 export function useAddTeardownItem(teardownId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: TeardownItemWrite) => {
-      const { data } = await apiClient.post<TeardownItem>(
-        `/teardowns/${teardownId}/items/`,
-        payload,
-      );
+      const { data } = await post<TeardownItem>(`/teardowns/${teardownId}/items/`, payload);
       return data;
     },
     onSuccess: async () => {
@@ -135,6 +135,7 @@ export function useAddTeardownItem(teardownId: number) {
 export function useUpdateTeardownItem(teardownId: number) {
   const queryClient = useQueryClient();
   return useMutation({
+    scope: { id: `teardown-items-${teardownId}` },
     mutationFn: async ({ itemId, ...payload }: TeardownItemUpdate & { itemId: number }) => {
       const { data } = await apiClient.patch<TeardownItem>(
         `/teardowns/${teardownId}/items/${itemId}/`,
@@ -161,10 +162,11 @@ export function useDeleteTeardownItem(teardownId: number) {
 }
 
 export function usePostTeardown() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      const { data } = await apiClient.post<Teardown>(`/teardowns/${id}/post/`, {});
+      const { data } = await post<Teardown>(`/teardowns/${id}/post/`, {});
       return data;
     },
     onSuccess: async (_data, id) => {
@@ -177,11 +179,12 @@ export function usePostTeardown() {
 }
 
 export function useVoidTeardown() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, reason }: { id: number; reason: string }) => {
       const body: TeardownVoidWrite = { reason };
-      const { data } = await apiClient.post<Teardown>(`/teardowns/${id}/void/`, body);
+      const { data } = await post<Teardown>(`/teardowns/${id}/void/`, body);
       return data;
     },
     onSuccess: async (_data, { id }) => {

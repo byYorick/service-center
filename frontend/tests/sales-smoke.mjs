@@ -46,6 +46,9 @@ try {
   const path = "/sales/" + (await created.json()).id + "/";
   const scan = page.getByPlaceholder(/Сканер \/ штрихкод партии/);
   const discount = page.getByLabel("Скидка", { exact: true });
+  await discount.fill("2,005");
+  await button("Сохранить").click();
+  await page.getByText("Укажите скидку с точностью до копеек").waitFor();
   await discount.fill("2,00");
   await scan.fill("2" + first.lot_id);
   await scan.press("Enter");

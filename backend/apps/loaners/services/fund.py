@@ -15,13 +15,13 @@ from apps.common.services.amounts import non_negative_money
 from apps.finance.models import ZERO_MONEY
 from apps.loaners.models import LoanerItem, LoanerItemState, LoanerOrigin
 from apps.printing.services import barcode as barcode_service
-from apps.warehouse.models import LotCondition
+from apps.warehouse.models import LotCondition, LotSource, StockLot
 from apps.warehouse.services import stock as stock_service
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
     from apps.orders.models import RepairOrder
-    from apps.warehouse.models import Part, StockLot
+    from apps.warehouse.models import Part
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +79,14 @@ def create_item(
                 code="source_lot_required",
                 rule="",
                 fields={"source_lot": ["Обязательное поле для own_stock"]},
+            )
+        source_lot = StockLot.objects.select_for_update().get(pk=source_lot.pk)
+        if source_lot.part_id != part.pk or source_lot.source == LotSource.CLIENT:
+            raise BusinessRuleViolation(
+                "Выберите собственную партию указанной номенклатуры.",
+                code="loaner_source_lot_invalid",
+                rule="BR-21",
+                fields={"source_lot_id": ["Проверьте номенклатуру и владельца партии"]},
             )
         cost = source_lot.unit_cost
 

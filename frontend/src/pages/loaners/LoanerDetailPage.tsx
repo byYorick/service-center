@@ -78,6 +78,12 @@ export function LoanerDetailPage() {
   const createRepair = useCreateLoanerRepair();
   const deleteRepair = useDeleteLoanerRepair();
   const postRepair = usePostLoanerRepair();
+  const voidRepair = usePostLoanerRepair("void");
+  const [historyPage, setHistoryPage] = useState(1);
+  const history = useLoanerRepairs(
+    { item: validId, page: historyPage, page_size: 10 },
+    Boolean(validId) && canManage,
+  );
   const addPart = useAddLoanerRepairPart(openDraftId ?? 0);
   const deletePart = useDeleteLoanerRepairPart(openDraftId ?? 0);
   const addWork = useAddLoanerRepairWork(openDraftId ?? 0);
@@ -388,6 +394,72 @@ export function LoanerDetailPage() {
         </Descriptions.Item>
       </Descriptions>
 
+      {canManage && (
+        <>
+          <Typography.Title level={4}>История ремонтов</Typography.Title>
+          {history.error && <Alert type="error" message={getApiErrorDetail(history.error)} />}
+          <Table
+            size="small"
+            rowKey="id"
+            dataSource={history.data?.results}
+            loading={history.isFetching}
+            scroll={{ x: "max-content" }}
+            locale={{ emptyText: "Ремонтов пока нет" }}
+            pagination={{
+              current: historyPage,
+              total: history.data?.count,
+              pageSize: 10,
+              hideOnSinglePage: true,
+              showSizeChanger: false,
+              onChange: setHistoryPage,
+            }}
+            columns={[
+              {
+                title: "Ремонт",
+                render: (_, row) =>
+                  `№${row.id} · ${dayjs(row.created_at).format("DD.MM.YYYY HH:mm")}`,
+              },
+              {
+                title: "Статус",
+                render: (_, row) =>
+                  ({ draft: "Черновик", posted: "Проведён", voided: "Отменён" })[row.status],
+              },
+              {
+                title: "Вложения",
+                render: (_, row) =>
+                  canViewCost && row.cost_total != null ? formatMoney(row.cost_total) : "—",
+              },
+              {
+                title: "",
+                render: (_, row) =>
+                  row.status === "posted" &&
+                  state === "in_fund" && (
+                    <Popconfirm
+                      title={`Отменить проведение ремонта №${row.id}?`}
+                      description="Детали вернутся на склад, вложения уменьшатся на сумму ремонта."
+                      okText="Отменить проведение"
+                      cancelText="Назад"
+                      onConfirm={async () => {
+                        try {
+                          await voidRepair.mutateAsync(row.id);
+                          notification.success({ message: "Проведение ремонта отменено" });
+                        } catch (error) {
+                          notification.error({
+                            message: getApiErrorDetail(error, "Не удалось отменить проведение"),
+                          });
+                        }
+                      }}
+                    >
+                      <Button danger type="link" disabled={voidRepair.isPending}>
+                        Отменить проведение
+                      </Button>
+                    </Popconfirm>
+                  ),
+              },
+            ]}
+          />
+        </>
+      )}
       {state === "repairing" || openDraftId ? (
         <Space direction="vertical" size="middle" style={{ width: "100%" }}>
           <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
@@ -511,7 +583,7 @@ export function LoanerDetailPage() {
             try {
               await addPart.mutateAsync({
                 lot: values.lot,
-                quantity: values.quantity,
+                quantity: values.quantity.trim().replace(",", "."),
               });
               notification.success({ message: "Позиция добавлена" });
               setPartOpen(false);
@@ -568,8 +640,8 @@ export function LoanerDetailPage() {
             try {
               await addWork.mutateAsync({
                 work_type: values.work_type,
-                quantity: values.quantity,
-                price: values.price || undefined,
+                quantity: values.quantity.trim().replace(",", "."),
+                price: values.price?.trim().replace(",", ".") || undefined,
               });
               notification.success({ message: "Работа добавлена" });
               setWorkOpen(false);
@@ -594,11 +666,11 @@ export function LoanerDetailPage() {
               loading={workTypesQuery.isFetching}
             />
           </Form.Item>
-          <Form.Item name="quantity" label="Количество">
+          <Form.Item name="quantity" label="Количество" rules={[{ required: true }]}>
             <Input />
           </Form.Item>
           <Form.Item name="price" label="Стоимость вложения (пусто = цена вида работ)">
-            <Input placeholder="по умолчанию из WorkType" />
+            <Input inputMode="decimal" placeholder="По прайсу" />
           </Form.Item>
         </Form>
       </Modal>
@@ -637,7 +709,7 @@ export function LoanerDetailPage() {
           <Form.Item
             name="reason"
             label="Причина"
-            rules={[{ required: true, message: "Укажите причину" }]}
+            rules={[{ required: true, whitespace: true, message: "Укажите причину" }]}
           >
             <Input.TextArea rows={3} />
           </Form.Item>

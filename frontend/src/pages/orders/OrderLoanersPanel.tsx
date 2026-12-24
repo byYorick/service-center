@@ -17,7 +17,7 @@ import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import Decimal from "decimal.js";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import {
@@ -36,7 +36,6 @@ import {
 } from "@/api/hooks/useLoaners";
 import type {
   DepositAction,
-  LoanerItemList,
   LotCondition,
   OrderLoanerIssue,
   PaymentMethod,
@@ -165,16 +164,17 @@ export function OrderLoanersPanel({ order }: Props) {
   const [issueOpen, setIssueOpen] = useState(false);
   const [returnIssueRow, setReturnIssueRow] = useState<OrderLoanerIssue | null>(null);
   const [exchangeIssueRow, setExchangeIssueRow] = useState<OrderLoanerIssue | null>(null);
+  const [itemSearch, setItemSearch] = useState("");
   const fundItemsQuery = useLoanerItems(
     {
       state: "in_fund",
+      search: itemSearch.trim() || undefined,
       page_size: 100,
       ordering: "inventory_no",
     },
-    issueOpen || Boolean(exchangeIssueRow),
+    issueOpen,
   );
   const [lostIssueRow, setLostIssueRow] = useState<OrderLoanerIssue | null>(null);
-  const [itemSearch, setItemSearch] = useState("");
 
   const [issueForm] = Form.useForm<IssueFormValues>();
   const [returnForm] = Form.useForm<ReturnFormValues>();
@@ -188,26 +188,17 @@ export function OrderLoanersPanel({ order }: Props) {
   const issues = loanersQuery.data ?? [];
   const pending = issues.filter((row) => row.resolution === "pending");
 
-  const fundOptions = useMemo(() => {
-    const rows = fundItemsQuery.data?.results ?? [];
-    const q = itemSearch.trim().toLowerCase();
-    return rows
-      .filter((row) => {
-        if (!q) {
-          return true;
-        }
-        return (
-          row.inventory_no.toLowerCase().includes(q) ||
-          row.barcode.toLowerCase().includes(q) ||
-          row.part_article.toLowerCase().includes(q) ||
-          row.part_name.toLowerCase().includes(q)
-        );
-      })
-      .map((row: LoanerItemList) => ({
-        value: row.id,
-        label: `${row.inventory_no} · ${row.part_article} ${row.part_name} · обмен ${formatMoney(row.exchange_price)}`,
-      }));
-  }, [fundItemsQuery.data?.results, itemSearch]);
+  const fundOptions = fundItemsQuery.data?.results.map((row) => ({
+    value: row.id,
+    label: [
+      row.inventory_no,
+      row.part_article,
+      row.part_name,
+      "обмен " + formatMoney(row.exchange_price),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  }));
 
   const columns: ColumnsType<OrderLoanerIssue> = [
     {
@@ -334,7 +325,7 @@ export function OrderLoanersPanel({ order }: Props) {
               disabled={readonly}
               onClick={() => {
                 issueForm.setFieldsValue({
-                  deposit_amount: "0.00",
+                  deposit_amount: undefined,
                   due_date: dayjs().add(7, "day").format("YYYY-MM-DD"),
                   method: "cash",
                   item_id: undefined,
@@ -374,6 +365,7 @@ export function OrderLoanersPanel({ order }: Props) {
         title="Выдача подмены"
         open={issueOpen}
         onCancel={() => {
+          if (issueLoaner.isPending) return;
           setIssueOpen(false);
           issueForm.resetFields();
         }}
@@ -391,7 +383,7 @@ export function OrderLoanersPanel({ order }: Props) {
             try {
               const issued = await issueLoaner.mutateAsync({
                 item_id: values.item_id,
-                deposit_amount: values.deposit_amount,
+                deposit_amount: values.deposit_amount.trim().replace(",", "."),
                 due_date: values.due_date,
                 method: values.method,
               });
@@ -414,7 +406,7 @@ export function OrderLoanersPanel({ order }: Props) {
             type="info"
             showIcon
             style={{ marginBottom: 16 }}
-            message="Залог указывается всегда; ноль допустим только явно (BR-22)."
+            message="Укажите сумму залога. При выдаче без залога введите 0."
           />
           <Form.Item
             name="item_id"
@@ -424,7 +416,7 @@ export function OrderLoanersPanel({ order }: Props) {
             <Select
               showSearch
               filterOption={false}
-              placeholder="Инв. № или штрихкод"
+              placeholder="Инв. №, серийный номер или штрихкод"
               options={fundOptions}
               loading={fundItemsQuery.isFetching}
               onSearch={setItemSearch}
@@ -434,9 +426,15 @@ export function OrderLoanersPanel({ order }: Props) {
           <Form.Item
             name="deposit_amount"
             label="Залог"
-            rules={[{ required: true, message: "Укажите залог (можно 0.00)" }]}
+            rules={[
+              {
+                required: true,
+                pattern: /^\d{1,10}([.,]\d{1,2})?$/,
+                message: "Введите залог с точностью до копеек или 0",
+              },
+            ]}
           >
-            <Input />
+            <Input inputMode="decimal" placeholder="Без залога введите 0" />
           </Form.Item>
           <Form.Item
             name="due_date"
@@ -455,6 +453,7 @@ export function OrderLoanersPanel({ order }: Props) {
         title="Приём возврата подмены"
         open={Boolean(returnIssueRow)}
         onCancel={() => {
+          if (returnIssue.isPending) return;
           setReturnIssueRow(null);
           returnForm.resetFields();
         }}
@@ -530,6 +529,7 @@ export function OrderLoanersPanel({ order }: Props) {
         title="Оформить обмен"
         open={Boolean(exchangeIssueRow)}
         onCancel={() => {
+          if (exchangeIssue.isPending) return;
           setExchangeIssueRow(null);
           setExchangeComment("");
         }}
@@ -590,6 +590,7 @@ export function OrderLoanersPanel({ order }: Props) {
         title="Утрата подмены"
         open={Boolean(lostIssueRow)}
         onCancel={() => {
+          if (lostIssue.isPending) return;
           setLostIssueRow(null);
           lostForm.resetFields();
         }}
@@ -636,7 +637,7 @@ export function OrderLoanersPanel({ order }: Props) {
             <Form.Item
               name="comment"
               label="Причина"
-              rules={[{ required: true, message: "Укажите причину утраты" }]}
+              rules={[{ required: true, whitespace: true, message: "Укажите причину утраты" }]}
             >
               <Input.TextArea rows={3} />
             </Form.Item>

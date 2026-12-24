@@ -651,9 +651,11 @@ def bulk_transition(
 
     succeeded: list[int] = []
     failed: list[dict[str, object]] = []
-    visible = {
-        order.pk: order for order in selectors.orders_visible_to(user=user).filter(pk__in=order_ids)
-    }
+    rows = selectors.orders_visible_to(user=user).filter(pk__in=order_ids)
+    # При защищённом повторе блокировки удерживаются до записи общего результата.
+    if transaction.get_connection().in_atomic_block:
+        rows = rows.select_for_update(of=("self",)).order_by("pk")
+    visible = {order.pk: order for order in rows}
     for order_id in order_ids:
         order = visible.get(order_id)
         if order is None:

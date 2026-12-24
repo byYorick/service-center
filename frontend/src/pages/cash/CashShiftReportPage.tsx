@@ -12,8 +12,8 @@ import {
   Typography,
 } from "antd";
 import dayjs from "dayjs";
-import { useState } from "react";
-import { Link } from "react-router-dom";
+
+import { Link, useSearchParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { useCashShiftReport } from "@/api/hooks/useCash";
 import { formatMoney } from "@/shared/money";
@@ -32,11 +32,12 @@ function todayIso(): string {
  * Все суммы только с сервера — без пересчёта.
  */
 export function CashShiftReportPage() {
-  const [period, setPeriod] = useState<PeriodForm>({
-    date_from: todayIso(),
-    date_to: todayIso(),
-  });
-  const [form] = Form.useForm<PeriodForm>();
+  const [params, setParams] = useSearchParams();
+  const hasPeriod = params.has("date_from") || params.has("date_to");
+  const period = {
+    date_from: hasPeriod ? params.get("date_from") || undefined : todayIso(),
+    date_to: hasPeriod ? params.get("date_to") || undefined : todayIso(),
+  };
 
   const reportQuery = useCashShiftReport({
     date_from: period.date_from,
@@ -51,29 +52,51 @@ export function CashShiftReportPage() {
         <Typography.Title level={3} style={{ margin: 0 }}>
           Отчёт за смену
         </Typography.Title>
-        <Link to="/cash">← К журналу кассы</Link>
+        <Link to={"/cash" + (params.size ? "?" + params.toString() : "")}>← К журналу кассы</Link>
       </Space>
 
       <Form<PeriodForm>
-        form={form}
+        key={params.toString()}
         layout="inline"
         initialValues={period}
         onFinish={(values) => {
-          setPeriod({
-            date_from: values.date_from || undefined,
-            date_to: values.date_to || undefined,
-          });
+          const next = new URLSearchParams();
+          if (values.date_from) next.set("date_from", values.date_from);
+          if (values.date_to) next.set("date_to", values.date_to);
+          setParams(next);
+          if (next.toString() === params.toString()) void reportQuery.refetch();
         }}
       >
         <Form.Item name="date_from" label="С">
           <Input type="date" />
         </Form.Item>
-        <Form.Item name="date_to" label="По">
+        <Form.Item
+          name="date_to"
+          label="По"
+          dependencies={["date_from"]}
+          rules={[
+            ({ getFieldValue }) => ({
+              async validator(_, end: string) {
+                if (end && getFieldValue("date_from") > end)
+                  throw new Error("Конец периода раньше начала");
+              },
+            }),
+          ]}
+        >
           <Input type="date" />
         </Form.Item>
         <Form.Item>
           <Button type="primary" htmlType="submit" loading={reportQuery.isFetching}>
             Показать
+          </Button>
+        </Form.Item>
+        <Form.Item>
+          <Button
+            onClick={() => {
+              setParams({ date_from: todayIso(), date_to: todayIso() });
+            }}
+          >
+            Сегодня
           </Button>
         </Form.Item>
       </Form>

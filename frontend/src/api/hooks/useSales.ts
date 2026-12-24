@@ -40,10 +40,11 @@ export function useSale(id: number | undefined) {
 }
 
 export function useCreateSale() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: SaleWrite = {}) => {
-      const { data } = await apiClient.post<Sale>("/sales/", payload);
+      const { data } = await post<Sale>("/sales/", payload);
       return data;
     },
     onSuccess: async () => {
@@ -78,10 +79,11 @@ export function useDeleteSale() {
 }
 
 export function useAddSaleItem(saleId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: SaleItemWrite) => {
-      const { data } = await apiClient.post<SaleItemAddResult>(`/sales/${saleId}/items/`, payload);
+      const { data } = await post<SaleItemAddResult>(`/sales/${saleId}/items/`, payload);
       return data;
     },
     onSuccess: async () => {
@@ -128,11 +130,12 @@ export function usePostSale() {
 }
 
 export function useVoidSale() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, reason }: { id: number; reason?: string }) => {
       const body: SaleVoidWrite = { reason: reason ?? "" };
-      const { data } = await apiClient.post<Sale>(`/sales/${id}/void/`, body);
+      const { data } = await post<Sale>(`/sales/${id}/void/`, body);
       return data;
     },
     onSuccess: () => invalidateSaleDocuments(queryClient),

@@ -757,6 +757,7 @@ class TeardownViewSet(viewsets.ModelViewSet):
             return TeardownListSerializer
         return TeardownDetailSerializer
 
+    @replayable()
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = TeardownCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -811,6 +812,7 @@ class TeardownViewSet(viewsets.ModelViewSet):
         tags=["teardowns"],
     )
     @action(detail=True, methods=["post"], url_path="items")
+    @replayable(access="get_object")
     def items(self, request: Request, pk: str | None = None) -> Response:
         teardown = self.get_object()
         serializer = TeardownItemWriteSerializer(data=request.data)

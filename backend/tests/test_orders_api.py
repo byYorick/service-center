@@ -772,12 +772,18 @@ def test_bulk_transition_ready_to_issued(api: APIClient, order_perms) -> None:
     user = make_receptionist(username="rec-bulk-issue")
     a = RepairOrderFactory(status=OrderStatus.READY, closed_at=None)
     b = RepairOrderFactory(status=OrderStatus.READY, closed_at=None)
-    response = api.post(
-        "/api/v1/orders/bulk-transition/",
-        {"order_ids": [a.pk, b.pk], "to_status": OrderStatus.ISSUED, "comment": "Выдача"},
-        format="json",
-        **_auth(user),
-    )
+
+    def submit():
+        return api.post(
+            "/api/v1/orders/bulk-transition/",
+            {"order_ids": [a.pk, b.pk], "to_status": OrderStatus.ISSUED, "comment": "Выдача"},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="repeat-issue",
+            **_auth(user),
+        )
+
+    response = submit()
+    assert submit().data == response.data
     assert response.status_code == 200
     assert set(response.data["succeeded"]) == {a.pk, b.pk}
     assert response.data["failed"] == []

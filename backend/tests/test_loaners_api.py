@@ -216,12 +216,17 @@ def test_loaner_repair_api_create_post_flow(api: APIClient) -> None:
     )
     assert part.status_code == 201, part.data
 
-    work = api.post(
-        f"/api/v1/loaner-repairs/{repair_id}/works/",
-        {"work_type": work_type.pk},
-        format="json",
-        **_auth(storekeeper),
-    )
+    def submit():
+        return api.post(
+            f"/api/v1/loaner-repairs/{repair_id}/works/",
+            {"work_type": work_type.pk},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="repeat-work",
+            **_auth(storekeeper),
+        )
+
+    work = submit()
+    assert submit().data == work.data
     assert work.status_code == 201, work.data
 
     posted = api.post(

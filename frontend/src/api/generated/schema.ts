@@ -6460,6 +6460,7 @@ export interface components {
             /** Вид */
             readonly kind: components["schemas"]["PaymentKindEnum"];
             readonly cash_transaction_id: number;
+            readonly comment: string;
             readonly user: number;
             readonly user_name: string;
             /**
@@ -6477,6 +6478,7 @@ export interface components {
             /** Вид */
             readonly kind: components["schemas"]["PaymentKindEnum"];
             readonly cash_transaction_id: number;
+            readonly comment: string;
             readonly user: number;
             readonly user_name: string;
             /**

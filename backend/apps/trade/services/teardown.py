@@ -202,7 +202,16 @@ def _lock_source_cost(
                 rule="BR-38",
                 fields={"source_lot": ["Остаток должен быть больше нуля"]},
             )
-        return non_negative_money(lot.unit_cost, field="source_cost")
+        # BR-38: при проведении расходуется весь остаток донора на основном складе.
+        total = (lot.unit_cost * balance).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+        if total > Decimal("9999999999.99"):
+            raise BusinessRuleViolation(
+                "Стоимость партии превышает допустимую сумму разборки.",
+                code="teardown_source_cost_overflow",
+                rule="BR-37",
+                fields={"source_lot": ["Проверьте количество и стоимость партии"]},
+            )
+        return non_negative_money(total, field="source_cost")
 
     assert source_loaner_item is not None
     item = LoanerItem.objects.select_for_update().get(pk=source_loaner_item.pk)

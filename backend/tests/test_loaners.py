@@ -507,6 +507,17 @@ def test_create_item_from_own_stock_writes_off_lot() -> None:
         document_ref="seed",
         user=user,
     )
+    with pytest.raises(BusinessRuleViolation) as exc:
+        fund_service.create_item(
+            part=PartFactory(),
+            inventory_no="OWN-1",
+            exchange_price="3000.00",
+            acquired_cost="0.00",
+            origin=LoanerOrigin.OWN_STOCK,
+            user=user,
+            source_lot=lot,
+        )
+    assert exc.value.code == "loaner_source_lot_invalid"
     item = fund_service.create_item(
         part=part,
         inventory_no="OWN-1",

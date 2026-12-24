@@ -37,6 +37,20 @@ type Props = {
   onJournal?: () => void;
 };
 
+function amountRule(limit: string, message: string) {
+  return {
+    validator(_: unknown, raw: string) {
+      const value = raw?.trim().replace(",", ".");
+      if (!value) return Promise.resolve();
+      if (!/^\d{1,10}(\.\d{1,2})?$/.test(value) || !new Decimal(value).gt(0))
+        return Promise.reject(new Error("Введите сумму больше нуля с точностью до копеек"));
+      return new Decimal(value).lte(limit)
+        ? Promise.resolve()
+        : Promise.reject(new Error(message + formatMoney(limit)));
+    },
+  };
+}
+
 export function OrderPaymentsPanel({ order, compact = false, onJournal }: Props) {
   const { role, permissions } = useAuth();
   const paymentsQuery = useOrderPayments(order.id);
@@ -79,6 +93,15 @@ export function OrderPaymentsPanel({ order, compact = false, onJournal }: Props)
       dataIndex: "amount",
       key: "amount",
       render: (v: string) => formatMoney(v),
+    },
+    {
+      title: "Комментарий или причина возврата",
+      dataIndex: "comment",
+      render: (value: string) => (
+        <div style={{ maxWidth: 260, whiteSpace: "normal", overflowWrap: "anywhere" }}>
+          {value || "—"}
+        </div>
+      ),
     },
     {
       title: "Кто",
@@ -158,7 +181,7 @@ export function OrderPaymentsPanel({ order, compact = false, onJournal }: Props)
             loading={paymentsQuery.isFetching}
             columns={columns}
             dataSource={paymentsQuery.data}
-            pagination={false}
+            pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
             locale={{ emptyText: "Платежей пока нет" }}
           />
           <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
@@ -171,6 +194,7 @@ export function OrderPaymentsPanel({ order, compact = false, onJournal }: Props)
         title="Принять оплату"
         open={payOpen}
         onCancel={() => {
+          if (payOrder.isPending) return;
           setPayOpen(false);
           payForm.resetFields();
         }}
@@ -212,19 +236,7 @@ export function OrderPaymentsPanel({ order, compact = false, onJournal }: Props)
             label="Сумма"
             rules={[
               { required: true, message: "Укажите сумму" },
-              {
-                validator(_, raw: string) {
-                  const value = raw?.trim().replace(",", ".");
-                  if (!value) return Promise.resolve();
-                  if (!/^\d{1,10}(\.\d{1,2})?$/.test(value) || !new Decimal(value).gt(0))
-                    return Promise.reject(
-                      new Error("Введите сумму больше нуля с точностью до копеек"),
-                    );
-                  return new Decimal(value).lte(order.debt)
-                    ? Promise.resolve()
-                    : Promise.reject(new Error("К оплате не больше " + formatMoney(order.debt)));
-                },
-              },
+              amountRule(order.debt, "К оплате не больше "),
             ]}
           >
             <Input inputMode="decimal" placeholder="0.00" />
@@ -249,6 +261,7 @@ export function OrderPaymentsPanel({ order, compact = false, onJournal }: Props)
         title="Возврат клиенту"
         open={refundOpen}
         onCancel={() => {
+          if (refundOrder.isPending) return;
           setRefundOpen(false);
           refundForm.resetFields();
         }}
@@ -271,7 +284,7 @@ export function OrderPaymentsPanel({ order, compact = false, onJournal }: Props)
               await refundOrder.mutateAsync({
                 amount: values.amount.trim().replace(",", "."),
                 method: values.method,
-                reason: values.reason ?? "",
+                reason: values.reason?.trim() ?? "",
               });
               notification.success({ message: "Возврат оформлен" });
               setRefundOpen(false);
@@ -287,7 +300,10 @@ export function OrderPaymentsPanel({ order, compact = false, onJournal }: Props)
           <Form.Item
             name="amount"
             label="Сумма"
-            rules={[{ required: true, message: "Укажите сумму" }]}
+            rules={[
+              { required: true, message: "Укажите сумму" },
+              amountRule(order.paid, "К возврату не больше "),
+            ]}
           >
             <Input inputMode="decimal" placeholder="0.00" />
           </Form.Item>

@@ -254,13 +254,11 @@ export function useSetOrderPartAlternative(orderId: number, lineId: number) {
 }
 
 export function useBulkTransitionOrders() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: BulkTransitionWrite) => {
-      const { data } = await apiClient.post<BulkTransitionResult>(
-        "/orders/bulk-transition/",
-        payload,
-      );
+      const { data } = await post<BulkTransitionResult>("/orders/bulk-transition/", payload);
       return data;
     },
     onSuccess: async () => {

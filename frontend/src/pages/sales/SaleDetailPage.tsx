@@ -120,7 +120,8 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
 
   const saveHeader = async () => {
     if (!sale) return;
-    const values = headerForm.getFieldsValue();
+    const values = await headerForm.validateFields().catch(() => null);
+    if (!values) return;
     const before = original.current;
     try {
       if (
@@ -346,8 +347,17 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
                     </Form.Item>
                   </Col>
                   <Col xs={24} md={6}>
-                    <Form.Item name="discount" label="Скидка">
-                      <Input placeholder="0.00" />
+                    <Form.Item
+                      name="discount"
+                      label="Скидка"
+                      rules={[
+                        {
+                          pattern: /^\d{1,10}([.,]\d{1,2})?$/,
+                          message: "Укажите скидку с точностью до копеек",
+                        },
+                      ]}
+                    >
+                      <Input inputMode="decimal" placeholder="0,00" />
                     </Form.Item>
                   </Col>
                   <Col span={24}>

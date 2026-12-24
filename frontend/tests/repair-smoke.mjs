@@ -50,6 +50,7 @@ try {
     )
     .first()
     .click();
+  await works.locator('input[placeholder="По прайсу"][value="100.00"]').waitFor();
   await works.getByLabel("Цена, ₽").fill("110,50");
   await works.getByLabel("Скидка, ₽").fill("10,50");
   const attempts = [];
@@ -208,9 +209,21 @@ try {
     await page.goto(origin + "/orders/issue");
     const row = page.getByRole("row").filter({ hasText: order.number });
     await row.getByRole("checkbox").check();
-    const issued = responseFor("/orders/bulk-transition/", "POST");
+    const keys = [];
+    await page.route("**/api/v1/orders/bulk-transition/", async (route) => {
+      keys.push(route.request().headers()["idempotency-key"]);
+      if (keys.length === 1) {
+        const result = await route.fetch();
+        assert.equal(result.status(), 200);
+        return route.fulfill({ status: 503, body: "lost response" });
+      }
+      return route.continue();
+    });
+    const issued = responseFor("/orders/bulk-transition/", "POST", 200);
     await page.getByRole("button", { name: "Выдать (1)", exact: true }).click();
     const response = await issued;
+    assert.ok(keys[0]);
+    assert.deepEqual(keys, [keys[0], keys[0]]);
     assert.equal(response.status(), 200);
     const confirmed = response.request().postDataJSON().expected[order.id];
     assert.equal(confirmed.status, "ready");

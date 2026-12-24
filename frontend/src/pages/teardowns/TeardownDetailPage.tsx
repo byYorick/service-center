@@ -126,7 +126,8 @@ function TotalsPanel({
         </Descriptions.Item>
       </Descriptions>
       <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
-        Распределение себестоимости — с сервера (allocation-preview), без пересчёта в браузере.
+        Нулевая оценка означает неликвид. Для остальных деталей проверьте распределение перед
+        проведением.
       </Typography.Paragraph>
     </Card>
   );
@@ -162,27 +163,25 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
   const scrapWatch = Form.useWatch("is_scrap", addForm) as boolean | undefined;
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
-  const [editValues, setEditValues] = useState<
-    Record<number, { quantity: string; estimated_value: string }>
-  >({});
-
+  type Edits = Partial<Pick<TeardownItem, "quantity" | "estimated_value">>;
+  const [editValues, setEditValues] = useState<Record<number, Edits>>({});
+  const unsaved = teardown?.items.some((row) => Object.keys(editValues[row.id] ?? {}).length > 0);
+  const blockPost =
+    unsaved ||
+    updateItem.isPending ||
+    addItem.isPending ||
+    deleteItem.isPending ||
+    updateTeardown.isPending ||
+    !teardown?.items.length ||
+    previewQuery.isFetching ||
+    previewQuery.isError;
   useEffect(() => {
-    if (!teardown) {
-      return;
-    }
-    headerForm.setFieldsValue({
-      date: teardown.date,
-      comment: teardown.comment,
-    });
-    const next: Record<number, { quantity: string; estimated_value: string }> = {};
-    for (const item of teardown.items) {
-      next[item.id] = {
-        quantity: item.quantity,
-        estimated_value: item.estimated_value,
-      };
-    }
-    setEditValues(next);
-  }, [teardown, headerForm]);
+    headerForm.setFieldsValue({ date: teardown?.date, comment: teardown?.comment });
+  }, [teardown?.date, teardown?.comment, headerForm]);
+
+  function editField(id: number, field: keyof Edits, raw: string) {
+    setEditValues((previous) => ({ ...previous, [id]: { ...previous[id], [field]: raw } }));
+  }
 
   const previewByItem = useMemo(() => {
     const map = new Map<number, TeardownAllocationPreviewLine>();
@@ -210,25 +209,28 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
     }
   };
 
-  const persistItem = async (
-    itemId: number,
-    patch: { quantity?: string; estimated_value?: string },
-  ) => {
+  const persistItem = async (itemId: number, field: keyof Edits, raw: string | undefined) => {
+    if (raw === undefined) return;
+    const value = raw.trim().replace(",", ".");
     try {
-      await updateItem.mutateAsync({ itemId, ...patch });
-    } catch (error) {
-      notification.error({
-        message: getApiErrorDetail(error, "Не удалось обновить позицию"),
+      await updateItem.mutateAsync({ itemId, [field]: value });
+      setEditValues((previous) => {
+        if (previous[itemId]?.[field] !== raw) return previous;
+        const row = { ...previous[itemId] };
+        delete row[field];
+        return { ...previous, [itemId]: row };
       });
+    } catch (error) {
+      notification.error({ message: getApiErrorDetail(error, "Не удалось обновить позицию") });
     }
   };
 
   const onAddItem = async (values: AddLineValues) => {
-    const estimated = values.is_scrap ? "0.00" : values.estimated_value;
+    const estimated = values.is_scrap ? "0.00" : values.estimated_value.trim().replace(",", ".");
     try {
       await addItem.mutateAsync({
         part: values.part,
-        quantity: values.quantity,
+        quantity: values.quantity.trim().replace(",", "."),
         estimated_value: estimated,
       });
       addForm.resetFields();
@@ -244,6 +246,7 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
   };
 
   const onPost = async () => {
+    if (blockPost || postTeardown.isPending) return;
     try {
       if (isDraft && canChange) {
         await saveHeader();
@@ -335,22 +338,11 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
       render: (_, row) =>
         isDraft && canChange ? (
           <Input
+            inputMode="decimal"
+            aria-label={`Количество · ${row.part_article}`}
             value={editValues[row.id]?.quantity ?? row.quantity}
-            onChange={(e) =>
-              setEditValues((prev) => ({
-                ...prev,
-                [row.id]: {
-                  quantity: e.target.value,
-                  estimated_value: prev[row.id]?.estimated_value ?? row.estimated_value,
-                },
-              }))
-            }
-            onBlur={() => {
-              const next = editValues[row.id]?.quantity ?? row.quantity;
-              if (next !== row.quantity) {
-                void persistItem(row.id, { quantity: next });
-              }
-            }}
+            onChange={(e) => editField(row.id, "quantity", e.target.value)}
+            onBlur={() => void persistItem(row.id, "quantity", editValues[row.id]?.quantity)}
           />
         ) : (
           formatQuantity(row.quantity)
@@ -363,22 +355,13 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
       render: (_, row) =>
         isDraft && canChange ? (
           <Input
+            inputMode="decimal"
+            aria-label={`Оценка · ${row.part_article}`}
             value={editValues[row.id]?.estimated_value ?? row.estimated_value}
-            onChange={(e) =>
-              setEditValues((prev) => ({
-                ...prev,
-                [row.id]: {
-                  quantity: prev[row.id]?.quantity ?? row.quantity,
-                  estimated_value: e.target.value,
-                },
-              }))
+            onChange={(e) => editField(row.id, "estimated_value", e.target.value)}
+            onBlur={() =>
+              void persistItem(row.id, "estimated_value", editValues[row.id]?.estimated_value)
             }
-            onBlur={() => {
-              const next = editValues[row.id]?.estimated_value ?? row.estimated_value;
-              if (next !== row.estimated_value) {
-                void persistItem(row.id, { estimated_value: next });
-              }
-            }}
           />
         ) : (
           formatMoney(row.estimated_value)
@@ -398,15 +381,12 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
               checkedChildren="Да"
               unCheckedChildren="Нет"
               onChange={(checked) => {
-                const value = checked ? "0.00" : "0.01";
-                setEditValues((prev) => ({
-                  ...prev,
-                  [row.id]: {
-                    quantity: prev[row.id]?.quantity ?? row.quantity,
-                    estimated_value: value,
-                  },
-                }));
-                void persistItem(row.id, { estimated_value: value });
+                if (!checked) {
+                  notification.info({ message: "Введите ненулевую оценку в строке детали" });
+                  return;
+                }
+                editField(row.id, "estimated_value", "0.00");
+                void persistItem(row.id, "estimated_value", "0.00");
               }}
             />
           );
@@ -560,6 +540,12 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
           </DocumentLayout>
         ) : null}
 
+        {unsaved && !updateItem.isPending && (
+          <Alert
+            type="warning"
+            message="Есть несохранённые изменения. Проверьте количество и оценку, затем выйдите из поля для сохранения."
+          />
+        )}
         {previewQuery.isError && previewEnabled ? (
           <Alert
             type="warning"
@@ -573,19 +559,27 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
 
         <Space wrap>
           {isDraft && canChange ? (
-            <Button loading={updateTeardown.isPending} onClick={() => void saveHeader()}>
+            <Button
+              loading={updateTeardown.isPending}
+              onClick={() => void saveHeader().catch(() => undefined)}
+            >
               Сохранить
             </Button>
           ) : null}
           {isDraft && canChange ? (
             <Popconfirm
+              disabled={blockPost}
               title="Провести разборку?"
-              description="Донор будет списан, партии Б/У созданы с распределённой себестоимостью."
+              description={
+                teardown?.source_lot
+                  ? "Весь остаток партии на основном складе будет списан. Проверьте распределение стоимости."
+                  : "Единица подменного фонда будет списана. Проверьте распределение стоимости."
+              }
               okText="Провести"
               cancelText="Отмена"
               onConfirm={() => void onPost()}
             >
-              <Button type="primary" loading={postTeardown.isPending}>
+              <Button type="primary" disabled={blockPost} loading={postTeardown.isPending}>
                 Провести
               </Button>
             </Popconfirm>
@@ -646,14 +640,19 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
               <EntitySelect entity="part" placeholder="Номенклатура" />
             </Form.Item>
             <Form.Item name="quantity" rules={[{ required: true, message: "Кол-во" }]}>
-              <Input placeholder="Кол-во" style={{ width: 100 }} />
+              <Input inputMode="decimal" placeholder="Кол-во" style={{ width: 100 }} />
             </Form.Item>
             <Form.Item
               name="estimated_value"
               rules={[{ required: true, message: "Оценка" }]}
               style={{ display: scrapWatch ? "none" : undefined }}
             >
-              <Input placeholder="Оценка" style={{ width: 120 }} disabled={Boolean(scrapWatch)} />
+              <Input
+                inputMode="decimal"
+                placeholder="Оценка"
+                style={{ width: 120 }}
+                disabled={Boolean(scrapWatch)}
+              />
             </Form.Item>
             <Form.Item name="is_scrap" valuePropName="checked" label="Неликвид">
               <Switch
@@ -704,5 +703,5 @@ export function TeardownDetailPage() {
   if (!teardownId) {
     return <Alert type="error" showIcon message="Некорректный идентификатор разборки" />;
   }
-  return <ExistingTeardownPage teardownId={teardownId} />;
+  return <ExistingTeardownPage key={teardownId} teardownId={teardownId} />;
 }
