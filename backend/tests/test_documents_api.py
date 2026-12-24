@@ -381,3 +381,43 @@ def test_missing_object_404(api: APIClient, documents_perms) -> None:
         **_auth(user),
     )
     assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_direct_document_print_permissions_and_duplicates(
+    api, documents_perms, settings, tmp_path, monkeypatch
+):
+    from unittest.mock import Mock
+    from uuid import uuid4
+
+    from apps.printing.services import document_printer
+
+    settings.LABEL_PRINTER_FILE = tmp_path / "label-printer.json"
+    printer = tmp_path / "document-printer.json"
+    user = make_receptionist()
+    order = _create_order(receptionist=user, technician=make_technician(username="assigned"))
+    url = f"/api/v1/documents/acceptance_receipt/{order.pk}/print/"
+    printer.write_text('"Офис"', encoding="utf-8")
+    spool = Mock()
+    monkeypatch.setattr(document_printer, "_spool", spool)
+    payload = {"queue": "Офис"}
+    assert (
+        api.post(
+            url, payload, format="json", **_auth(make_technician(username="other"))
+        ).status_code
+        == 404
+    )
+    assert api.post(url, {"queue": "Чужой"}, format="json", **_auth(user)).status_code == 409
+    spool.assert_not_called()
+    key = str(uuid4())
+    for _ in range(2):
+        result = api.post(url, payload, format="json", HTTP_IDEMPOTENCY_KEY=key, **_auth(user))
+        assert result.data == {"device": "Офис", "ok": True}
+    spool.assert_called_once()
+    assert order.number in _pdf_text(spool.call_args.args[1])
+    spool.side_effect = subprocess.TimeoutExpired("printer", 90)
+    result = api.post(url, payload, format="json", **_auth(user))
+    assert not result.data["ok"] and "очередь" in result.data["detail"]
+    printer.write_text('""')
+    assert api.post(url, payload, format="json", **_auth(user)).status_code == 409
+    assert spool.call_count == 2

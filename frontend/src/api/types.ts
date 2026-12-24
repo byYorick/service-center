@@ -381,6 +381,7 @@ export type LabelPrintWrite = components["schemas"]["LabelPrint"];
 export type LabelPrintBatchResult = components["schemas"]["PrintJobBatchResponse"];
 export type ScanResult = components["schemas"]["ScanResult"];
 export type ScanObjectType = components["schemas"]["LabelTemplateEnum"];
+export type PrinterSelection = components["schemas"]["PrinterSelection"];
 export type PrinterSettings = components["schemas"]["PrinterSettings"];
 export type PrinterActionResult = components["schemas"]["PrinterCommandResult"];
 

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -22,17 +23,19 @@ $bytes = [Text.Encoding]::UTF8.GetBytes($json)
 [Console]::OpenStandardOutput().Write($bytes, 0, $bytes.Length)
 """
 _MODEL = re.compile(r"(?<![a-z0-9])(?:gp[ -]*)?1224[ -]*t(?![a-z0-9])", re.I)
+_SAVE_LOCK = threading.Lock()
 _LIST_ERROR = (
     "Не удалось получить принтеры Windows. Проверьте службу «Диспетчер печати» и обновите список."
 )
 
 
-def _path() -> Path | None:
-    return getattr(settings, "LABEL_PRINTER_FILE", None)
+def _path(*, documents: bool = False) -> Path | None:
+    path = getattr(settings, "LABEL_PRINTER_FILE", None)
+    return path.with_name("document-printer.json") if documents and path else path
 
 
-def selected_queue() -> str:
-    path = _path()
+def selected_queue(*, documents: bool = False) -> str:
+    path = _path(documents=documents)
     if path:
         try:
             value = json.loads(path.read_text(encoding="utf-8"))
@@ -42,13 +45,16 @@ def selected_queue() -> str:
         except (ValueError, OSError):
             # При ошибке чтения нельзя незаметно переключиться на другую очередь.
             return ""
-    return getattr(settings, "LABEL_PRINTER_QUEUE", "")
+    return "" if documents else getattr(settings, "LABEL_PRINTER_QUEUE", "")
+
+
+def powershell() -> str:
+    return str(Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe")
 
 
 def _queues() -> list[dict]:
-    exe = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     output = subprocess.run(
-        [str(exe), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", _LIST],
+        [powershell(), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", _LIST],
         capture_output=True,
         check=True,
         timeout=8,
@@ -61,12 +67,19 @@ def _queues() -> list[dict]:
         name, driver, port = item["Name"], item["DriverName"] or "", item["PortName"] or ""
         if not name:
             continue
+        label = bool(_MODEL.search(name) or _MODEL.search(driver))
+        virtual = port.upper() in {"FILE:", "PORTPROMPT:", "NUL:", "FAX:"} or driver.lower() in {
+            "microsoft print to pdf",
+            "microsoft xps document writer",
+            "microsoft xps document writer v4",
+        }
         queues.append(
             {
                 "name": name,
                 "driver": driver,
                 "port": port,
-                "recommended": bool(_MODEL.search(name) or _MODEL.search(driver)),
+                "recommended": label,
+                "documents": not label and not virtual,
             }
         )
     return queues
@@ -76,6 +89,7 @@ def configuration() -> dict:
     result = {
         "windows": _path() is not None,
         "queue": selected_queue(),
+        "document_queue": selected_queue(documents=True),
         "printers": [],
         "detail": "",
     }
@@ -87,8 +101,13 @@ def configuration() -> dict:
     return result
 
 
-def save_queue(name: str) -> dict:
-    path = _path()
+def save_queue(name: str, *, documents: bool = False) -> dict:
+    with _SAVE_LOCK:
+        return _save_queue(name, documents=documents)
+
+
+def _save_queue(name: str, *, documents: bool) -> dict:
+    path = _path(documents=documents)
     if not path:
         raise BusinessRuleViolation(
             "Выбор очереди доступен в Windows.", code="not_windows", rule=""
@@ -104,6 +123,16 @@ def save_queue(name: str) -> dict:
             code="unknown_printer",
             rule="",
         )
+    other = result["queue" if documents else "document_queue"]
+    if name and (
+        name.casefold() == other.casefold()
+        or (documents and not any(q["name"] == name and q["documents"] for q in result["printers"]))
+    ):
+        raise BusinessRuleViolation(
+            "Выберите отдельный принтер для документов и отдельный для этикеток.",
+            code="incompatible_printer",
+            rule="",
+        )
     try:
         with TemporaryDirectory(dir=path.parent) as tmp:
             staged = Path(tmp) / path.name
@@ -116,5 +145,5 @@ def save_queue(name: str) -> dict:
             rule="",
             status_code=503,
         ) from error
-    result["queue"] = name
+    result["document_queue" if documents else "queue"] = name
     return result

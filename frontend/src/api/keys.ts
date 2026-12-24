@@ -224,6 +224,7 @@ export const keys = {
     preview: (template: string, objectId: number) =>
       ["printing", "preview", template, objectId] as const,
     printer: ["printing", "printer"] as const,
+    documentPrinter: ["printing", "document-printer"] as const,
   },
   /** PDF печатные формы (слой 13). Blob не кешируем в Query — ключи для единообразия фабрики. */
   documents: {

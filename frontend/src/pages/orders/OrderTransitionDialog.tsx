@@ -1,12 +1,9 @@
+import { offerDocumentPrint } from "@/components/PrintDocumentButton";
 import { Alert, Descriptions, Input, Modal, Space, Switch, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import { useState, useRef } from "react";
 import { getApiErrorDetail, isApiConflict } from "@/api/errors";
-import {
-  offerDocumentPrint,
-  resolveClosureDocumentTarget,
-  useOpenDocument,
-} from "@/api/hooks/useDocuments";
+import { resolveClosureDocumentTarget, useOpenDocument } from "@/api/hooks/useDocuments";
 import { useOrderLoaners, usePendingLoanerWarning } from "@/api/hooks/useLoaners";
 import { useOrder, useTransitionOrder } from "@/api/hooks/useOrders";
 import type { OrderStatus, RepairOrder } from "@/api/types";

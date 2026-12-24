@@ -1,3 +1,4 @@
+import { offerDocumentPrint } from "@/components/PrintDocumentButton";
 import { IssueQueue } from "./IssueQueue";
 import { useRestoreOrders } from "./useRestoreOrders";
 import {
@@ -13,18 +14,14 @@ import {
   Switch,
   Typography,
 } from "antd";
-import { notification, modal } from "@/shared/feedback";
+import { notification } from "@/shared/feedback";
 import { PaymentReview } from "./PaymentReview";
 import { useIssueBatch } from "./useIssueBatch";
 import Decimal from "decimal.js";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
-import {
-  fetchClosureDocumentTarget,
-  offerDocumentPrint,
-  useOpenDocument,
-} from "@/api/hooks/useDocuments";
+import { fetchClosureDocumentTarget, useOpenDocument } from "@/api/hooks/useDocuments";
 import { useBulkTransitionOrders, useOrders } from "@/api/hooks/useOrders";
 import type { PaymentMethod } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
@@ -218,24 +215,7 @@ export function OrderIssuePage() {
       if (documents.some((document) => document.status === "rejected")) {
         notification.warning({ message: "Не удалось получить документы для части заказов" });
       }
-      if (targets.length === 1) {
-        offerDocumentPrint(openDocument.mutateAsync, targets[0]);
-      } else if (targets.length > 1) {
-        modal.confirm({
-          title: "Печать документов",
-          content: `Открыть документы для ${targets.length} выданных заказов?`,
-          okText: "Открыть PDF",
-          cancelText: "Позже",
-          onOk: async () => {
-            const results = await Promise.allSettled(
-              targets.map((target) => openDocument.mutateAsync(target)),
-            );
-            if (results.some((result) => result.status === "rejected")) {
-              notification.error({ message: "Не удалось открыть часть документов" });
-            }
-          },
-        });
-      }
+      if (targets.length) offerDocumentPrint(openDocument.mutateAsync, targets);
     } catch (error) {
       setResults(selectedOrders.map((row) => row.number + " · Проверьте статус выдачи"));
       setSelectedKeys([]);

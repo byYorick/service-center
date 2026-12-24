@@ -10,6 +10,7 @@ import type {
   PrintJob,
   PrinterActionResult,
   PrinterSettings,
+  PrinterSelection,
 } from "../types";
 
 export function usePrintJobs(params?: ListQueryParams) {
@@ -83,12 +84,28 @@ export function usePrinterSettings(enabled: boolean) {
   });
 }
 
-export function useSavePrinter() {
+export function useDocumentPrinter() {
+  return useQuery({
+    queryKey: keys.printing.documentPrinter,
+    staleTime: 30_000,
+    queryFn: async () => (await apiClient.get<PrinterSelection>("/printer/document/")).data,
+  });
+}
+
+export function useSavePrinter(documents = false) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (queue: string) =>
-      (await apiClient.put<PrinterSettings>("/printer/settings/", { queue })).data,
-    onSuccess: (settings) => client.setQueryData(keys.printing.printer, settings),
+      (
+        await apiClient.put<PrinterSettings>(
+          documents ? "/printer/document/" : "/printer/settings/",
+          { queue },
+        )
+      ).data,
+    onSuccess: (settings) => {
+      client.setQueryData(keys.printing.printer, settings);
+      client.setQueryData(keys.printing.documentPrinter, { queue: settings.document_queue });
+    },
   });
 }
 
@@ -105,5 +122,13 @@ export function usePrinterCommand() {
         void client.invalidateQueries({ queryKey: keys.printing.jobsAll });
       }
     },
+  });
+}
+
+export function useTestDocument() {
+  const post = useReplayablePost();
+  return useMutation({
+    mutationFn: async (queue: string) =>
+      (await post<PrinterActionResult>("/printer/document/test/", { queue })).data,
   });
 }

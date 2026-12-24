@@ -1,4 +1,5 @@
-import { Button } from "antd";
+import { DirectPrintButton } from "./DirectPrintButton";
+import { Button, Space } from "antd";
 import { notification } from "@/shared/feedback";
 import { FilePdfOutlined } from "@ant-design/icons";
 import {
@@ -32,23 +33,30 @@ export function PrintDocumentButton({
   const openDocument = useOpenDocument();
 
   return (
-    <Button
-      icon={<FilePdfOutlined />}
-      disabled={disabled || !objectId}
-      size={size}
-      type={type}
-      loading={openDocument.isPending}
-      onClick={async () => {
-        try {
-          await openDocument.mutateAsync({ type: documentType, id: objectId, query });
-        } catch (error) {
-          notification.error({
-            message: getApiErrorDetail(error, "Не удалось открыть документ"),
-          });
-        }
-      }}
-    >
-      {label ?? DOCUMENT_TYPE_LABELS[documentType]}
-    </Button>
+    <Space.Compact>
+      <Button
+        icon={<FilePdfOutlined />}
+        disabled={disabled || !objectId}
+        size={size}
+        type={type}
+        loading={openDocument.isPending}
+        onClick={async () => {
+          try {
+            await openDocument.mutateAsync({ type: documentType, id: objectId, query });
+          } catch (error) {
+            notification.error({
+              message: getApiErrorDetail(error, "Не удалось открыть документ"),
+            });
+          }
+        }}
+      >
+        {label ?? DOCUMENT_TYPE_LABELS[documentType]}
+      </Button>
+      <DirectPrintButton
+        targets={[{ type: documentType, id: objectId, query }]}
+        disabled={disabled || !objectId}
+        size={size}
+      />
+    </Space.Compact>
   );
 }

@@ -108,6 +108,7 @@ class PrinterQueueSerializer(serializers.Serializer):
     driver = serializers.CharField(allow_blank=True)
     port = serializers.CharField(allow_blank=True)
     recommended = serializers.BooleanField()
+    documents = serializers.BooleanField()
 
 
 class PrinterSelectionSerializer(serializers.Serializer):
@@ -115,6 +116,7 @@ class PrinterSelectionSerializer(serializers.Serializer):
 
 
 class PrinterSettingsSerializer(PrinterSelectionSerializer):
+    document_queue = serializers.CharField(allow_blank=True)
     windows = serializers.BooleanField()
     printers = PrinterQueueSerializer(many=True)
     detail = serializers.CharField(allow_blank=True)

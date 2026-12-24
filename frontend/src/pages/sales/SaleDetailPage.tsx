@@ -23,7 +23,7 @@ import dayjs from "dayjs";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { getApiErrorDetail, isApiConflict } from "@/api/errors";
-import { offerDocumentPrint, useOpenDocument } from "@/api/hooks/useDocuments";
+import { useOpenDocument } from "@/api/hooks/useDocuments";
 import {
   useCreateSale,
   useCreateSaleReturn,
@@ -37,7 +37,7 @@ import {
 import type { LotCondition, PaymentMethod, SaleItem, SaleStatus } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
 import { EntitySelect } from "@/components/EntitySelect";
-import { PrintDocumentButton } from "@/components/PrintDocumentButton";
+import { PrintDocumentButton, offerDocumentPrint } from "@/components/PrintDocumentButton";
 import { RoleGate } from "@/components/RoleGate";
 import { applyApiFieldErrors } from "@/shared/form";
 import {

@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 from apps.clients.models import Client, Warehouse, WarehouseKind
 from apps.common.dates import parse_query_boundary
 from apps.common.exceptions import BusinessRuleViolation
+from apps.common.idempotency import replayable
 from apps.documents.models import DocumentType
 from apps.documents.permissions import CanAccessDocumentType, CanViewSuggestedDocument
 from apps.documents.serializers import (
@@ -27,6 +28,8 @@ from apps.documents.services.render import render, render_document
 from apps.loaners.models import LoanerIssue, LoanerResolution
 from apps.orders import selectors as order_selectors
 from apps.orders.models import RepairOrder
+from apps.printing.serializers import PrinterCommandResultSerializer, PrinterSelectionSerializer
+from apps.printing.services.document_printer import print_pdf
 from apps.quality.models import TestProtocol
 from apps.trade.models import Sale, SaleReturn, Teardown
 from apps.warehouse.models import Inventory
@@ -244,29 +247,55 @@ def _build_pdf(
     return render(template_name=template_name, context=ctx)
 
 
+def _authorized_pdf(request: Request, document_type: str, object_id: int) -> bytes:
+    if document_type not in DocumentType.values:
+        raise BusinessRuleViolation(
+            "Неизвестный тип документа",
+            code="unknown_document_type",
+            rule="",
+            fields={"type": [document_type]},
+        )
+
+    extra: dict[str, Any] = {}
+    if document_type == DocumentType.CONSIGNMENT_USAGE_REPORT:
+        extra = _consignment_extra(request=request)
+
+    obj = _load_object(document_type=document_type, object_id=object_id, user=request.user)
+    return _build_pdf(
+        document_type=document_type,
+        object_id=object_id,
+        obj=obj,
+        user=request.user,
+        extra=extra,
+    )
+
+
+_DOCUMENT_PARAMETERS = [
+    OpenApiParameter(name="document_type", location=OpenApiParameter.PATH, type=str),
+    OpenApiParameter(name="object_id", location=OpenApiParameter.PATH, type=int),
+    OpenApiParameter(
+        name="date_from",
+        location=OpenApiParameter.QUERY,
+        type=str,
+        required=False,
+    ),
+    OpenApiParameter(
+        name="date_to",
+        location=OpenApiParameter.QUERY,
+        type=str,
+        required=False,
+    ),
+    OpenApiParameter(
+        name="warehouse",
+        location=OpenApiParameter.QUERY,
+        type=int,
+        required=False,
+    ),
+]
+
+
 @extend_schema(
-    parameters=[
-        OpenApiParameter(name="document_type", location=OpenApiParameter.PATH, type=str),
-        OpenApiParameter(name="object_id", location=OpenApiParameter.PATH, type=int),
-        OpenApiParameter(
-            name="date_from",
-            location=OpenApiParameter.QUERY,
-            type=str,
-            required=False,
-        ),
-        OpenApiParameter(
-            name="date_to",
-            location=OpenApiParameter.QUERY,
-            type=str,
-            required=False,
-        ),
-        OpenApiParameter(
-            name="warehouse",
-            location=OpenApiParameter.QUERY,
-            type=int,
-            required=False,
-        ),
-    ],
+    parameters=_DOCUMENT_PARAMETERS,
     responses={
         200: OpenApiResponse(description="PDF печатной формы"),
     },
@@ -287,26 +316,7 @@ class DocumentPdfView(APIView):
         document_type: str,
         object_id: int,
     ) -> HttpResponse:
-        if document_type not in DocumentType.values:
-            raise BusinessRuleViolation(
-                "Неизвестный тип документа",
-                code="unknown_document_type",
-                rule="",
-                fields={"type": [document_type]},
-            )
-
-        extra: dict[str, Any] = {}
-        if document_type == DocumentType.CONSIGNMENT_USAGE_REPORT:
-            extra = _consignment_extra(request=request)
-
-        obj = _load_object(document_type=document_type, object_id=object_id, user=request.user)
-        pdf = _build_pdf(
-            document_type=document_type,
-            object_id=object_id,
-            obj=obj,
-            user=request.user,
-            extra=extra,
-        )
+        pdf = _authorized_pdf(request, document_type, object_id)
         return _pdf_response(pdf=pdf, document_type=document_type, object_id=object_id)
 
 
@@ -333,3 +343,27 @@ class SuggestedDocumentView(APIView):
         closure_type = serializer.validated_data.get("closure_type") or ""
         doc_type = suggested_document_type(closure_type=closure_type)
         return Response({"document_type": doc_type})
+
+
+@extend_schema(
+    parameters=_DOCUMENT_PARAMETERS,
+    request=PrinterSelectionSerializer,
+    responses={200: PrinterCommandResultSerializer},
+    tags=["documents"],
+)
+class DocumentPrintView(APIView):
+    permission_classes: list[type[BasePermission]] = [CanAccessDocumentType]
+
+    def check_document(self):
+        return _load_object(
+            document_type=self.kwargs["document_type"],
+            object_id=self.kwargs["object_id"],
+            user=self.request.user,
+        )
+
+    @replayable(access="check_document")
+    def post(self, request: Request, document_type: str, object_id: int) -> Response:
+        serializer = PrinterSelectionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        pdf = _authorized_pdf(request, document_type, object_id)
+        return Response(print_pdf(pdf=pdf, expected_queue=serializer.validated_data["queue"]))

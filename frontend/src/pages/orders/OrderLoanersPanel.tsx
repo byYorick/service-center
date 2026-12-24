@@ -20,11 +20,7 @@ import Decimal from "decimal.js";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
-import {
-  documentTypeForLoanerResolution,
-  offerDocumentPrint,
-  useOpenDocument,
-} from "@/api/hooks/useDocuments";
+import { documentTypeForLoanerResolution, useOpenDocument } from "@/api/hooks/useDocuments";
 import {
   useExchangeLoanerIssue,
   useIssueOrderLoaner,
@@ -42,7 +38,7 @@ import type {
   RepairOrder,
 } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
-import { PrintDocumentButton } from "@/components/PrintDocumentButton";
+import { PrintDocumentButton, offerDocumentPrint } from "@/components/PrintDocumentButton";
 import { applyApiFieldErrors } from "@/shared/form";
 import {
   DEPOSIT_ACTION_OPTIONS,

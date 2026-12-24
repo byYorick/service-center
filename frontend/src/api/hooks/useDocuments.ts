@@ -1,4 +1,5 @@
-import { notification, modal } from "@/shared/feedback";
+import type { PrinterActionResult } from "../types";
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation } from "@tanstack/react-query";
 import axios from "axios";
 import { getApiErrorDetail } from "../errors";
@@ -124,6 +125,10 @@ export function documentPdfPath(
   id: number,
   query?: DocumentQueryParams,
 ): string {
+  return `/documents/${type}/${id}.pdf${documentQuery(query)}`;
+}
+
+function documentQuery(query?: DocumentQueryParams) {
   const params = new URLSearchParams();
   if (query?.date_from) {
     params.set("date_from", query.date_from);
@@ -135,7 +140,7 @@ export function documentPdfPath(
     params.set("warehouse", String(query.warehouse));
   }
   const qs = params.toString();
-  return `/documents/${type}/${id}.pdf${qs ? `?${qs}` : ""}`;
+  return qs ? `?${qs}` : "";
 }
 
 async function detailFromBlobError(error: unknown): Promise<string | null> {
@@ -211,25 +216,15 @@ export function useOpenDocument() {
   });
 }
 
-/** Предложить печать после закрытия / выдачи / проведения (приёмщик не выбирает тип вручную). */
-export function offerDocumentPrint(
-  open: (args: OpenDocumentArgs) => Promise<unknown>,
-  target: OpenDocumentArgs,
-): void {
-  const title = DOCUMENT_TYPE_LABELS[target.type];
-  modal.confirm({
-    title: "Печать документа",
-    content: `Открыть «${title}» для печати?`,
-    okText: "Открыть PDF",
-    cancelText: "Позже",
-    onOk: async () => {
-      try {
-        await open(target);
-      } catch (error) {
-        notification.error({
-          message: getApiErrorDetail(error, "Не удалось открыть документ"),
-        });
-      }
+export function usePrintDocument() {
+  const post = useReplayablePost();
+  return useMutation({
+    mutationFn: async ({ target, queue }: { target: OpenDocumentArgs; queue: string }) => {
+      const { type, id, query } = target;
+      const path = `/documents/${type}/${id}/print/${documentQuery(query)}`;
+      const { data } = await post<PrinterActionResult>(path, { queue });
+      if (!data.ok) throw new Error(data.detail || "Проверьте очередь принтера");
+      return data;
     },
   });
 }

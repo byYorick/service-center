@@ -25,7 +25,7 @@ import dayjs from "dayjs";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
-import { offerDocumentPrint, useOpenDocument } from "@/api/hooks/useDocuments";
+import { useOpenDocument } from "@/api/hooks/useDocuments";
 import {
   useAddTeardownItem,
   useDeleteTeardown,
@@ -43,7 +43,7 @@ import {
 } from "@/api/hooks/useTeardowns";
 import { useAuth } from "@/auth/useAuth";
 import { EntitySelect } from "@/components/EntitySelect";
-import { PrintDocumentButton } from "@/components/PrintDocumentButton";
+import { PrintDocumentButton, offerDocumentPrint } from "@/components/PrintDocumentButton";
 import { applyApiFieldErrors } from "@/shared/form";
 import { formatMoney } from "@/shared/money";
 import { PERM_VIEW_COST, PERM_VOID_DOCUMENT } from "@/shared/permissions";

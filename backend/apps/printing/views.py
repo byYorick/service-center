@@ -6,6 +6,7 @@ from typing import Any
 import django_filters
 from django.db.models import QuerySet
 from django.http import HttpResponse
+from django.utils import timezone
 from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
@@ -15,7 +16,7 @@ from drf_spectacular.utils import (
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -24,6 +25,7 @@ from apps.clients.models import Warehouse
 from apps.common.exceptions import BusinessRuleViolation
 from apps.common.filters import CreatedAtRangeFilter
 from apps.common.idempotency import replayable
+from apps.documents.services.render import render
 from apps.loaners.models import LoanerItem
 from apps.orders import selectors as order_selectors
 from apps.orders.models import RepairOrder
@@ -52,6 +54,7 @@ from apps.printing.services import jobs as jobs_service
 from apps.printing.services import labels as label_service
 from apps.printing.services import printers
 from apps.printing.services import tspl as tspl_service
+from apps.printing.services.document_printer import print_pdf
 from apps.warehouse.models import StockLot, StorageLocation
 
 
@@ -361,3 +364,47 @@ class PrinterTestLabelView(APIView):
     def post(self, request: Request) -> Response:
         job = jobs_service.print_test_label(user=request.user)
         return _printer_result(job.error)
+
+
+class DocumentPrinterView(APIView):
+    def get_permissions(self):
+        return [IsAuthenticated()] if self.request.method == "GET" else [CanManagePrinter()]
+
+    @extend_schema(responses={200: PrinterSelectionSerializer}, tags=["printing"])
+    def get(self, request: Request) -> Response:  # noqa: ARG002
+        return Response({"queue": printers.selected_queue(documents=True)})
+
+    @extend_schema(
+        request=PrinterSelectionSerializer,
+        responses={200: PrinterSettingsSerializer},
+        tags=["printing"],
+    )
+    def put(self, request: Request) -> Response:
+        serializer = PrinterSelectionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(printers.save_queue(serializer.validated_data["queue"], documents=True))
+
+
+@extend_schema(
+    request=PrinterSelectionSerializer,
+    responses={200: PrinterCommandResultSerializer},
+    tags=["printing"],
+)
+class DocumentPrinterTestView(APIView):
+    permission_classes = [CanManagePrinter]
+
+    @replayable()
+    def post(self, request: Request) -> Response:
+        serializer = PrinterSelectionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        queue = serializer.validated_data["queue"]
+        pdf = render(
+            template_name="documents/printer_test.html",
+            context={
+                "title": "Пробная страница",
+                "printed_at": timezone.now(),
+                "document_number": "Service Center",
+                "queue": queue,
+            },
+        )
+        return Response(print_pdf(pdf=pdf, expected_queue=queue))

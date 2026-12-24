@@ -527,6 +527,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{document_type}/{object_id}/print/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_documents_print_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/suggested/": {
         parameters: {
             query?: never;
@@ -1981,6 +1997,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["v1_print_jobs_retry_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printer/document/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_printer_document_retrieve"];
+        put: operations["v1_printer_document_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printer/document/test/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_printer_document_test_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6625,12 +6673,14 @@ export interface components {
             driver: string;
             port: string;
             recommended: boolean;
+            documents: boolean;
         };
         PrinterSelection: {
             queue: string;
         };
         PrinterSettings: {
             queue: string;
+            document_queue: string;
             windows: boolean;
             printers: components["schemas"]["PrinterQueue"][];
             detail: string;
@@ -9346,6 +9396,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    v1_documents_print_create: {
+        parameters: {
+            query?: {
+                date_from?: string;
+                date_to?: string;
+                warehouse?: number;
+            };
+            header?: never;
+            path: {
+                document_type: string;
+                object_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrinterSelection"];
+                "application/x-www-form-urlencoded": components["schemas"]["PrinterSelection"];
+                "multipart/form-data": components["schemas"]["PrinterSelection"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterCommandResult"];
+                };
             };
         };
     };
@@ -12840,6 +12922,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrintJob"];
+                };
+            };
+        };
+    };
+    v1_printer_document_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterSelection"];
+                };
+            };
+        };
+    };
+    v1_printer_document_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrinterSelection"];
+                "application/x-www-form-urlencoded": components["schemas"]["PrinterSelection"];
+                "multipart/form-data": components["schemas"]["PrinterSelection"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterSettings"];
+                };
+            };
+        };
+    };
+    v1_printer_document_test_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrinterSelection"];
+                "application/x-www-form-urlencoded": components["schemas"]["PrinterSelection"];
+                "multipart/form-data": components["schemas"]["PrinterSelection"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterCommandResult"];
                 };
             };
         };

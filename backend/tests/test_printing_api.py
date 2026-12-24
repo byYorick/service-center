@@ -551,3 +551,49 @@ def test_printer_test_label_and_retry(api, printing_perms, settings, monkeypatch
     retry = api.post(f"/api/v1/print-jobs/{job.pk}/retry/", {}, **admin)
     assert retry.data["status"] == PrintJobStatus.PRINTED
     assert send.call_args.args[0] == payload
+
+
+@pytest.mark.django_db
+def test_document_printer_is_separate_and_admin_only(
+    api, printing_perms, settings, tmp_path, monkeypatch
+):
+    from unittest.mock import Mock
+
+    from apps.printing.services import document_printer, printers
+
+    settings.LABEL_PRINTER_FILE = tmp_path / "label-printer.json"
+    settings.LABEL_PRINTER_QUEUE = "Этикетки"
+    admin = _auth(make_admin(username="printer-doc-admin"))
+    other = _auth(make_storekeeper(username="printer-doc-sk"))
+    url = "/api/v1/printer/document/"
+    spool = Mock()
+    monkeypatch.setattr(document_printer, "_spool", spool)
+    queues = [
+        {"name": "Этикетки", "documents": True},
+        {"name": "GP-1224T", "documents": False},
+        {"name": "PDF", "documents": False},
+        {"name": "Офис", "documents": True},
+    ]
+    monkeypatch.setattr(printers, "_queues", lambda: queues)
+    assert api.get(url).status_code == 401
+    assert api.get(url, **other).data == {"queue": ""}
+    assert api.put(url, {"queue": "Офис"}, format="json", **other).status_code == 403
+    assert api.post(url + "test/", {"queue": "Офис"}, **other).status_code == 403
+    for bad in ("Этикетки", "GP-1224T", "PDF", "Удалён"):
+        assert api.put(url, {"queue": bad}, format="json", **admin).status_code == 400
+    data = api.put(url, {"queue": "Офис"}, format="json", **admin).data
+    assert data["document_queue"] == "Офис"
+    assert data["queue"] == "Этикетки"
+    assert api.get(url, **other).data == {"queue": "Офис"}
+    assert (
+        api.put("/api/v1/printer/settings/", {"queue": "Офис"}, format="json", **admin).status_code
+        == 400
+    )
+    assert printers.selected_queue() == "Этикетки"
+    result = api.post(url + "test/", {"queue": "Офис"}, format="json", **admin)
+    assert result.data == {"ok": True, "device": "Офис"}
+    spool.assert_called_once()
+    assert spool.call_args.args[0] == "Офис"
+    assert spool.call_args.args[1].startswith(b"%PDF-")
+    assert api.put(url, {"queue": ""}, format="json", **admin).data["document_queue"] == ""
+    assert printers.selected_queue() == "Этикетки"

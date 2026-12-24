@@ -1,0 +1,12 @@
+{% extends "documents/base.html" %}
+{% block content %}
+  <p>Принтер — <strong>{{ queue }}</strong></p>
+  <p>Проверьте чёткость букв, цифр и линий. Рамка должна быть видна целиком.</p>
+  <table class="lines">
+    <tr><th>Проверка</th><th>Образец</th></tr>
+    <tr><td>Русский текст</td><td>Приём оборудования. Заказ-наряд № 12345</td></tr>
+    <tr><td>Цифры и символы</td><td>0123456789 · 1 234,56 ₽ · 25 °C</td></tr>
+    <tr><td>Мелкий шрифт</td><td style="font-size: 8pt">Резистор 4,7 кОм ±1 %</td></tr>
+  </table>
+  <div style="border: 1pt solid #111; height: 150mm; text-align: center; padding-top: 70mm">Service Center · A4</div>
+{% endblock %}

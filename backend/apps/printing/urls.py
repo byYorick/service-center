@@ -2,6 +2,8 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from apps.printing.views import (
+    DocumentPrinterTestView,
+    DocumentPrinterView,
     LabelPreviewView,
     LabelPrintBatchView,
     LabelPrintView,
@@ -20,6 +22,8 @@ urlpatterns = [
     path("labels/print/", LabelPrintView.as_view(), name="labels-print"),
     path("labels/print-batch/", LabelPrintBatchView.as_view(), name="labels-print-batch"),
     path("labels/preview/", LabelPreviewView.as_view(), name="labels-preview"),
+    path("printer/document/", DocumentPrinterView.as_view(), name="document-printer"),
+    path("printer/document/test/", DocumentPrinterTestView.as_view(), name="document-printer-test"),
     path("printer/settings/", PrinterSettingsView.as_view(), name="printer-settings"),
     path("printer/test-label/", PrinterTestLabelView.as_view(), name="printer-test-label"),
     path("printer/gap-detect/", PrinterGapDetectView.as_view(), name="printer-gap-detect"),
