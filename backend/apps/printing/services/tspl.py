@@ -79,9 +79,12 @@ def device_available(path: str | None = None) -> bool:
     return Path(device).exists()
 
 
+def configured_device() -> str:
+    return selected_queue() or ("" if _device_path() in _STUB_DEVICES else _device_path())
+
+
 def printer_name() -> str:
-    queue = selected_queue()
-    return queue or ("Не настроен" if _device_path() in _STUB_DEVICES else _device_path())
+    return configured_device() or "Не настроен"
 
 
 def _send_windows(queue: str, payload: bytes, timeout: float) -> str | None:

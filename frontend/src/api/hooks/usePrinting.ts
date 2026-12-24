@@ -5,6 +5,9 @@ import { keys } from "../keys";
 import { toSearchParams, type ListQueryParams } from "../listParams";
 import type {
   LabelPrintWrite,
+  PartLabelImage,
+  PartLabelLine,
+  PartLabelPrint,
   LabelTemplate,
   PaginatedPrintJobList,
   PrintJob,
@@ -130,5 +133,34 @@ export function useTestDocument() {
   return useMutation({
     mutationFn: async (queue: string) =>
       (await post<PrinterActionResult>("/printer/document/test/", { queue })).data,
+  });
+}
+
+export function usePartLabelImage(partId: number, lines: PartLabelLine[]) {
+  return useQuery({
+    queryKey: keys.printing.partLabel(partId, lines),
+    enabled: lines.length > 0,
+    retry: false,
+    gcTime: 0,
+    queryFn: async ({ signal }) =>
+      (
+        await apiClient.post<PartLabelImage>(
+          `/labels/parts/${partId}/preview/`,
+          { lines },
+          { signal },
+        )
+      ).data,
+  });
+}
+
+export function usePartLabelPrint(partId: number) {
+  const post = useReplayablePost();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: PartLabelPrint) =>
+      (await post<PrintJob>(`/labels/parts/${partId}/print/`, payload)).data,
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.printing.jobsAll });
+    },
   });
 }

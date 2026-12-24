@@ -164,6 +164,34 @@ def _draw_centered_barcode(draw: ImageDraw.ImageDraw, code: str, layout: dict[st
     )
 
 
+def render_part_label(lines: list[dict]) -> Image.Image:
+    """Печать и предпросмотр используют одни и те же строки и геометрию."""
+    image, _, fonts, layout = _base_canvas()
+    margin = layout["margin_px"]
+    row_height = layout["content_height_px"] // len(lines)
+    for i, line in enumerate(lines):
+        source = fonts.title if line["bold"] else fonts.body
+        size = round(line["size"] * layout["dpi"] / 254)
+        font = (
+            source.font_variant(size=size) if isinstance(source, ImageFont.FreeTypeFont) else source
+        )
+        text = line["text"]
+        left, top, right, bottom = font.getbbox(text)
+        glyphs = Image.new("L", (max(1, right - left), max(1, bottom - top)), 255)
+        ImageDraw.Draw(glyphs).text((-left, -top), text, font=font, fill=0)
+        width = min(glyphs.width, layout["content_width_px"])
+        height = min(glyphs.height, row_height - 2)
+        fitted = glyphs.resize((width, height), Image.Resampling.LANCZOS)
+        image.paste(
+            fitted.convert("1", dither=Image.Dither.NONE),
+            (
+                (image.width - width) // 2,
+                margin + i * row_height + (row_height - height) // 2,
+            ),
+        )
+    return image
+
+
 def render_test_label() -> Image.Image:
     """Проба позиционирования и штрихкода без обращения к рабочим данным."""
     image, draw, fonts, layout = _base_canvas()

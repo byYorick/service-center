@@ -4,6 +4,7 @@
   border-radius: 10px;
   margin-bottom: 12px;
 }
+.label-preview img,
 .label-preview svg {
   width: 100%;
   height: auto;
@@ -20,26 +21,6 @@
   align-items: center;
   margin-bottom: 5px;
 }
-.label-print {
-  display: none;
-}
-@media print {
-  body:has(> .label-print) > :not(.label-print) {
-    display: none !important;
-  }
-  html:has(.label-print),
-  body:has(> .label-print) {
-    width: 30mm !important;
-    height: 20mm !important;
-    min-height: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: hidden !important;
-  }
-  .label-print,
-  .label-print svg {
-    display: block;
-    width: 30mm;
-    height: 20mm;
-  }
+.label-preview img {
+  image-rendering: pixelated;
 }

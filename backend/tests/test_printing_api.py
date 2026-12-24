@@ -65,6 +65,7 @@ def _grant_printing_api_perms() -> None:
                 ("printing", "printjob", ["view_printjob", "add_printjob"]),
                 ("orders", "repairorder", ["view_repairorder"]),
                 ("warehouse", "stocklot", ["view_stocklot"]),
+                ("warehouse", "part", ["view_part"]),
                 ("clients", "warehouse", ["view_warehouse"]),
             ],
         )
@@ -597,3 +598,65 @@ def test_document_printer_is_separate_and_admin_only(
     assert spool.call_args.args[1].startswith(b"%PDF-")
     assert api.put(url, {"queue": ""}, format="json", **admin).data["document_queue"] == ""
     assert printers.selected_queue() == "Этикетки"
+
+
+@pytest.mark.django_db
+def test_part_label_uses_preview_and_retries_original(api, printing_perms, settings, monkeypatch):
+    from base64 import b64decode
+    from io import BytesIO
+    from unittest.mock import Mock
+    from uuid import uuid4
+
+    from PIL import Image
+
+    from apps.printing.services import tspl
+
+    user = make_storekeeper(username="cell-label")
+    part = PartFactory()
+    url = f"/api/v1/labels/parts/{part.pk}/"
+    lines = [
+        {"text": "А-03-12", "size": 40, "bold": True},
+        {"text": "Керамика 0805", "size": 30, "bold": True},
+        {"text": "100 нФ · 50 В · C0G", "size": 28, "bold": False},
+    ]
+    settings.LABEL_PRINTER_QUEUE = "Этикетки"
+    send = Mock(side_effect=["Нет ответа", None])
+    monkeypatch.setattr(tspl, "send", send)
+    auth = _auth(user)
+    preview = api.post(url + "preview/", {"lines": lines}, format="json", **auth)
+    assert preview.status_code == 200
+    assert preview.data["device"] == "Этикетки"
+    image = Image.open(BytesIO(b64decode(preview.data["png"])))
+    assert image.size == (240, 160)
+    assert image.getextrema() == (0, 255)
+    payload = {"lines": lines, "copies": 3, "device": "Этикетки"}
+    for change in ({"lines": []}, {"lines": lines * 2}, {"copies": 0}, {"copies": 101}):
+        bad = api.post(url + "print/", payload | change, format="json", **auth)
+        assert bad.status_code == 400
+    assert (
+        api.post(url + "print/", payload | {"device": "Офис"}, format="json", **auth).status_code
+        == 409
+    )
+    assert api.post(url + "print/", payload, format="json").status_code == 401
+    assert (
+        api.post("/api/v1/labels/parts/99999999/print/", payload, format="json", **auth).status_code
+        == 404
+    )
+    send.assert_not_called()
+    key = str(uuid4())
+    for _ in range(2):
+        result = api.post(url + "print/", payload, format="json", HTTP_IDEMPOTENCY_KEY=key, **auth)
+        assert result.status_code == 201
+        assert result.data["status"] == "failed"
+    expected = tspl.build(image, 3)
+    send.assert_called_once_with(expected)
+    assert expected.endswith(b"PRINT 3,1\r\n")
+    job = PrintJob.objects.get(template="part")
+    assert job.part_lines == lines
+    part.name = "Другое название"
+    part.save()
+    result = api.post(f"/api/v1/print-jobs/{job.pk}/retry/", {}, **auth)
+    assert result.data["status"] == "printed"
+    assert send.call_args.args[0] == expected
+    job.refresh_from_db()
+    assert job.part_lines is None

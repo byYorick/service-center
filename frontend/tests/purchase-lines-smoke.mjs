@@ -185,23 +185,56 @@ try {
     .getByRole("button", { name: /Конденсатор/ })
     .click();
   await page.getByText("C0G", { exact: true }).first().waitFor();
+  await page.evaluate(() => {
+    window.print = () => {
+      throw new Error("Unexpected browser print");
+    };
+  });
+  await page.route("**/labels/parts/*/preview/", async (route) => {
+    const response = await route.fetch();
+    assert.equal(response.status(), 200);
+    await route.fulfill({ response, json: { ...(await response.json()), device: "GP-1224T" } });
+  });
   await button("Этикетка 30 × 20 мм").click();
+  await button("Изменить макет").click();
   await field("Строка 1").fill("А-03-12");
   await field("Строка 2").fill("Керамика 0805");
   await field("Строка 3").fill("100 нФ · 50 В · C0G");
   await button("Сохранить шаблон").click();
   await page.waitForTimeout(process.env.SHOTS ? 5000 : 350);
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/label.png" });
-  const pdf = await page.pdf({
-    preferCSSPageSize: true,
-    path: process.env.SHOTS ? process.env.SHOTS + "/label.pdf" : undefined,
-  });
-  const media = pdf.toString("latin1").match(/\/MediaBox\s*\[0 0 ([.\d]+) ([.\d]+)\]/);
-  assert.ok(
-    media &&
-      Math.abs((Number(media[1]) * 25.4) / 72 - 30) < 0.6 &&
-      Math.abs((Number(media[2]) * 25.4) / 72 - 20) < 0.6,
+  await button("К печати").click();
+  const image = page.getByAltText("Предпросмотр этикетки", { exact: true });
+  await image.waitFor();
+  assert.deepEqual(
+    await image.evaluate(async (img) => {
+      await img.decode();
+      return [img.naturalWidth, img.naturalHeight];
+    }),
+    [240, 160],
   );
+  await field("Количество копий").fill("101");
+  const send = page
+    .getByRole("dialog")
+    .filter({ hasText: "Печать этикетки · 30" })
+    .getByRole("button", { name: "Печать", exact: true });
+  assert.ok(await send.isDisabled());
+  await field("Количество копий").fill("2");
+  await page.route("**/labels/parts/*/print/", (route) =>
+    route.fulfill({ status: 201, json: { status: "printed" } }),
+  );
+  const [job] = await Promise.all([
+    page.waitForRequest((r) => r.url().endsWith("/print/") && r.url().includes("/labels/parts/")),
+    send.click(),
+  ]);
+  const data = job.postDataJSON();
+  assert.equal(data.copies, 2);
+  assert.equal(data.device, "GP-1224T");
+  assert.deepEqual(
+    data.lines.slice(0, 3).map((line) => line.text),
+    ["А-03-12", "Керамика 0805", "100 нФ · 50 В · C0G"],
+  );
+  await send.waitFor({ state: "hidden" });
   await page.goto(origin + "/suppliers?search=" + encodeURIComponent(newName));
   const contact = page.getByRole("row").filter({ hasText: newName });
   await contact.getByRole("link", { name: "shop.example.org" }).waitFor();

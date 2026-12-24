@@ -752,6 +752,38 @@ export interface paths {
         patch: operations["v1_inventories_lines_partial_update"];
         trace?: never;
     };
+    "/api/v1/labels/parts/{part_id}/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_labels_parts_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labels/parts/{part_id}/print/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_labels_parts_print_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labels/preview/": {
         parameters: {
             query?: never;
@@ -6255,6 +6287,23 @@ export interface components {
             /** @default true */
             is_active: boolean;
         };
+        PartLabelImage: {
+            png: string;
+            device: string;
+        };
+        PartLabelLine: {
+            text: string;
+            size: components["schemas"]["SizeEnum"];
+            bold: boolean;
+        };
+        PartLabelPreview: {
+            lines: components["schemas"]["PartLabelLine"][];
+        };
+        PartLabelPrint: {
+            lines: components["schemas"]["PartLabelLine"][];
+            copies: number;
+            device: string;
+        };
         /** @description Партии позиции: без part_article/part_name. */
         PartLot: {
             readonly id: number;
@@ -7508,6 +7557,16 @@ export interface components {
             url: string;
         };
         /**
+         * @description * `22` - 22
+         *     * `26` - 26
+         *     * `28` - 28
+         *     * `30` - 30
+         *     * `34` - 34
+         *     * `40` - 40
+         * @enum {integer}
+         */
+        SizeEnum: 22 | 26 | 28 | 30 | 34 | 40;
+        /**
          * @description * `purchase` - Закупка
          *     * `teardown` - Разборка
          *     * `exchange` - Обмен
@@ -7968,9 +8027,10 @@ export interface components {
          *     * `warehouse` - Склад
          *     * `location` - Место хранения
          *     * `test` - Тестовая этикетка
+         *     * `part` - Номенклатура
          * @enum {string}
          */
-        TemplateEnum: "order" | "lot" | "loaner_item" | "warehouse" | "location" | "test";
+        TemplateEnum: "order" | "lot" | "loaner_item" | "warehouse" | "location" | "test" | "part";
         TemplateItem: {
             code: string;
             label: string;
@@ -10018,6 +10078,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedInventoryItemList"];
+                };
+            };
+        };
+    };
+    v1_labels_parts_preview_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                part_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartLabelPreview"];
+                "application/x-www-form-urlencoded": components["schemas"]["PartLabelPreview"];
+                "multipart/form-data": components["schemas"]["PartLabelPreview"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartLabelImage"];
+                };
+            };
+        };
+    };
+    v1_labels_parts_print_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                part_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartLabelPrint"];
+                "application/x-www-form-urlencoded": components["schemas"]["PartLabelPrint"];
+                "multipart/form-data": components["schemas"]["PartLabelPrint"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintJob"];
                 };
             };
         };

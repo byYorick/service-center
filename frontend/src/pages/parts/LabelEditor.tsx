@@ -1,21 +1,21 @@
 import { Button, Checkbox, Col, Input, Modal, Row, Select, Space, Typography } from "antd";
 import { useState } from "react";
-import { createPortal } from "react-dom";
+import { PartLabelPrintDialog } from "./PartLabelPrintDialog";
 import type { components } from "@/api/generated/schema";
 import { usePartCategories } from "@/api/hooks/usePartCategories";
-import type { Part } from "@/api/types";
+import type { Part, PartLabelLine } from "@/api/types";
 import { notification } from "@/shared/feedback";
 import { valueLabel } from "./parameterValue";
 import "./LabelEditor.css";
 
-type Line = { field: string; size: number; bold: boolean; override?: string };
+type Line = { field: string; size: PartLabelLine["size"]; bold: boolean; override?: string };
 const defaults: Line[] = [
   { field: "cell", size: 40, bold: true },
   { field: "name", size: 30, bold: true },
   { field: "specs", size: 28, bold: false },
   { field: "article", size: 26, bold: false },
 ];
-const sizes = [22, 26, 28, 30, 34, 40];
+const sizes: PartLabelLine["size"][] = [22, 26, 28, 30, 34, 40];
 function loadLayout(key: string): Line[] {
   try {
     const rows = JSON.parse(localStorage.getItem(key) ?? "null");
@@ -54,6 +54,8 @@ export function LabelEditor({
   onClose: () => void;
 }) {
   const key = "service-center.label.v1." + (part.category_id ?? "other");
+  const [editing, setEditing] = useState(false);
+  const [copies, setCopies] = useState("1");
   const [lines, setLines] = useState(() => loadLayout(key));
   const [address, setAddress] = useState(detail.storage_locations[0]?.code ?? "");
   const categories = usePartCategories({ page_size: 200 });
@@ -135,20 +137,48 @@ export function LabelEditor({
       notification.error({ message: "Браузер запретил сохранение шаблона" });
     }
   }
+  const addressField = detail.storage_locations.length > 0 && (
+    <Select
+      style={{ width: "100%" }}
+      aria-label="Адрес ячейки"
+      placeholder="Выбрать адрес"
+      value={detail.storage_locations.find((l) => l.code === address)?.id}
+      options={detail.storage_locations.map((l) => ({
+        value: l.id,
+        label: l.warehouse_name + " / " + l.code,
+      }))}
+      onChange={(id) => {
+        setAddress(detail.storage_locations.find((l) => l.id === id)?.code ?? "");
+        setLines(lines.map((l) => (l.field === "cell" ? { ...l, override: undefined } : l)));
+      }}
+    />
+  );
+  if (!editing)
+    return (
+      <PartLabelPrintDialog
+        part={part}
+        lines={visible.map(({ text, size, bold }) => ({ text, size, bold }))}
+        addressField={addressField}
+        onEdit={() => setEditing(true)}
+        onClose={onClose}
+        copies={copies}
+        setCopies={setCopies}
+      />
+    );
   return (
     <Modal
       title="Редактор этикетки · 30 × 20 мм"
       open
       centered
       width={820}
-      onCancel={onClose}
+      onCancel={() => setEditing(false)}
       styles={{ body: { maxHeight: "calc(100dvh - 180px)", overflowY: "auto" } }}
       footer={
         <Space wrap>
           <Button onClick={() => setLines(defaults)}>Сбросить</Button>
           <Button onClick={save}>Сохранить шаблон</Button>
-          <Button type="primary" disabled={!visible.length} onClick={() => window.print()}>
-            Печать
+          <Button type="primary" disabled={!visible.length} onClick={() => setEditing(false)}>
+            К печати
           </Button>
         </Space>
       }
@@ -157,31 +187,14 @@ export function LabelEditor({
         <Col xs={24} md={10}>
           <div className="label-preview">{label}</div>
           <Typography.Paragraph type="secondary">
-            Печатайте в масштабе 100% на бумаге 30 × 20 мм без полей и колонтитулов.
+            Перед отправкой проверьте итоговый вид в окне «Печать этикетки».
           </Typography.Paragraph>
           {visible.some((l) => l.width > 440) && (
             <Typography.Paragraph type="warning">
               Длинная строка сжата. Сократите её для удобства чтения.
             </Typography.Paragraph>
           )}
-          {detail.storage_locations.length > 0 && (
-            <Select
-              style={{ width: "100%" }}
-              aria-label="Адрес ячейки"
-              placeholder="Выбрать адрес"
-              value={detail.storage_locations.find((l) => l.code === address)?.id}
-              options={detail.storage_locations.map((l) => ({
-                value: l.id,
-                label: l.warehouse_name + " / " + l.code,
-              }))}
-              onChange={(id) => {
-                setAddress(detail.storage_locations.find((l) => l.id === id)?.code ?? "");
-                setLines(
-                  lines.map((l) => (l.field === "cell" ? { ...l, override: undefined } : l)),
-                );
-              }}
-            />
-          )}
+          {addressField}
           <Typography.Paragraph style={{ marginTop: 16 }}>
             Шаблон запоминает поля, порядок, размер и жирность. Правка текста действует только для
             этой печати.
@@ -227,13 +240,6 @@ export function LabelEditor({
           ))}
         </Col>
       </Row>
-      {createPortal(
-        <div className="label-print">
-          <style>{"@media print {@page { size: 30mm 20mm; margin: 0; }}"}</style>
-          {label}
-        </div>,
-        document.body,
-      )}
     </Modal>
   );
 }

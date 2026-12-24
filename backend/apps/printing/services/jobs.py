@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from django.db import transaction
 
 from apps.common.exceptions import BusinessRuleViolation
-from apps.printing.models import TEST_LABEL, LabelTemplate, PrintJob, PrintJobStatus
+from apps.printing.models import PART_LABEL, TEST_LABEL, LabelTemplate, PrintJob, PrintJobStatus
 from apps.printing.services import barcode as barcode_service
 from apps.printing.services import labels as label_service
 from apps.printing.services import tspl as tspl_service
@@ -79,7 +79,31 @@ def print_test_label(*, user: User) -> PrintJob:
     return _submit(TEST_LABEL, "test:0", payload, 1, user)
 
 
-def _submit(template: str, ref: str, payload: bytes, copies: int, user: User | None) -> PrintJob:
+@transaction.atomic
+def print_part_label(
+    *, part_id: int, lines: list[dict], copies: int, device: str, user: User
+) -> PrintJob:
+    copies = _validate_copies(copies)
+    payload = tspl_service.build(label_service.render_part_label(lines), copies)
+    if not device or device != tspl_service.configured_device():
+        raise BusinessRuleViolation(
+            "Принтер этикеток изменился. Обновите предпросмотр перед отправкой.",
+            code="label_printer_changed",
+            rule="",
+            status_code=409,
+        )
+    return _submit(PART_LABEL, f"part:{part_id}", payload, copies, user, lines=lines)
+
+
+def _submit(
+    template: str,
+    ref: str,
+    payload: bytes,
+    copies: int,
+    user: User | None,
+    *,
+    lines: list[dict] | None = None,
+) -> PrintJob:
     job = PrintJob.objects.create(
         template=template,
         object_ref=ref,
@@ -92,7 +116,8 @@ def _submit(template: str, ref: str, payload: bytes, copies: int, user: User | N
     if error:
         job.status = PrintJobStatus.FAILED
         job.error = error
-        job.save(update_fields=["status", "error", "updated_at"])
+        job.part_lines = lines
+        job.save(update_fields=["status", "error", "part_lines", "updated_at"])
         logger.info("print_job_failed job=%s error=%s", job.pk, error)
     else:
         job.status = PrintJobStatus.PRINTED
@@ -124,7 +149,9 @@ def retry_job(*, job: PrintJob, user: User | None = None) -> PrintJob:
             rule="BR-42",
             status_code=409,
         )
-    if locked.template == TEST_LABEL:
+    if locked.template == PART_LABEL:
+        image = label_service.render_part_label(locked.part_lines)
+    elif locked.template == TEST_LABEL:
         image = label_service.render_test_label()
     else:
         template, object_id = barcode_service.parse_object_ref(locked.object_ref)
@@ -141,5 +168,9 @@ def retry_job(*, job: PrintJob, user: User | None = None) -> PrintJob:
     else:
         locked.status = PrintJobStatus.PRINTED
         locked.error = ""
-    locked.save(update_fields=["payload_size", "status", "error", "user", "updated_at"])
+    if not error:
+        locked.part_lines = None
+    locked.save(
+        update_fields=["payload_size", "status", "error", "user", "part_lines", "updated_at"]
+    )
     return locked

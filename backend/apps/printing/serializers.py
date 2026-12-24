@@ -120,3 +120,23 @@ class PrinterSettingsSerializer(PrinterSelectionSerializer):
     windows = serializers.BooleanField()
     printers = PrinterQueueSerializer(many=True)
     detail = serializers.CharField(allow_blank=True)
+
+
+class PartLabelLineSerializer(serializers.Serializer):
+    text = serializers.CharField(max_length=512)
+    size = serializers.ChoiceField(choices=[22, 26, 28, 30, 34, 40])
+    bold = serializers.BooleanField()
+
+
+class PartLabelPreviewSerializer(serializers.Serializer):
+    lines = PartLabelLineSerializer(many=True, allow_empty=False, max_length=4)
+
+
+class PartLabelPrintSerializer(PartLabelPreviewSerializer):
+    copies = serializers.IntegerField(min_value=1, max_value=100)
+    device = serializers.CharField(max_length=512, trim_whitespace=False)
+
+
+class PartLabelImageSerializer(serializers.Serializer):
+    png = serializers.CharField()
+    device = serializers.CharField(allow_blank=True)

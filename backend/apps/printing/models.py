@@ -13,6 +13,7 @@ class LabelTemplate(models.TextChoices):
 
 
 TEST_LABEL = "test"
+PART_LABEL = "part"
 
 
 class PrintJobStatus(models.TextChoices):
@@ -27,13 +28,18 @@ class PrintJob(TimeStampedModel):
     template = models.CharField(
         "Шаблон",
         max_length=32,
-        choices=[*LabelTemplate.choices, (TEST_LABEL, "Тестовая этикетка")],
+        choices=[
+            *LabelTemplate.choices,
+            (TEST_LABEL, "Тестовая этикетка"),
+            (PART_LABEL, "Номенклатура"),
+        ],
     )
     object_ref = models.CharField(
         "Объект",
         max_length=128,
         help_text="шаблон:id, например lot:12",
     )
+    part_lines = models.JSONField("Строки этикетки для повтора", null=True, blank=True)
     payload_size = models.PositiveIntegerField("Размер данных, байт", default=0)
     copies = models.PositiveSmallIntegerField("Копий", default=1)
     status = models.CharField(

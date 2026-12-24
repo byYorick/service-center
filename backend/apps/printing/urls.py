@@ -7,6 +7,8 @@ from apps.printing.views import (
     LabelPreviewView,
     LabelPrintBatchView,
     LabelPrintView,
+    PartLabelPreviewView,
+    PartLabelPrintView,
     PrinterGapDetectView,
     PrinterSelfTestView,
     PrinterSettingsView,
@@ -19,6 +21,14 @@ router = DefaultRouter()
 router.register("print-jobs", PrintJobViewSet, basename="print-job")
 
 urlpatterns = [
+    path(
+        "labels/parts/<int:part_id>/preview/",
+        PartLabelPreviewView.as_view(),
+        name="part-label-preview",
+    ),
+    path(
+        "labels/parts/<int:part_id>/print/", PartLabelPrintView.as_view(), name="part-label-print"
+    ),
     path("labels/print/", LabelPrintView.as_view(), name="labels-print"),
     path("labels/print-batch/", LabelPrintBatchView.as_view(), name="labels-print-batch"),
     path("labels/preview/", LabelPreviewView.as_view(), name="labels-preview"),

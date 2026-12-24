@@ -249,6 +249,7 @@ export const LABEL_TEMPLATE_LABELS: Record<PrintJob["template"], string> = {
   warehouse: "Склад",
   location: "Место хранения",
   test: "Тестовая этикетка",
+  part: "Номенклатура",
 };
 
 export const LABEL_TEMPLATE_OPTIONS = (

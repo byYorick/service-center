@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from base64 import b64encode
 from io import BytesIO
 from typing import Any
 
 import django_filters
 from django.db.models import QuerySet
 from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import (
     OpenApiParameter,
@@ -29,7 +31,7 @@ from apps.documents.services.render import render
 from apps.loaners.models import LoanerItem
 from apps.orders import selectors as order_selectors
 from apps.orders.models import RepairOrder
-from apps.printing.models import TEST_LABEL, LabelTemplate, PrintJob
+from apps.printing.models import PART_LABEL, TEST_LABEL, LabelTemplate, PrintJob
 from apps.printing.permissions import (
     TEMPLATE_VIEW_PERMS,
     CanManagePrinter,
@@ -42,6 +44,9 @@ from apps.printing.serializers import (
     LabelPreviewQuerySerializer,
     LabelPrintBatchSerializer,
     LabelPrintSerializer,
+    PartLabelImageSerializer,
+    PartLabelPreviewSerializer,
+    PartLabelPrintSerializer,
     PrinterCommandResultSerializer,
     PrinterSelectionSerializer,
     PrinterSettingsSerializer,
@@ -55,7 +60,8 @@ from apps.printing.services import labels as label_service
 from apps.printing.services import printers
 from apps.printing.services import tspl as tspl_service
 from apps.printing.services.document_printer import print_pdf
-from apps.warehouse.models import StockLot, StorageLocation
+from apps.warehouse.models import Part, StockLot, StorageLocation
+from apps.warehouse.permissions import CanViewPart
 
 
 class PrintJobFilter(CreatedAtRangeFilter):
@@ -250,6 +256,12 @@ class PrintJobViewSet(viewsets.ReadOnlyModelViewSet):
 
     def prepare_retry(self) -> PrintJob:
         job = self.get_object()
+        if job.template == PART_LABEL:
+            for permission in (CanPrintLabels(), CanViewPart()):
+                if not permission.has_permission(self.request, self):
+                    raise PermissionDenied(permission.message)
+            get_object_or_404(Part, pk=job.object_ref.partition(":")[2])
+            return job
         if job.template == TEST_LABEL:
             if not CanManagePrinter().has_permission(self.request, self):
                 raise PermissionDenied(CanManagePrinter.message)
@@ -408,3 +420,46 @@ class DocumentPrinterTestView(APIView):
             },
         )
         return Response(print_pdf(pdf=pdf, expected_queue=queue))
+
+
+class PartLabelPreviewView(APIView):
+    permission_classes = [CanPrintLabels, CanViewPart]
+
+    @extend_schema(
+        request=PartLabelPreviewSerializer,
+        responses={200: PartLabelImageSerializer},
+        tags=["printing"],
+    )
+    def post(self, request: Request, part_id: int) -> Response:
+        get_object_or_404(Part, pk=part_id)
+        serializer = PartLabelPreviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        image = label_service.render_part_label(serializer.validated_data["lines"])
+        buffer = BytesIO()
+        image.save(buffer, format="PNG")
+        return Response(
+            {
+                "png": b64encode(buffer.getvalue()).decode("ascii"),
+                "device": tspl_service.configured_device(),
+            }
+        )
+
+
+class PartLabelPrintView(APIView):
+    permission_classes = [CanPrintLabels, CanViewPart]
+
+    def check_part(self):
+        return get_object_or_404(Part, pk=self.kwargs["part_id"])
+
+    @extend_schema(
+        request=PartLabelPrintSerializer, responses={201: PrintJobSerializer}, tags=["printing"]
+    )
+    @replayable(access="check_part")
+    def post(self, request: Request, part_id: int) -> Response:
+        self.check_part()
+        serializer = PartLabelPrintSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        job = jobs_service.print_part_label(
+            part_id=part_id, user=request.user, **serializer.validated_data
+        )
+        return Response(PrintJobSerializer(job).data, status=status.HTTP_201_CREATED)

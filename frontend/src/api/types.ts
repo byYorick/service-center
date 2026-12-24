@@ -382,6 +382,9 @@ export type LabelPrintBatchResult = components["schemas"]["PrintJobBatchResponse
 export type ScanResult = components["schemas"]["ScanResult"];
 export type ScanObjectType = components["schemas"]["LabelTemplateEnum"];
 export type PrinterSelection = components["schemas"]["PrinterSelection"];
+export type PartLabelLine = components["schemas"]["PartLabelLine"];
+export type PartLabelImage = components["schemas"]["PartLabelImage"];
+export type PartLabelPrint = components["schemas"]["PartLabelPrint"];
 export type PrinterSettings = components["schemas"]["PrinterSettings"];
 export type PrinterActionResult = components["schemas"]["PrinterCommandResult"];
 

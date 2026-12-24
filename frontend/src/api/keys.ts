@@ -223,6 +223,8 @@ export const keys = {
     job: (id: number) => ["printing", "jobs", "detail", id] as const,
     preview: (template: string, objectId: number) =>
       ["printing", "preview", template, objectId] as const,
+    partLabel: (partId: number, lines: readonly unknown[]) =>
+      ["printing", "part-label", partId, lines] as const,
     printer: ["printing", "printer"] as const,
     documentPrinter: ["printing", "document-printer"] as const,
   },
