@@ -50,8 +50,8 @@ export function PurchaseLabels({
       confirmLoading={busy}
     >
       <p>
-        Для ячейки откроется редактор 30 × 20 мм. Для партии можно выбрать число копий. «Все партии»
-        отправит на принтер по одной этикетке на каждую партию.
+        Для ячейки откроется выбор формата и макета. Для партии можно выбрать число копий. «Все
+        партии» отправит на принтер по одной этикетке на каждую партию.
       </p>
       <div style={{ maxHeight: "50vh", overflowY: "auto" }}>
         {items.map((item) => (
@@ -72,7 +72,7 @@ export function PurchaseLabels({
                   size="small"
                 />
                 <Button size="small" onClick={() => setPart(item.part)}>
-                  Ячейка 30 × 20 мм
+                  Этикетка ячейки
                 </Button>
               </Space>
             </div>

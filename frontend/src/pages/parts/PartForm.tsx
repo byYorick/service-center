@@ -12,7 +12,10 @@ import {
   Switch,
   Typography,
 } from "antd";
-import { useState } from "react";
+import { LabelEditor } from "./LabelEditor";
+import { useAuth } from "@/auth/useAuth";
+import { PrinterOutlined } from "@ant-design/icons";
+import { useState, useRef } from "react";
 import { useCreatePart, useUpdatePart } from "@/api/hooks/useParts";
 import { usePartCategories } from "@/api/hooks/usePartCategories";
 import { useCatalogRegistry, useComponent } from "@/api/hooks/useComponents";
@@ -64,6 +67,25 @@ export function EditPartDialog({ part, onClose }: { part: Part; onClose: () => v
   );
 }
 
+function SavedLabel({ part, onClose }: { part: Part; onClose: () => void }) {
+  const detail = useComponent(part.id, !part.is_active);
+  if (!detail.data)
+    return (
+      <Modal title={"Позиция сохранена · " + part.article} open footer={null} onCancel={onClose}>
+        {detail.error ? (
+          <Alert
+            type="error"
+            message={getApiErrorDetail(detail.error)}
+            action={<Button onClick={() => void detail.refetch()}>Повторить</Button>}
+          />
+        ) : (
+          <Spin />
+        )}
+      </Modal>
+    );
+  return <LabelEditor part={part} detail={detail.data} onClose={onClose} />;
+}
+
 const normalize = (value: string) => value.trim().replace(",", ".");
 export function CreatePartDialog({
   categoryId,
@@ -75,6 +97,10 @@ export function CreatePartDialog({
 }: Props & { part?: Part; detail?: Detail }) {
   const [form] = Form.useForm<Values>();
   const create = useCreatePart();
+  const { hasPermission } = useAuth();
+  const [saved, setSaved] = useState<Part>();
+  const printing = useRef(false);
+  const saving = useRef(false);
   const update = useUpdatePart();
   const categories = usePartCategories({ page_size: 200 });
   const definitions = useCatalogRegistry("part-parameter-definitions");
@@ -119,6 +145,10 @@ export function CreatePartDialog({
     ? detail.vendor_codes
     : [{ supplier_id: supplierId }];
   async function save(values: Values) {
+    if (saving.current) return;
+    saving.current = true;
+    const print = printing.current;
+    printing.current = false;
     try {
       const vendor_codes = (values.codes ?? []).flatMap((row) => {
         const vendor_sku = row?.vendor_sku?.trim();
@@ -147,26 +177,53 @@ export function CreatePartDialog({
         },
       };
       if (!payload.name) throw new Error("Укажите наименование");
-      if (part) await update.mutateAsync({ id: part.id, ...payload });
-      else {
-        const created = await create.mutateAsync(payload);
-        onCreated?.(created);
-      }
+      const result = part
+        ? await update.mutateAsync({ id: part.id, ...payload })
+        : await create.mutateAsync(payload);
+      if (!part) onCreated?.(result);
       notification.success({ message: part ? "Позиция обновлена" : "Позиция создана" });
-      onClose();
+      if (print) setSaved(result);
+      else onClose();
     } catch (error) {
+      saving.current = false;
       applyApiFieldErrors(form, error);
       notification.error({ message: getApiErrorDetail(error, "Не удалось сохранить позицию") });
     }
   }
+  if (saved) return <SavedLabel part={saved} onClose={onClose} />;
+  const busy = create.isPending || update.isPending;
+  const disabled = !definitions.data || !categories.data || busy;
   return (
     <Modal
       title={part ? "Изменить позицию · " + part.article : "Новая позиция"}
       open
       width={960}
       centered
-      onCancel={onClose}
-      onOk={() => form.submit()}
+      onCancel={() => {
+        if (!busy) onClose();
+      }}
+      footer={(_, { OkBtn, CancelBtn }) => (
+        <div className="part-actions">
+          <CancelBtn />
+          {hasPermission("printing.add_printjob") && (
+            <Button
+              disabled={disabled}
+              icon={<PrinterOutlined />}
+              onClick={() => {
+                printing.current = true;
+                form.submit();
+              }}
+            >
+              {part ? "Сохранить и печатать" : "Создать и печатать"}
+            </Button>
+          )}
+          <OkBtn />
+        </div>
+      )}
+      onOk={() => {
+        printing.current = false;
+        form.submit();
+      }}
       okText={part ? "Сохранить" : "Создать"}
       cancelText="Отмена"
       confirmLoading={create.isPending || update.isPending}
@@ -181,6 +238,9 @@ export function CreatePartDialog({
         layout="vertical"
         form={form}
         onFinish={save}
+        onFinishFailed={() => {
+          printing.current = false;
+        }}
         initialValues={{
           category_id: categoryId,
           name: part?.name,
@@ -248,6 +308,36 @@ export function CreatePartDialog({
             </Form.Item>
           </Col>
         </Row>
+        <div className="part-address">
+          {" "}
+          <Typography.Title level={5}>Ячейка хранения</Typography.Title>
+          <Form.List name="locations">
+            {(rows, { add, remove }) => (
+              <>
+                {rows.map(({ key, name }) => (
+                  <div className="part-row" key={key}>
+                    <Form.Item name={name}>
+                      <StorageLocationSelect
+                        label="Место хранения"
+                        allowedKinds={["cell", "bin", "shelf", "cabinet"]}
+                        placeholder="Выберите ячейку или отсканируйте её код"
+                      />
+                    </Form.Item>
+                    <Button type="text" aria-label="Убрать адрес" onClick={() => remove(name)}>
+                      ×
+                    </Button>
+                  </div>
+                ))}
+                <Button size="small" onClick={() => add()}>
+                  + Адрес
+                </Button>{" "}
+                <Typography.Text type="secondary">
+                  Адрес сохранится в карточке и на этикетке. Остатки не перемещаются.
+                </Typography.Text>
+              </>
+            )}
+          </Form.List>
+        </div>{" "}
         <Row gutter={[20, 12]}>
           <Col xs={24} md={11}>
             <Typography.Title level={5}>Данные детали</Typography.Title>
@@ -348,33 +438,6 @@ export function CreatePartDialog({
             </div>
           </Col>
         </Row>
-        <Typography.Title level={5}>Места хранения</Typography.Title>
-        <Form.List name="locations">
-          {(rows, { add, remove }) => (
-            <>
-              {rows.map(({ key, name }) => (
-                <div className="part-row" key={key}>
-                  <Form.Item name={name}>
-                    <StorageLocationSelect
-                      label="Место хранения"
-                      allowedKinds={["cell", "bin", "shelf", "cabinet"]}
-                      placeholder="Склад, шкаф, полка или ячейка"
-                    />
-                  </Form.Item>
-                  <Button type="text" aria-label="Убрать адрес" onClick={() => remove(name)}>
-                    ×
-                  </Button>
-                </div>
-              ))}
-              <Button size="small" onClick={() => add()}>
-                + Адрес
-              </Button>{" "}
-              <Typography.Text type="secondary">
-                Для этикеток. Остатки партий не изменятся.
-              </Typography.Text>
-            </>
-          )}
-        </Form.List>
         <Row gutter={12} style={{ marginTop: 16 }}>
           <Col xs={12} md={5}>
             <Form.Item name="unit" label="Ед. изм.">

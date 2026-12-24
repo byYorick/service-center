@@ -195,7 +195,7 @@ try {
     assert.equal(response.status(), 200);
     await route.fulfill({ response, json: { ...(await response.json()), device: "GP-1224T" } });
   });
-  await button("Этикетка 30 × 20 мм").click();
+  await button("Этикетка ячейки").click();
   await button("Изменить макет").click();
   await field("Строка 1").fill("А-03-12");
   await field("Строка 2").fill("Керамика 0805");

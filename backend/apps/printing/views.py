@@ -434,7 +434,7 @@ class PartLabelPreviewView(APIView):
         get_object_or_404(Part, pk=part_id)
         serializer = PartLabelPreviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        image = label_service.render_part_label(serializer.validated_data["lines"])
+        image = label_service.render_part_label(**serializer.validated_data)
         buffer = BytesIO()
         image.save(buffer, format="PNG")
         return Response(

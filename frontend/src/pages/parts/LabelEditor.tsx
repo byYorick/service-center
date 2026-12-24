@@ -1,14 +1,100 @@
-import { Button, Checkbox, Col, Input, Modal, Row, Select, Space, Typography } from "antd";
+import {
+  Button,
+  Checkbox,
+  Input,
+  Modal,
+  Segmented,
+  Select,
+  Space,
+  Typography,
+  Spin,
+  Alert,
+} from "antd";
+import {
+  ArrowUpOutlined,
+  ArrowDownOutlined,
+  AlignLeftOutlined,
+  AlignCenterOutlined,
+  AlignRightOutlined,
+  ZoomInOutlined,
+  ZoomOutOutlined,
+} from "@ant-design/icons";
+import { usePartLabelImage } from "@/api/hooks/usePrinting";
 import { useState } from "react";
 import { PartLabelPrintDialog } from "./PartLabelPrintDialog";
 import type { components } from "@/api/generated/schema";
 import { usePartCategories } from "@/api/hooks/usePartCategories";
-import type { Part, PartLabelLine } from "@/api/types";
+import type { Part, PartLabelLine, PartLabelPrint } from "@/api/types";
 import { notification } from "@/shared/feedback";
 import { valueLabel } from "./parameterValue";
 import "./LabelEditor.css";
 
-type Line = { field: string; size: PartLabelLine["size"]; bold: boolean; override?: string };
+type Line = Omit<PartLabelLine, "text"> & { field: string; override?: string };
+type Media = PartLabelPrint["media"];
+const formats: Media[] = ["30x20", "20x20", "15x15"];
+function savedMedia(key: string): Media {
+  try {
+    return formats.find((m) => m === localStorage.getItem(key + ".media")) ?? "30x20";
+  } catch {
+    return "30x20";
+  }
+}
+function Paper({ partId, lines, media }: { partId: number; lines: PartLabelLine[]; media: Media }) {
+  const preview = usePartLabelImage(partId, lines, media, true);
+  const [zoom, setZoom] = useState(100);
+  const [w, h] = media.split("x").map(Number);
+  return (
+    <section className="paper-panel">
+      <div className="paper-toolbar">
+        <b>Макет</b>
+        <Space size={4}>
+          <Button
+            size="small"
+            aria-label="Уменьшить"
+            icon={<ZoomOutOutlined />}
+            onClick={() => setZoom(zoom - 25)}
+            disabled={zoom <= 50}
+          />
+          <Button size="small" type="text" title="Сбросить масштаб" onClick={() => setZoom(100)}>
+            {zoom}%
+          </Button>
+          <Button
+            size="small"
+            aria-label="Увеличить"
+            icon={<ZoomInOutlined />}
+            onClick={() => setZoom(zoom + 25)}
+            disabled={zoom >= 200}
+          />
+        </Space>
+      </div>
+      <div className="paper-grid">
+        <div className="paper-stage" style={{ width: Math.round((w * 8 * zoom) / 100) + 48 }}>
+          <div className="paper-sheet" style={{ aspectRatio: w + "/" + h }}>
+            <span className="paper-width">{w} мм</span>
+            <span className="paper-height">{h} мм</span>
+            {!lines.length ? (
+              "Нет текста"
+            ) : preview.isError ? (
+              <Button size="small" onClick={() => void preview.refetch()}>
+                Повторить
+              </Button>
+            ) : preview.data ? (
+              <img alt="Макет этикетки" src={"data:image/png;base64," + preview.data.png} />
+            ) : (
+              <Spin />
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="paper-toolbar">
+        <Typography.Text type="secondary">
+          {w * 8} × {h * 8} точек
+        </Typography.Text>
+        <Typography.Text type="secondary">203 dpi</Typography.Text>
+      </div>
+    </section>
+  );
+}
 const defaults: Line[] = [
   { field: "cell", size: 40, bold: true },
   { field: "name", size: 30, bold: true },
@@ -26,7 +112,8 @@ function loadLayout(key: string): Line[] {
         (row) =>
           typeof row.field === "string" &&
           sizes.includes(row.size) &&
-          typeof row.bold === "boolean",
+          typeof row.bold === "boolean" &&
+          (row.align === undefined || ["left", "center", "right"].includes(row.align)),
       )
     )
       return rows;
@@ -56,8 +143,32 @@ export function LabelEditor({
   const key = "service-center.label.v1." + (part.category_id ?? "other");
   const [editing, setEditing] = useState(false);
   const [copies, setCopies] = useState("1");
-  const [lines, setLines] = useState(() => loadLayout(key));
-  const [address, setAddress] = useState(detail.storage_locations[0]?.code ?? "");
+  const [media, setMedia] = useState(() => savedMedia(key));
+  const layoutKey = (m: Media) => (m === "30x20" ? key : key + "." + m);
+  const [layouts, setLayouts] = useState(
+    () =>
+      Object.fromEntries(formats.map((m) => [m, loadLayout(layoutKey(m))])) as Record<
+        Media,
+        Line[]
+      >,
+  );
+  const lines = layouts[media];
+  function setLines(value: Line[]) {
+    setLayouts({ ...layouts, [media]: value });
+  }
+  const [addressId, setAddressId] = useState(detail.storage_locations[0]?.id);
+  const address = detail.storage_locations.find((l) => l.id === addressId)?.code ?? "";
+  const formatField = (
+    <div className="label-formats">
+      <Typography.Text strong>Размер, мм</Typography.Text>
+      <Segmented
+        aria-label="Размер этикетки"
+        value={media}
+        onChange={setMedia}
+        options={formats.map((value) => ({ value, label: value.replace("x", " × ") }))}
+      />
+    </div>
+  );
   const categories = usePartCategories({ page_size: 200 });
   const template = categories.data?.results.find((c) => c.id === part.category_id)?.template ?? [];
   const rank = (code: string) => (template.includes(code) ? template.indexOf(code) : 1000);
@@ -95,43 +206,22 @@ export function LabelEditor({
     return { ...line, text, width: widthOf(text, line) };
   });
   const visible = rendered.filter((l) => l.text);
-  const label = (
-    <svg
-      role="img"
-      aria-label="Макет этикетки"
-      viewBox="0 0 300 200"
-      xmlns="http://www.w3.org/2000/svg"
-      width="30mm"
-      height="20mm"
-    >
-      <rect width="300" height="200" fill="white" />
-      {visible.map((line, index) => (
-        <text
-          key={index}
-          fontFamily="Arial, sans-serif"
-          fontSize={line.size}
-          fontWeight={line.bold ? "bold" : "normal"}
-          x="150"
-          y={10 + ((index + 0.5) * 180) / visible.length + line.size * 0.32}
-          textAnchor="middle"
-          fill="black"
-          textLength={line.width > 274 ? 274 : undefined}
-          lengthAdjust="spacingAndGlyphs"
-        >
-          {line.text}
-        </text>
-      ))}
-    </svg>
-  );
+  const output = visible.map(({ text, size, bold, align }) => ({ text, size, bold, align }));
+  function move(i: number, by: number) {
+    const changed = [...lines];
+    changed.splice(i + by, 0, ...changed.splice(i, 1));
+    setLines(changed);
+  }
   function patch(index: number, change: Partial<Line>) {
     setLines(lines.map((line, i) => (i === index ? { ...line, ...change } : line)));
   }
   function save() {
     try {
       localStorage.setItem(
-        key,
-        JSON.stringify(lines.map(({ field, size, bold }) => ({ field, size, bold }))),
+        layoutKey(media),
+        JSON.stringify(lines.map(({ field, size, bold, align }) => ({ field, size, bold, align }))),
       );
+      localStorage.setItem(key + ".media", media);
       notification.success({ message: "Оформление сохранено для категории в этом браузере" });
     } catch {
       notification.error({ message: "Браузер запретил сохранение шаблона" });
@@ -142,14 +232,21 @@ export function LabelEditor({
       style={{ width: "100%" }}
       aria-label="Адрес ячейки"
       placeholder="Выбрать адрес"
-      value={detail.storage_locations.find((l) => l.code === address)?.id}
+      value={addressId}
       options={detail.storage_locations.map((l) => ({
         value: l.id,
         label: l.warehouse_name + " / " + l.code,
       }))}
       onChange={(id) => {
-        setAddress(detail.storage_locations.find((l) => l.id === id)?.code ?? "");
-        setLines(lines.map((l) => (l.field === "cell" ? { ...l, override: undefined } : l)));
+        setAddressId(id);
+        setLayouts(
+          Object.fromEntries(
+            formats.map((m) => [
+              m,
+              layouts[m].map((l) => (l.field === "cell" ? { ...l, override: undefined } : l)),
+            ]),
+          ) as Record<Media, Line[]>,
+        );
       }}
     />
   );
@@ -157,7 +254,10 @@ export function LabelEditor({
     return (
       <PartLabelPrintDialog
         part={part}
-        lines={visible.map(({ text, size, bold }) => ({ text, size, bold }))}
+        lines={output}
+        media={media}
+        formatField={formatField}
+        key={media}
         addressField={addressField}
         onEdit={() => setEditing(true)}
         onClose={onClose}
@@ -167,10 +267,10 @@ export function LabelEditor({
     );
   return (
     <Modal
-      title="Редактор этикетки · 30 × 20 мм"
+      title="Редактор этикетки"
       open
       centered
-      width={820}
+      width={960}
       onCancel={() => setEditing(false)}
       styles={{ body: { maxHeight: "calc(100dvh - 180px)", overflowY: "auto" } }}
       footer={
@@ -183,27 +283,33 @@ export function LabelEditor({
         </Space>
       }
     >
-      <Row gutter={[20, 16]}>
-        <Col xs={24} md={10}>
-          <div className="label-preview">{label}</div>
-          <Typography.Paragraph type="secondary">
-            Перед отправкой проверьте итоговый вид в окне «Печать этикетки».
-          </Typography.Paragraph>
-          {visible.some((l) => l.width > 440) && (
-            <Typography.Paragraph type="warning">
-              Длинная строка сжата. Сократите её для удобства чтения.
-            </Typography.Paragraph>
+      {formatField}
+      <div className="label-workspace">
+        <div className="label-left">
+          <Paper partId={part.id} lines={output} media={media} />
+          {addressField && (
+            <div>
+              <div className="label-caption">Адрес ячейки</div>
+              {addressField}
+            </div>
           )}
-          {addressField}
-          <Typography.Paragraph style={{ marginTop: 16 }}>
-            Шаблон запоминает поля, порядок, размер и жирность. Правка текста действует только для
-            этой печати.
-          </Typography.Paragraph>
-        </Col>
-        <Col xs={24} md={14}>
+          {visible.some((l) => l.width > (Number(media.split("x")[0]) - 2) * 10 * 1.35) && (
+            <Alert
+              type="warning"
+              showIcon
+              message="Длинная строка сжата. Сократите текст или уменьшите шрифт."
+            />
+          )}
+          <Typography.Text type="secondary">
+            Шаблон сохраняется для категории и выбранного размера. Введённый вручную текст действует
+            только для этой печати.
+          </Typography.Text>
+        </div>
+        <div className="label-rows">
           {rendered.map((line, i) => (
             <div className="label-line" key={i}>
               <div className="label-controls">
+                <b className="label-index">{i + 1}</b>
                 <Select
                   aria-label={"Поле " + (i + 1)}
                   value={fields.some((f) => f.value === line.field) ? line.field : undefined}
@@ -227,19 +333,47 @@ export function LabelEditor({
                 >
                   <b>Ж</b>
                 </Checkbox>
+                <Button
+                  aria-label={"Выше " + (i + 1)}
+                  size="small"
+                  type="text"
+                  disabled={!i}
+                  icon={<ArrowUpOutlined />}
+                  onClick={() => move(i, -1)}
+                />
+                <Button
+                  aria-label={"Ниже " + (i + 1)}
+                  size="small"
+                  type="text"
+                  disabled={i === lines.length - 1}
+                  icon={<ArrowDownOutlined />}
+                  onClick={() => move(i, 1)}
+                />
               </div>
-              <Input
-                aria-label={"Строка " + (i + 1)}
-                maxLength={255}
-                placeholder={line.field === "cell" ? "Номер ячейки" : "Текст строки"}
-                disabled={line.field === "none"}
-                value={line.override ?? line.text}
-                onChange={(e) => patch(i, { override: e.target.value })}
-              />
+              <div className="label-entry">
+                <Input
+                  aria-label={"Строка " + (i + 1)}
+                  maxLength={255}
+                  placeholder={line.field === "cell" ? "Номер ячейки" : "Текст строки"}
+                  disabled={line.field === "none"}
+                  value={line.override ?? line.text}
+                  onChange={(e) => patch(i, { override: e.target.value })}
+                />
+                <Segmented<NonNullable<Line["align"]>>
+                  aria-label={"Выравнивание " + (i + 1)}
+                  value={line.align ?? "center"}
+                  options={[
+                    { value: "left", icon: <AlignLeftOutlined aria-label="Слева" /> },
+                    { value: "center", icon: <AlignCenterOutlined aria-label="По центру" /> },
+                    { value: "right", icon: <AlignRightOutlined aria-label="Справа" /> },
+                  ]}
+                  onChange={(align) => patch(i, { align })}
+                />
+              </div>
             </div>
           ))}
-        </Col>
-      </Row>
+        </div>
+      </div>
     </Modal>
   );
 }

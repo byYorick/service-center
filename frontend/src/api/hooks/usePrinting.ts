@@ -136,20 +136,30 @@ export function useTestDocument() {
   });
 }
 
-export function usePartLabelImage(partId: number, lines: PartLabelLine[]) {
+export function usePartLabelImage(
+  partId: number,
+  lines: PartLabelLine[],
+  media: PartLabelPrint["media"],
+  editing = false,
+) {
   return useQuery({
-    queryKey: keys.printing.partLabel(partId, lines),
+    queryKey: keys.printing.partLabel(partId, [media, ...lines]),
     enabled: lines.length > 0,
     retry: false,
     gcTime: 0,
-    queryFn: async ({ signal }) =>
-      (
+    queryFn: async ({ signal }) => {
+      if (editing) {
+        await new Promise((resolve) => setTimeout(resolve, 180));
+        signal.throwIfAborted();
+      }
+      return (
         await apiClient.post<PartLabelImage>(
           `/labels/parts/${partId}/preview/`,
-          { lines },
+          { lines, media },
           { signal },
         )
-      ).data,
+      ).data;
+    },
   });
 }
 

@@ -14,7 +14,7 @@ from pathlib import Path
 from django.conf import settings
 from PIL import Image
 
-from apps.printing.services.labels import LABEL_LAYOUTS
+from apps.printing.services.labels import LABEL_LAYOUTS, PART_MEDIA, part_pixels
 from apps.printing.services.printers import selected_queue
 
 logger = logging.getLogger(__name__)
@@ -49,10 +49,13 @@ def build(image: Image.Image, copies: int) -> bytes:
     """Последовательность TSPL: SIZE…BITMAP…PRINT."""
     if copies < 1:
         copies = 1
-    layout = LABEL_LAYOUTS
+    width_mm, height_mm = next(
+        (dims for key, dims in PART_MEDIA.items() if part_pixels(key) == image.size),
+        (LABEL_LAYOUTS["width_mm"], LABEL_LAYOUTS["height_mm"]),
+    )
     width_bytes, height, bitmap = image_to_bitmap(image)
     header = (
-        f"SIZE {layout['width_mm']} mm, {layout['height_mm']} mm\r\n"
+        f"SIZE {width_mm} mm, {height_mm} mm\r\n"
         f"GAP 2 mm, 0 mm\r\n"
         f"DIRECTION 1\r\n"
         f"DENSITY 8\r\n"

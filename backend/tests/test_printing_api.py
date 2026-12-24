@@ -601,7 +601,17 @@ def test_document_printer_is_separate_and_admin_only(
 
 
 @pytest.mark.django_db
-def test_part_label_uses_preview_and_retries_original(api, printing_perms, settings, monkeypatch):
+@pytest.mark.parametrize(
+    "media, pixels, header",
+    [
+        (None, (240, 160), b"SIZE 30 mm, 20 mm"),
+        ("20x20", (160, 160), b"SIZE 20 mm, 20 mm"),
+        ("15x15", (120, 120), b"SIZE 15 mm, 15 mm"),
+    ],
+)
+def test_part_label_uses_preview_and_retries_original(
+    api, printing_perms, settings, monkeypatch, media, pixels, header
+):
     from base64 import b64decode
     from io import BytesIO
     from unittest.mock import Mock
@@ -623,14 +633,24 @@ def test_part_label_uses_preview_and_retries_original(api, printing_perms, setti
     send = Mock(side_effect=["Нет ответа", None])
     monkeypatch.setattr(tspl, "send", send)
     auth = _auth(user)
-    preview = api.post(url + "preview/", {"lines": lines}, format="json", **auth)
+    layout = {"lines": lines}
+    if media:
+        layout["media"] = media
+        lines[0]["align"] = "right"
+    preview = api.post(url + "preview/", layout, format="json", **auth)
     assert preview.status_code == 200
     assert preview.data["device"] == "Этикетки"
     image = Image.open(BytesIO(b64decode(preview.data["png"])))
-    assert image.size == (240, 160)
+    assert image.size == pixels
     assert image.getextrema() == (0, 255)
-    payload = {"lines": lines, "copies": 3, "device": "Этикетки"}
-    for change in ({"lines": []}, {"lines": lines * 2}, {"copies": 0}, {"copies": 101}):
+    payload = {**layout, "copies": 3, "device": "Этикетки"}
+    for change in (
+        {"media": "4x4"},
+        {"lines": []},
+        {"lines": lines * 2},
+        {"copies": 0},
+        {"copies": 101},
+    ):
         bad = api.post(url + "print/", payload | change, format="json", **auth)
         assert bad.status_code == 400
     assert (
@@ -652,7 +672,11 @@ def test_part_label_uses_preview_and_retries_original(api, printing_perms, setti
     send.assert_called_once_with(expected)
     assert expected.endswith(b"PRINT 3,1\r\n")
     job = PrintJob.objects.get(template="part")
-    assert job.part_lines == lines
+    assert expected.startswith(header)
+    assert job.part_lines == {"media": media or "30x20", "lines": lines}
+    if not media:
+        job.part_lines = lines
+        job.save(update_fields=["part_lines"])
     part.name = "Другое название"
     part.save()
     result = api.post(f"/api/v1/print-jobs/{job.pk}/retry/", {}, **auth)

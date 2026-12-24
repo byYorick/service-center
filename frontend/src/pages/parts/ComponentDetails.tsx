@@ -223,7 +223,7 @@ export function ComponentDetails({
           </Descriptions>
           <Space wrap>
             <Button type="primary" onClick={() => setLabel(true)}>
-              Этикетка 30 × 20 мм
+              Этикетка ячейки
             </Button>
             {label && (
               <LabelEditor part={part} detail={component} onClose={() => setLabel(false)} />

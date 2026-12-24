@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from apps.common.exceptions import BusinessRuleViolation
 from apps.printing.models import LabelTemplate, PrintJob
+from apps.printing.services.labels import PART_MEDIA
 
 
 class PrintJobSerializer(serializers.ModelSerializer):
@@ -126,9 +127,11 @@ class PartLabelLineSerializer(serializers.Serializer):
     text = serializers.CharField(max_length=512)
     size = serializers.ChoiceField(choices=[22, 26, 28, 30, 34, 40])
     bold = serializers.BooleanField()
+    align = serializers.ChoiceField(choices=["left", "center", "right"], required=False)
 
 
 class PartLabelPreviewSerializer(serializers.Serializer):
+    media = serializers.ChoiceField(choices=list(PART_MEDIA), default="30x20")
     lines = PartLabelLineSerializer(many=True, allow_empty=False, max_length=4)
 
 

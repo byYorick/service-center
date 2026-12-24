@@ -164,11 +164,22 @@ def _draw_centered_barcode(draw: ImageDraw.ImageDraw, code: str, layout: dict[st
     )
 
 
-def render_part_label(lines: list[dict]) -> Image.Image:
+PART_MEDIA = {"30x20": (30, 20), "20x20": (20, 20), "15x15": (15, 15)}
+
+
+def part_pixels(media: str) -> tuple[int, int]:
+    width, height = PART_MEDIA[media]
+    dpi = LABEL_LAYOUTS["dpi"]
+    return round(width * dpi / 25.4), round(height * dpi / 25.4)
+
+
+def render_part_label(lines: list[dict], media: str = "30x20") -> Image.Image:
     """Печать и предпросмотр используют одни и те же строки и геометрию."""
-    image, _, fonts, layout = _base_canvas()
+    image = Image.new("1", part_pixels(media), color=1)
+    fonts = _load_fonts()
+    layout = LABEL_LAYOUTS
     margin = layout["margin_px"]
-    row_height = layout["content_height_px"] // len(lines)
+    row_height = (image.height - 2 * margin) // len(lines)
     for i, line in enumerate(lines):
         source = fonts.title if line["bold"] else fonts.body
         size = round(line["size"] * layout["dpi"] / 254)
@@ -179,13 +190,15 @@ def render_part_label(lines: list[dict]) -> Image.Image:
         left, top, right, bottom = font.getbbox(text)
         glyphs = Image.new("L", (max(1, right - left), max(1, bottom - top)), 255)
         ImageDraw.Draw(glyphs).text((-left, -top), text, font=font, fill=0)
-        width = min(glyphs.width, layout["content_width_px"])
+        width = min(glyphs.width, image.width - 2 * margin)
         height = min(glyphs.height, row_height - 2)
         fitted = glyphs.resize((width, height), Image.Resampling.LANCZOS)
         image.paste(
             fitted.convert("1", dither=Image.Dither.NONE),
             (
-                (image.width - width) // 2,
+                {"left": margin, "right": image.width - margin - width}.get(
+                    line.get("align"), (image.width - width) // 2
+                ),
                 margin + i * row_height + (row_height - height) // 2,
             ),
         )

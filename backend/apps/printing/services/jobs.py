@@ -81,10 +81,10 @@ def print_test_label(*, user: User) -> PrintJob:
 
 @transaction.atomic
 def print_part_label(
-    *, part_id: int, lines: list[dict], copies: int, device: str, user: User
+    *, part_id: int, lines: list[dict], copies: int, device: str, user: User, media: str = "30x20"
 ) -> PrintJob:
     copies = _validate_copies(copies)
-    payload = tspl_service.build(label_service.render_part_label(lines), copies)
+    payload = tspl_service.build(label_service.render_part_label(lines, media), copies)
     if not device or device != tspl_service.configured_device():
         raise BusinessRuleViolation(
             "Принтер этикеток изменился. Обновите предпросмотр перед отправкой.",
@@ -92,7 +92,9 @@ def print_part_label(
             rule="",
             status_code=409,
         )
-    return _submit(PART_LABEL, f"part:{part_id}", payload, copies, user, lines=lines)
+    return _submit(
+        PART_LABEL, f"part:{part_id}", payload, copies, user, lines={"media": media, "lines": lines}
+    )
 
 
 def _submit(
@@ -102,7 +104,7 @@ def _submit(
     copies: int,
     user: User | None,
     *,
-    lines: list[dict] | None = None,
+    lines: dict | None = None,
 ) -> PrintJob:
     job = PrintJob.objects.create(
         template=template,
@@ -150,7 +152,11 @@ def retry_job(*, job: PrintJob, user: User | None = None) -> PrintJob:
             status_code=409,
         )
     if locked.template == PART_LABEL:
-        image = label_service.render_part_label(locked.part_lines)
+        # Задания до выбора формата хранили только строки на ленте 30 × 20.
+        snapshot = locked.part_lines
+        if isinstance(snapshot, list):
+            snapshot = {"lines": snapshot}
+        image = label_service.render_part_label(**snapshot)
     elif locked.template == TEST_LABEL:
         image = label_service.render_test_label()
     else:

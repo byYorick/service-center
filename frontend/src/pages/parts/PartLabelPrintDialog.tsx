@@ -8,11 +8,13 @@ import {
   usePrinterSettings,
   useSavePrinter,
 } from "@/api/hooks/usePrinting";
-import type { Part, PartLabelLine } from "@/api/types";
+import type { Part, PartLabelLine, PartLabelPrint } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
 import { notification } from "@/shared/feedback";
 
 type Props = {
+  media: PartLabelPrint["media"];
+  formatField: ReactNode;
   part: Part;
   lines: PartLabelLine[];
   addressField: ReactNode;
@@ -23,6 +25,8 @@ type Props = {
 };
 
 export function PartLabelPrintDialog({
+  media,
+  formatField,
   part,
   lines,
   addressField,
@@ -34,7 +38,7 @@ export function PartLabelPrintDialog({
   const { role } = useAuth();
   const [selecting, setSelecting] = useState(false);
   const [choice, setChoice] = useState<string>();
-  const preview = usePartLabelImage(part.id, lines);
+  const preview = usePartLabelImage(part.id, lines, media);
   const print = usePartLabelPrint(part.id);
   const settings = usePrinterSettings(selecting && role === "admin");
   const save = useSavePrinter();
@@ -56,7 +60,7 @@ export function PartLabelPrintDialog({
   function send() {
     if (disabled || !device || !copies) return;
     print.mutate(
-      { lines, device, copies: Number(copies) },
+      { media, lines, device, copies: Number(copies) },
       {
         onSuccess: (job) => {
           if (job.status === "printed") {
@@ -72,7 +76,7 @@ export function PartLabelPrintDialog({
   }
   return (
     <Modal
-      title="Печать этикетки · 30 × 20 мм"
+      title={"Печать этикетки · " + media.replace("x", " × ") + " мм"}
       open
       centered
       width={720}
@@ -102,6 +106,9 @@ export function PartLabelPrintDialog({
         </Space>
       }
     >
+      <fieldset disabled={busy} className="label-options">
+        {formatField}
+      </fieldset>
       <Row gutter={[20, 12]} style={{ marginTop: 16 }}>
         <Col xs={24} md={11}>
           <div className="label-preview">
@@ -224,7 +231,7 @@ export function PartLabelPrintDialog({
                 }
               />
             )}
-            {addressField}
+            {!busy && addressField}
             <div>
               <Typography.Text>Количество копий</Typography.Text>
               <br />

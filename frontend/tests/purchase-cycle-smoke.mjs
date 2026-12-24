@@ -160,17 +160,23 @@ try {
   assert.equal(posted.total, "250.00");
   assert.equal(posted.items[0].pack_size, "50.000");
   assert.ok(posted.items[0].lot);
-  await button("Ячейка 30 × 20 мм").click();
+  await button("Этикетка ячейки").click();
+  await button("Изменить макет").click();
   const editor = page.getByRole("dialog", { name: /Редактор этикетки/ });
   await editor.getByLabel("Строка 1", { exact: true }).fill("A-03-12");
   await editor.getByLabel("Строка 3", { exact: true }).fill("10 кОм · 1% · 0805");
   const preview = editor.getByRole("img", { name: "Макет этикетки" }).first();
-  await preview.getByText("A-03-12").waitFor();
+  await preview.waitFor();
   await page.locator(".ant-notification-notice").first().waitFor({ state: "hidden" });
   await shot("cell-label");
   await editor.locator(".ant-modal-close").click();
   await editor.waitFor({ state: "hidden" });
-  await button("Ячейка 30 × 20 мм").waitFor();
+  await page
+    .getByRole("dialog", { name: /Печать этикетки/ })
+    .getByRole("button", { name: "Закрыть", exact: true })
+    .last()
+    .click();
+  await button("Этикетка ячейки").waitFor();
   await page.route("**/print-labels/", (route) =>
     route.fulfill({ json: { count: 1, results: [{ status: "queued" }] }, status: 201 }),
   );

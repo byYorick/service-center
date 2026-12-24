@@ -49,3 +49,18 @@
 .spec-caption .ant-btn {
   padding-inline: 3px;
 }
+.part-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.part-address {
+  background: #f2f7fc;
+  padding: 1px 14px 12px;
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.part-address .part-row .ant-form-item {
+  margin-bottom: 6px;
+}

@@ -3221,6 +3221,13 @@ export interface components {
         AccessToken: {
             access: string;
         };
+        /**
+         * @description * `left` - left
+         *     * `center` - center
+         *     * `right` - right
+         * @enum {string}
+         */
+        AlignEnum: "left" | "center" | "right";
         Alternative: {
             readonly id: number;
             part: number;
@@ -5019,6 +5026,13 @@ export interface components {
             expected?: string;
         };
         /**
+         * @description * `30x20` - 30x20
+         *     * `20x20` - 20x20
+         *     * `15x15` - 15x15
+         * @enum {string}
+         */
+        MediaEnum: "30x20" | "20x20" | "15x15";
+        /**
          * @description * `cash` - Наличные
          *     * `card` - Карта
          *     * `transfer` - Перевод
@@ -6295,11 +6309,16 @@ export interface components {
             text: string;
             size: components["schemas"]["SizeEnum"];
             bold: boolean;
+            align?: components["schemas"]["AlignEnum"];
         };
         PartLabelPreview: {
+            /** @default 30x20 */
+            media: components["schemas"]["MediaEnum"];
             lines: components["schemas"]["PartLabelLine"][];
         };
         PartLabelPrint: {
+            /** @default 30x20 */
+            media: components["schemas"]["MediaEnum"];
             lines: components["schemas"]["PartLabelLine"][];
             copies: number;
             device: string;
