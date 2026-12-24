@@ -597,7 +597,7 @@ def write_off(
         owner=owner,
         comment=reason_clean,
         location=location,
-        available_only=available_only,
+        available_only=available_only or location is None,
         require_single_location=require_single_location,
     )
     return movements[0]

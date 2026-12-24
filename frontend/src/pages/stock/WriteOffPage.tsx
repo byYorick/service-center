@@ -1,3 +1,4 @@
+import { useStorageLocation } from "@/api/hooks/useStorageLocations";
 import { decimalInput, quantityRules, matchesQuantity } from "./stockInput";
 import { Button, Form, Input, Select, Space, Typography } from "antd";
 import { notification } from "@/shared/feedback";
@@ -31,6 +32,7 @@ export function WriteOffPage() {
   const partId = Form.useWatch("part_id", form) as number | undefined;
   const warehouse = Form.useWatch("warehouse", form) as number | undefined;
   const location = Form.useWatch("location", form);
+  const source = useStorageLocation(location);
   const quantity = Form.useWatch("quantity", form) as string | undefined;
   const condition = Form.useWatch("condition", form) as LotCondition | undefined;
   const owner = Form.useWatch("owner", form) as number | null | undefined;
@@ -109,7 +111,11 @@ export function WriteOffPage() {
           />
         </Form.Item>
         {warehouse && (
-          <Form.Item name="location" label="Адрес списания">
+          <Form.Item
+            name="location"
+            label="Адрес списания"
+            extra="Для списания из карантина выберите его явно. Без адреса доступны только свободные детали."
+          >
             <StorageLocationSelect warehouse={warehouse} placeholder="Выбрать по остатку партии" />
           </Form.Item>
         )}
@@ -144,7 +150,7 @@ export function WriteOffPage() {
             partId={partId ?? null}
             warehouseId={warehouse ?? null}
             locationId={location}
-            availableOnly={false}
+            availableOnly={source.data?.kind !== "quarantine"}
             quantity={quantity ?? ""}
             condition={condition}
             ownerId={owner === undefined ? null : owner}

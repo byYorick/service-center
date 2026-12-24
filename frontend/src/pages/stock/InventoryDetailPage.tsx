@@ -47,7 +47,15 @@ export function InventoryDetailPage() {
   const { id } = useParams();
   const validId = routeId(id);
 
+  return <InventoryEditor key={validId} validId={validId} />;
+}
+function InventoryEditor({ validId }: { validId?: number }) {
   const inventoryQuery = useInventory(validId);
+  const [baseRevision, setBaseRevision] = useState<string>();
+  const revision = baseRevision ?? inventoryQuery.data?.updated_at;
+  const startEditing = () =>
+    setBaseRevision((previous) => previous ?? inventoryQuery.data?.updated_at);
+
   const [search, setSearch] = useState("");
   const updateLines = useUpdateInventoryLines(validId ?? 0);
   const applyInventory = useApplyInventory();
@@ -81,6 +89,7 @@ export function InventoryDetailPage() {
   const scanRef = useScanField(
     "lot",
     ({ id, barcode }) => {
+      startEditing();
       setSearch(barcode);
       addForm.setFieldsValue({ lot: id, location: undefined, owner: null });
     },
@@ -135,9 +144,10 @@ export function InventoryDetailPage() {
               countPattern.test(actualByLine[row.id] ?? row.actual_quantity) ? undefined : "error"
             }
             value={actualByLine[row.id] ?? row.actual_quantity}
-            onChange={(e) =>
-              setActualByLine((prev) => ({ ...prev, [row.id]: decimalInput(e.target.value) }))
-            }
+            onChange={(e) => {
+              startEditing();
+              setActualByLine((prev) => ({ ...prev, [row.id]: decimalInput(e.target.value) }));
+            }}
             style={{ width: 120 }}
           />
         ) : (
@@ -212,18 +222,18 @@ export function InventoryDetailPage() {
   };
 
   const saveLines = async (extra?: AddLineValues) => {
-    if (!validId) {
-      return;
-    }
+    if (!validId || !revision) return false;
     try {
       const payload = buildPayload(extra);
       if (payload.length === 0) {
         setActualByLine({});
-        return;
+        return revision;
       }
       if (payload.some((line) => !countPattern.test(line.actual_quantity)))
         throw new Error("Укажите фактическое количество от нуля, до трёх знаков после запятой");
-      const saved = await updateLines.mutateAsync(payload);
+      const saved = await updateLines.mutateAsync({ lines: payload, revision });
+      const nextRevision = saved[0].revision;
+      setBaseRevision(nextRevision);
       setActualByLine((previous) => {
         const remaining = { ...previous };
         if (!extra) return {};
@@ -235,6 +245,7 @@ export function InventoryDetailPage() {
         setSearch("");
         addForm.resetFields();
       }
+      return nextRevision;
     } catch (error) {
       notification.error({
         message: getApiErrorDetail(error, "Не удалось сохранить строки"),
@@ -248,10 +259,9 @@ export function InventoryDetailPage() {
       return;
     }
     try {
-      if (serverLines.length > 0) {
-        if ((await saveLines()) === false) return;
-      }
-      await applyInventory.mutateAsync(validId);
+      const savedRevision = await saveLines();
+      if (!savedRevision) return;
+      await applyInventory.mutateAsync({ id: validId, revision: savedRevision });
       notification.success({ message: "Инвентаризация проведена" });
     } catch (error) {
       notification.error({
@@ -302,6 +312,12 @@ export function InventoryDetailPage() {
           </Space>
         ) : null}
 
+        {isDraft && baseRevision && inventory?.updated_at !== baseRevision && !busy && (
+          <Alert
+            type="warning"
+            message="Опись изменена в другом окне. Сверьте свои записи и обновите страницу перед повторным вводом."
+          />
+        )}
         {isDraft ? (
           <Space wrap>
             <Button
@@ -364,6 +380,7 @@ export function InventoryDetailPage() {
         {isDraft ? (
           <Form
             form={addForm}
+            onValuesChange={startEditing}
             layout="vertical"
             disabled={busy}
             style={{ maxWidth: 620 }}

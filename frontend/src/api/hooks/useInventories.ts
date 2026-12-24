@@ -70,8 +70,11 @@ export function useUpdateInventoryLines(inventoryId: number) {
   const queryClient = useQueryClient();
   const put = useReplayableWrite("put");
   return useMutation({
-    mutationFn: async (lines: InventoryLineWrite[]) => {
-      const { data } = await put<InventoryItem[]>(`/inventories/${inventoryId}/lines/`, lines);
+    mutationFn: async ({ lines, revision }: { lines: InventoryLineWrite[]; revision: string }) => {
+      const { data } = await put<InventoryItem[]>(
+        `/inventories/${inventoryId}/lines/?revision=${encodeURIComponent(revision)}`,
+        lines,
+      );
       return data;
     },
     onSuccess: async () => {
@@ -89,17 +92,26 @@ export function useApplyInventory() {
   const queryClient = useQueryClient();
   const post = useReplayablePost();
   return useMutation({
-    mutationFn: async (id: number) => {
-      const { data } = await post<InventoryApplyResult>(`/inventories/${id}/apply/`, {});
+    mutationFn: async ({ id, revision }: { id: number; revision: string }) => {
+      const { data } = await post<InventoryApplyResult>(
+        `/inventories/${id}/apply/?revision=${encodeURIComponent(revision)}`,
+        {},
+      );
       return data;
     },
-    onSuccess: async (_data, id) => {
+    onSuccess: async (_data, { id }) => {
       await queryClient.invalidateQueries({ queryKey: keys.inventories.all });
       await queryClient.invalidateQueries({ queryKey: keys.inventories.detail(id) });
-      await queryClient.invalidateQueries({ queryKey: keys.stock.all });
+      await Promise.all(
+        [
+          keys.storageLocations.all,
+          keys.parts.all,
+          keys.procurement.all,
+          keys.reports.all,
+          keys.stock.all,
+        ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      );
       await queryClient.invalidateQueries({ queryKey: keys.lots.all });
-      await queryClient.invalidateQueries({ queryKey: keys.storageLocations.all });
-      await queryClient.invalidateQueries({ queryKey: keys.parts.all });
     },
   });
 }

@@ -4272,6 +4272,11 @@ export interface components {
              */
             readonly created_at: string;
             readonly items: components["schemas"]["InventoryItem"][];
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
         };
         InventoryApplyResponse: {
             inventory: components["schemas"]["Inventory"];
@@ -4289,6 +4294,8 @@ export interface components {
             /** Партия */
             readonly lot: number;
             readonly lot_barcode: string;
+            /** Format: date-time */
+            readonly revision: string;
             readonly part_article: string;
             /** Владелец */
             readonly owner: number | null;
@@ -9688,7 +9695,9 @@ export interface operations {
     };
     v1_inventories_apply_create: {
         parameters: {
-            query?: never;
+            query?: {
+                revision?: string;
+            };
             header?: never;
             path: {
                 /** @description A unique integer value identifying this Инвентаризация. */
@@ -9750,6 +9759,7 @@ export interface operations {
                 page?: number;
                 /** @description Number of results to return per page. */
                 page_size?: number;
+                revision?: string;
                 /** @description A search term. */
                 search?: string;
                 status?: string;
@@ -9789,6 +9799,7 @@ export interface operations {
                 page?: number;
                 /** @description Number of results to return per page. */
                 page_size?: number;
+                revision?: string;
                 /** @description A search term. */
                 search?: string;
                 status?: string;
