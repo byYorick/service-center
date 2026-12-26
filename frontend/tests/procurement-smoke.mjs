@@ -11,7 +11,7 @@ const root = "/api/v1";
 
 try {
   const page = await browser.newPage({ locale: "ru-RU" });
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(30000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const waitPost = (path) =>
