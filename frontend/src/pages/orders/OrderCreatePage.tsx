@@ -20,20 +20,16 @@ import {
 } from "antd";
 import { modal, notification } from "@/shared/feedback";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
-import type { Dayjs } from "dayjs";
+import type { Terms, IntakeItem, OrderFormValues } from "@/shared/intakeDraft";
+import { IntakeStart, AttemptNotice, type IntakeSession } from "./IntakeStart";
+import { useIntakeDraft } from "./useIntakeDraft";
 import { useMemo, useState, useRef } from "react";
 import { Link, useSearchParams, useNavigate, useBeforeUnload, useBlocker } from "react-router-dom";
 import { getApiErrorDetail, isRequestRejected, isApiConflict } from "@/api/errors";
 import { useCreateClient } from "@/api/hooks/useClients";
 import { useClientDevices, useCreateClientDevice } from "@/api/hooks/useDevices";
 import { useCreateOrdersBulk, useTechnicians } from "@/api/hooks/useOrders";
-import type {
-  ClientKind,
-  ClientWrite,
-  DeviceWrite,
-  OrderBulkCreateWrite,
-  OrderUrgency,
-} from "@/api/types";
+import type { ClientKind, ClientWrite, DeviceWrite, OrderBulkCreateWrite } from "@/api/types";
 import { EntitySelect } from "@/components/EntitySelect";
 import type { EntityOption } from "@/components/EntitySelect";
 import { RoleGate } from "@/components/RoleGate";
@@ -45,12 +41,6 @@ import { DeviceFormFields } from "@/pages/clients/DeviceFormFields";
 import { EquipmentSelect } from "@/pages/equipment/EquipmentSelect";
 import { OrdersTabs } from "./OrdersTabs";
 
-type Terms = {
-  technician?: number | null;
-  promised_at?: Dayjs | null;
-  estimate?: string;
-};
-
 function termsPayload(values: Terms) {
   return {
     technician: values.technician ?? null,
@@ -59,26 +49,21 @@ function termsPayload(values: Terms) {
   };
 }
 
-type IntakeItem = {
-  custom?: boolean;
-  terms?: Terms;
-  device?: number;
-  device_location?: number | null;
-  defect_declared?: string;
-  completeness?: string;
-  appearance?: string;
-};
-
-type OrderFormValues = Terms & {
-  client: number;
-  urgency: OrderUrgency;
-  items: IntakeItem[];
-};
-
 /**
  * Приём оборудования: один клиент — одна или несколько позиций (массовый приём).
  */
 export function OrderCreatePage() {
+  const { me } = useAuth();
+  const [params] = useSearchParams();
+  if (!me) return null;
+  return (
+    <IntakeStart key={me.id + ":" + params.toString()} user={me.id} linked={params.has("client")}>
+      {(session) => <IntakeForm {...session} />}
+    </IntakeStart>
+  );
+}
+
+function IntakeForm({ user, initial, warning, reset }: IntakeSession) {
   const navigate = useNavigate();
   const { me, role } = useAuth();
   const [params] = useSearchParams();
@@ -95,6 +80,13 @@ export function OrderCreatePage() {
   const focusAfterDialog = useRef<number | null>(null);
   const submitted = useRef(false);
   const [form] = Form.useForm<OrderFormValues>();
+  const initialValues: OrderFormValues = initial ?? {
+    client: presetClient,
+    technician: role === "admin" ? user : undefined,
+    urgency: "normal",
+    items: [{ device: presetDevice, defect_declared: "", completeness: "", appearance: "" }],
+  };
+  const draft = useIntakeDraft(form, user, initialValues, Boolean(initial));
   const [clientForm] = Form.useForm<ClientWrite>();
   const [deviceForm] = Form.useForm<DeviceWrite>();
   const [clientModalOpen, setClientModalOpen] = useState(false);
@@ -110,7 +102,9 @@ export function OrderCreatePage() {
 
   const dirty = () =>
     !submitted.current &&
-    (form.isFieldsTouched() ||
+    (Boolean(initial) ||
+      draft.status !== "empty" ||
+      form.isFieldsTouched() ||
       intakeItems.length > 1 ||
       Boolean(intakeItems[0]?.device && intakeItems[0].device !== presetDevice) ||
       (Boolean(clientId) && clientId !== presetClient) ||
@@ -283,34 +277,51 @@ export function OrderCreatePage() {
         okText="Уйти без сохранения"
         cancelText="Остаться"
         onCancel={() => blocker.reset?.()}
-        onOk={() => blocker.proceed?.()}
+        onOk={() => {
+          draft.finish();
+          blocker.proceed?.();
+        }}
+        footer={(_, { OkBtn, CancelBtn }) => (
+          <Space wrap>
+            <CancelBtn />
+            <OkBtn />
+            {draft.status === "saved" && (
+              <Button type="primary" onClick={() => blocker.proceed?.()}>
+                Уйти с черновиком
+              </Button>
+            )}
+          </Space>
+        )}
       >
-        Строки приёмки будут потеряны. Уже созданные карточки клиента и устройств останутся в
-        справочнике.
+        Без сохранения строки приёмки будут удалены. Поля открытых диалогов не сохраняются. Уже
+        созданные карточки клиента и устройств останутся в справочнике.
       </Modal>
       <header className="repair-title">
         <Typography.Title level={3}>Приём оборудования</Typography.Title>
         <span>На каждый аппарат будет создан отдельный заказ.</span>
       </header>
-      {attempt && (
+      {warning && <Alert type="warning" message={warning} />}
+      {draft.status === "failed" && (
         <Alert
           type="warning"
-          showIcon
-          message="Результат приёмки неизвестен"
-          description={
-            <Space direction="vertical">
-              <Link target="_blank" rel="noopener" to={`/orders?client=${attempt.client}`}>
-                Сверить заказы клиента
-              </Link>
-              <span>
-                Если заказы уже есть, не оформляйте их снова. Для повтора с теми же данными нажмите
-                «Принять». Изменённый запрос может быть отклонён.
-              </span>
-              <Button disabled={createOrders.isPending} onClick={clearAttempt}>
-                Сверил, завершить попытку
-              </Button>
-            </Space>
-          }
+          message="Черновик не сохранён. Проверьте доступ и свободное место в хранилище."
+        />
+      )}
+      {draft.status === "expired" && (
+        <Alert
+          type="warning"
+          message="Срок хранения черновика истёк. Измените форму для сохранения."
+        />
+      )}
+      {attempt && (
+        <AttemptNotice
+          attempt={attempt}
+          disabled={createOrders.isPending}
+          onFinish={() => {
+            draft.finish();
+            clearAttempt();
+            reset();
+          }}
         />
       )}
       <Form<OrderFormValues>
@@ -319,12 +330,7 @@ export function OrderCreatePage() {
         scrollToFirstError
         className="intake-layout"
         disabled={createOrders.isPending}
-        initialValues={{
-          client: presetClient,
-          technician: role === "admin" ? me?.id : undefined,
-          urgency: "normal",
-          items: [{ device: presetDevice, defect_declared: "", completeness: "", appearance: "" }],
-        }}
+        initialValues={initialValues}
         onFinish={async (values) => {
           if (
             !me ||
@@ -333,7 +339,12 @@ export function OrderCreatePage() {
             (attempt && attempt.client !== values.client)
           )
             return;
-          if (!client?.is_active || clientQuery.isError || client.id !== values.client) {
+          if (
+            !values.client ||
+            !client?.is_active ||
+            clientQuery.isError ||
+            client.id !== values.client
+          ) {
             notification.error({ message: "Проверьте выбранного клиента" });
             return;
           }
@@ -356,7 +367,7 @@ export function OrderCreatePage() {
             items: values.items.map((item) => ({
               ...(item.custom ? termsPayload(item.terms ?? {}) : {}),
               device: item.device as number,
-              device_location: item.device_location,
+              device_location: item.device_location ?? undefined,
               defect_declared: item.defect_declared ?? "",
               completeness: item.completeness ?? "",
               appearance: item.appearance ?? "",
@@ -371,8 +382,9 @@ export function OrderCreatePage() {
               });
             }
             const result = await createOrders.mutateAsync({ payload, key });
-            clearAttempt();
             submitted.current = true;
+            draft.finish();
+            clearAttempt();
             const created = result.items;
             if (created.length === 1) {
               notification.success({
@@ -718,6 +730,32 @@ export function OrderCreatePage() {
                 {intakeItems.length > 1 ? "Принять (" + intakeItems.length + ")" : "Принять"}
               </Button>
             </RoleGate>
+            {draft.status === "saved" && (
+              <>
+                <Typography.Text type="secondary" role="status">
+                  Черновик в этой вкладке · 8 ч
+                </Typography.Text>
+                <Button
+                  type="text"
+                  danger
+                  block
+                  onClick={() =>
+                    modal.confirm({
+                      title: "Удалить черновик?",
+                      content: "Поля приёмки очистятся. Карточки клиента и оборудования останутся.",
+                      okText: "Удалить",
+                      cancelText: "Отмена",
+                      onOk: () => {
+                        draft.finish();
+                        reset();
+                      },
+                    })
+                  }
+                >
+                  Удалить черновик
+                </Button>
+              </>
+            )}
             <Button type="text" block onClick={() => navigate("/orders")}>
               К заказам
             </Button>

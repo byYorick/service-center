@@ -1,3 +1,4 @@
+import { removeDraft } from "@/shared/intakeDraft";
 import { storeAttempt } from "@/shared/intakeAttempt";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -40,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     storeAttempt(null);
+    removeDraft();
     await logoutMutation.mutateAsync();
     setAccessToken(null);
     setHasSession(false);

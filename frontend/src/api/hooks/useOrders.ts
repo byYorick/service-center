@@ -68,14 +68,16 @@ export function useOrderBoard(params?: ListQueryParams, options?: { enabled?: bo
 }
 
 /** Активные мастера для назначения и фильтра (доступно приёмщику, не только admin). */
+export async function fetchTechnicians(): Promise<TechnicianOption[]> {
+  const { data } = await apiClient.get<TechnicianOption[]>("/orders/technicians/");
+  return data;
+}
+
 export function useTechnicians(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: keys.technicians.list,
     enabled: options?.enabled ?? true,
-    queryFn: async (): Promise<TechnicianOption[]> => {
-      const { data } = await apiClient.get<TechnicianOption[]>("/orders/technicians/");
-      return data;
-    },
+    queryFn: fetchTechnicians,
   });
 }
 

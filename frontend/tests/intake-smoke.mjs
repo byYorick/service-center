@@ -64,6 +64,14 @@ try {
   await field("Оценка за каждый аппарат").fill("150,50");
   await field("Свои условия для аппарата 2").check();
   await field("Оценка аппарата").fill("275,25");
+  const snapshot = () => page.evaluate(() => sessionStorage.getItem("intake-draft"));
+  const resume = async () => {
+    await page.reload();
+    await button("Продолжить").click();
+    await field("Оценка аппарата").waitFor();
+  };
+  await resume();
+  assert.equal(await field("Неисправность со слов клиента").nth(1).inputValue(), "Шум");
   const result = await save("/orders/", button("Принять (2)"));
   assert.deepEqual(
     result.items.map((o) => o.device),
@@ -90,6 +98,7 @@ try {
   assert.equal(result.items[1].technician, order.technician);
   await page.getByText("Принято аппаратов · 2").waitFor();
   assert.equal(await page.getByRole("button", { name: /Квитанция/ }).count(), 2);
+  assert.equal(await snapshot(), null);
   await page.getByRole("link", { name: order.number, exact: true }).click();
   await button("Изменить").first().click();
   await field("Неисправность со слов клиента").fill("Не включается");
@@ -215,6 +224,9 @@ try {
   await customDate.hover();
   await page.locator(".terms-fields .ant-picker-clear").click();
   assert.equal(await customDate.inputValue(), "");
+  await resume();
+  assert.equal(await customDate.inputValue(), "");
+  assert.equal(await field("Обещанный срок").last().inputValue(), "11.05.2030 12:00");
   await setDate(customDate, "12.05.2030 12:00");
   await field("Оценка аппарата").fill("275,25");
   await field("Мастер").first().press("ArrowDown");
@@ -224,6 +236,22 @@ try {
     .click();
   await field("Оценка аппарата").press("Enter");
   assert.equal(await countOrders(), 0);
+  const raw = await snapshot();
+  assert.ok(
+    !raw.includes(returning.phone) && !raw.includes(returning.name) && !raw.includes(login.access),
+  );
+  const saved = JSON.parse(raw);
+  assert.deepEqual(
+    saved.form.items.map((row) => row.device),
+    [devices[1].id, devices[0].id],
+  );
+  assert.equal(saved.form.estimate, "150,50");
+  assert.equal(saved.form.items[1].terms.estimate, "275,25");
+  assert.match(saved.form.items[1].terms.promised_at, /Z$/);
+  await resume();
+  assert.equal(await countOrders(), 0);
+  assert.equal(await field("Оценка аппарата").inputValue(), "275,25");
+  assert.equal(await customDate.inputValue(), "12.05.2030 12:00");
   for (const mode of ["light", "dark"]) {
     await page.setViewportSize({ width: 1366, height: 900 });
     if (mode === "dark") await button("Тёмная тема").click();
@@ -311,10 +339,141 @@ try {
   await page.reload();
   await page.getByText("Сверить заказы клиента").waitFor();
   assert.equal(await countOrders(), 2);
+  await button("Продолжить").click();
+  await field("Оценка аппарата").waitFor();
+  await page.getByText("Сверить заказы клиента").waitFor();
+  assert.equal(await countOrders(), 2);
   await button("Сверил, завершить попытку").click();
+  assert.equal(await snapshot(), null);
   await page.reload();
   await button("Новый клиент").waitFor();
   assert.equal(await page.getByText("Сверить заказы клиента").count(), 0);
+  // Отклонённые снимки не должны попадать в форму другого сотрудника.
+  const inject = (data) =>
+    page.evaluate((value) => sessionStorage.setItem("intake-draft", value), data);
+  const intake = origin + "/orders/intake";
+  // При восстановлении первая страница не определяет принадлежность всех аппаратов.
+  await inject(raw);
+  await page.goto(intake);
+  const deviceRoute = "**/api/v1/clients/" + returning.id + "/devices/?**";
+  await page.route(deviceRoute, async (route) => {
+    const secondPage = new URL(route.request().url()).searchParams.get("page") === "2";
+    await route.fulfill({
+      json: {
+        count: 2,
+        next: secondPage ? null : "?page=2",
+        previous: null,
+        results: [devices[secondPage ? 1 : 0]],
+      },
+    });
+  });
+  await button("Продолжить").click();
+  await page
+    .locator(".intake-device .ant-select-selection-item")
+    .filter({ hasText: "UPS-B" })
+    .waitFor();
+  assert.equal(await page.getByText(/недоступное оборудование/).count(), 0);
+  await page.unroute(deviceRoute);
+  await page.reload();
+  await page.route(deviceRoute, (route) =>
+    route.fulfill({ json: { count: 1, next: null, previous: null, results: [devices[0]] } }),
+  );
+  await page.route("**/api/v1/orders/technicians/", (route) => route.fulfill({ json: [] }));
+  await button("Продолжить").click();
+  await page.getByText(/Недоступный мастер снят/).waitFor();
+  await page.getByText(/Выберите заново недоступное оборудование/).waitFor();
+  await page.waitForFunction(
+    () => JSON.parse(sessionStorage.getItem("intake-draft")).form.items[0].device === null,
+  );
+  const correctedDraft = JSON.parse(await snapshot()).form;
+  assert.equal(correctedDraft.technician, null);
+  assert.equal(correctedDraft.items[1].terms.technician, null);
+  assert.equal(correctedDraft.items[1].terms.estimate, "275,25");
+  await page.unroute(deviceRoute);
+  await page.unroute("**/api/v1/orders/technicians/");
+  await page.reload();
+  await button("Продолжить").waitFor();
+  await page.route(
+    "**/api/v1/auth/me/",
+    async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ json: { ...(await response.json()), permissions: [] } });
+    },
+    { times: 1 },
+  );
+  await button("Продолжить").click();
+  await page.getByText(/Права изменились/).waitFor();
+  assert.equal(await snapshot(), null);
+  for (const invalid of [
+    "{",
+    JSON.stringify({ ...saved, user: saved.user + 999 }),
+    JSON.stringify({ ...saved, time: Date.now() - 86400000 }),
+    JSON.stringify({ ...saved, version: 99 }),
+    JSON.stringify({ ...saved, form: { ...saved.form, promised_at: "bad" } }),
+  ]) {
+    await inject(invalid);
+    await page.goto(intake);
+    await button("Новый клиент").waitFor();
+    assert.equal(await snapshot(), null);
+    assert.equal(await button("Продолжить").count(), 0);
+  }
+  await inject(raw);
+  await page.goto(intake + "?client=" + client.id + "&device=" + first.id);
+  await page.getByText(/вместо данных из ссылки/).waitFor();
+  await button("Удалить черновик").click();
+  await page
+    .locator(".intake-device .ant-select-selection-item")
+    .filter({ hasText: first.serial_number })
+    .waitFor();
+  assert.equal(await snapshot(), null);
+  await field("Неисправность со слов клиента").fill("Оставить в этой вкладке");
+  await button("Новое оборудование").click();
+  await field("Серийный номер", dialog("Новое оборудование")).fill("НЕ СОХРАНЯТЬ");
+  assert.ok(!(await snapshot()).includes("НЕ СОХРАНЯТЬ"));
+  await button("Отмена", dialog("Новое оборудование")).click();
+  await button("К заказам").click();
+  await button("Уйти с черновиком").click();
+  await page.waitForURL(origin + "/orders");
+  await page.goto(intake);
+  await button("Продолжить").click();
+  assert.equal(
+    await field("Неисправность со слов клиента").inputValue(),
+    "Оставить в этой вкладке",
+  );
+  await button("Удалить черновик").click();
+  await button("Удалить", page.getByRole("dialog")).click();
+  await page.waitForFunction(() => !sessionStorage.getItem("intake-draft"));
+  await page.reload();
+  await button("Новый клиент").waitFor();
+  assert.equal(await button("Продолжить").count(), 0);
+  for (const failure of ["quota", "blocked"]) {
+    await page.reload();
+    await button("Новый клиент").waitFor();
+    await page.evaluate((kind) => {
+      if (kind === "quota")
+        Storage.prototype.setItem = () => {
+          throw new DOMException("QuotaExceededError");
+        };
+      else
+        Object.defineProperty(window, "sessionStorage", {
+          get() {
+            throw new DOMException("SecurityError");
+          },
+        });
+    }, failure);
+    await field("Неисправность со слов клиента").fill("Сохранить вручную");
+    await page.getByText(/Черновик не сохранён/).waitFor();
+    await button("К заказам").click();
+    assert.equal(await button("Уйти с черновиком").count(), 0);
+    await button("Остаться").click();
+    assert.equal(await field("Неисправность со слов клиента").inputValue(), "Сохранить вручную");
+  }
+  await page.reload();
+  await field("Неисправность со слов клиента").fill("Проверка выхода");
+  await page.getByText(/Черновик в этой вкладке/).waitFor();
+  await page.getByRole("button", { name: /Выйти/ }).click();
+  await page.waitForURL(/\/login/);
+  assert.equal(await snapshot(), null);
   assert.deepEqual(errors, []);
   console.log(
     "Проверены групповая и повторная приёмка, совпадения, исправление, выход, приход, передача, возврат и сверка.",
