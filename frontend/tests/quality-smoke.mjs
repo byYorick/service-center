@@ -58,7 +58,10 @@ try {
   assert.equal(updated.diagnosis, "Повторная диагностика");
   assert.equal(updated.estimate, "450.50");
   await stage("Ремонт").click();
-  await page.waitForURL(/stage=in_repair/);
+  const jump = page.getByRole("dialog", { name: "Изменить статус заказа?" });
+  await jump.waitFor();
+  await jump.getByRole("button", { name: "Отмена", exact: true }).click();
+  await jump.waitFor({ state: "hidden" });
   assert.equal(await stage("Приёмка").getAttribute("aria-current"), "step");
   await page.reload();
   const start = page.getByRole("button", { name: "Начать ремонт", exact: true });
@@ -111,7 +114,8 @@ try {
   assert.equal((await closed.json()).status, "issued");
   await page.getByRole("heading", { name: "Оборудование выдано" }).waitFor();
   await page.reload();
-  await stage("Испытания").click();
+  await page.getByRole("button", { name: "Ещё", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Испытания", exact: true }).click();
   await page.getByRole("button", { name: "Опубликовать случай ремонта" }).click();
   const publish = page.getByRole("dialog", { name: "Опубликовать случай ремонта" });
   const symptom = `Периодически пропадает индикация ${randomUUID().slice(0, 8)}`;

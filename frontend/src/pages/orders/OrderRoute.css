@@ -41,6 +41,10 @@
   border-radius: 6px;
   text-align: left;
 }
+.repair-step:disabled,
+.repair-map button:disabled {
+  cursor: default;
+}
 .repair-step {
   gap: 7px;
   font-weight: 500;

@@ -56,6 +56,7 @@ export function EstimatePanel({ order, editable }: { order: RepairOrder; editabl
 type Props = {
   stage: Stage;
   tab: string;
+  tabLabel?: string;
   order: RepairOrder;
   flow: OrderFlow;
   open: (key: Stage | "loaners") => void;
@@ -82,7 +83,7 @@ const actions: Partial<Record<OrderStatus, string>> = {
   issued: "Выдать",
 };
 
-export function OrderStage({ stage, tab, order, flow, open, transition }: Props) {
+export function OrderStage({ stage, tab, tabLabel, order, flow, open, transition }: Props) {
   const current = order.status;
   const reviewing = stage !== current;
   const browsing = !reviewing && tab !== stages[current][1];
@@ -153,7 +154,7 @@ export function OrderStage({ stage, tab, order, flow, open, transition }: Props)
       </div>
       {(!closed || reviewing) && (
         <section className="repair-actions" aria-label="Действия по этапу">
-          <h4>{title}</h4>
+          {title !== tabLabel && <h4>{title}</h4>}
           <Space wrap>
             {(reviewing || browsing) && (
               <Button
@@ -165,9 +166,6 @@ export function OrderStage({ stage, tab, order, flow, open, transition }: Props)
               >
                 К текущему этапу
               </Button>
-            )}
-            {!reviewing && !browsing && (current === "diagnostics" || current === "approval") && (
-              <Button onClick={() => open("estimate")}>Смета</Button>
             )}
             {!reviewing && !browsing && due && !waitingForLoaner && (
               <Button type="primary" onClick={() => open("payment")}>

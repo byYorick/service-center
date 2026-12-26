@@ -49,10 +49,14 @@ export function ApprovalPanel({
       )}
       {editable && (
         <Space wrap>
-          <Button type="primary" onClick={() => open("requested")}>
+          {pending && (
+            <Button type="primary" onClick={() => open("approved")}>
+              Записать согласие
+            </Button>
+          )}
+          <Button type={pending ? "default" : "primary"} onClick={() => open("requested")}>
             {pending ? "Записать новую смету" : "Запросить согласование"}
           </Button>
-          {pending && <Button onClick={() => open("approved")}>Записать согласие</Button>}
           {pending && <Button onClick={() => open("declined")}>Записать отказ</Button>}
         </Space>
       )}

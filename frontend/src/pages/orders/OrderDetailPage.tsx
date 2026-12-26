@@ -7,7 +7,7 @@ import { routeId } from "@/shared/routeId";
 import { useState } from "react";
 import { OrderRoute } from "./OrderRoute";
 import { OrderStage, EstimatePanel } from "./OrderStage";
-import { useOrderFlow, isStage, stages, type Stage } from "./useOrderFlow";
+import { useOrderFlow, isStage, isStatus, stages, type Stage } from "./useOrderFlow";
 import { OrderSectionBar } from "./OrderSectionBar";
 import type { TabsProps } from "antd";
 import { Alert, Space, Spin, Tabs } from "antd";
@@ -83,6 +83,11 @@ function OrderDetail({ order }: { order: RepairOrder }) {
     else next.set("stage", key);
     next.set("tab", key === "loaners" ? key : stages[key][1]);
     setParams(next, { state: location.state });
+  }
+  function chooseRoute(key: Stage | "loaners") {
+    if (key === "loaners" || !isStatus(key)) return openStage(key);
+    if (key === order.status) return followStatus();
+    if (flow.allowed.includes(key)) setTarget(key);
   }
   function followStatus() {
     const next = new URLSearchParams(params);
@@ -211,6 +216,7 @@ function OrderDetail({ order }: { order: RepairOrder }) {
     },
   ];
   const activeTab = sections.some((section) => section.key === tab) ? tab : "overview";
+  const activeSection = sections.find((section) => section.key === activeTab);
   useEffect(() => {
     if (me && !order.closed_at)
       rememberRepair({
@@ -267,16 +273,14 @@ function OrderDetail({ order }: { order: RepairOrder }) {
             <span>Неисправность</span> {order.defect_declared}
           </div>
         )}
-        <OrderRoute order={order} flow={flow} selected={selected} open={openStage} />
+        <OrderRoute
+          order={order}
+          flow={flow}
+          selected={selected}
+          open={openStage}
+          choose={chooseRoute}
+        />
       </div>
-      <OrderStage
-        stage={selected ?? order.status}
-        order={order}
-        flow={flow}
-        open={openStage}
-        transition={setTarget}
-        tab={activeTab}
-      />
       {historyQuery.isError && (
         <Alert type="warning" message="Не удалось загрузить историю статусов" />
       )}
@@ -288,20 +292,31 @@ function OrderDetail({ order }: { order: RepairOrder }) {
           activeTab === stages[order.status][1]
         }
       >
-        <Tabs
-          activeKey={activeTab}
-          id="order-sections"
-          items={sections}
-          onChange={changeTab}
-          renderTabBar={() => (
-            <OrderSectionBar
-              stage={selected ?? order.status}
-              items={sections}
-              value={activeTab}
-              onChange={changeTab}
-            />
-          )}
-        />
+        <div>
+          <OrderStage
+            stage={selected ?? order.status}
+            order={order}
+            flow={flow}
+            open={openStage}
+            transition={setTarget}
+            tab={activeTab}
+            tabLabel={typeof activeSection?.label === "string" ? activeSection.label : undefined}
+          />
+          <Tabs
+            activeKey={activeTab}
+            id="order-sections"
+            items={sections}
+            onChange={changeTab}
+            renderTabBar={() => (
+              <OrderSectionBar
+                stage={selected ?? order.status}
+                items={sections}
+                value={activeTab}
+                onChange={changeTab}
+              />
+            )}
+          />
+        </div>
         <aside className="order-summary">
           <div className="order-tools">
             <Review id={order.id} closed={!!order.closed_at} navigate={changeTab} />
