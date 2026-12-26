@@ -97,7 +97,7 @@ def test_addressed_transfer_and_history_keep_warehouse_totals(api):
     ]
     filtered = api.get(BASE + "/stock/", {"location": target.pk, "owner": owner.pk})
     assert filtered.data["results"][0]["quantity"] == "2.000"
-    assert filtered.data["results"][0]["available_quantity"] == "0.000"
+    assert filtered.data["results"][0]["available_quantity"] == "2.000"
     assert StockMovement.objects.filter(lot=lot).count() == 3
 
 
@@ -423,3 +423,33 @@ def test_inventory_revision_checks_stale_edits_posting_and_retries(api):
     current = "?" + urlencode({"revision": rev})
     assert api.post(base + "apply/" + current, {}, format="json").status_code == 200
     assert selectors.lot_balance(lot, location=address) == 4
+
+
+def test_change_owner_does_not_take_quarantine_stock():
+    warehouse = service_main_warehouse()
+    lot = stock.create_lot(
+        part=PartFactory(),
+        condition="used",
+        unit_cost="3",
+        source=LotSource.TEARDOWN,
+    )
+    stock.receive(
+        lot=lot,
+        warehouse=warehouse,
+        quantity="2",
+        kind=MovementKind.TEARDOWN_IN,
+        document_ref="teardown:owner",
+        user=None,
+    )
+    with pytest.raises(stock.InsufficientStock):
+        stock.change_owner(
+            lot=lot,
+            warehouse=warehouse,
+            quantity="2",
+            owner=None,
+            new_owner=ClientFactory(),
+            document_ref="owner:quarantine",
+            user=make_storekeeper(),
+        )
+    quarantine = system_location(warehouse, StorageLocationKind.QUARANTINE)
+    assert selectors.lot_balance(lot, location=quarantine, owner=None) == 2

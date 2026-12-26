@@ -84,7 +84,7 @@ export function PrintJobsPage() {
       key: "actions",
       width: 120,
       render: (_, row) =>
-        row.status === "failed" ? (
+        row.status === "failed" || row.status === "queued" ? (
           <Button
             type="link"
             disabled={retryJob.isPending}

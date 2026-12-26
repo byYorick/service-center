@@ -48,11 +48,12 @@ export function PartLabelPrintDialog({
   const device = preview.data?.device;
   const busy = print.isPending || save.isPending;
   const validCopies = /^(?:[1-9][0-9]?|100)$/.test(copies);
+  const printerReady = preview.isSuccess;
   const disabled =
     busy ||
     selecting ||
     !validCopies ||
-    !device ||
+    !printerReady ||
     !lines.length ||
     preview.isFetching ||
     preview.isError;
@@ -61,7 +62,7 @@ export function PartLabelPrintDialog({
     void preview.refetch();
   }
   function send() {
-    if (disabled || !device || !copies) return;
+    if (disabled || device == null || !copies) return;
     print.mutate(
       { media, lines, device, copies: Number(copies) },
       {

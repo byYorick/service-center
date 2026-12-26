@@ -66,7 +66,7 @@ export function StorageLocationSelect({
   });
 
   return (
-    <div ref={scanRef} data-scan-target="lookup">
+    <div ref={scanRef} data-scan-target="lookup" data-scan-kind="location">
       <Select<number>
         id={id}
         aria-label={label}

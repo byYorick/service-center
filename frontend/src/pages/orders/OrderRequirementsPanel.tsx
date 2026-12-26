@@ -30,6 +30,7 @@ import {
 import { usePartLots } from "@/api/hooks/useStock";
 import type { RepairOrder } from "@/api/types";
 import { EntitySelect } from "@/components/EntitySelect";
+import { useScanField } from "@/components/ScannerListener/useScanField";
 import { RepairKitsDialog } from "@/pages/parts/RepairKitsDialog";
 import { StorageLocationSelect } from "@/pages/stock/StorageLocationSelect";
 import { notification } from "@/shared/feedback";
@@ -150,6 +151,14 @@ function ReserveForm({
     only_positive: true,
     page_size: 100,
   });
+  const scanLot = useScanField("lot", ({ id }) => {
+    const lot = lots.data?.results.find((row) => row.id === id);
+    if (!lot) {
+      notification.warning({ message: "Партия не подходит для выбранного среза" });
+      return;
+    }
+    form.setFieldValue("lot", lot.id);
+  });
   return (
     <Modal
       open
@@ -194,19 +203,21 @@ function ReserveForm({
             onChange={() => form.setFieldValue("lot", undefined)}
           />
         </Form.Item>
-        <Form.Item name="lot" label="Партия">
-          <Select
-            showSearch
-            optionFilterProp="label"
-            allowClear
-            placeholder="Автоматически по FIFO"
-            loading={lots.isFetching}
-            options={lots.data?.results.map((lot) => ({
-              value: lot.id,
-              label: `${lot.barcode} · ${formatQuantity(lot.balance)}`,
-            }))}
-          />
-        </Form.Item>
+        <div ref={scanLot} data-scan-target="lookup" data-scan-kind="lot">
+          <Form.Item name="lot" label="Партия">
+            <Select
+              showSearch
+              optionFilterProp="label"
+              allowClear
+              placeholder="Автоматически по FIFO"
+              loading={lots.isFetching}
+              options={lots.data?.results.map((lot) => ({
+                value: lot.id,
+                label: `${lot.barcode} · ${formatQuantity(lot.balance)}`,
+              }))}
+            />
+          </Form.Item>
+        </div>
         <Form.Item
           name="quantity"
           normalize={decimalInput}

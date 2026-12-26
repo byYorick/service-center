@@ -352,7 +352,11 @@ def stock_by_part(
             available=Coalesce(
                 Sum(
                     "quantity",
-                    filter=Q(owner__isnull=True)
+                    filter=(
+                        Q(owner__isnull=True)
+                        if owner is _OWNER_ANY or owner is None
+                        else Q(owner=owner)
+                    )
                     & ~Q(
                         location__kind__in=UNAVAILABLE_KINDS,
                     ),
@@ -411,11 +415,12 @@ def stock_by_part(
         row = movements.get(part.pk, {})
         qty = row.get("physical", zero)
         reserved, own_reserved = holds_by_part.get(part.pk, (zero, zero))
+        held = reserved if owner is not _OWNER_ANY and owner is not None else own_reserved
         item = PartStockRow(
             part=part,
             quantity=qty,
             min_stock=part.min_stock,
-            available_quantity=row.get("available", zero) - own_reserved,
+            available_quantity=row.get("available", zero) - held,
             reserved_quantity=reserved,
             issued_quantity=row.get("issued", zero),
             quarantine_quantity=row.get("quarantine", zero),
