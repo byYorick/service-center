@@ -100,6 +100,8 @@ export function PurchaseDraftLines({
       unit_cost: showCost ? values.unit_cost : editing === null ? "0" : items[editing].unit_cost,
       sale_price: values.sale_price || null,
       reserved_for_order: values.reserved_for_order ?? null,
+      placements:
+        editing !== null && items[editing].part === values.part ? items[editing].placements : [],
     };
     setItems((prev) =>
       editing === null ? [...prev, line] : prev.map((item, i) => (i === editing ? line : item)),

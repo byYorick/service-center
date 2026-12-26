@@ -237,6 +237,9 @@ erDiagram
 - `PurchaseItem`: `part`, `condition`, `quantity`, `unit_cost`, `sale_price`,
   `reserved_for_order` — заказ-наряд, ожидающий эту запчасть, необязательно, `lot` — созданная партия,
   `request_item` — необязательная позиция заявки на закупку (D03)
+- `PurchaseItemPlacement`: `purchase_item`, `location`, `quantity` — плановое размещение строки
+  черновика. Сумма размещений не больше количества строки; остаток при проведении поступает
+  на `UNPLACED`. Допустимы ячейка основного склада и `UNPLACED`.
 
 ### SupplierOffer, PurchaseRequest, PurchaseRequestItem
 
