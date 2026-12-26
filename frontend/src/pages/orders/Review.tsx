@@ -1,3 +1,5 @@
+import { copyMessage } from "./ClientMessage";
+import { notification } from "@/shared/feedback";
 import { useState } from "react";
 import { Alert, Button, Checkbox, Form, Input, InputNumber, Modal, Select, Space, Tag } from "antd";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
@@ -175,12 +177,25 @@ export function Review({
               </Form>
               <h4>Текст для клиента</h4>
               {d.message ? (
-                <Input.TextArea
-                  readOnly
-                  autoSize
-                  value={d.message}
-                  onFocus={(e) => e.target.select()}
-                />
+                <>
+                  <Input.TextArea
+                    readOnly
+                    autoSize
+                    value={d.message}
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <Button
+                    disabled={q.isFetching}
+                    onClick={async () => {
+                      const latest = await q.refetch();
+                      if (latest.isSuccess && latest.data.message === d.message)
+                        await copyMessage(d.message);
+                      else notification.warning({ message: "Смету нужно сверить заново" });
+                    }}
+                  >
+                    Скопировать
+                  </Button>
+                </>
               ) : (
                 <Button onClick={() => go("approvals")}>К согласованию сметы</Button>
               )}

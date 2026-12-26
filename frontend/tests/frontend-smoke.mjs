@@ -79,12 +79,26 @@ try {
     id,
     number: "TEST-0" + id,
     client: id,
-    client_name: "Клиент " + id,
+    client_name: "Иванов",
     device_label: "Аппарат",
     total: "500.00",
     debt: "100.00",
     status: "ready",
   }));
+  await page.route(/\/api\/v1\/orders\/[123]\/$/, (route) => {
+    const row = orders[Number(route.request().url().split("/").at(-2)) - 1];
+    return route.fulfill({
+      json: {
+        ...row,
+        device_serial_number: "SN-" + row.id,
+        completeness: "Кабель",
+        navigation: {
+          blocked: row.id === 3 ? { issued: "Не возвращена подмена" } : {},
+          can_issue_with_debt: false,
+        },
+      },
+    });
+  });
   let fail = true;
   await page.route("**/api/v1/orders/?**", (route) =>
     route.fulfill(
@@ -116,6 +130,11 @@ try {
   assert.equal(await sw.isChecked(), false);
   await marks.first().check();
   await marks.nth(2).check();
+  await page.getByText("Не возвращена подмена").waitFor();
+  const messages = page.locator("#issue-review details");
+  assert.equal(await messages.count(), 3);
+  assert.match(await messages.first().textContent(), /TEST-01/);
+  assert.doesNotMatch(await messages.first().textContent(), /TEST-02/);
   const payments = [];
   await page.route("**/api/v1/orders/*/payments/", (route) => {
     const id = Number(new URL(route.request().url()).pathname.split("/").at(-3));

@@ -6,7 +6,17 @@ import { isPositiveMoney } from "@/shared/money";
 import { notification } from "@/shared/feedback";
 
 function fingerprint(rows: OrderListItem[]) {
-  return JSON.stringify(rows.map(({ id, client, debt, total }) => [id, client, debt, total]));
+  return JSON.stringify(
+    rows.map(({ id, client, debt, total, status, device_label, client_name }) => [
+      id,
+      client,
+      debt,
+      total,
+      status,
+      device_label,
+      client_name,
+    ]),
+  );
 }
 
 export function useIssueBatch(
@@ -73,9 +83,13 @@ export function useIssueBatch(
     if (pendingReview) return;
     await checked(async () => {
       const debts = selectedOrders.filter((row) => isPositiveMoney(row.debt));
-      const lines = debts.map((row) => row.number + " · Не отправлен");
+      const lines = selectedOrders.map(
+        (row) =>
+          row.number + (isPositiveMoney(row.debt) ? " · Не отправлен" : " · Оплата не нужна"),
+      );
       setResults([...lines]);
-      for (const [index, row] of debts.entries()) {
+      for (const row of debts) {
+        const index = selectedOrders.indexOf(row);
         try {
           await pay.mutateAsync({
             orderId: row.id,
