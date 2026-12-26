@@ -1,210 +1,239 @@
-import { Alert, Card, Col, Row, Space, Spin, Statistic, Typography } from "antd";
-import { CheckCircleOutlined, InboxOutlined, ToolOutlined } from "@ant-design/icons";
-import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
-import { getApiErrorDetail } from "@/api/errors";
+import { Alert, Button, Empty, Spin, Tag } from "antd";
+import {
+  ArrowRightOutlined,
+  CheckCircleOutlined,
+  InboxOutlined,
+  ToolOutlined,
+  DatabaseOutlined,
+  ShoppingCartOutlined,
+  AppstoreOutlined,
+  ReloadOutlined,
+} from "@ant-design/icons";
+import dayjs from "dayjs";
+import { Link, useSearchParams } from "react-router-dom";
 import { useOrders } from "@/api/hooks/useOrders";
 import { useDashboard } from "@/api/hooks/useReports";
 import { useHealth } from "@/api/hooks/useHealth";
 import { useAuth } from "@/auth/useAuth";
+import { ORDER_STATUS_LABELS } from "@/shared/labels";
 import {
-  ROLE_LABELS,
   PERM_VIEW_PURCHASE,
   canCreateOrder,
   canIssueOrders,
   canWorkOrders,
 } from "@/shared/permissions";
 import { formatMoney } from "@/shared/money";
+import { useRestoreOrders } from "./orders/useRestoreOrders";
+import { OrderLink } from "./orders/OrderLink";
 
-function tileDisplayValue(key: string, value: string): string {
-  if (key === "revenue_today") {
-    return formatMoney(value);
+const queues = [
+  { title: "В работе", key: "open", query: "status_group=open" },
+  { title: "Перезвонить", key: "call", query: "focus=call" },
+  { title: "Просрочено", key: "late", query: "overdue=true" },
+  { title: "Ждём детали", key: "parts", query: "status=awaiting_parts" },
+  { title: "Испытания", key: "quality", query: "status=quality_check" },
+];
+
+function Queue() {
+  const { role, me } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const filter = queues.find((item) => item.key === params.get("queue")) ?? queues[0];
+  const mine = role === "admin" && params.get("mine") === "1";
+  function selectQueue(queue: typeof filter, onlyMine: boolean) {
+    const next = new URLSearchParams(params);
+    if (queue === queues[0]) next.delete("queue");
+    else next.set("queue", queue.key);
+    if (onlyMine) next.set("mine", "1");
+    else next.delete("mine");
+    setParams(next, { replace: true });
   }
-  return value;
+  const query = filter.query + (mine ? "&technician=" + me?.id : "");
+  const orders = useOrders({ ...Object.fromEntries(new URLSearchParams(query)), page_size: 8 });
+  useRestoreOrders(orders.isSuccess);
+  return (
+    <section className="work-queue">
+      <div className="queue-heading">
+        <h2>{role === "technician" ? "Мои заказы" : "Очередь ремонта"}</h2>
+        <Link to={"/orders?" + query}>
+          Все заказы {orders.data && "· " + orders.data.count} <ArrowRightOutlined />
+        </Link>
+      </div>
+      <div className="queue-filters">
+        {queues.map((item) => (
+          <button
+            type="button"
+            key={item.query}
+            aria-pressed={item === filter}
+            onClick={() => selectQueue(item, mine)}
+          >
+            {item.title}
+          </button>
+        ))}
+        {role === "admin" && (
+          <button
+            className="only-mine"
+            type="button"
+            aria-pressed={mine}
+            onClick={() => selectQueue(filter, !mine)}
+          >
+            Только мои
+          </button>
+        )}
+      </div>
+      {orders.isError ? (
+        <Alert
+          type="error"
+          message="Не удалось загрузить заказы"
+          action={<Button onClick={() => void orders.refetch()}>Повторить</Button>}
+        />
+      ) : orders.isLoading ? (
+        <Spin />
+      ) : !orders.data?.results.length ? (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="В этой очереди нет заказов" />
+      ) : (
+        orders.data.results.map((row) => (
+          <OrderLink key={row.id} className="queue-row" to={"/orders/" + row.id}>
+            <strong>{row.number}</strong>
+            <div className="queue-device">
+              <b>{row.device_label}</b>
+              <span>{row.client_name}</span>
+            </div>
+            <div>
+              <Tag
+                color={
+                  row.status === "ready"
+                    ? "green"
+                    : row.status === "awaiting_parts"
+                      ? "gold"
+                      : "processing"
+                }
+              >
+                {ORDER_STATUS_LABELS[row.status]}
+              </Tag>
+              {row.urgency === "urgent" && <Tag color="red">Срочный</Tag>}
+            </div>
+            <span className={row.is_overdue ? "late" : ""}>
+              {row.is_overdue && "Просрочен · "}
+              {row.promised_at ? dayjs(row.promised_at).format("DD.MM · HH:mm") : "Без срока"}
+            </span>
+          </OrderLink>
+        ))
+      )}
+    </section>
+  );
 }
 
-type QuickAction = {
-  key: string;
-  title: string;
-  description: string;
-  href: string;
-  icon: ReactNode;
-  count?: string;
-};
-
-/**
- * Главная: ролевые быстрые действия + плитки дашборда (один GET /reports/dashboard).
- */
 export function HomePage() {
-  const { me, role, permissions } = useAuth();
+  const { role, permissions, hasPermission, me } = useAuth();
   const health = useHealth();
   const dashboard = useDashboard();
-  const roleLabel = me?.role ? (ROLE_LABELS[me.role] ?? me.role) : "без роли";
-
-  const tileByKey = new Map((dashboard.data?.tiles ?? []).map((tile) => [tile.key, tile]));
-
+  const master = role === "technician";
+  const stock = role === "storekeeper";
   const personal = useOrders(
     { technician: me?.id, status_group: "open", page_size: 1 },
-    { enabled: role === "technician" && !!me?.id },
+    { enabled: master && !!me },
   );
-  const actions: QuickAction[] = [];
-  function shortcut(title: string, description: string, href: string) {
-    actions.push({
-      key: href,
-      title,
-      description,
-      href,
-      icon: <InboxOutlined style={{ fontSize: 28 }} />,
-    });
-  }
-  if (role === "storekeeper") {
-    shortcut("Номенклатура", "Поиск по артикулу или MPN", "/parts");
-    shortcut("Остатки", "Наличие, резервы и хранение", "/stock");
-    if (permissions.includes(PERM_VIEW_PURCHASE))
-      shortcut("Закупки", "Поступления на склад", "/purchases");
-  }
-  if (role === "receptionist") shortcut("Клиенты", "Найти клиента и оборудование", "/clients");
-  if (canCreateOrder(role, permissions)) {
-    actions.push({
-      key: "intake",
-      title: "Приёмка",
-      description: "Принять оборудование в ремонт",
-      href: "/orders/intake",
-      icon: <InboxOutlined style={{ fontSize: 28 }} />,
-    });
-  }
-  if (role !== "storekeeper" && canWorkOrders(role, permissions)) {
-    actions.push({
-      key: "repair",
-      title: "Ремонт",
-      description: role === "technician" ? "Мои заказы в работе" : "Очередь ремонта",
-      href: "/orders?view=board&status_group=open",
-      icon: <ToolOutlined style={{ fontSize: 28 }} />,
-      count:
-        role === "technician"
-          ? personal.data?.count.toString()
-          : tileByKey.get("orders_in_progress")?.value,
-    });
-  }
-  if (role === "admin") {
-    shortcut("Выданы с долгом", "Заказы с разрешением на выдачу", "/orders?issued_with_debt=true");
-    shortcut("Просрочено", "Проверить сроки", "/orders?overdue=true");
-    shortcut("Дефицит", "Позиции ниже минимума", "/reports/below-min-stock");
-  }
-  if (role === "technician") {
-    shortcut("Срочные", "Мои срочные заказы", "/orders?urgency=urgent&status_group=open");
-    shortcut("Просрочено", "Мои заказы сверх срока", "/orders?overdue=true&status_group=open");
-    shortcut("Ожидание запчастей", "Проверить потребности", "/orders?status=awaiting_parts");
-    shortcut("Испытания", "Заказы на контроле качества", "/orders?status=quality_check");
-  }
-  if (canIssueOrders(role, permissions)) {
-    actions.push({
-      key: "issue",
-      title: "Выдача",
-      description: "Готовые к выдаче заказы",
-      href: "/orders/issue",
-      icon: <CheckCircleOutlined style={{ fontSize: 28 }} />,
-      count: tileByKey.get("orders_ready")?.value,
-    });
-  }
-
+  const tiles = dashboard.data?.tiles ?? [];
+  const count = (key: string) => tiles.find((tile) => tile.key === key)?.value;
+  const repair = canWorkOrders(role, permissions) && !stock;
+  const actions = stock
+    ? [
+        { href: "/parts", icon: <AppstoreOutlined />, title: "Номенклатура" },
+        { href: "/stock", icon: <DatabaseOutlined />, title: "Остатки" },
+        ...(hasPermission(PERM_VIEW_PURCHASE)
+          ? [{ href: "/purchases", icon: <ShoppingCartOutlined />, title: "Закупки" }]
+          : []),
+      ]
+    : [
+        ...(canCreateOrder(role, permissions)
+          ? [{ href: "/orders/intake", icon: <InboxOutlined />, title: "Приёмка" }]
+          : []),
+        ...(repair
+          ? [
+              {
+                href: "/orders?status_group=open",
+                icon: <ToolOutlined />,
+                title: "Ремонт",
+                value: master ? personal.data?.count : count("orders_in_progress"),
+              },
+            ]
+          : []),
+        ...(canIssueOrders(role, permissions)
+          ? [
+              {
+                href: "/orders/issue",
+                icon: <CheckCircleOutlined />,
+                title: "Выдача",
+                value: count("orders_ready"),
+              },
+            ]
+          : []),
+      ];
   return (
-    <Space direction="vertical" size="large" style={{ width: "100%" }}>
-      <div>
-        <Typography.Title level={3} style={{ marginTop: 0 }}>
-          Добро пожаловать
-          {me?.full_name || me?.username ? `, ${me.full_name || me.username}` : ""}
-        </Typography.Title>
-        <Typography.Paragraph type="secondary">
-          Роль: {roleLabel}. Выберите действие или откройте меню.
-        </Typography.Paragraph>
+    <div className="work-home">
+      <div className="queue-heading">
+        <h1>{stock ? "Склад" : "Мастерская"}</h1>
+        <span>
+          {new Intl.DateTimeFormat("ru-RU", {
+            day: "numeric",
+            month: "long",
+            weekday: "long",
+          }).format(new Date())}
+        </span>
       </div>
-
-      {actions.length > 0 ? (
-        <div>
-          <Typography.Title level={5} style={{ marginTop: 0 }}>
-            Быстрые действия
-          </Typography.Title>
-          <Row gutter={[16, 16]}>
-            {actions.map((action) => (
-              <Col key={action.key} xs={24} sm={12} lg={8}>
-                <Link to={action.href} style={{ display: "block", height: "100%" }}>
-                  <Card hoverable style={{ height: "100%" }}>
-                    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-                      <Space
-                        align="start"
-                        style={{ width: "100%", justifyContent: "space-between" }}
-                      >
-                        {action.icon}
-                        {action.count != null ? (
-                          <Typography.Text type="secondary" style={{ fontSize: 24 }}>
-                            {action.count}
-                          </Typography.Text>
-                        ) : null}
-                      </Space>
-                      <div>
-                        <Typography.Title level={4} style={{ margin: 0 }}>
-                          {action.title}
-                        </Typography.Title>
-                        <Typography.Text type="secondary">{action.description}</Typography.Text>
-                      </div>
-                    </Space>
-                  </Card>
-                </Link>
-              </Col>
-            ))}
-          </Row>
-        </div>
-      ) : null}
-
-      {dashboard.isError ? (
+      <nav className="work-actions" aria-label="Быстрые действия">
+        {actions.map((action) => (
+          <Link key={action.href} to={action.href}>
+            <span className="action-symbol">{action.icon}</span>
+            {action.title}
+            {"value" in action && action.value != null && (
+              <span className="action-count">{action.value}</span>
+            )}
+            <ArrowRightOutlined />
+          </Link>
+        ))}
+      </nav>
+      {repair && <Queue />}
+      <div className="work-shortcuts">
+        {!stock && (
+          <>
+            <Link to="/parts">Номенклатура</Link>
+            <Link to="/stock">Остатки</Link>
+          </>
+        )}
+        <Link to="/stock?only_below_available_min=true">Дефицит</Link>
+        {role === "receptionist" && <Link to="/clients">Клиенты</Link>}
+        {role === "admin" && <Link to="/orders?issued_with_debt=true">Выданы с долгом</Link>}
+        {master && <Link to="/orders?urgency=urgent&status_group=open">Срочные</Link>}
+      </div>
+      {dashboard.isError && (
         <Alert
           type="warning"
-          showIcon
-          message={getApiErrorDetail(dashboard.error, "Не удалось загрузить дашборд")}
-        />
-      ) : null}
-
-      {dashboard.isFetching && !dashboard.data ? <Spin /> : null}
-
-      {dashboard.data?.tiles?.length ? (
-        <div>
-          <Typography.Title level={5} style={{ marginTop: 0 }}>
-            Сводка
-          </Typography.Title>
-          <Row gutter={[16, 16]}>
-            {dashboard.data.tiles
-              .filter((tile) => role !== "technician" || !tile.key.startsWith("orders_"))
-              .map((tile) => (
-                <Col key={tile.key} xs={24} sm={12} lg={8}>
-                  <Link to={tile.href} style={{ display: "block", height: "100%" }}>
-                    <Card hoverable size="small" style={{ height: "100%" }}>
-                      <Statistic
-                        title={
-                          tile.key === "orders_in_progress"
-                            ? "Все заказы центра в работе"
-                            : tile.title
-                        }
-                        value={tileDisplayValue(tile.key, tile.value)}
-                      />
-                    </Card>
-                  </Link>
-                </Col>
-              ))}
-          </Row>
-        </div>
-      ) : null}
-
-      {health.isError && (
-        <Alert type="warning" showIcon message="Не удалось получить состояние API" />
-      )}
-      {health.data && (
-        <Alert
-          type={health.data.database ? "success" : "error"}
-          showIcon
-          message={`API: ${health.data.status}, база: ${health.data.database ? "доступна" : "недоступна"}`}
+          message="Сводка недоступна"
+          action={
+            <Button icon={<ReloadOutlined />} onClick={() => void dashboard.refetch()}>
+              Обновить
+            </Button>
+          }
         />
       )}
-    </Space>
+      <div className="work-stats">
+        {tiles
+          .filter(
+            (t) =>
+              !(master && t.key.startsWith("orders_")) &&
+              (!repair || !["orders_in_progress", "orders_ready"].includes(t.key)),
+          )
+          .map((t) => (
+            <Link key={t.key} to={t.href}>
+              {t.title}
+              <b>{t.key === "revenue_today" ? formatMoney(t.value) : t.value}</b>
+            </Link>
+          ))}
+      </div>
+      {(health.isError || (health.data && !health.data.database)) && (
+        <Alert type="error" message="Проверьте соединение с сервером и базой данных" />
+      )}
+    </div>
   );
 }

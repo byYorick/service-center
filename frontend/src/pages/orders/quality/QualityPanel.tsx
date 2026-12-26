@@ -1,4 +1,5 @@
-import { Alert, Button, Card, Descriptions, Pagination, Space, Table, Tag, Typography } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Card, Descriptions, Pagination, Space, Tag, Typography } from "antd";
 import dayjs from "dayjs";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
@@ -47,7 +48,6 @@ function ProtocolCard({ protocol }: { protocol: QualityProtocol }) {
         dataSource={checks}
         size="small"
         pagination={false}
-        scroll={{ x: 700 }}
         columns={[
           { title: "Испытание", dataIndex: "label" },
           {

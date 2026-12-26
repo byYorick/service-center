@@ -1,4 +1,5 @@
-import { Descriptions, Space, Table, Typography } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Descriptions, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { Link } from "react-router-dom";
@@ -32,7 +33,6 @@ export function ClientStockBody({ data }: { data: ClientStockReport }) {
   ];
   return (
     <Table
-      scroll={{ x: "max-content" }}
       rowKey={(row) => `${row.lot}-${row.warehouse_id}`}
       size="middle"
       pagination={{ pageSize: 50 }}
@@ -74,7 +74,6 @@ export function ClientRepairHistoryBody({ data }: { data: ClientRepairHistoryRep
   ];
   return (
     <Table
-      scroll={{ x: "max-content" }}
       rowKey="order_id"
       size="middle"
       pagination={{ pageSize: 50 }}
@@ -139,7 +138,6 @@ export function ClientConsignmentBody({ data }: { data: ClientConsignmentReport 
         </Descriptions.Item>
       </Descriptions>
       <Table
-        scroll={{ x: "max-content" }}
         rowKey="lot"
         size="middle"
         pagination={{ pageSize: 50 }}

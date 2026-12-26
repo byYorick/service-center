@@ -1,4 +1,5 @@
-import { Alert, Button, Input, Modal, Space, Table, Upload } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Input, Modal, Space, Upload } from "antd";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";

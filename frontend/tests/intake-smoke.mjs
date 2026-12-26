@@ -62,6 +62,8 @@ try {
   const second = await device("SN-B-" + suffix, 1);
   await field("Неисправность со слов клиента").nth(1).fill("Шум");
   await field("Оценка за каждый аппарат").fill("150,50");
+  await field("Свои условия для аппарата 2").check();
+  await field("Оценка аппарата").fill("275,25");
   const result = await save("/orders/", button("Принять (2)"));
   assert.deepEqual(
     result.items.map((o) => o.device),
@@ -83,6 +85,9 @@ try {
     assert.equal((await png.body()).subarray(1, 4).toString(), "PNG");
   }
   assert.equal(order.estimate, "150.50");
+  assert.equal(result.items[1].estimate, "275.25");
+  assert.ok(order.technician);
+  assert.equal(result.items[1].technician, order.technician);
   await page.getByText("Принято аппаратов · 2").waitFor();
   assert.equal(await page.getByRole("button", { name: /Квитанция/ }).count(), 2);
   await page.getByRole("link", { name: order.number, exact: true }).click();

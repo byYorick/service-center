@@ -128,8 +128,12 @@ export function Review({
   }
   return (
     <Space wrap>
-      <Button onClick={() => set("follow")}>Контакт и смета</Button>
-      <Button onClick={() => set("removed")}>Сверка деталей</Button>
+      <Button type="text" onClick={() => set("follow")}>
+        Контакт и смета
+      </Button>
+      <Button type="text" onClick={() => set("removed")}>
+        Сверка деталей
+      </Button>
       {page && (
         <Modal
           open
@@ -175,9 +179,7 @@ export function Review({
                   onFocus={(e) => e.target.select()}
                 />
               ) : (
-                <Button onClick={() => go("approvals")}>
-                  Открыть согласования для запроса сметы
-                </Button>
+                <Button onClick={() => go("approvals")}>К согласованию сметы</Button>
               )}
             </>
           ) : (

@@ -1,5 +1,6 @@
+import { Table } from "@/components/AdaptiveTable";
 import { OrderLink } from "./OrderLink";
-import { Alert, Button, Card, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Card, Space, Tag, Typography } from "antd";
 import dayjs from "dayjs";
 import { useOrders } from "@/api/hooks/useOrders";
 import type { OrderListItem } from "@/api/types";
@@ -43,7 +44,6 @@ export function IssueQueue({
       )}
       <Table<OrderListItem>
         rowKey="id"
-        scroll={wide ? { x: 520 } : undefined}
         size="small"
         loading={listQuery.isLoading || listQuery.isFetching}
         dataSource={rows}

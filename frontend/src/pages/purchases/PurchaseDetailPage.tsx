@@ -1,3 +1,4 @@
+import { Table } from "@/components/AdaptiveTable";
 import { Charges } from "./Charges";
 import { routeId } from "@/shared/routeId";
 import { DocumentLayout } from "@/components/DocumentLayout";
@@ -12,7 +13,6 @@ import {
   Popconfirm,
   Space,
   Spin,
-  Table,
   Tag,
   Typography,
 } from "antd";
@@ -505,7 +505,6 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
           />
         ) : (
           <Table
-            scroll={{ x: "max-content" }}
             rowKey="id"
             size="middle"
             pagination={false}

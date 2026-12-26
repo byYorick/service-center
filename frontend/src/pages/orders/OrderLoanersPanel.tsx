@@ -1,3 +1,4 @@
+import { Table } from "@/components/AdaptiveTable";
 import {
   Alert,
   Button,
@@ -9,7 +10,6 @@ import {
   Select,
   Space,
   Switch,
-  Table,
   Tag,
   Typography,
 } from "antd";
@@ -350,7 +350,6 @@ export function OrderLoanersPanel({ order }: Props) {
         ) : null}
 
         <Table<OrderLoanerIssue>
-          scroll={{ x: "max-content" }}
           size="small"
           rowKey="id"
           loading={loanersQuery.isFetching}

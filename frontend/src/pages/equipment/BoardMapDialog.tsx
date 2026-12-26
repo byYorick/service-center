@@ -1,3 +1,4 @@
+import { Table } from "@/components/AdaptiveTable";
 import {
   Alert,
   Button,
@@ -9,7 +10,6 @@ import {
   Select,
   Space,
   Spin,
-  Table,
   Upload,
 } from "antd";
 import { useEffect, useRef, useState, type MouseEvent } from "react";

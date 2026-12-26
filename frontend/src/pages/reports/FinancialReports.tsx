@@ -1,10 +1,11 @@
+import { Table } from "@/components/AdaptiveTable";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { usePurchase, usePurchases } from "@/api/hooks/usePurchases";
 import { Charges } from "../purchases/Charges";
 import { useAuth } from "@/auth/useAuth";
 import { PERM_VIEW_PURCHASE } from "@/shared/permissions";
-import { Alert, Card, Col, Descriptions, Row, Space, Table, Typography } from "antd";
+import { Alert, Card, Col, Descriptions, Row, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type {
   CashPeriodReport,
@@ -116,7 +117,6 @@ export function GrossMarginBody({
       <Row gutter={[24, 24]}>
         <Col xs={24} lg={14}>
           <Table
-            scroll={{ x: "max-content" }}
             rowKey="direction"
             size="middle"
             pagination={false}
@@ -269,7 +269,6 @@ export function PurchaseExpensesBody({
         Итого: <Typography.Text strong>{formatMoney(data.total)}</Typography.Text>
       </Typography.Text>
       <Table
-        scroll={{ x: "max-content" }}
         rowKey="supplier_id"
         expandable={
           hasPermission(PERM_VIEW_PURCHASE)

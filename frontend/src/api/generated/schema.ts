@@ -4037,7 +4037,10 @@ export interface components {
             address?: string;
             /** Условия хранения оборудования */
             storage_terms?: string;
-            /** Срок гарантии по умолчанию, дней */
+            /**
+             * Срок гарантии по умолчанию, дней
+             * Format: int64
+             */
             default_warranty_days?: number;
             /** Обязательства при выдаче подмены */
             loaner_obligations_text?: string;
@@ -4647,6 +4650,7 @@ export interface components {
         Kit: {
             readonly id: number;
             code: string;
+            /** Format: int64 */
             version: number;
             name: string;
             board?: number | null;
@@ -5275,6 +5279,7 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
+            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -5361,6 +5366,8 @@ export interface components {
             /** Format: decimal */
             debt: string;
         };
+        OrderIntake: components["schemas"]["RepairOrderCreate"] | components["schemas"]["RepairOrderBulkCreate"];
+        OrderIntakeResult: components["schemas"]["RepairOrderDetail"] | components["schemas"]["RepairOrderBulkResult"];
         OrderNavigation: {
             routes: {
                 [key: string]: string[];
@@ -6743,6 +6750,7 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
+            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -7317,6 +7325,28 @@ export interface components {
             part?: number | null;
             confirmed_anonymized: boolean;
         };
+        RepairOrderBulkCreate: {
+            client: number;
+            items: components["schemas"]["RepairOrderCreateItem"][];
+            /** @default normal */
+            urgency: components["schemas"]["UrgencyEnum"];
+            /** Format: date-time */
+            promised_at?: string | null;
+            /** Format: decimal */
+            estimate?: string | null;
+            /**
+             * Format: decimal
+             * @default 0.00
+             */
+            discount: string;
+            warranty_days?: number;
+            /** @default  */
+            diagnosis: string;
+            technician?: number | null;
+        };
+        RepairOrderBulkResult: {
+            items: components["schemas"]["RepairOrderDetail"][];
+        };
         RepairOrderCreate: {
             device_location?: number | null;
             client: number;
@@ -7342,6 +7372,21 @@ export interface components {
             /** @default  */
             diagnosis: string;
             technician?: number | null;
+        };
+        RepairOrderCreateItem: {
+            device_location?: number | null;
+            technician?: number | null;
+            /** Format: date-time */
+            promised_at?: string | null;
+            /** Format: decimal */
+            estimate?: string | null;
+            device: number;
+            /** @default  */
+            defect_declared: string;
+            /** @default  */
+            completeness: string;
+            /** @default  */
+            appearance: string;
         };
         RepairOrderDetail: {
             readonly id: number;
@@ -8092,6 +8137,7 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
+            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -11155,11 +11201,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
-                "application/json": components["schemas"]["RepairOrderCreate"];
-                "application/x-www-form-urlencoded": components["schemas"]["RepairOrderCreate"];
-                "multipart/form-data": components["schemas"]["RepairOrderCreate"];
+                "application/json": components["schemas"]["OrderIntake"];
+                "application/x-www-form-urlencoded": components["schemas"]["OrderIntake"];
+                "multipart/form-data": components["schemas"]["OrderIntake"];
             };
         };
         responses: {
@@ -11168,7 +11214,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RepairOrderDetail"];
+                    "application/json": components["schemas"]["OrderIntakeResult"];
                 };
             };
         };

@@ -1,17 +1,6 @@
+import { Table } from "@/components/AdaptiveTable";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
-import {
-  Alert,
-  Button,
-  Card,
-  Form,
-  Input,
-  Modal,
-  Popconfirm,
-  Space,
-  Table,
-  Tag,
-  Typography,
-} from "antd";
+import { Alert, Button, Card, Form, Input, Modal, Popconfirm, Space, Tag, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import { useState } from "react";
@@ -169,7 +158,6 @@ export function OrderPartsPanel({ order }: { order: RepairOrder }) {
         ) : (
           <Table<OrderPart>
             size="small"
-            scroll={{ x: "max-content" }}
             rowKey="id"
             columns={partColumns}
             dataSource={order.parts}

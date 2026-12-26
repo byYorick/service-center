@@ -345,7 +345,6 @@ export function OrdersPage() {
             emptyText="Заказы не найдены"
             emptyDescription="Измените фильтры или выполните приёмку"
             toolbar={filtersToolbar}
-            scroll={{ x: compact ? undefined : 865 }}
             columns={
               compact
                 ? [

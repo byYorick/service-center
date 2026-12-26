@@ -1,3 +1,4 @@
+import { Table } from "@/components/AdaptiveTable";
 import { routeId } from "@/shared/routeId";
 import { DocumentLayout } from "@/components/DocumentLayout";
 import {
@@ -13,7 +14,6 @@ import {
   Row,
   Space,
   Spin,
-  Table,
   Tag,
   Typography,
 } from "antd";
@@ -470,7 +470,6 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
         {sale && isDraft && canChange ? <SaleItemPicker sale={sale} /> : null}
 
         <Table
-          scroll={{ x: "max-content" }}
           rowKey="id"
           size="middle"
           pagination={false}
@@ -483,7 +482,6 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
         {sale && sale.payments.length > 0 ? (
           <Card size="small" title="Оплаты">
             <Table
-              scroll={{ x: "max-content" }}
               rowKey="id"
               size="small"
               pagination={false}
@@ -518,7 +516,6 @@ function ExistingSalePage({ saleId }: { saleId: number }) {
         {sale && sale.returns.length > 0 ? (
           <Card size="small" title="Возвраты">
             <Table
-              scroll={{ x: "max-content" }}
               rowKey="id"
               size="small"
               pagination={false}

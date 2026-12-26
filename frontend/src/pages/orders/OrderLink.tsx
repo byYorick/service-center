@@ -14,7 +14,6 @@ export function OrderLink(props: LinkProps) {
           state: {
             from: location.pathname + location.search,
             top: window.scrollY,
-            left: document.getElementById("orders-board")?.scrollLeft,
           },
         });
       }}
@@ -24,13 +23,18 @@ export function OrderLink(props: LinkProps) {
 
 export function OrderBackLink() {
   const { state } = useLocation();
+  const home = typeof state?.from === "string" && /^\/(?:\?|$)/.test(state.from);
   const from =
-    typeof state?.from === "string" && /^\/orders(?:\/issue)?(?:\?|$)/.test(state.from)
+    typeof state?.from === "string" && (home || /^\/orders(?:\/issue)?(?:\?|$)/.test(state.from))
       ? state.from
       : "/orders";
   return (
-    <Link to={from} state={{ top: state?.top, left: state?.left }}>
-      {from.startsWith("/orders/issue") ? "← К выдаче" : "← К списку заказов"}
+    <Link to={from} state={{ top: state?.top }}>
+      {home
+        ? "← В мастерскую"
+        : from.startsWith("/orders/issue")
+          ? "← К выдаче"
+          : "← К списку заказов"}
     </Link>
   );
 }

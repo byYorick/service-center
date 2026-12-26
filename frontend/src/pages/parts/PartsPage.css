@@ -40,18 +40,18 @@
   overflow-wrap: anywhere;
 }
 .catalog-free .is-free {
-  color: #086a59;
+  color: var(--success);
 }
 .catalog-free .is-low {
-  color: #995107;
+  color: var(--caution);
 }
 .catalog-free .is-empty {
-  color: #606975;
+  color: var(--muted);
 }
 .catalog-free span,
 .catalog-muted,
 .catalog-meta {
-  color: #636e7d;
+  color: var(--muted);
   font-size: 12px;
 }
 .catalog-meta {
@@ -62,8 +62,8 @@
   margin-top: 3px;
 }
 .catalog-meta .catalog-package {
-  background: #edf1f6;
-  color: #354861;
+  background: var(--soft);
+  color: var(--ink);
   padding: 0 6px;
   border-radius: 4px;
 }
@@ -75,7 +75,7 @@
   font-variant-numeric: tabular-nums;
 }
 .catalog-place span {
-  color: #40556a;
+  color: var(--muted);
   text-align: right;
 }
 .catalog-places button {
@@ -130,10 +130,10 @@
 }
 .template-line {
   padding: 6px 0;
-  border-bottom: 1px solid #eef0f4;
+  border-bottom: 1px solid var(--line);
 }
 .parameter-diff td {
-  background: #fffae9;
+  background: var(--notice);
 }
 .category-node > span {
   display: block;

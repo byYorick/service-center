@@ -7,10 +7,10 @@
 .quick-part > span,
 .picker-vendor {
   font-size: 13px;
-  color: #52667c;
+  color: var(--muted);
 }
 .quick-available {
-  color: #086a59;
+  color: var(--success);
   font-variant-numeric: tabular-nums;
 }
 .purchase-vendor {
@@ -51,7 +51,7 @@
 }
 .picker-card {
   min-width: 0;
-  border: 1px solid #dfe5ec;
+  border: 1px solid var(--line);
   border-radius: 10px;
   padding: 14px;
   overflow-wrap: anywhere;
@@ -66,14 +66,14 @@
 }
 .picker-balance {
   padding: 10px;
-  background: #eff8f5;
+  background: var(--wash);
   border-radius: 8px;
   margin-bottom: 12px;
   font-variant-numeric: tabular-nums;
   min-height: 77px;
 }
 .picker-balance strong {
-  color: #075b50;
+  color: var(--success);
   font-size: 16px;
 }
 .picker-balance > div {
@@ -99,10 +99,10 @@
 }
 .picker-card dl div {
   padding: 5px 2px;
-  border-top: 1px solid #edf0f4;
+  border-top: 1px solid var(--line);
 }
 .picker-card dt {
-  color: #506078;
+  color: var(--muted);
 }
 .picker-card dd {
   margin: 0;
@@ -110,7 +110,7 @@
   font-weight: 500;
 }
 .picker-different {
-  background: #fff7e2;
+  background: var(--notice);
 }
 @media (min-width: 861px) {
   .picker-card {

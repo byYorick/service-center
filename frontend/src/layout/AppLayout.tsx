@@ -1,3 +1,4 @@
+import { ThemeSwitch } from "@/components/ThemeSwitch";
 import {
   Breadcrumb,
   Button,
@@ -455,24 +456,24 @@ export function AppLayout() {
           />
         </Drawer>
       ) : (
-        <Sider>
-          <Flex vertical gap={4} style={{ padding: 16 }}>
-            <Typography.Text strong style={{ color: "#fff" }}>
-              Сервисный центр
-            </Typography.Text>
-            <Typography.Text style={{ color: "rgba(255,255,255,0.65)", fontSize: 12 }}>
-              Учётная система
-            </Typography.Text>
-          </Flex>
+        <Sider width={208} className="work-nav">
+          <Link className="work-brand" to="/">
+            <ToolOutlined />
+            Сервисный центр
+          </Link>
           <Menu theme="dark" mode="inline" selectedKeys={[selectedKey]} items={items} />
         </Sider>
       )}
       <Layout style={{ minWidth: 0 }}>
-        <Header style={{ background: colorBgContainer, paddingInline: mobile ? 12 : 24 }}>
+        <Header
+          className="work-header"
+          style={{ background: colorBgContainer, paddingInline: mobile ? 12 : 24 }}
+        >
           {mobile ? (
             <Flex align="center" justify="space-between" style={{ height: "100%" }}>
               <Button aria-label="Меню" icon={<MenuOutlined />} onClick={() => setMenuOpen(true)} />
               <GlobalSearch />
+              <ThemeSwitch />
               <Dropdown
                 trigger={["click"]}
                 menu={{
@@ -498,6 +499,7 @@ export function AppLayout() {
               <Breadcrumb items={breadcrumbsFor(location.pathname)} />
               <Flex align="center" gap="middle">
                 <GlobalSearch />
+                <ThemeSwitch />
                 <Flex align="center" gap="small">
                   <UserOutlined />
                   <Typography.Text>
@@ -518,20 +520,20 @@ export function AppLayout() {
             </Flex>
           )}
         </Header>
-        <Content style={{ margin: mobile ? 8 : 24 }}>
+        <Content style={{ margin: mobile ? 10 : 18 }}>
           <div
             style={{
-              padding: location.pathname.startsWith("/orders")
-                ? mobile
-                  ? 6
-                  : 0
-                : mobile
-                  ? 12
-                  : 24,
+              padding:
+                location.pathname === "/" || location.pathname.startsWith("/orders")
+                  ? 0
+                  : mobile
+                    ? 12
+                    : 16,
               minHeight: 360,
-              background: location.pathname.startsWith("/orders")
-                ? "transparent"
-                : colorBgContainer,
+              background:
+                location.pathname === "/" || location.pathname.startsWith("/orders")
+                  ? "transparent"
+                  : colorBgContainer,
               borderRadius: borderRadiusLG,
             }}
           >

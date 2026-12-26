@@ -1,5 +1,6 @@
+import { Table } from "@/components/AdaptiveTable";
 import { routeId } from "@/shared/routeId";
-import { Alert, Descriptions, Space, Table, Tag, Typography } from "antd";
+import { Alert, Descriptions, Space, Tag, Typography } from "antd";
 import type { ReactNode } from "react";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
@@ -196,7 +197,6 @@ export function LotDetailPage() {
       <section aria-label="Остатки по адресам">
         <Typography.Title level={4}>Остатки по адресам</Typography.Title>
         <Table
-          scroll={{ x: 640 }}
           size="small"
           rowKey={(row) => `${row.location_id}:${row.owner_id ?? ""}`}
           dataSource={locations.data}
@@ -232,7 +232,6 @@ export function LotDetailPage() {
       <div>
         <Typography.Title level={5}>Текущее размещение</Typography.Title>
         <Table
-          scroll={{ x: 640 }}
           size="small"
           rowKey={(row) => `${row.warehouse_id}-${row.owner_id ?? "service"}`}
           loading={lotQuery.isLoading}
@@ -260,7 +259,6 @@ export function LotDetailPage() {
       <div>
         <Typography.Title level={5}>История движений</Typography.Title>
         <Table<StockMovement>
-          scroll={{ x: 950 }}
           size="small"
           rowKey="id"
           loading={lotQuery.isLoading}

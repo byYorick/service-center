@@ -1,16 +1,6 @@
+import { Table } from "@/components/AdaptiveTable";
 import { guessMapping, label } from "./importFields";
-import {
-  Checkbox,
-  Flex,
-  Alert,
-  Button,
-  Modal,
-  Select,
-  Space,
-  Table,
-  Typography,
-  Upload,
-} from "antd";
+import { Checkbox, Flex, Alert, Button, Modal, Select, Space, Typography, Upload } from "antd";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
 import {
@@ -138,7 +128,6 @@ export function DocumentImportDialog({
             <Table
               size="small"
               rowKey="header"
-              scroll={{ x: 510 }}
               pagination={{ pageSize: 8 }}
               dataSource={report.headers.map((header) => ({ header }))}
               columns={[
@@ -205,7 +194,6 @@ export function DocumentImportDialog({
                 rowKey="row"
                 dataSource={report.preview}
                 pagination={{ pageSize: 6 }}
-                scroll={{ x: 650 }}
                 columns={[
                   { title: "Строка", dataIndex: "row" },
                   { title: "Действие", dataIndex: "action" },

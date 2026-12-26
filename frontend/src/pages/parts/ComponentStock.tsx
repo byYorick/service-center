@@ -1,4 +1,5 @@
-import { Alert, Space, Table, Typography } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Space, Typography } from "antd";
 import { Link } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { useLotLocations } from "@/api/hooks/useStorageLocations";

@@ -1,4 +1,5 @@
-import { Alert, Button, Card, Form, Input, Modal, Select, Table, Typography } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Card, Form, Input, Modal, Select, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
@@ -175,7 +176,6 @@ export function OrderPaymentsPanel({ order, compact = false, onJournal }: Props)
             <Alert type="error" message="Не удалось загрузить журнал оплат" />
           )}
           <Table<OrderPayment>
-            scroll={{ x: "max-content" }}
             size="small"
             rowKey="id"
             loading={paymentsQuery.isFetching}

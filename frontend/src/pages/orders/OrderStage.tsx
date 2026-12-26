@@ -107,6 +107,8 @@ export function OrderStage({ stage, order, flow, open, transition }: Props) {
         ? "Вы просматриваете пройденный этап."
         : "Просмотр этапа. Статус заказа не изменён.";
     }
+    if (!reviewing && current === "accepted" && order.technician)
+      return "Проверьте комплектность и неисправность.";
     if (stage === "warranty") return info.description;
     if (current === "quality_check" && canAdvance)
       return "Испытания пройдены. Подтвердите готовность оборудования.";
@@ -130,7 +132,7 @@ export function OrderStage({ stage, order, flow, open, transition }: Props) {
   return (
     <div className="repair-next repair-between" data-closed={closed && !reviewing}>
       <div>
-        <h4>{title}</h4>
+        {(reviewing || closed) && <h4>{title}</h4>}
         <p>{stageHint()}</p>
         {info.visit?.event.comment && stage !== "accepted" && <p>{info.visit.event.comment}</p>}
         {reason && <p className="repair-warning">{reason}</p>}

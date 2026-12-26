@@ -1,4 +1,5 @@
-import { Alert, Button, Form, Input, Modal, Space, Table, Tag } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Form, Input, Modal, Space, Tag } from "antd";
 import dayjs from "dayjs";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
@@ -143,7 +144,6 @@ export function ApprovalPanel({
         size="small"
         dataSource={approvals.data?.results}
         loading={approvals.isFetching}
-        scroll={{ x: 650 }}
         locale={{ emptyText: "Согласований пока нет" }}
         pagination={{
           current: page,

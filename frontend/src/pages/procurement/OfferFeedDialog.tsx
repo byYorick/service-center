@@ -1,4 +1,5 @@
-import { Alert, Button, Form, Modal, Space, Table, Upload } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Form, Modal, Space, Upload } from "antd";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
 import { useOfferFeedPreview, type OfferFeedCandidate } from "@/api/hooks/useIntegrationPreview";
@@ -50,7 +51,6 @@ export function OfferFeedDialog({
         {preview.data && (
           <Table
             rowKey="row"
-            scroll={{ x: 650 }}
             dataSource={preview.data}
             size="small"
             columns={[

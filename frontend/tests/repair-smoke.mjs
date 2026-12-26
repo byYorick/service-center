@@ -156,6 +156,8 @@ try {
     assert.equal(response.request().postDataJSON().estimate, "150.00");
     const order = (await response.json()).items[0];
     await page.waitForURL(origin + `/orders/${order.id}`);
+    await page.getByText(/Не удалось принять оборудование/).waitFor({ state: "hidden" });
+    assert.equal(order.technician, order.receptionist);
     return order;
   }
 

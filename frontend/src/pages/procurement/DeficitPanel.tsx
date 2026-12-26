@@ -1,4 +1,5 @@
-import { Alert, Button, Select, Flex, Input, Space, Table, Tag, Typography } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Select, Flex, Input, Space, Tag, Typography } from "antd";
 import { useState } from "react";
 import Decimal from "decimal.js";
 import { getApiErrorDetail } from "@/api/errors";
@@ -150,7 +151,6 @@ export function DeficitPanel({ onOrder }: { onOrder?: (seed: RequestSeed) => voi
         size="small"
         dataSource={list.data?.results}
         loading={list.isFetching}
-        scroll={{ x: 865 }}
         locale={{ emptyText: "Дефицита нет" }}
         rowSelection={{
           preserveSelectedRowKeys: true,

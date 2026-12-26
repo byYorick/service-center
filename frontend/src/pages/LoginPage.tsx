@@ -1,3 +1,4 @@
+import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { Alert, Button, Card, Flex, Form, Input, Typography } from "antd";
 import { useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
@@ -31,10 +32,12 @@ export function LoginPage() {
 
   return (
     <Flex align="center" justify="center" style={{ minHeight: "100vh", padding: 24 }}>
-      <Card title="Вход в систему" style={{ width: 400, maxWidth: "100%" }}>
-        <Typography.Paragraph type="secondary">
-          Укажите логин и пароль сотрудника.
-        </Typography.Paragraph>
+      <Card
+        extra={<ThemeSwitch />}
+        title="Сервисный центр"
+        style={{ width: 400, maxWidth: "100%" }}
+      >
+        <Typography.Paragraph type="secondary">Вход для сотрудников</Typography.Paragraph>
         {formError && (
           <Alert type="error" showIcon message={formError} style={{ marginBottom: 16 }} />
         )}

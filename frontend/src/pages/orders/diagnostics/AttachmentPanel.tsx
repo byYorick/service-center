@@ -1,4 +1,5 @@
-import { Alert, Button, Form, Modal, Select, Space, Table } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Form, Modal, Select, Space } from "antd";
 import { useEffect, useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
 import {
@@ -59,7 +60,6 @@ export function AttachmentPanel({
       <Table<OrderAttachment>
         rowKey="id"
         size="small"
-        scroll={{ x: 650 }}
         dataSource={attachments.data?.results}
         loading={attachments.isFetching}
         pagination={{

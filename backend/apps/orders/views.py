@@ -4,7 +4,12 @@ import django_filters
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    PolymorphicProxySerializer,
+    extend_schema,
+    extend_schema_view,
+)
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
@@ -68,6 +73,7 @@ from apps.orders.serializers import (
     OrderWorkWriteSerializer,
     RemovedSerializer,
     RepairOrderBulkCreateSerializer,
+    RepairOrderBulkResultSerializer,
     RepairOrderCreateSerializer,
     RepairOrderDetailSerializer,
     RepairOrderListSerializer,
@@ -287,8 +293,18 @@ class OrderSearchFilter(SearchFilter):
     list=extend_schema(responses={200: RepairOrderListSerializer}, tags=["orders"]),
     retrieve=extend_schema(responses={200: RepairOrderDetailSerializer}, tags=["orders"]),
     create=extend_schema(
-        request=RepairOrderCreateSerializer,
-        responses={201: RepairOrderDetailSerializer},
+        request=PolymorphicProxySerializer(
+            component_name="OrderIntake",
+            serializers=[RepairOrderCreateSerializer, RepairOrderBulkCreateSerializer],
+            resource_type_field_name=None,
+        ),
+        responses={
+            201: PolymorphicProxySerializer(
+                component_name="OrderIntakeResult",
+                serializers=[RepairOrderDetailSerializer, RepairOrderBulkResultSerializer],
+                resource_type_field_name=None,
+            )
+        },
         tags=["orders"],
     ),
     partial_update=extend_schema(
@@ -386,13 +402,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             if data.get("technician") is not None:
                 technician = get_object_or_404(User, pk=data["technician"])
             resolved = [
-                {
-                    "device": get_object_or_404(Device, pk=row["device"]),
-                    "defect_declared": row.get("defect_declared", ""),
-                    "completeness": row.get("completeness", ""),
-                    "appearance": row.get("appearance", ""),
-                    "device_location": row.get("device_location"),
-                }
+                {**row, "device": get_object_or_404(Device, pk=row["device"])}
                 for row in data["items"]
             ]
             created = orders_service.create_many(

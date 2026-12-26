@@ -1,3 +1,4 @@
+import { Table } from "@/components/AdaptiveTable";
 import {
   Alert,
   Button,
@@ -8,7 +9,6 @@ import {
   Popconfirm,
   Select,
   Space,
-  Table,
   Tag,
   Typography,
 } from "antd";
@@ -386,7 +386,6 @@ export function OrderRequirementsPanel({ order }: { order: RepairOrder }) {
           loading={query.isLoading}
           dataSource={query.data}
           pagination={false}
-          scroll={{ x: 780 }}
           locale={{ emptyText: "Потребностей нет" }}
           columns={[
             {

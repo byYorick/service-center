@@ -1,3 +1,4 @@
+import { Table } from "@/components/AdaptiveTable";
 import { DefectDialog } from "./DefectDialog";
 import { decimalInput, quantityRules } from "./stockInput";
 import { routeId } from "@/shared/routeId";
@@ -10,7 +11,6 @@ import {
   Modal,
   Space,
   Spin,
-  Table,
   Tag,
   Typography,
 } from "antd";
@@ -214,7 +214,6 @@ export function StorageLocationDetailPage() {
             )}
           </Descriptions>
           <Table<LocationContents>
-            scroll={{ x: 850 }}
             rowKey={(row) => `${row.lot_id}:${row.owner_id ?? ""}`}
             dataSource={contents.data?.results}
             loading={contents.isFetching}

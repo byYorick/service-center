@@ -1,9 +1,21 @@
 import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { PrintLabelButton } from "@/components/PrintLabelButton";
+import { useAuth } from "@/auth/useAuth";
 import { routeId } from "@/shared/routeId";
 import { useClient } from "@/api/hooks/useClients";
 import type { RepairOrder } from "@/api/types";
-import { Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Typography } from "antd";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  DatePicker,
+  Form,
+  Input,
+  Modal,
+  Select,
+  Space,
+  Typography,
+} from "antd";
 import { modal, notification } from "@/shared/feedback";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import type { Dayjs } from "dayjs";
@@ -31,7 +43,23 @@ import { DeviceFormFields } from "@/pages/clients/DeviceFormFields";
 import { EquipmentSelect } from "@/pages/equipment/EquipmentSelect";
 import { OrdersTabs } from "./OrdersTabs";
 
+type Terms = {
+  technician?: number | null;
+  promised_at?: Dayjs | null;
+  estimate?: string;
+};
+
+function termsPayload(values: Terms) {
+  return {
+    technician: values.technician ?? null,
+    promised_at: values.promised_at?.toISOString() ?? null,
+    estimate: values.estimate?.trim().replace(",", ".") || null,
+  };
+}
+
 type IntakeItem = {
+  custom?: boolean;
+  terms?: Terms;
   device?: number;
   device_location?: number | null;
   defect_declared?: string;
@@ -39,12 +67,9 @@ type IntakeItem = {
   appearance?: string;
 };
 
-type OrderFormValues = {
+type OrderFormValues = Terms & {
   client: number;
   urgency: OrderUrgency;
-  promised_at?: Dayjs;
-  estimate?: string;
-  technician?: number | null;
   items: IntakeItem[];
 };
 
@@ -53,6 +78,7 @@ type OrderFormValues = {
  */
 export function OrderCreatePage() {
   const navigate = useNavigate();
+  const { me, role } = useAuth();
   const [params] = useSearchParams();
   const presetClient = routeId(params.get("client") ?? undefined);
   const presetDevice = presetClient ? routeId(params.get("device") ?? undefined) : undefined;
@@ -126,6 +152,54 @@ export function OrderCreatePage() {
   );
   const techniciansQuery = useTechnicians();
   const technicians = techniciansQuery.data ?? [];
+
+  function renderTerms(index?: number) {
+    const path = (key: keyof Terms) => (index === undefined ? key : [index, "terms", key]);
+    return (
+      <>
+        {" "}
+        <Form.Item name={path("technician")} label="Мастер">
+          <Select
+            allowClear
+            showSearch
+            optionFilterProp="label"
+            placeholder="Назначить позже"
+            loading={techniciansQuery.isLoading}
+            options={technicians.map((user) => ({
+              value: user.id,
+              label: (user.full_name || user.username) + (user.id === me?.id ? " (я)" : ""),
+            }))}
+          />
+        </Form.Item>
+        <Form.Item name={path("promised_at")} label="Обещанный срок">
+          <DatePicker
+            style={{ width: "100%" }}
+            showTime={{ format: "HH:mm" }}
+            format="DD.MM.YYYY HH:mm"
+            placeholder="Дата и время"
+          />
+        </Form.Item>
+        <Form.Item
+          name={path("estimate")}
+          label={
+            index !== undefined
+              ? "Оценка аппарата"
+              : intakeItems.length > 1
+                ? "Оценка за каждый аппарат"
+                : "Предварительная оценка"
+          }
+          rules={[
+            {
+              pattern: /^\d{1,10}([.,]\d{1,2})?$/,
+              message: "Укажите сумму с точностью до копеек",
+            },
+          ]}
+        >
+          <Input inputMode="decimal" placeholder="Можно указать позже" suffix="₽" />
+        </Form.Item>
+      </>
+    );
+  }
 
   const deviceOptions = useMemo(
     () =>
@@ -207,6 +281,7 @@ export function OrderCreatePage() {
         disabled={createOrders.isPending}
         initialValues={{
           client: presetClient,
+          technician: role === "admin" ? me?.id : undefined,
           urgency: "normal",
           items: [{ device: presetDevice, defect_declared: "", completeness: "", appearance: "" }],
         }}
@@ -222,12 +297,11 @@ export function OrderCreatePage() {
           const payload: OrderBulkCreateWrite = {
             client: values.client,
             urgency: values.urgency,
-            promised_at: values.promised_at ? values.promised_at.toISOString() : null,
-            estimate: values.estimate?.trim().replace(",", ".") || null,
+            ...termsPayload(values),
             discount: "0.00",
             diagnosis: "",
-            technician: values.technician ?? null,
             items: values.items.map((item) => ({
+              ...(item.custom ? termsPayload(item.terms ?? {}) : {}),
               device: item.device as number,
               device_location: item.device_location,
               defect_declared: item.defect_declared ?? "",
@@ -240,11 +314,15 @@ export function OrderCreatePage() {
             submitted.current = true;
             const created = result.items;
             if (created.length === 1) {
-              notification.success({ message: `Заказ ${created[0].number} принят` });
+              notification.success({
+                key: "intake-result",
+                message: `Заказ ${created[0].number} принят`,
+              });
               navigate(`/orders/${created[0].id}`, { replace: true });
               return;
             }
             notification.success({
+              key: "intake-result",
               message: `Принято заказов: ${created.length}`,
               description: created.map((order) => order.number).join(", "),
             });
@@ -252,6 +330,7 @@ export function OrderCreatePage() {
           } catch (error) {
             applyApiFieldErrors(form, error);
             notification.error({
+              key: "intake-result",
               message: getApiErrorDetail(error, "Не удалось принять оборудование"),
             });
           }
@@ -458,6 +537,27 @@ export function OrderCreatePage() {
                           placeholder="Выберите место хранения"
                         />
                       </Form.Item>
+                      {(fields.length > 1 || intakeItems[index]?.custom) && (
+                        <div className="device-terms">
+                          <Form.Item name={[field.name, "custom"]} valuePropName="checked" noStyle>
+                            <Checkbox
+                              onChange={(event) => {
+                                if (event.target.checked) {
+                                  form.setFieldValue(
+                                    ["items", field.name, "terms"],
+                                    form.getFieldsValue(["technician", "promised_at", "estimate"]),
+                                  );
+                                }
+                              }}
+                            >
+                              Свои условия для аппарата {index + 1}
+                            </Checkbox>
+                          </Form.Item>
+                          {intakeItems[index]?.custom && (
+                            <div className="terms-fields">{renderTerms(field.name)}</div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
                   <Form.ErrorList errors={errors} />
@@ -484,49 +584,17 @@ export function OrderCreatePage() {
         </div>
         <aside className="repair-box intake-options">
           <h4 className="intake-heading">
-            <b>3</b>Условия ремонта
+            <b>3</b>
+            {intakeItems.length > 1 ? "Общие условия" : "Условия ремонта"}
           </h4>
-          <Form.Item name="technician" label="Мастер">
-            <Select
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              placeholder="Назначить позже"
-              loading={techniciansQuery.isLoading}
-              options={technicians.map((user) => ({
-                value: user.id,
-                label: user.full_name || user.username,
-              }))}
-            />
-          </Form.Item>
+          {renderTerms()}
           <Form.Item name="urgency" label="Срочность" rules={[{ required: true }]}>
             <Select options={ORDER_URGENCY_OPTIONS} />
-          </Form.Item>
-          <Form.Item name="promised_at" label="Обещанный срок">
-            <DatePicker
-              style={{ width: "100%" }}
-              showTime={{ format: "HH:mm" }}
-              format="DD.MM.YYYY HH:mm"
-              placeholder="Дата и время"
-            />
-          </Form.Item>
-          <Form.Item
-            name="estimate"
-            label={intakeItems.length > 1 ? "Оценка за каждый аппарат" : "Предварительная оценка"}
-            rules={[
-              {
-                pattern: /^\d{1,10}([.,]\d{1,2})?$/,
-                message: "Укажите сумму с точностью до копеек",
-              },
-            ]}
-          >
-            <Input inputMode="decimal" placeholder="Можно указать позже" suffix="₽" />
           </Form.Item>
           <div className="intake-submit">
             <RoleGate permission={PERM_ADD_REPAIR_ORDER}>
               <Button
                 type="primary"
-                size="large"
                 block
                 htmlType="submit"
                 disabled={devicesQuery.isFetching || devicesQuery.isError}

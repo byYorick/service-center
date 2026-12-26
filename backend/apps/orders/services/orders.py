@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from apps.accounts.roles import ROLE_TECHNICIAN
+from apps.accounts.roles import REPAIR_ASSIGNEE_ROLES, ROLE_TECHNICIAN
 from apps.accounts.services.permissions import user_role
 from apps.common.exceptions import BusinessRuleViolation
 from apps.common.models import CompanySettings
@@ -137,6 +137,16 @@ def _apply_issue_side_effects(
         order.issued_with_debt = order_debt(order=order) > 0
 
 
+def _validate_technician(technician: User) -> None:
+    if not technician.is_active or user_role(technician) not in REPAIR_ASSIGNEE_ROLES:
+        raise BusinessRuleViolation(
+            "Назначить можно активного мастера или администратора",
+            code="invalid_technician",
+            rule="",
+            fields={"technician": ["Выберите мастера"]},
+        )
+
+
 def _validate_create_inputs(
     *,
     client: Client,
@@ -166,13 +176,8 @@ def _validate_create_inputs(
             fields={"urgency": ["Выберите допустимое значение"]},
         )
     defect = defect_declared.strip()
-    if technician is not None and user_role(technician) != ROLE_TECHNICIAN:
-        raise BusinessRuleViolation(
-            "Назначить можно только пользователя с ролью мастера",
-            code="invalid_technician",
-            rule="",
-            fields={"technician": ["Выберите мастера"]},
-        )
+    if technician is not None:
+        _validate_technician(technician)
     return defect
 
 
@@ -316,13 +321,19 @@ def create_many(
     warranty = _default_warranty_days() if warranty_days is None else warranty_days
     created: list[RepairOrder] = []
     for item in items:
+        assignee = item.get("technician", technician)
+        amount = (
+            _optional_money(item["estimate"], field="estimate")
+            if "estimate" in item
+            else estimate_amount
+        )
         device: Device = item["device"]
         defect = _validate_create_inputs(
             client=client,
             device=device,
             defect_declared=str(item.get("defect_declared", "")),
             urgency=urgency,
-            technician=technician,
+            technician=assignee,
         )
         created.append(
             _create_order_row(
@@ -333,12 +344,12 @@ def create_many(
                 completeness=str(item.get("completeness", "")),
                 appearance=str(item.get("appearance", "")),
                 urgency=urgency,
-                promised_at=promised_at,
-                estimate_amount=estimate_amount,
+                promised_at=item.get("promised_at", promised_at),
+                estimate_amount=amount,
                 discount_amount=discount_amount,
                 warranty_days=warranty,
                 diagnosis=diagnosis,
-                technician=technician,
+                technician=assignee,
                 warranty_of=None,
                 status_comment="Приём оборудования",
                 device_location=item.get("device_location"),
@@ -559,13 +570,7 @@ def order_navigation(order: RepairOrder, user: User, *, debt: Decimal) -> dict:
 @transaction.atomic
 def assign_technician(*, order: RepairOrder, user: User, technician: User) -> RepairOrder:
     order = lock_editable_order(order=order, user=user)
-    if user_role(technician) != ROLE_TECHNICIAN:
-        raise BusinessRuleViolation(
-            "Назначить можно только пользователя с ролью мастера",
-            code="invalid_technician",
-            rule="",
-            fields={"technician": ["Выберите мастера"]},
-        )
+    _validate_technician(technician)
     order.technician = technician
     order.save(update_fields=["technician", "updated_at"])
     return order

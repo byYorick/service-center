@@ -21,6 +21,30 @@ try {
   await page.getByText("Не удалось войти (HTTP 400).", { exact: true }).waitFor();
   await button("Войти").click();
   await page.waitForURL(origin + "/");
+  const shortcuts = page.getByRole("navigation", { name: "Быстрые действия" });
+  for (const [label, href] of [
+    ["Приёмка", "/orders/intake"],
+    ["Ремонт", "/orders?status_group=open"],
+    ["Выдача", "/orders/issue"],
+  ]) {
+    assert.equal(
+      await shortcuts.getByRole("link", { name: new RegExp(label) }).getAttribute("href"),
+      href,
+    );
+  }
+  await button("Тёмная тема").click();
+  await page.reload();
+  await button("Светлая тема").waitFor();
+  assert.equal(await page.locator("html").getAttribute("data-mode"), "dark");
+  await button("Только мои").click();
+  await page.getByRole("button", { name: "Только мои", pressed: true }).waitFor();
+  assert.match(await page.locator(".queue-heading a").getAttribute("href"), /technician=\d+/);
+  await button("Ждём детали").click();
+  await page.getByRole("button", { name: "Ждём детали", pressed: true }).waitFor();
+  await page.reload();
+  await button("Ждём детали").waitFor();
+  assert.equal(await button("Ждём детали").getAttribute("aria-pressed"), "true");
+  assert.equal(await button("Только мои").getAttribute("aria-pressed"), "true");
   await page.goto(origin + "/cash");
   await page.getByRole("button", { name: /Ручная операция/ }).click();
   const manual = page.getByRole("dialog");
@@ -152,6 +176,10 @@ try {
   await page.waitForURL(origin + board);
 
   for (const route of [
+    "/",
+    board,
+    "/clients",
+    "/work-types",
     "/cash",
     "/orders/intake",
     "/orders/issue",
@@ -163,7 +191,7 @@ try {
     await page.goto(origin + route);
     await page.waitForLoadState("networkidle");
     await page.locator("main").waitFor();
-    for (const width of [390, 768, 1280, 1440]) {
+    for (const width of [360, 390, 768, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(
         () =>
@@ -173,8 +201,40 @@ try {
       );
       const measured = await page.evaluate(() => document.documentElement.scrollWidth);
       assert.ok(measured <= width, route + " " + width + " → " + measured);
+      const overflow = await page
+        .locator(".ant-table-content, .ant-table-body, #orders-board")
+        .evaluateAll((nodes) =>
+          nodes.some((node) => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1),
+        );
+      assert.ok(!overflow, "Горизонтальная прокрутка внутри " + route + " при ширине " + width);
     }
   }
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const route of ["/orders/intake", "/print-jobs"]) {
+    await page.goto(origin + route);
+    const field =
+      route === "/orders/intake"
+        ? page.getByLabel("Обещанный срок")
+        : page.locator(".ant-picker-range input").first();
+    await field.click();
+    const calendar = page.locator(".ant-picker-dropdown:visible .ant-picker-panel-container");
+    await calendar.waitFor();
+    await calendar.evaluate(async (node) => {
+      const popup = node.closest(".ant-picker-dropdown");
+      await Promise.all(popup.getAnimations().map((animation) => animation.finished));
+    });
+    const bounds = await calendar.boundingBox();
+    assert.ok(
+      bounds &&
+        bounds.x >= 0 &&
+        bounds.x + bounds.width <= 320 &&
+        bounds.y >= 0 &&
+        bounds.y + bounds.height <= 640,
+      "Календарь выходит за границы экрана " + route,
+    );
+    await page.keyboard.press("Escape");
+  }
+
   for (const path of [
     "/orders/1bad",
     "/stock/lots/1.5",
@@ -186,7 +246,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Проверены касса, сторно, очередь, подтверждение долга, частичная оплата и четыре ширины.",
+    "Проверены касса, сторно, очередь, подтверждение долга, частичная оплата и шесть размеров экрана.",
   );
 } finally {
   await browser.close();

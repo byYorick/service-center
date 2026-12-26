@@ -24,7 +24,7 @@
 }
 .part-specs {
   border-radius: 10px;
-  background: #f4f7fb;
+  background: var(--soft);
   padding: 1px 14px 16px;
 }
 .spec-grid {
@@ -56,7 +56,7 @@
   justify-content: flex-end;
 }
 .part-address {
-  background: #f2f7fc;
+  background: var(--wash);
   padding: 1px 14px 12px;
   border-radius: 10px;
   margin-bottom: 12px;

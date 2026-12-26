@@ -45,7 +45,13 @@ export function OrderRoute({ order, flow, selected, open }: Props) {
               (i < currentStep && (key === "accepted" || !!info.visit)) ||
               (key === "issued" && info.current);
             return (
-              <div key={key} className={"route-" + key}>
+              <div
+                key={key}
+                className={"route-" + key}
+                data-highlight={
+                  key === (selected && steps.includes(selected) ? selected : order.status)
+                }
+              >
                 <Tooltip
                   title={info.blocked || (key === "issued" ? "Заказ закрыт" : stages[key][2])}
                   mouseEnterDelay={0.65}

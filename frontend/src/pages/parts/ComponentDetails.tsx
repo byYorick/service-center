@@ -1,3 +1,4 @@
+import { Table } from "@/components/AdaptiveTable";
 import {
   Alert,
   Button,
@@ -10,7 +11,6 @@ import {
   Select,
   Space,
   Spin,
-  Table,
   Tag,
   Popconfirm,
 } from "antd";
@@ -233,7 +233,6 @@ export function ComponentDetails({
             )}
           </Space>
           <Table<ParameterValue>
-            scroll={{ x: 540 }}
             title={() => "Технические параметры"}
             dataSource={component.parameters}
             rowKey={(entry) => entry.definition.code}

@@ -9,7 +9,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.orders.models import OrderStatus
+from apps.orders.models import OrderStatus, RepairOrder
 from apps.orders.services import orders as orders_service
 from apps.warehouse.models import LotCondition, LotSource, MovementKind
 from apps.warehouse.services import stock as stock_service
@@ -975,3 +975,75 @@ def test_intake_correction_preserves_diagnosis_and_rejects_closed(api, order_per
     device.is_active = False
     device.save(update_fields=["is_active"])
     assert api.post("/api/v1/orders/", payload, format="json").status_code >= 400
+
+
+@pytest.mark.django_db
+def test_admin_as_technician_and_individual_intake_terms(api: APIClient, order_perms) -> None:
+    admin = make_admin(username="owner")
+    other = make_technician(username="other")
+    client = ClientFactory()
+    devices = [DeviceFactory(client=client) for _ in range(3)]
+    headers = _auth(admin)
+    choices = api.get("/api/v1/orders/technicians/", **headers)
+    assert admin.pk in {row["id"] for row in choices.data}
+    deadline = timezone.now() + timedelta(days=2)
+    later = deadline + timedelta(days=1)
+    response = api.post(
+        "/api/v1/orders/",
+        {
+            "client": client.pk,
+            "technician": admin.pk,
+            "promised_at": deadline.isoformat(),
+            "estimate": "135.50",
+            "items": [
+                {"device": devices[0].pk},
+                {
+                    "device": devices[1].pk,
+                    "technician": other.pk,
+                    "estimate": "0.00",
+                    "promised_at": later.isoformat(),
+                },
+                {
+                    "device": devices[2].pk,
+                    "technician": None,
+                    "estimate": None,
+                    "promised_at": None,
+                },
+            ],
+        },
+        format="json",
+        **headers,
+    )
+    assert response.status_code == 201, response.data
+    orders = list(RepairOrder.objects.filter(client=client).order_by("pk"))
+    assert [row.technician for row in orders] == [admin, other, None]
+    assert [row.promised_at for row in orders] == [deadline, later, None]
+    assert [row.estimate for row in orders] == [Decimal("135.50"), Decimal("0.00"), None]
+    assigned = orders_service.assign_technician(order=orders[2], user=admin, technician=admin)
+    assert assigned.technician == admin
+
+
+@pytest.mark.django_db
+def test_invalid_intake_assignee_rolls_back_whole_group(api: APIClient, order_perms) -> None:
+    admin = make_admin(username="owner")
+    client = ClientFactory()
+    first, second = DeviceFactory(client=client), DeviceFactory(client=client)
+    inactive = make_technician(username="disabled")
+    inactive.is_active = False
+    inactive.save(update_fields=["is_active"])
+    for invalid in [inactive, make_receptionist(username="desk")]:
+        response = api.post(
+            "/api/v1/orders/",
+            {
+                "client": client.pk,
+                "items": [
+                    {"device": first.pk},
+                    {"device": second.pk, "technician": invalid.pk},
+                ],
+            },
+            format="json",
+            **_auth(admin),
+        )
+        assert response.status_code == 400
+        assert response.data["code"] == "invalid_technician"
+        assert not RepairOrder.objects.filter(client=client).exists()

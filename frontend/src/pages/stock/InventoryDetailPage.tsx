@@ -1,20 +1,9 @@
+import { Table } from "@/components/AdaptiveTable";
 import { countPattern, decimalInput } from "./stockInput";
 import { useScanField } from "@/components/ScannerListener/useScanField";
 import { useLotLocations } from "@/api/hooks/useStorageLocations";
 import { routeId } from "@/shared/routeId";
-import {
-  Alert,
-  Button,
-  Form,
-  Input,
-  Popconfirm,
-  Select,
-  Space,
-  Spin,
-  Table,
-  Tag,
-  Typography,
-} from "antd";
+import { Alert, Button, Form, Input, Popconfirm, Select, Space, Spin, Tag, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
@@ -370,7 +359,6 @@ function InventoryEditor({ validId }: { validId?: number }) {
           rowKey="id"
           size="middle"
           loading={inventoryQuery.isFetching}
-          scroll={{ x: 940 }}
           columns={columns}
           dataSource={onlyDiff ? differences : serverLines}
           pagination={{ defaultPageSize: 25, hideOnSinglePage: true }}

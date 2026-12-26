@@ -1,4 +1,5 @@
-import { Button, Form, Input, Modal, Select, Space, Table, Typography } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Button, Form, Input, Modal, Select, Space, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import { useState } from "react";
 import Decimal from "decimal.js";
@@ -85,7 +86,6 @@ export function SaleReturnModal({
           Вернуть всё
         </Button>
         <Table
-          scroll={{ x: "max-content" }}
           size="small"
           rowKey={(row) => row.item.id}
           pagination={false}

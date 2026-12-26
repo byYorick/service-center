@@ -142,7 +142,6 @@ export function PurchasesPage() {
       <DataTable<PurchaseListItem>
         rowKey="id"
         size="middle"
-        scroll={{ x: compact ? true : 820 }}
         columns={columns}
         dataSource={listQuery.data?.results}
         loading={listQuery.isFetching}

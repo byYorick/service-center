@@ -139,27 +139,8 @@ export type OrderListItem = components["schemas"]["RepairOrderList"];
 export type RepairOrder = components["schemas"]["RepairOrderDetail"];
 export type OrderWork = components["schemas"]["OrderWork"];
 export type OrderPart = components["schemas"]["OrderPart"];
-export type OrderBulkCreateItemWrite = {
-  device: number;
-  device_location?: number | null;
-  defect_declared?: string;
-  completeness?: string;
-  appearance?: string;
-};
-export type OrderBulkCreateWrite = {
-  client: number;
-  items: OrderBulkCreateItemWrite[];
-  urgency?: OrderUrgency;
-  promised_at?: string | null;
-  estimate?: string | null;
-  discount?: string;
-  warranty_days?: number;
-  diagnosis?: string;
-  technician?: number | null;
-};
-export type OrderBulkCreateResult = {
-  items: RepairOrder[];
-};
+export type OrderBulkCreateWrite = components["schemas"]["RepairOrderBulkCreate"];
+export type OrderBulkCreateResult = components["schemas"]["RepairOrderBulkResult"];
 export type OrderUpdateWrite = components["schemas"]["PatchedRepairOrderUpdate"];
 export type OrderTransitionWrite = components["schemas"]["Transition"];
 export type OrderTransitionResult = components["schemas"]["TransitionResponse"];

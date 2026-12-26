@@ -37,7 +37,7 @@ export function OrdersTabs() {
     if (canCreateOrder(role, permissions)) {
       next.push({ key: "intake", label: "Приёмка" });
     }
-    next.push({ key: "orders", label: "Заказы" });
+    next.push({ key: "orders", label: "Ремонт" });
     if (canIssueOrders(role, permissions)) {
       next.push({ key: "issue", label: "Выдача" });
     }

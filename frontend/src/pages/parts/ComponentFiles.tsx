@@ -1,4 +1,5 @@
-import { Button, Modal, Space, Table, Typography, Upload, Tag } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Button, Modal, Space, Typography, Upload, Tag } from "antd";
 import { useEffect, useState } from "react";
 import type { components } from "@/api/generated/schema";
 import {
@@ -98,7 +99,6 @@ export function ComponentFiles({
       <Table
         size="small"
         rowKey="id"
-        scroll={{ x: 480 }}
         pagination={{ pageSize: 8, hideOnSinglePage: true }}
         locale={{ emptyText: "Файлы отсутствуют" }}
         dataSource={history ? files : Array.from(latest.values())}

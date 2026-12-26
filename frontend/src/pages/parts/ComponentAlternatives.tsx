@@ -1,4 +1,5 @@
-import { Alert, Button, Form, Input, Modal, Select, Space, Table, Tag } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Form, Input, Modal, Select, Space, Tag } from "antd";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
 import { useComponent, type ParameterValue } from "@/api/hooks/useComponents";
@@ -183,7 +184,6 @@ export function ComponentAlternatives({ part, base }: { part: number; base: Para
         <Alert type="error" message={getApiErrorDetail(alternatives.error)} />
       )}
       <Table<Alternative>
-        scroll={{ x: 560 }}
         rowKey="id"
         size="small"
         loading={alternatives.isLoading}

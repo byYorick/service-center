@@ -1,17 +1,5 @@
-import {
-  Alert,
-  Button,
-  Form,
-  Input,
-  Modal,
-  Space,
-  Table,
-  Tag,
-  Typography,
-  Flex,
-  Row,
-  Col,
-} from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Form, Input, Modal, Space, Tag, Typography, Flex, Row, Col } from "antd";
 import { getApiErrorDetail } from "@/api/errors";
 import {
   useBasketComparison,
@@ -130,7 +118,6 @@ export function BasketComparison({
             size="small"
             title={() => currency}
             dataSource={result.data?.filter((row) => row.currency === currency)}
-            scroll={{ x: 890 }}
             expandable={{
               expandedRowRender: (row) => (
                 <Flex vertical gap="small">

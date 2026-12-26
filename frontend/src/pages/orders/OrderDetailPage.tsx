@@ -1,3 +1,4 @@
+import { Table } from "@/components/AdaptiveTable";
 import { Review } from "./Review";
 import { routeId } from "@/shared/routeId";
 import { useState } from "react";
@@ -6,7 +7,7 @@ import { OrderStage, EstimatePanel } from "./OrderStage";
 import { useOrderFlow, isStage, stages, type Stage } from "./useOrderFlow";
 import { OrderSectionBar } from "./OrderSectionBar";
 import type { TabsProps } from "antd";
-import { Alert, Button, Space, Spin, Table, Tabs } from "antd";
+import { Alert, Space, Spin, Tabs } from "antd";
 import { JournalPanel } from "./diagnostics/JournalPanel";
 import { EstimateHistory } from "./diagnostics/EstimateHistory";
 import { ApprovalPanel } from "./diagnostics/ApprovalPanel";
@@ -228,7 +229,6 @@ function OrderDetail({ order }: { order: RepairOrder }) {
       children: (
         <Table<OrderStatusChange>
           size="small"
-          scroll={{ x: "max-content" }}
           rowKey="id"
           loading={historyQuery.isFetching}
           columns={historyColumns}
@@ -282,7 +282,6 @@ function OrderDetail({ order }: { order: RepairOrder }) {
           </div>
         )}
         <OrderRoute order={order} flow={flow} selected={selected} open={openStage} />
-        <Review id={order.id} closed={!!order.closed_at} navigate={changeTab} />
         <OrderStage
           stage={selected ?? order.status}
           order={order}
@@ -312,14 +311,12 @@ function OrderDetail({ order }: { order: RepairOrder }) {
           )}
         />
         <aside className="order-summary">
+          <div className="order-tools">
+            <Review id={order.id} closed={!!order.closed_at} navigate={changeTab} />
+          </div>
           <OrderSummary order={order} canViewCost={canViewCost} />
           {activeTab !== "payment" && (
             <OrderPaymentsPanel order={order} compact onJournal={() => changeTab("payment")} />
-          )}
-          {activeTab !== "history" && (
-            <Button type="text" block onClick={() => changeTab("history")}>
-              История статусов
-            </Button>
           )}
         </aside>
       </div>

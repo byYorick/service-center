@@ -1,5 +1,6 @@
+import { Table } from "@/components/AdaptiveTable";
 import { useState } from "react";
-import { Input, Select, Space, Switch, Table, Typography } from "antd";
+import { Button, Input, Select, Space, Switch, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { Link } from "react-router-dom";
 import { usePartLots, useStock } from "@/api/hooks/useStock";
@@ -103,7 +104,6 @@ function PartLotsExpand({
 
   return (
     <Table<PartLot>
-      scroll={{ x: "max-content" }}
       size="small"
       rowKey="id"
       loading={lotsQuery.isFetching}
@@ -132,15 +132,23 @@ export function StockPage() {
       filterKeys: FILTER_KEYS,
     });
 
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filterCount = Object.keys(params.filters).filter(
+    (key) => key !== "only_below_available_min",
+  ).length;
+  const [detailed, setDetailed] = useState(false);
   const stockQuery = useStock(apiParams);
   const warehousesQuery = useWarehouses({ page_size: 200, is_active: true });
 
   const columns: ColumnsType<StockRow> = [
     {
       title: "Артикул",
-      fixed: "left",
       width: 120,
-      ellipsis: true,
+      render: (article: string) => (
+        <Link title="Найти в номенклатуре" to={"/parts?search=" + encodeURIComponent(article)}>
+          {article}
+        </Link>
+      ),
       dataIndex: "article",
       key: "article",
       sorter: true,
@@ -150,14 +158,18 @@ export function StockPage() {
       title: "Свободно своё",
       dataIndex: "available_quantity",
       key: "available_quantity",
-      render: (v: string) => <Typography.Text strong>{formatQuantity(v)}</Typography.Text>,
+      render: (v: string, row) => (
+        <Typography.Text strong type={row.below_available_min ? "warning" : undefined}>
+          {formatQuantity(v)} {row.unit}
+        </Typography.Text>
+      ),
     },
     {
       title: "В резерве",
       dataIndex: "reserved_quantity",
       render: (v: string) => formatQuantity(v),
     },
-    { title: "Ед.", dataIndex: "unit", key: "unit", width: 72 },
+
     {
       title: "Физически",
       dataIndex: "quantity",
@@ -181,10 +193,17 @@ export function StockPage() {
       render: (v: string) => formatQuantity(v),
     },
     {
-      title: "Не хватает до минимума",
+      title: "Дефицит",
       dataIndex: "available_deficit",
       key: "available_deficit",
-      render: (v: string | null) => (v == null ? "—" : formatQuantity(v)),
+      render: (v: string | null, row) =>
+        v == null ? (
+          "—"
+        ) : (
+          <Typography.Text type={row.below_available_min ? "danger" : undefined}>
+            {formatQuantity(v)}
+          </Typography.Text>
+        ),
     },
     {
       title: "Давальческие",
@@ -211,6 +230,9 @@ export function StockPage() {
           Остатки
         </Typography.Title>
         <Space wrap>
+          <Button aria-pressed={detailed} onClick={() => setDetailed(!detailed)}>
+            {detailed ? "Кратко" : "Все показатели"}
+          </Button>
           <Link to="/stock/locations">Места хранения</Link>
           <Link to="/stock/locations?kind=quarantine">Карантин</Link>
           {canOperate && (
@@ -232,7 +254,20 @@ export function StockPage() {
 
       <DataTable<StockRow>
         rowKey="part"
-        columns={columns}
+        columns={
+          detailed
+            ? columns
+            : columns.filter((col) =>
+                [
+                  "article",
+                  "name",
+                  "available_quantity",
+                  "reserved_quantity",
+                  "quantity",
+                  "available_deficit",
+                ].includes(String("dataIndex" in col ? col.dataIndex : "")),
+              )
+        }
         dataSource={stockQuery.data?.results}
         loading={stockQuery.isFetching}
         error={stockQuery.error}
@@ -261,81 +296,107 @@ export function StockPage() {
           <Space wrap style={{ marginBottom: 16 }}>
             <Input.Search
               allowClear
-              placeholder="Поиск"
+              key={params.search}
+              placeholder="Артикул или название"
               defaultValue={params.search}
               onSearch={setSearch}
               style={{ width: 220 }}
             />
-            <Select
-              allowClear
-              placeholder="Склад"
-              style={{ width: 220 }}
-              value={params.filters.warehouse ? Number(params.filters.warehouse) : undefined}
-              options={(warehousesQuery.data?.results ?? []).map((w) => ({
-                value: w.id,
-                label: w.name,
-              }))}
-              onChange={(v) =>
-                patchParams({
-                  page: 1,
-                  filters: { warehouse: v != null ? String(v) : null, location: null },
-                })
-              }
-            />
-            <StorageLocationSelect
-              label="Место хранения"
-              allowedKinds={["cell", "unplaced", "quarantine", "repair"]}
-              warehouse={params.filters.warehouse ? Number(params.filters.warehouse) : undefined}
-              placeholder="Все места хранения"
-              value={params.filters.location ? Number(params.filters.location) : undefined}
-              onChange={(v) => setFilter("location", v != null ? String(v) : null)}
-            />
-            <Select
-              allowClear
-              placeholder="Владелец: все"
-              style={{ width: 140 }}
-              value={
-                params.filters.owner === OWNER_SERVICE_FILTER ? OWNER_SERVICE_FILTER : undefined
-              }
-              options={[{ value: OWNER_SERVICE_FILTER, label: "Сервис" }]}
-              onChange={(v) => {
-                if (v === OWNER_SERVICE_FILTER) {
-                  setFilter("owner", OWNER_SERVICE_FILTER);
-                } else if (!params.filters.owner || params.filters.owner === OWNER_SERVICE_FILTER) {
-                  setFilter("owner", null);
-                }
-              }}
-            />
-            <div style={{ width: 220 }}>
-              <EntitySelect
-                entity="client"
-                placeholder="Клиент-владелец"
-                disabled={params.filters.owner === OWNER_SERVICE_FILTER}
-                value={
-                  params.filters.owner && params.filters.owner !== OWNER_SERVICE_FILTER
-                    ? Number(params.filters.owner)
-                    : null
-                }
-                onChange={(id) => setFilter("owner", id != null ? String(id) : null)}
-              />
-            </div>
-            <Select
-              allowClear
-              placeholder="Состояние"
-              style={{ width: 160 }}
-              value={params.filters.condition}
-              options={LOT_CONDITION_OPTIONS}
-              onChange={(v) => setFilter("condition", v ?? null)}
-            />
             <Space>
               <Switch
+                aria-label="Свободно ниже минимума"
                 checked={params.filters.only_below_available_min === "true"}
                 onChange={(checked) =>
-                  setFilter("only_below_available_min", checked ? "true" : null)
+                  patchParams({
+                    page: 1,
+                    filters: {
+                      only_below_available_min: checked ? "true" : null,
+                      ...(checked ? { owner: null } : {}),
+                    },
+                  })
                 }
               />
-              <Typography.Text>Свободно ниже минимума</Typography.Text>
+              <Typography.Text>Дефицит</Typography.Text>
             </Space>
+            <Button aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+              Фильтры{filterCount ? " (" + filterCount + ")" : ""}
+            </Button>
+            {filtersOpen && (
+              <>
+                <Select
+                  allowClear
+                  placeholder="Склад"
+                  style={{ width: 220 }}
+                  value={params.filters.warehouse ? Number(params.filters.warehouse) : undefined}
+                  options={(warehousesQuery.data?.results ?? []).map((w) => ({
+                    value: w.id,
+                    label: w.name,
+                  }))}
+                  onChange={(v) =>
+                    patchParams({
+                      page: 1,
+                      filters: { warehouse: v != null ? String(v) : null, location: null },
+                    })
+                  }
+                />
+                <StorageLocationSelect
+                  label="Место хранения"
+                  allowedKinds={["cell", "unplaced", "quarantine", "repair"]}
+                  warehouse={
+                    params.filters.warehouse ? Number(params.filters.warehouse) : undefined
+                  }
+                  placeholder="Все места хранения"
+                  value={params.filters.location ? Number(params.filters.location) : undefined}
+                  onChange={(v) => setFilter("location", v != null ? String(v) : null)}
+                />
+                <Select
+                  allowClear
+                  placeholder="Владелец: все"
+                  style={{ width: 140 }}
+                  value={
+                    params.filters.owner === OWNER_SERVICE_FILTER ? OWNER_SERVICE_FILTER : undefined
+                  }
+                  options={[{ value: OWNER_SERVICE_FILTER, label: "Сервис" }]}
+                  onChange={(v) => {
+                    if (v === OWNER_SERVICE_FILTER) {
+                      setFilter("owner", OWNER_SERVICE_FILTER);
+                    } else if (
+                      !params.filters.owner ||
+                      params.filters.owner === OWNER_SERVICE_FILTER
+                    ) {
+                      setFilter("owner", null);
+                    }
+                  }}
+                />
+                <div style={{ width: 220 }}>
+                  <EntitySelect
+                    entity="client"
+                    placeholder="Клиент-владелец"
+                    disabled={
+                      params.filters.owner === OWNER_SERVICE_FILTER ||
+                      params.filters.only_below_available_min === "true"
+                    }
+                    value={
+                      params.filters.owner && params.filters.owner !== OWNER_SERVICE_FILTER
+                        ? Number(params.filters.owner)
+                        : null
+                    }
+                    onChange={(id) => setFilter("owner", id != null ? String(id) : null)}
+                  />
+                </div>
+                <Select
+                  allowClear
+                  placeholder="Состояние"
+                  style={{ width: 160 }}
+                  value={params.filters.condition}
+                  options={LOT_CONDITION_OPTIONS}
+                  onChange={(v) => setFilter("condition", v ?? null)}
+                />
+              </>
+            )}
+            {(params.search || Object.keys(params.filters).length > 0) && (
+              <Link to="/stock">Сбросить</Link>
+            )}
           </Space>
         }
       />

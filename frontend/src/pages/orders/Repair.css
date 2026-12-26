@@ -1,8 +1,8 @@
 .repair-page {
   display: grid;
-  gap: 18px;
+  gap: 12px;
   grid-template-columns: minmax(0, 1fr);
-  color: #172b44;
+  color: var(--ink);
   max-width: 1480px;
   margin: 0 auto;
   overflow-wrap: anywhere;
@@ -15,11 +15,11 @@
   font-weight: 500;
 }
 .repair-page .repair-tabs > .ant-tabs-nav::before {
-  border-color: #dce1ea;
+  border-color: var(--line);
 }
 .repair-title h3.ant-typography,
 .repair-page h3.ant-typography {
-  color: #162e4a;
+  color: var(--ink);
   margin: 0;
   line-height: 1.3;
 }
@@ -27,7 +27,7 @@
 .repair-caption {
   display: block;
   margin-top: 5px;
-  color: #5c6e83;
+  color: var(--muted);
   font-size: 14px;
 }
 .repair-between {
@@ -39,24 +39,24 @@
 }
 .repair-box,
 .repair-page .ant-card-bordered {
-  border: 1px solid #e1e6ee;
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: white;
+  background: var(--surface);
   box-shadow: 0 2px 4px #21314b05;
 }
 .repair-box {
-  padding: 20px 22px;
+  padding: 14px 16px;
   min-width: 0;
 }
 .repair-page .ant-card-small > .ant-card-head {
-  min-height: 48px;
+  min-height: 38px;
   padding: 0 17px;
 }
 .repair-page .ant-card-small > .ant-card-body {
-  padding: 16px 17px;
+  padding: 12px 14px;
 }
 .repair-page .ant-card-head-title {
-  color: #1e3550;
+  color: var(--ink);
   font-size: 16px;
 }
 .repair-page .ant-card-head-wrapper {
@@ -78,7 +78,7 @@
 .order-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(302px, 30%, 380px);
-  gap: 18px;
+  gap: 12px;
   align-items: start;
 }
 .intake-main {
@@ -95,17 +95,17 @@
   align-items: center;
   gap: 10px;
   margin: 0 0 16px;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 600;
-  color: #182f4b;
+  color: var(--ink);
 }
 .intake-heading b {
   display: grid;
   place-items: center;
   width: 27px;
   height: 27px;
-  background: #e9f2ff;
-  color: #155fce;
+  background: var(--wash);
+  color: var(--accent);
   border-radius: 50%;
   font-size: 14px;
   font-weight: 600;
@@ -117,7 +117,7 @@
   padding: 0 0 5px;
 }
 .intake-layout .ant-form-item-label > label {
-  color: #394c63;
+  color: var(--ink);
   font-weight: 500;
 }
 .intake-layout .ant-space-compact {
@@ -139,7 +139,7 @@
   margin-bottom: 10px;
 }
 .intake-main .ant-space-item + .ant-space-item:has(.intake-device) {
-  border-top: 1px solid #edf0f4;
+  border-top: 1px solid var(--line);
   padding-top: 14px;
 }
 .intake-pair {
@@ -153,7 +153,7 @@
 .intake-submit {
   display: grid;
   gap: 5px;
-  border-top: 1px solid #e8edf2;
+  border-top: 1px solid var(--line);
   margin-top: 22px;
   padding-top: 18px;
 }
@@ -170,10 +170,10 @@
 }
 @media (max-width: 620px) {
   .repair-page {
-    gap: 14px;
+    gap: 9px;
   }
   .repair-page h3.ant-typography {
-    font-size: 21px;
+    font-size: 18px;
   }
   .repair-box,
   .repair-page .ant-card-small > .ant-card-body {
@@ -193,8 +193,8 @@
 .order-facts {
   display: grid;
   grid-template-columns: 1.55fr 1.15fr 1fr auto;
-  gap: 12px 24px;
-  padding: 18px 22px 14px;
+  gap: 8px 18px;
+  padding: 10px 16px;
 }
 .order-facts > div {
   display: flex;
@@ -205,24 +205,24 @@
 }
 .order-facts span,
 .order-defect span {
-  color: #64758c;
+  color: var(--muted);
   font-size: 13px;
 }
 .order-facts strong {
   font-weight: 600;
 }
 .order-facts .overdue {
-  color: #b43131;
+  color: var(--negative);
 }
 .order-defect {
-  padding: 0 22px 14px;
+  padding: 0 16px 10px;
   white-space: pre-wrap;
 }
 .order-defect span {
   margin-right: 8px;
 }
 .order-progress #order-route {
-  border-top: 1px solid #e8edf4;
+  border-top: 1px solid var(--line);
 }
 .order-layout > * {
   min-width: 0;
@@ -245,15 +245,15 @@
   gap: 5px;
 }
 .repair-money dt {
-  color: #52657e;
+  color: var(--muted);
 }
 .repair-money dd {
   margin: 0;
   font-weight: 500;
-  color: #1c3455;
+  color: var(--ink);
 }
 .repair-money .repair-due {
-  border-top: 1px solid #e5eaf1;
+  border-top: 1px solid var(--line);
   padding-top: 12px;
   margin: 4px 0;
   font-size: 16px;
@@ -265,13 +265,13 @@
 }
 .repair-money .repair-due > * {
   font-weight: 600;
-  color: #145cb6;
+  color: var(--accent);
 }
 .repair-money .repair-due[data-settled="true"] > * {
-  color: #107251;
+  color: var(--success);
 }
 .repair-margin summary {
-  color: #52657e;
+  color: var(--muted);
   cursor: pointer;
   margin-top: 8px;
   font-size: 13px;
@@ -297,18 +297,18 @@
   background: transparent;
   border: none;
   border-radius: 7px;
-  color: #43536a;
+  color: var(--muted);
   font: inherit;
   font-weight: 500;
   padding: 8px 11px;
 }
 .repair-sections [role="tab"][aria-selected="true"] {
-  background: white;
-  color: #105fc3;
+  background: var(--surface);
+  color: var(--accent);
   box-shadow: 0 1px 5px #1c3c6020;
 }
 .repair-sections [role="tab"]:hover {
-  background: #e6eeff;
+  background: var(--wash);
 }
 .repair-page .ant-tabs-content-holder,
 .repair-page .ant-tabs-tabpane {
@@ -328,8 +328,8 @@
 @media (max-width: 860px) {
   .order-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 14px;
-    gap: 12px;
+    padding: 10px;
+    gap: 6px;
   }
   .order-defect {
     padding: 0 14px 12px;
@@ -337,7 +337,7 @@
 }
 .repair-empty {
   display: block;
-  color: #63768d;
+  color: var(--muted);
   font-size: 14px;
 }
 .repair-line {
@@ -366,7 +366,7 @@
 @media (max-width: 800px) {
   .repair-line {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    border-bottom: 1px solid #e1e6ee;
+    border-bottom: 1px solid var(--line);
     padding-bottom: 10px;
   }
   .repair-line > :first-child,
@@ -392,7 +392,7 @@
   display: block;
   margin-bottom: 5px;
   font-weight: 500;
-  color: #384f6a;
+  color: var(--ink);
 }
 .issue-review {
   position: sticky;
@@ -406,7 +406,7 @@
   overflow: auto;
 }
 .issue-selection li + li {
-  border-top: 1px solid #e8ecf1;
+  border-top: 1px solid var(--line);
   margin-top: 8px;
   padding-top: 8px;
 }
@@ -414,7 +414,7 @@
   line-height: 1.55;
 }
 .issue-debt {
-  color: #92400e;
+  color: var(--caution);
 }
 .order-filters {
   display: grid;
@@ -460,4 +460,60 @@
 }
 .order-catalog .ant-table-cell {
   overflow-wrap: anywhere;
+}
+
+.device-terms {
+  margin-top: 12px;
+}
+.terms-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--soft);
+}
+.terms-fields .ant-form-item {
+  margin-bottom: 0;
+}
+#orders-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 244px), 1fr));
+  gap: 10px;
+  align-items: start;
+}
+.board-column {
+  background: var(--soft);
+  border-radius: 8px;
+  padding: 10px;
+  min-width: 0;
+}
+.order-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0;
+  gap: 4px;
+}
+.order-tools .ant-btn {
+  color: var(--accent);
+  padding-inline: 8px;
+  font-size: 13px;
+}
+@media (max-width: 620px) {
+  .order-facts > div:nth-child(n + 3) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    font-size: 13px;
+  }
+  .order-defect {
+    padding: 0 10px 8px;
+    font-size: 13px;
+  }
+
+  .order-tools .ant-btn {
+    padding-inline: 6px;
+  }
 }

@@ -1,4 +1,5 @@
-import { Alert, Button, Flex, Form, Input, Modal, Select, Space, Table, Tag } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Flex, Form, Input, Modal, Select, Space, Tag } from "antd";
 import dayjs from "dayjs";
 import { useState } from "react";
 import type { OfferFeedCandidate } from "@/api/hooks/useIntegrationPreview";
@@ -63,7 +64,6 @@ function Comparison({
         dataSource={quotes.data}
         loading={quotes.isFetching}
         pagination={false}
-        scroll={{ x: 890 }}
         columns={[
           {
             title: "Поставщик",
@@ -175,7 +175,6 @@ export function OffersPanel({
         rowKey="id"
         dataSource={list.data?.results}
         loading={list.isFetching}
-        scroll={{ x: 980 }}
         expandable={{
           expandedRowRender: (r) => (
             <Space wrap>

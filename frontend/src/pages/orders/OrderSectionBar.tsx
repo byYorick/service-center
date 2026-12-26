@@ -18,7 +18,7 @@ export function OrderSectionBar({
         value={value}
         options={items.map(({ key, label }) => ({ value: key, label }))}
         onChange={onChange}
-        style={{ width: "100%", marginBottom: 12 }}
+        style={{ width: "100%", marginBottom: 8 }}
       />
     );
   const primary = ["overview", "diagnostics", "work"];

@@ -1,4 +1,5 @@
-import { Table, Alert, Button, Form, Input, Modal, Select, Space } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Form, Input, Modal, Select, Space } from "antd";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
 import {
@@ -265,7 +266,6 @@ export function ComponentRegistries({
           size="small"
           loading={result.isLoading}
           style={{ marginBlock: 12 }}
-          scroll={{ x: isParameter ? 620 : true }}
           pagination={{ pageSize: 5, showSizeChanger: false, hideOnSinglePage: true }}
           dataSource={rows.filter((row) =>
             Object.values(row).join(" ").toLowerCase().includes(query.trim().toLowerCase()),
