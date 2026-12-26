@@ -45,6 +45,7 @@ export const keys = {
     detail: (path: string, id?: number | null) => ["equipment", "detail", path, id] as const,
   },
   procurement: {
+    forecast: (id: number) => ["procurement", "forecast", id] as const,
     all: ["procurement"] as const,
     list: (path: string, params?: Record<string, unknown>) =>
       ["procurement", path, params] as const,
@@ -73,6 +74,7 @@ export const keys = {
     casesList: (params: Record<string, unknown>) => ["quality", "cases", params] as const,
   },
   orders: {
+    review: (id: number) => ["orders", id, "review"] as const,
     all: ["orders"] as const,
     lists: ["orders", "list"] as const,
     boards: ["orders", "board"] as const,
@@ -194,6 +196,7 @@ export const keys = {
     lines: (id: number) => ["inventories", id, "lines"] as const,
   },
   purchases: {
+    addresses: (id: number) => ["purchases", id, "addresses"] as const,
     all: ["purchases"] as const,
     list: (params?: Record<string, unknown>) => ["purchases", "list", params] as const,
     detail: (id: number) => ["purchases", "detail", id] as const,
@@ -217,6 +220,7 @@ export const keys = {
     allocationPreview: (id: number) => ["teardowns", id, "allocation-preview"] as const,
   },
   printing: {
+    layouts: ["shared-layouts"] as const,
     all: ["printing"] as const,
     jobsAll: ["printing", "jobs"] as const,
     jobs: (params?: Record<string, unknown>) => ["printing", "jobs", "list", params] as const,

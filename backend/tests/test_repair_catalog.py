@@ -3,10 +3,11 @@ from decimal import Decimal
 import pytest
 from django.utils import timezone
 
+from apps.equipment.models import BoardRevision, EquipmentModel, EquipmentRevision
 from apps.orders.models import ClosureType, OrderPart, OrderStatus
 from apps.orders.services import requirements
 from apps.quality.selectors import repair_digest
-from apps.warehouse.models import MovementKind, StockMovement, StockReservation
+from apps.warehouse.models import MovementKind, RepairKit, StockMovement, StockReservation
 from apps.warehouse.services import stock
 from tests.factories import (
     OrderPartFactory,
@@ -126,6 +127,7 @@ def test_repair_kit_preview_and_application_do_not_write_off_stock(api_client):
             "/api/v1/repair-kits/", {**data, "base_version": base}, format="json"
         )
         assert stale.status_code == 409
+        assert stale.data["code"] == "kit_conflict"
     assert first.data["items"][0]["part_name"] == part.name
     assert first.data["version"] == 1
     kit = first.data["id"]
@@ -149,3 +151,90 @@ def test_repair_kit_preview_and_application_do_not_write_off_stock(api_client):
     assert StockMovement.objects.count() == 1
     assert StockReservation.objects.count() == 1
     assert OrderPart.objects.count() == 0
+
+
+def test_repair_kit_publication_replays_only_identical_requests(api_client):
+    api_client.force_authenticate(make_admin())
+    url = "/api/v1/repair-kits/"
+    payload = {
+        "code": "power",
+        "name": "Питание",
+        "items": [{"part": PartFactory().pk, "quantity": "0.125"}],
+        "base_version": 0,
+    }
+    options = {"format": "json", "HTTP_IDEMPOTENCY_KEY": "publish-power"}
+    original = api_client.post(url, payload, **options)
+    assert original.status_code == 201
+    replay = api_client.post(url, payload, **options)
+    assert replay.status_code == 201
+    assert replay.data == original.data
+    changed = {**payload, "base_version": 1, "name": "Другая версия"}
+    conflict = api_client.post(url, changed, **options)
+    assert conflict.status_code == 409
+    assert conflict.data["code"] == "idempotency_conflict"
+    assert RepairKit.objects.get(code="power").version == 1
+
+
+def test_repair_kit_duplicate_does_not_replace_published_version(api_client):
+    api_client.force_authenticate(make_admin())
+    url = "/api/v1/repair-kits/"
+    part = PartFactory()
+    item = {"part": part.pk, "quantity": "1"}
+    payload = {"code": "kit", "name": "Комплект", "items": [item]}
+    original = api_client.post(url, payload, format="json")
+    assert original.status_code == 201
+    duplicate = {**payload, "base_version": 1, "items": [item, {**item, "quantity": "2"}]}
+    rejected = api_client.post(url, duplicate, format="json")
+    assert rejected.status_code == 400
+    assert rejected.data["code"] == "invalid_repair_catalog"
+    assert api_client.get(url).data["results"] == [original.data]
+
+
+def test_repair_kit_requires_matching_board_revision(api_client):
+    api_client.force_authenticate(make_admin())
+    model = EquipmentModel.objects.create(manufacturer="Завод", name="Блок питания")
+    revision = EquipmentRevision.objects.create(equipment_model=model, code="R1")
+    board = BoardRevision.objects.create(equipment_revision=revision, pcb_code="PCB", version="1")
+    other = BoardRevision.objects.create(equipment_revision=revision, pcb_code="PCB", version="2")
+    payload = {
+        "code": "kit",
+        "name": "Комплект",
+        "board": board.pk,
+        "items": [{"part": PartFactory().pk, "quantity": "1"}],
+    }
+    kit = api_client.post("/api/v1/repair-kits/", payload, format="json")
+    assert kit.status_code == 201
+    for target in (None, other):
+        order = RepairOrderFactory(board_revision=target)
+        url = f"/api/v1/orders/{order.pk}/repair-kits/"
+        rejected = api_client.post(url, {"kit": kit.data["id"]})
+        assert rejected.status_code == 409
+        assert rejected.data["code"] == "kit_board_mismatch"
+        assert not order.part_requirements.exists()
+
+    order = RepairOrderFactory(board_revision=board)
+    url = f"/api/v1/orders/{order.pk}/repair-kits/"
+    assert api_client.post(url, {"kit": kit.data["id"]}).status_code == 201
+    assert order.part_requirements.get().comment == "Комплект kit · версия 1"
+
+
+def test_repair_kit_inactive_second_item_rolls_back_first_requirement(api_client):
+    api_client.force_authenticate(make_admin())
+    order = RepairOrderFactory()
+    parts = PartFactory.create_batch(2)
+    payload = {
+        "code": "kit",
+        "name": "Комплект",
+        "items": [{"part": part.pk, "quantity": "1"} for part in parts],
+    }
+    kit = api_client.post("/api/v1/repair-kits/", payload, format="json")
+    assert kit.status_code == 201
+    parts[1].is_active = False
+    parts[1].save(update_fields=["is_active"])
+    url = f"/api/v1/orders/{order.pk}/repair-kits/"
+    rejected = api_client.post(url, {"kit": kit.data["id"]})
+    assert rejected.status_code == 400
+    assert rejected.data["code"] == "inactive_part"
+    assert not order.part_requirements.exists()
+    assert not StockReservation.objects.exists()
+    assert not StockMovement.objects.exists()

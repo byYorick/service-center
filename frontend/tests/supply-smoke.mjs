@@ -122,7 +122,7 @@ try {
   ]);
   assert.equal(revised.status(), 200, await revised.text());
   await button(row, "Подтвердить").click();
-  await button(page.locator(".ant-popconfirm"), "Подтвердить").click();
+  await button(page.getByRole("dialog", { name: "Подтвердить заявку?" }), "Подтвердить").click();
   await button(row, "Оформить приход").click();
   await button(dialog, "Пропустить").last().click();
   await dialog.getByLabel("Получено, до 8").first().fill("2");

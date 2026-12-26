@@ -1,3 +1,4 @@
+import { Timing } from "./Review";
 import { OrderLink } from "./OrderLink";
 import { Alert, Card, Empty, Flex, Space, Spin, Tag, Typography } from "antd";
 import dayjs from "dayjs";
@@ -32,6 +33,7 @@ function BoardCard({ order }: { order: BoardOrder }) {
               {order.urgency === "urgent" ? (
                 <Tag color="magenta">{ORDER_URGENCY_LABELS[order.urgency as OrderUrgency]}</Tag>
               ) : null}
+              <Timing value={order.timing} />
               {order.is_overdue ? <Tag color="error">Просрочен</Tag> : null}
             </Space>
           </Flex>

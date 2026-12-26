@@ -15,12 +15,14 @@ from apps.printing.views import (
     PrinterTestLabelView,
     PrintJobViewSet,
     ScanView,
+    SharedLayoutsView,
 )
 
 router = DefaultRouter()
 router.register("print-jobs", PrintJobViewSet, basename="print-job")
 
 urlpatterns = [
+    path("labels/layouts/", SharedLayoutsView.as_view()),
     path(
         "labels/parts/<int:part_id>/preview/",
         PartLabelPreviewView.as_view(),

@@ -354,7 +354,13 @@ function ReportBody({
     case "cash":
       return <CashBody data={data as CashPeriodReport} />;
     case "purchase-expenses":
-      return <PurchaseExpensesBody data={data as PurchaseExpensesReport} />;
+      return (
+        <PurchaseExpensesBody
+          from={period.date_from}
+          to={period.date_to}
+          data={data as PurchaseExpensesReport}
+        />
+      );
     case "stock-balances":
       return <StockBalancesBody data={data as StockBalancesReport} />;
     case "below-min-stock":

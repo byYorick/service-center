@@ -23,6 +23,7 @@ from apps.documents.models import DocumentType
 from apps.loaners.models import LoanerItem
 from apps.orders import selectors as order_selectors
 from apps.orders.models import RepairOrder
+from apps.printing.serializers import PrintAddressSerializer
 from apps.trade import selectors as trade_selectors
 from apps.trade.models import Purchase, Sale, SaleItem, SaleReturn, Supplier, Teardown, TeardownItem
 from apps.trade.pagination import PurchaseListPagination, SaleListPagination
@@ -242,6 +243,11 @@ class PurchaseViewSet(viewsets.ModelViewSet):
     ordering = ("-date", "-id")
 
     def get_permissions(self):
+        if self.action in ("print_addresses", "print_labels"):
+            from apps.printing.permissions import CanPrintLabels
+            from apps.warehouse.permissions import CanViewStockLot
+
+            return [CanViewPurchase(), CanPrintLabels(), CanViewStockLot()]
         if self.action == "create":
             return [CanAddPurchase()]
         if self.action in ("partial_update", "update", "post_document"):
@@ -302,7 +308,13 @@ class PurchaseViewSet(viewsets.ModelViewSet):
         items = None
         if "items" in data:
             items = _build_item_inputs(data["items"])
+        if "charges" in data:
+            from apps.warehouse.permissions import user_can_view_cost
+
+            if not user_can_view_cost(request.user):
+                self.permission_denied(request)
         updated = purchases_service.update_draft(
+            charges=data.get("charges"),
             purchase=purchase,
             supplier=supplier,
             date_value=data.get("date"),
@@ -347,6 +359,22 @@ class PurchaseViewSet(viewsets.ModelViewSet):
         )
         return _purchase_detail(voided, request)
 
+    @extend_schema(responses=PrintAddressSerializer(many=True), tags=["purchases"])
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="print-addresses",
+        pagination_class=None,
+        filter_backends=[],
+    )
+    def print_addresses(self, request, pk=None):
+        from apps.printing.services.layouts import addresses
+        from apps.trade.models import PurchaseStatus
+
+        doc = self.get_object()
+        rows = addresses(doc) if doc.status == PurchaseStatus.POSTED else []
+        return Response(PrintAddressSerializer(rows, many=True).data)
+
     @extend_schema(
         responses={
             201: {
@@ -360,6 +388,7 @@ class PurchaseViewSet(viewsets.ModelViewSet):
         tags=["purchases"],
     )
     @action(detail=True, methods=["post"], url_path="print-labels")
+    @replayable(access="get_object")
     def print_labels(self, request: Request, pk: str | None = None) -> Response:
         from apps.common.exceptions import BusinessRuleViolation
         from apps.printing.models import LabelTemplate

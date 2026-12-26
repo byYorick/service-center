@@ -23,7 +23,10 @@ import { usePartLabelImage } from "@/api/hooks/usePrinting";
 import { useState } from "react";
 import { PartLabelPrintDialog } from "./PartLabelPrintDialog";
 import type { components } from "@/api/generated/schema";
-import { usePartCategories } from "@/api/hooks/usePartCategories";
+import { useLayouts } from "./useLayouts";
+import { useAuth } from "@/auth/useAuth";
+import { apiClient } from "@/api/client";
+import { getApiErrorDetail } from "@/api/errors";
 import type { Part, PartLabelLine, PartLabelPrint } from "@/api/types";
 import { notification } from "@/shared/feedback";
 import { valueLabel } from "./parameterValue";
@@ -145,14 +148,30 @@ export function LabelEditor({
   const [copies, setCopies] = useState("1");
   const [media, setMedia] = useState(() => savedMedia(key));
   const layoutKey = (m: Media) => (m === "30x20" ? key : key + "." + m);
-  const [layouts, setLayouts] = useState(
-    () =>
-      Object.fromEntries(formats.map((m) => [m, loadLayout(layoutKey(m))])) as Record<
-        Media,
-        Line[]
-      >,
-  );
-  const lines = layouts[media];
+  const { role } = useAuth();
+  const { find, categories, query } = useLayouts();
+  const published = find(part.category_id, media, "part");
+  const [layouts, setLayouts] = useState<Partial<Record<Media, Line[]>>>({});
+  const lines: Line[] = layouts[media] ?? published?.lines ?? loadLayout(layoutKey(media));
+  async function publish(purpose: "part" | "address") {
+    const cell = lines.find((l) => l.field === "cell");
+    const source =
+      purpose === "part"
+        ? lines
+        : defaults.map((l, i) => (i === 0 && cell ? cell : { ...l, field: "none" }));
+    try {
+      await apiClient.put("/labels/layouts/", {
+        category: part.category_id,
+        media,
+        purpose,
+        lines: source.map(({ field, size, bold, align }) => ({ field, size, bold, align })),
+      });
+      await query.refetch();
+      notification.success({ message: "Макет опубликован для категории и вложенных категорий" });
+    } catch (e) {
+      notification.error({ message: getApiErrorDetail(e) });
+    }
+  }
   function setLines(value: Line[]) {
     setLayouts({ ...layouts, [media]: value });
   }
@@ -169,7 +188,7 @@ export function LabelEditor({
       />
     </div>
   );
-  const categories = usePartCategories({ page_size: 200 });
+
   const template = categories.data?.results.find((c) => c.id === part.category_id)?.template ?? [];
   const rank = (code: string) => (template.includes(code) ? template.indexOf(code) : 1000);
   const specs = [...detail.parameters]
@@ -243,7 +262,7 @@ export function LabelEditor({
           Object.fromEntries(
             formats.map((m) => [
               m,
-              layouts[m].map((l) => (l.field === "cell" ? { ...l, override: undefined } : l)),
+              layouts[m]?.map((l) => (l.field === "cell" ? { ...l, override: undefined } : l)),
             ]),
           ) as Record<Media, Line[]>,
         );
@@ -277,6 +296,20 @@ export function LabelEditor({
         <Space wrap>
           <Button onClick={() => setLines(defaults)}>Сбросить</Button>
           <Button onClick={save}>Сохранить шаблон</Button>
+          <Button onClick={() => setLines(loadLayout(layoutKey(media)))}>Мой шаблон</Button>
+          {published && <Button onClick={() => setLines(published.lines)}>Общий шаблон</Button>}
+          {role === "admin" && part.category_id && (
+            <>
+              <Button onClick={() => publish("part")}>Опубликовать для категории</Button>
+              <Button
+                disabled={!lines.some((l) => l.field === "cell")}
+                onClick={() => publish("address")}
+              >
+                Опубликовать строку адреса
+              </Button>
+            </>
+          )}
+
           <Button type="primary" disabled={!visible.length} onClick={() => setEditing(false)}>
             К печати
           </Button>
@@ -301,8 +334,8 @@ export function LabelEditor({
             />
           )}
           <Typography.Text type="secondary">
-            Шаблон сохраняется для категории и выбранного размера. Введённый вручную текст действует
-            только для этой печати.
+            {query.isError && "Общие шаблоны недоступны. "}Шаблон сохраняется для категории и
+            выбранного размера. Введённый вручную текст действует только для этой печати.
           </Typography.Text>
         </div>
         <div className="label-rows">

@@ -3,6 +3,7 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.core.validators import URLValidator
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.common.exceptions import BusinessRuleViolation
@@ -201,7 +202,41 @@ class PurchaseListSerializer(serializers.ModelSerializer):
         return obj.items.count()
 
 
+class ChargeInputSerializer(serializers.Serializer):
+    discount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal(0))
+    freight = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal(0))
+    carrier_cost = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal(0))
+    payment_review = serializers.BooleanField()
+
+
+class ChargeLineSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    article = serializers.CharField()
+    goods = serializers.CharField()
+    discount = serializers.CharField()
+    freight = serializers.CharField()
+    unit = serializers.CharField()
+    amount = serializers.CharField()
+    difference = serializers.CharField()
+
+
+class ChargeDetailSerializer(ChargeInputSerializer):
+    supplier = serializers.CharField()
+    goods = serializers.CharField()
+    cash = serializers.CharField(allow_null=True)
+    lines = ChargeLineSerializer(many=True)
+    errors = serializers.ListField(child=serializers.CharField())
+
+
 class PurchaseDetailSerializer(serializers.ModelSerializer):
+    charges = serializers.SerializerMethodField()
+
+    @extend_schema_field(ChargeDetailSerializer(allow_null=True))
+    def get_charges(self, obj):
+        from apps.trade.services.charges import breakdown
+
+        return breakdown(obj) if user_can_view_cost(_request_user(self)) else None
+
     supplier = serializers.IntegerField(source="supplier_id", read_only=True)
     supplier_name = serializers.CharField(source="supplier.name", read_only=True)
     total = serializers.SerializerMethodField()
@@ -220,6 +255,7 @@ class PurchaseDetailSerializer(serializers.ModelSerializer):
             "status",
             "total",
             "comment",
+            "charges",
             "cash_transaction_id",
             "void_reason",
             "created_by",
@@ -271,6 +307,7 @@ class PurchaseCreateSerializer(serializers.Serializer):
 
 
 class PurchaseUpdateSerializer(serializers.Serializer):
+    charges = ChargeInputSerializer(required=False)
     supplier = serializers.IntegerField(required=False)
     date = serializers.DateField(required=False)
     document_number = serializers.CharField(max_length=64, required=False, allow_blank=True)

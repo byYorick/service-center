@@ -752,6 +752,22 @@ export interface paths {
         patch: operations["v1_inventories_lines_partial_update"];
         trace?: never;
     };
+    "/api/v1/labels/layouts/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_labels_layouts_list"];
+        put: operations["v1_labels_layouts_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/labels/parts/{part_id}/preview/": {
         parameters: {
             query?: never;
@@ -1490,6 +1506,22 @@ export interface paths {
         patch: operations["v1_orders_equipment_partial_update"];
         trace?: never;
     };
+    "/api/v1/orders/{id}/follow/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_orders_follow_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{id}/history/": {
         parameters: {
             query?: never;
@@ -1602,6 +1634,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{id}/reconciliation/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_reconciliation_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{id}/refund/": {
         parameters: {
             query?: never;
@@ -1612,6 +1660,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["v1_orders_refund_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/removed/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_orders_removed_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2227,6 +2291,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/purchase-requests/{id}/forecast/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_purchase_requests_forecast_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/purchase-requests/{id}/receipts/": {
         parameters: {
             query?: never;
@@ -2301,6 +2381,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["v1_purchases_post_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchases/{id}/print-addresses/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_purchases_print_addresses_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3291,6 +3387,17 @@ export interface components {
             amount?: string | null;
             comment: string;
         };
+        Arrival: {
+            request: number;
+            supplier: string;
+            /** Format: date */
+            eta: string | null;
+            /** Format: decimal */
+            amount: string;
+            late: boolean;
+            /** Format: decimal */
+            committed: string;
+        };
         AssignTechnician: {
             technician: number;
         };
@@ -3424,6 +3531,7 @@ export interface components {
             measurement?: number | null;
         };
         BoardOrder: {
+            timing: components["schemas"]["Timing"];
             id: number;
             number: string;
             client_name: string;
@@ -3637,6 +3745,39 @@ export interface components {
         CashTransactionKindEnum: "repair_revenue" | "sale_revenue" | "deposit_in" | "deposit_out" | "deposit_applied" | "purchase_expense" | "other_in" | "other_out";
         CatalogUnits: {
             units?: (components["schemas"]["UnitsEnum"] | components["schemas"]["BlankEnum"])[];
+        };
+        ChargeDetail: {
+            /** Format: decimal */
+            discount: string;
+            /** Format: decimal */
+            freight: string;
+            /** Format: decimal */
+            carrier_cost: string;
+            payment_review: boolean;
+            supplier: string;
+            goods: string;
+            cash: string | null;
+            lines: components["schemas"]["ChargeLine"][];
+            errors: string[];
+        };
+        ChargeInput: {
+            /** Format: decimal */
+            discount: string;
+            /** Format: decimal */
+            freight: string;
+            /** Format: decimal */
+            carrier_cost: string;
+            payment_review: boolean;
+        };
+        ChargeLine: {
+            id: number;
+            article: string;
+            goods: string;
+            discount: string;
+            freight: string;
+            unit: string;
+            amount: string;
+            difference: string;
         };
         Client: {
             readonly id: number;
@@ -4053,6 +4194,13 @@ export interface components {
          */
         DecisionEnum: "requested" | "approved" | "declined";
         Deficit: {
+            /** Format: date */
+            deadline: string | null;
+            /** Format: decimal */
+            deadline_shortage: string;
+            needs: components["schemas"]["NeedTiming"][];
+            arrivals: components["schemas"]["Arrival"][];
+            priced: boolean;
             part: number;
             article: string;
             name: string;
@@ -4363,6 +4511,13 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
         };
+        /**
+         * @description * `return` - return
+         *     * `check` - check
+         *     * `transfer` - transfer
+         * @enum {string}
+         */
+        FateEnum: "return" | "check" | "transfer";
         FaultCode: {
             readonly id: number;
             equipment_model: number;
@@ -4374,6 +4529,11 @@ export interface components {
             source?: string;
             /** Format: date */
             source_date?: string | null;
+        };
+        Follow: {
+            next_action: string;
+            /** Format: date */
+            callback_on: string | null;
         };
         GlobalSearch: {
             orders: components["schemas"]["SearchHit"][];
@@ -4608,6 +4768,12 @@ export interface components {
          * @enum {string}
          */
         LabelTemplateEnum: "order" | "lot" | "loaner_item" | "warehouse" | "location";
+        LayoutLine: {
+            field: string;
+            size: components["schemas"]["SizeEnum"];
+            bold: boolean;
+            align?: components["schemas"]["AlignEnum"];
+        };
         LoanerExchange: {
             /** @default  */
             comment: string;
@@ -5109,6 +5275,16 @@ export interface components {
          */
         MovementKindEnum: "purchase_in" | "transfer_out" | "transfer_in" | "order_out" | "order_return" | "sale_out" | "sale_return" | "teardown_in" | "teardown_out" | "write_off" | "inventory_adjust" | "client_in" | "client_out" | "opening_in";
         NamedReport: components["schemas"]["OrdersByStatusReport"] | components["schemas"]["OverdueOrdersReport"] | components["schemas"]["AvgRepairTimeReport"] | components["schemas"]["TechnicianOutputReport"] | components["schemas"]["LoanersOnHandReport"] | components["schemas"]["RevenueReport"] | components["schemas"]["GrossMarginReport"] | components["schemas"]["CashPeriodReport"] | components["schemas"]["PurchaseExpensesReport"] | components["schemas"]["StockBalancesReport"] | components["schemas"]["BelowMinStockReport"] | components["schemas"]["StaleLotsReport"] | components["schemas"]["PartsConsumptionReport"] | components["schemas"]["ClientStockReport"] | components["schemas"]["ClientRepairHistoryReport"] | components["schemas"]["ClientConsignmentReport"];
+        NeedTiming: {
+            order: number;
+            number: string;
+            /** Format: date */
+            due: string | null;
+            /** Format: decimal */
+            amount: string;
+            /** Format: decimal */
+            covered: string;
+        };
         /** @enum {unknown} */
         NullEnum: null;
         OfferComparison: {
@@ -6557,6 +6733,7 @@ export interface components {
             is_active?: boolean;
         };
         PatchedPurchaseUpdate: {
+            charges?: components["schemas"]["ChargeInput"];
             supplier?: number;
             /** Format: date */
             date?: string;
@@ -6744,6 +6921,14 @@ export interface components {
             quantity: string;
             unit_cost?: string | null;
         };
+        PrintAddress: {
+            lot_id: number;
+            location_id: number;
+            code: string;
+            name: string;
+            part: number;
+            category: number | null;
+        };
         PrintJob: {
             readonly id: number;
             /** Шаблон */
@@ -6845,6 +7030,7 @@ export interface components {
             readonly total: string | null;
             /** Комментарий */
             readonly comment: string;
+            readonly charges: components["schemas"]["ChargeDetail"] | null;
             /** Кассовая операция */
             readonly cash_transaction_id: number | null;
             /** Причина отмены */
@@ -7054,6 +7240,12 @@ export interface components {
             /** @default  */
             reason: string;
         };
+        /**
+         * @description * `part` - part
+         *     * `address` - address
+         * @enum {string}
+         */
+        PurposeEnum: "part" | "address";
         QualityProtocol: {
             readonly id: number;
             readonly template_snapshot: components["schemas"]["TemplateSnapshot"];
@@ -7144,6 +7336,13 @@ export interface components {
             method: string;
             /** @default  */
             reason: string;
+        };
+        Removed: {
+            name: string;
+            quantity: number;
+            fate: components["schemas"]["FateEnum"];
+            /** @default  */
+            basis: string;
         };
         RemovedLot: {
             id: number;
@@ -7325,6 +7524,7 @@ export interface components {
             readonly urgency: components["schemas"]["UrgencyEnum"];
             /** Штрихкод */
             readonly barcode: string;
+            readonly timing: components["schemas"]["Timing"];
             readonly is_overdue: boolean;
             readonly total: string;
             readonly paid: string;
@@ -7427,6 +7627,26 @@ export interface components {
             cash_revenue: string;
             cash_repair: string;
             cash_sale: string;
+        };
+        Review: {
+            next_action: string;
+            /** Format: date */
+            callback_on: string | null;
+            gaps: string[];
+            message: string;
+            plan: {
+                [key: string]: unknown;
+            }[];
+            rows: {
+                [key: string]: unknown;
+            }[];
+            installed: {
+                [key: string]: unknown;
+            }[];
+            original: {
+                [key: string]: unknown;
+            }[];
+            removed: components["schemas"]["Removed"][];
         };
         /**
          * @description * `admin` - Администратор
@@ -7628,6 +7848,12 @@ export interface components {
             title: string;
             detail: string;
             url: string;
+        };
+        SharedLayout: {
+            category: number;
+            purpose: components["schemas"]["PurposeEnum"];
+            media: components["schemas"]["MediaEnum"];
+            lines: components["schemas"]["LayoutLine"][];
         };
         /**
          * @description * `22` - 22
@@ -8122,6 +8348,15 @@ export interface components {
             name: string;
             equipment_kind?: string;
             items: components["schemas"]["TemplateItem"][];
+        };
+        Timing: {
+            hours: number;
+            limit: number | null;
+            late: boolean;
+            owner: string;
+            action: string;
+            /** Format: date */
+            callback: string | null;
         };
         TransferAllocation: {
             lot: number;
@@ -10155,6 +10390,50 @@ export interface operations {
             };
         };
     };
+    v1_labels_layouts_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedLayout"][];
+                };
+            };
+        };
+    };
+    v1_labels_layouts_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedLayout"];
+                "application/x-www-form-urlencoded": components["schemas"]["SharedLayout"];
+                "multipart/form-data": components["schemas"]["SharedLayout"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedLayout"];
+                };
+            };
+        };
+    };
     v1_labels_parts_preview_create: {
         parameters: {
             query?: never;
@@ -10929,6 +11208,13 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                /**
+                 * @description * `call` - call
+                 *     * `waiting` - waiting
+                 *     * `supply` - supply
+                 *     * `stage` - stage
+                 */
+                focus?: "call" | "stage" | "supply" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -11716,6 +12002,33 @@ export interface operations {
             };
         };
     };
+    v1_orders_follow_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Follow"];
+                "application/x-www-form-urlencoded": components["schemas"]["Follow"];
+                "multipart/form-data": components["schemas"]["Follow"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     v1_orders_history_list: {
         parameters: {
             query?: {
@@ -11728,6 +12041,13 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                /**
+                 * @description * `call` - call
+                 *     * `waiting` - waiting
+                 *     * `supply` - supply
+                 *     * `stage` - stage
+                 */
+                focus?: "call" | "stage" | "supply" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -11774,6 +12094,13 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                /**
+                 * @description * `call` - call
+                 *     * `waiting` - waiting
+                 *     * `supply` - supply
+                 *     * `stage` - stage
+                 */
+                focus?: "call" | "stage" | "supply" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -11876,6 +12203,13 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                /**
+                 * @description * `call` - call
+                 *     * `waiting` - waiting
+                 *     * `supply` - supply
+                 *     * `stage` - stage
+                 */
+                focus?: "call" | "stage" | "supply" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -11922,6 +12256,13 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                /**
+                 * @description * `call` - call
+                 *     * `waiting` - waiting
+                 *     * `supply` - supply
+                 *     * `stage` - stage
+                 */
+                focus?: "call" | "stage" | "supply" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12025,6 +12366,13 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                /**
+                 * @description * `call` - call
+                 *     * `waiting` - waiting
+                 *     * `supply` - supply
+                 *     * `stage` - stage
+                 */
+                focus?: "call" | "stage" | "supply" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12087,6 +12435,28 @@ export interface operations {
             };
         };
     };
+    v1_orders_reconciliation_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+        };
+    };
     v1_orders_refund_create: {
         parameters: {
             query?: never;
@@ -12111,6 +12481,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaymentActionResponse"];
+                };
+            };
+        };
+    };
+    v1_orders_removed_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Заказ-наряд. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Removed"];
+                "application/x-www-form-urlencoded": components["schemas"]["Removed"];
+                "multipart/form-data": components["schemas"]["Removed"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Removed"];
                 };
             };
         };
@@ -12155,6 +12553,13 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                /**
+                 * @description * `call` - call
+                 *     * `waiting` - waiting
+                 *     * `supply` - supply
+                 *     * `stage` - stage
+                 */
+                focus?: "call" | "stage" | "supply" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12295,6 +12700,13 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                /**
+                 * @description * `call` - call
+                 *     * `waiting` - waiting
+                 *     * `supply` - supply
+                 *     * `stage` - stage
+                 */
+                focus?: "call" | "stage" | "supply" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12336,6 +12748,13 @@ export interface operations {
                 equipment_model?: number;
                 equipment_revision?: number;
                 fault_code?: number;
+                /**
+                 * @description * `call` - call
+                 *     * `waiting` - waiting
+                 *     * `supply` - supply
+                 *     * `stage` - stage
+                 */
+                focus?: "call" | "stage" | "supply" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -13468,6 +13887,28 @@ export interface operations {
             };
         };
     };
+    v1_purchase_requests_forecast_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this purchase request. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deficit"][];
+                };
+            };
+        };
+    };
     v1_purchase_requests_receipts_create: {
         parameters: {
             query?: never;
@@ -13672,6 +14113,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PurchaseDetail"];
+                };
+            };
+        };
+    };
+    v1_purchases_print_addresses_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Закупка. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintAddress"][];
                 };
             };
         };

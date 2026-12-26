@@ -34,6 +34,17 @@ try {
 
   const openOrder = await acceptDevice();
   const orderPath = `/orders/${openOrder.id}`;
+  await page.getByRole("button", { name: "Контакт и смета" }).click();
+  const contact = page.getByRole("dialog", { name: "Контакт и смета" });
+  await contact.getByLabel("Следующее действие").fill("Позвонить по результатам диагностики");
+  await contact.getByRole("button", { name: "Сохранить контакт" }).click();
+  await contact.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Сверка деталей" }).click();
+  const review = page.getByRole("dialog", { name: "Сверка перед выдачей" });
+  await review.getByText("Только расхождения").click();
+  await review.getByText("Расхождений нет").waitFor();
+  await review.locator(".ant-modal-close").click();
+  await review.waitFor({ state: "hidden" });
   await expectPdf("Квитанция", "acceptance_receipt", openOrder.id);
   await page.getByRole("button", { name: "Начать диагностику", exact: true }).click();
   await confirmStatus("diagnostics");

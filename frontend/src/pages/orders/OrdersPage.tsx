@@ -25,7 +25,9 @@ const HISTORY_FILTERS = {
   fault_code: "История кода ошибки",
   diagnostic_part: "История компонента",
 };
+import { Timing } from "./Review";
 const FILTER_KEYS = [
+  "focus",
   "accepted_from",
   "accepted_to",
   "status",
@@ -62,6 +64,7 @@ function StatusTags({ record }: { record: OrderListItem }) {
       <Tag color={statusColor(record.status)}>
         {ORDER_STATUS_LABELS[record.status] ?? record.status}
       </Tag>
+      <Timing value={record.timing} />
       {record.is_overdue ? <Tag color="error">Просрочен</Tag> : null}
       {record.urgency === "urgent" ? <Tag color="magenta">Срочный</Tag> : null}
     </Space>
@@ -111,6 +114,7 @@ export function OrdersPage() {
 
   const listParams = isTechnician ? { ...apiParams, technician: me?.id } : apiParams;
   const boardParams = {
+    focus: listParams.focus,
     accepted_from: listParams.accepted_from,
     accepted_to: listParams.accepted_to,
     status: listParams.status,
@@ -214,6 +218,19 @@ export function OrdersPage() {
             value={params.filters.status_group}
             options={[{ value: "open", label: "В работе" }]}
             onChange={(value) => setFilter("status_group", value)}
+          />
+          <Select
+            allowClear
+            placeholder="Требует внимания"
+            style={{ width: 215 }}
+            value={params.filters.focus}
+            options={[
+              { value: "stage", label: "Задержка этапа" },
+              { value: "call", label: "Перезвонить сегодня" },
+              { value: "waiting", label: "Нет ответа" },
+              { value: "supply", label: "Просрочена поставка" },
+            ]}
+            onChange={(v) => setFilter("focus", v)}
           />
           <Select
             allowClear
