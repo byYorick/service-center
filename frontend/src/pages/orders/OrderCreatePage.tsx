@@ -67,7 +67,6 @@ export function OrderCreatePage() {
 function IntakeForm({ user, initial, warning, reset }: IntakeSession) {
   const navigate = useNavigate();
   const { me, role, hasPermission } = useAuth();
-  const [printLabels, setPrintLabels] = useState(false);
   const printing = usePrintIntakeLabels();
   const canPrint = hasPermission("printing.add_printjob");
   const [params] = useSearchParams();
@@ -420,7 +419,7 @@ function IntakeForm({ user, initial, warning, reset }: IntakeSession) {
             draft.finish();
             clearAttempt();
             const created = result.items;
-            if (printLabels && canPrint) {
+            if (values.printLabels && canPrint) {
               printing.mutate({ ids: created.map((order) => order.id), key });
             } else if (created.length === 1) {
               notification.success({
@@ -754,14 +753,13 @@ function IntakeForm({ user, initial, warning, reset }: IntakeSession) {
             <Select options={ORDER_URGENCY_OPTIONS} />
           </Form.Item>
           {canPrint && (
-            <Checkbox
-              checked={printLabels}
-              onChange={(event) => setPrintLabels(event.target.checked)}
-            >
-              {intakeItems.length > 1
-                ? "Печатать этикетку для каждого аппарата"
-                : "Печатать этикетку с кодом и штрихкодом"}
-            </Checkbox>
+            <Form.Item name="printLabels" valuePropName="checked">
+              <Checkbox>
+                {intakeItems.length > 1
+                  ? "Печатать этикетку для каждого аппарата"
+                  : "Печатать этикетку с кодом и штрихкодом"}
+              </Checkbox>
+            </Form.Item>
           )}
           <div className="intake-submit">
             <RoleGate permission={PERM_ADD_REPAIR_ORDER}>

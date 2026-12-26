@@ -70,9 +70,11 @@ try {
     await button("Продолжить").click();
     await field("Оценка аппарата").waitFor();
   };
+  const printLabels = field("Печатать этикетку для каждого аппарата");
+  await printLabels.check();
   await resume();
   assert.equal(await field("Неисправность со слов клиента").nth(1).inputValue(), "Шум");
-  await field("Печатать этикетку для каждого аппарата").check();
+  assert.ok(await printLabels.isChecked());
   const labels = page.waitForResponse(
     (r) => new URL(r.url()).pathname === root + "/labels/print-batch/",
   );

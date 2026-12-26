@@ -142,6 +142,24 @@ try {
     "approval",
   );
 
+  // Возврат прежней суммы не восстанавливает старое согласие клиента.
+  for (const estimate of ["360.00", "350.00"]) {
+    const changed = await page.request.patch(origin + root + order, {
+      headers,
+      data: { estimate },
+    });
+    assert.equal(changed.status(), 200, await changed.text());
+  }
+  await page.reload();
+  await page.getByText(/Смета менялась/).waitFor();
+  await page.getByRole("button", { name: "Все этапы", exact: true }).click();
+  const route = page.getByRole("dialog", { name: "Маршрут заказа" });
+  await route
+    .getByRole("button", { name: /Доп. согласования/ })
+    .getByText("Смета изменилась")
+    .waitFor();
+  assert.ok(await route.getByRole("button", { name: /^Ремонт / }).isDisabled());
+
   await page.goto(origin + "/work-types");
   await page.getByRole("button", { name: /Добавить/ }).click();
   const work = page.getByRole("dialog", { name: "Новый вид работ" });

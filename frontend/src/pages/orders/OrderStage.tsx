@@ -138,7 +138,7 @@ export function OrderStage({ stage, tab, tabLabel, order, flow, open, transition
       onClick: () => transition(key),
     }));
   const comment = !browsing && stage !== "accepted" && info.visit?.event.comment;
-  const showSupply = flow.supply && (stage === "stock" || stage === "awaiting_parts");
+  const showSupply = flow.supply && tab === "stock";
   return (
     <>
       <div className="repair-next" data-closed={closed && !reviewing}>

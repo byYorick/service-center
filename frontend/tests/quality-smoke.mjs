@@ -64,8 +64,7 @@ try {
   await jump.waitFor({ state: "hidden" });
   assert.equal(await stage("Приёмка").getAttribute("aria-current"), "step");
   await page.reload();
-  const start = page.getByRole("button", { name: "Начать ремонт", exact: true });
-  await start.click();
+  await stage("Ремонт").click();
   const [moved] = await Promise.all([
     waitPost(order + "/transition/"),
     page.getByRole("button", { name: "Выполнить", exact: true }).click(),

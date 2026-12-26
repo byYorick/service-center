@@ -160,7 +160,7 @@ export function useOrderFlow(order: RepairOrder, history: OrderStatusChange[]) {
     {
       label: "Доп. согласования",
       value: latest
-        ? latest.amount !== order.estimate
+        ? latest.outdated || latest.amount !== order.estimate
           ? "Смета изменилась"
           : DECISIONS[latest.decision]
         : approvals.data

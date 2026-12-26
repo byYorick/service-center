@@ -20,6 +20,7 @@ export type IntakeItem = {
 export type OrderFormValues = Terms & {
   client?: number;
   urgency: OrderUrgency;
+  printLabels?: boolean;
   items: IntakeItem[];
 };
 
@@ -40,6 +41,7 @@ export function serializeForm(values: OrderFormValues) {
   return JSON.stringify({
     client: values.client ?? null,
     urgency: values.urgency,
+    printLabels: values.printLabels === true,
     ...terms(values),
     items: values.items.map((row) => ({
       device: row.device ?? null,
@@ -163,6 +165,7 @@ export function readDraft(user: number): {
       time,
       values: {
         client: id(form.client) ?? undefined,
+        printLabels: form.printLabels === true,
         urgency,
         items: items.map(readItem),
         ...readTerms(form),

@@ -79,10 +79,11 @@ try {
   const path = `/purchase-requests/${plan.id}/`;
   await page.goto(origin + "/orders/" + order.id);
   await page.getByRole("button", { name: "Все этапы", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Маршрут заказа" })
-    .getByRole("button", { name: /Ожидание запчастей/ })
-    .click();
+  const route = page.getByRole("dialog", { name: "Маршрут заказа" });
+  assert.ok(await route.getByRole("button", { name: /Ожидание запчастей/ }).isDisabled());
+  await route.getByRole("button", { name: /^Закупки/ }).click();
+  await route.waitFor({ state: "hidden" });
+  assert.equal((await get(`/orders/${order.id}/`)).status, "accepted");
   await page.getByRole("link", { name: "Заявки и поставки по заказу" }).click();
   await page.waitForURL(origin + "/procurement?tab=requests&order=" + order.id);
   const row = page.getByRole("row").filter({ hasText: supplier.name });
@@ -259,6 +260,10 @@ try {
     });
     assert.equal(changed.status(), 200, await changed.text());
   }
+  await page.goto(origin + "/orders/" + order.id + "?tab=stock");
+  const supply = page.getByRole("link", { name: "Заявки и поставки по заказу" });
+  await supply.waitFor();
+  assert.equal(await supply.getAttribute("href"), "/procurement?tab=requests&order=" + order.id);
   await page.goto(origin + "/orders/" + order.id + "?tab=work");
   const rowNeed = page.getByRole("row").filter({ hasText: own.article });
   await rowNeed.getByText("Не хватает 1", { exact: true }).waitFor();
