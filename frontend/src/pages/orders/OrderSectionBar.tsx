@@ -1,30 +1,47 @@
+import type { Stage } from "./useOrderFlow";
 import { Button, Dropdown, Select, Grid, type TabsProps } from "antd";
 import { DownOutlined } from "@ant-design/icons";
 
+const focus: Partial<Record<Stage, string[]>> = {
+  diagnostics: ["diagnostics", "attachments", "estimate", "overview"],
+  approval: ["approvals", "estimate", "diagnostics", "attachments"],
+  estimate: ["estimate", "approvals", "diagnostics", "overview"],
+  stock: ["stock", "work", "estimate", "overview"],
+  awaiting_parts: ["stock", "work", "estimate", "overview"],
+  in_repair: ["work", "stock", "diagnostics", "attachments"],
+  quality_check: ["quality", "work", "diagnostics", "attachments"],
+  ready: ["handover", "payment", "work", "overview"],
+  issued: ["handover", "history", "payment", "overview"],
+  declined: ["approvals", "handover", "payment", "overview"],
+  irreparable: ["diagnostics", "handover", "payment", "overview"],
+};
+
 export function OrderSectionBar({
+  stage,
   items,
   value,
   onChange,
 }: {
+  stage: Stage;
   items: NonNullable<TabsProps["items"]>;
   value: string;
   onChange: (key: string) => void;
 }) {
   const screens = Grid.useBreakpoint();
+  const primary = focus[stage] ?? ["overview", "diagnostics", "work", "attachments"];
+  const pinned = primary.includes(value) ? primary : [...primary.slice(0, 3), value];
+  const visible = pinned.map((key) => items.find((item) => item.key === key)!);
+  const more = items.filter((item) => !pinned.includes(item.key));
   if (!screens.md)
     return (
       <Select
         aria-label="Раздел заказа"
         value={value}
-        options={items.map(({ key, label }) => ({ value: key, label }))}
+        options={[...visible, ...more].map(({ key, label }) => ({ value: key, label }))}
         onChange={onChange}
         style={{ width: "100%", marginBottom: 8 }}
       />
     );
-  const primary = ["overview", "diagnostics", "work"];
-  const pinned = [...primary, primary.includes(value) ? "attachments" : value];
-  const visible = pinned.map((key) => items.find((item) => item.key === key)!);
-  const more = items.filter((item) => !pinned.includes(item.key));
   return (
     <div className="repair-sections">
       <div role="tablist" aria-label="Разделы заказа">

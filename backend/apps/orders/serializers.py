@@ -84,6 +84,7 @@ class OrderWorkSerializer(serializers.ModelSerializer):
         model = OrderWork
         fields = (
             "id",
+            "created_at",
             "work_type",
             "work_type_name",
             "duration_minutes",
@@ -114,6 +115,7 @@ class OrderPartSerializer(serializers.ModelSerializer):
         model = OrderPart
         fields = (
             "id",
+            "created_at",
             "lot",
             "part",
             "part_article",

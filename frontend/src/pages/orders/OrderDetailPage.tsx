@@ -1,4 +1,5 @@
-import { Table } from "@/components/AdaptiveTable";
+import { OrderTimeline } from "./OrderTimeline";
+import { OrderHandover } from "./OrderHandover";
 import { Review } from "./Review";
 import { routeId } from "@/shared/routeId";
 import { useState } from "react";
@@ -13,14 +14,12 @@ import { EstimateHistory } from "./diagnostics/EstimateHistory";
 import { ApprovalPanel } from "./diagnostics/ApprovalPanel";
 import { AttachmentPanel } from "./diagnostics/AttachmentPanel";
 import { OrderEquipmentPanel } from "@/pages/equipment/OrderEquipmentPanel";
-import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { Link, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { useOrder, useOrderHistory } from "@/api/hooks/useOrders";
-import type { OrderStatus, OrderStatusChange, RepairOrder } from "@/api/types";
+import type { OrderStatus, RepairOrder } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
-import { ORDER_STATUS_LABELS } from "@/shared/labels";
 
 import { PERM_CHANGE_REPAIR_ORDER, PERM_VIEW_COST } from "@/shared/permissions";
 import { QualityPanel } from "./quality/QualityPanel";
@@ -95,37 +94,11 @@ function OrderDetail({ order }: { order: RepairOrder }) {
     next.delete("stage");
     next.set("tab", value);
     setParams(next, { replace: true, state: location.state });
+    const panel = document.querySelector(".order-layout");
+    if (panel && panel.getBoundingClientRect().top < 80) panel.scrollIntoView();
   }
 
   const readonly = Boolean(order?.is_readonly);
-  const historyColumns: ColumnsType<OrderStatusChange> = [
-    {
-      title: "Когда",
-      dataIndex: "created_at",
-      key: "created_at",
-      render: (v: string) => dayjs(v).format("DD.MM.YYYY HH:mm"),
-    },
-    {
-      title: "Из",
-      dataIndex: "from_status",
-      key: "from_status",
-      render: (v: string) => (v ? (ORDER_STATUS_LABELS[v as OrderStatus] ?? v) : "—"),
-    },
-    {
-      title: "В",
-      dataIndex: "to_status",
-      key: "to_status",
-      render: (v: string) => ORDER_STATUS_LABELS[v as OrderStatus] ?? v,
-    },
-    {
-      title: "Кто",
-      dataIndex: "user_name",
-      key: "user_name",
-      render: (v: string | undefined, row) => v || `#${row.user}`,
-    },
-    { title: "Комментарий", dataIndex: "comment", key: "comment" },
-  ];
-
   const sections: NonNullable<TabsProps["items"]> = [
     {
       key: "overview",
@@ -224,19 +197,14 @@ function OrderDetail({ order }: { order: RepairOrder }) {
     },
     { key: "loaners", label: "Подмена", children: <OrderLoanersPanel order={order} /> },
     {
+      key: "handover",
+      label: "Выдача",
+      children: <OrderHandover order={order} flow={flow} navigate={changeTab} />,
+    },
+    {
       key: "history",
-      label: "История статусов",
-      children: (
-        <Table<OrderStatusChange>
-          size="small"
-          rowKey="id"
-          loading={historyQuery.isFetching}
-          columns={historyColumns}
-          dataSource={historyQuery.data}
-          pagination={false}
-          locale={{ emptyText: "История пуста" }}
-        />
-      ),
+      label: "Хронология",
+      children: tab === "history" ? <OrderTimeline order={order} navigate={changeTab} /> : null,
     },
   ];
   const activeTab = sections.some((section) => section.key === tab) ? tab : "overview";
@@ -244,6 +212,7 @@ function OrderDetail({ order }: { order: RepairOrder }) {
     <div className="repair-page">
       <OrderHeader
         order={order}
+        showHistory={() => changeTab("history")}
         showLoaners={() => openStage("loaners")}
         transitionTarget={target}
         setTransitionTarget={setTarget}
@@ -261,7 +230,11 @@ function OrderDetail({ order }: { order: RepairOrder }) {
           <div>
             <span>Клиент</span>
             <Link to={`/clients/${order.client}`}>{order.client_name || "#" + order.client}</Link>
-            {order.client_phone && <span>{order.client_phone}</span>}
+            {order.client_phone && (
+              <a className="order-phone" href={"tel:" + order.client_phone.replace(/[^+0-9]/g, "")}>
+                {order.client_phone}
+              </a>
+            )}
           </div>
           <div>
             <span>Мастер</span>
@@ -282,14 +255,15 @@ function OrderDetail({ order }: { order: RepairOrder }) {
           </div>
         )}
         <OrderRoute order={order} flow={flow} selected={selected} open={openStage} />
-        <OrderStage
-          stage={selected ?? order.status}
-          order={order}
-          flow={flow}
-          open={openStage}
-          transition={setTarget}
-        />
       </div>
+      <OrderStage
+        stage={selected ?? order.status}
+        order={order}
+        flow={flow}
+        open={openStage}
+        transition={setTarget}
+        tab={activeTab}
+      />
       {historyQuery.isError && (
         <Alert type="warning" message="Не удалось загрузить историю статусов" />
       )}
@@ -307,7 +281,12 @@ function OrderDetail({ order }: { order: RepairOrder }) {
           items={sections}
           onChange={changeTab}
           renderTabBar={() => (
-            <OrderSectionBar items={sections} value={activeTab} onChange={changeTab} />
+            <OrderSectionBar
+              stage={selected ?? order.status}
+              items={sections}
+              value={activeTab}
+              onChange={changeTab}
+            />
           )}
         />
         <aside className="order-summary">

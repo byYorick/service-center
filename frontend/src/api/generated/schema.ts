@@ -4037,10 +4037,7 @@ export interface components {
             address?: string;
             /** Условия хранения оборудования */
             storage_terms?: string;
-            /**
-             * Срок гарантии по умолчанию, дней
-             * Format: int64
-             */
+            /** Срок гарантии по умолчанию, дней */
             default_warranty_days?: number;
             /** Обязательства при выдаче подмены */
             loaner_obligations_text?: string;
@@ -4650,7 +4647,6 @@ export interface components {
         Kit: {
             readonly id: number;
             code: string;
-            /** Format: int64 */
             version: number;
             name: string;
             board?: number | null;
@@ -5279,7 +5275,6 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
-            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -5379,6 +5374,11 @@ export interface components {
         };
         OrderPart: {
             readonly id: number;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
             readonly lot: number;
             readonly part: number;
             readonly part_article: string;
@@ -5423,6 +5423,11 @@ export interface components {
         OrderStatusEnum: "accepted" | "diagnostics" | "approval" | "awaiting_parts" | "in_repair" | "quality_check" | "ready" | "issued" | "declined" | "irreparable";
         OrderWork: {
             readonly id: number;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
             readonly work_type: number;
             readonly work_type_name: string;
             /** Затраченное время, мин */
@@ -6750,7 +6755,6 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
-            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -8137,7 +8141,6 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
-            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;

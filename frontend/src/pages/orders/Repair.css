@@ -517,3 +517,128 @@
     padding-inline: 6px;
   }
 }
+
+.order-phone {
+  font-size: 13px;
+}
+.order-layout {
+  scroll-margin-top: 90px;
+}
+.repair-actions {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 3px 8px #1326370a;
+}
+.repair-actions h4 {
+  font-size: 15px;
+  margin: 0;
+}
+.repair-actions > .ant-space {
+  margin-left: auto;
+  justify-content: end;
+}
+.handover-list {
+  margin: 0;
+}
+.handover-list > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 7px 0;
+}
+.handover-list > div + div {
+  border-top: 1px solid var(--line);
+}
+.handover-list dt,
+.order-timeline time,
+.order-timeline small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.handover-list dd {
+  margin: 0;
+  max-width: 100%;
+  white-space: pre-wrap;
+}
+.handover-list dd .ant-btn {
+  padding: 0;
+  min-height: 0;
+  height: auto;
+}
+.order-timeline {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0 6px;
+}
+.order-timeline li {
+  position: relative;
+  border-inline-start: 1px solid var(--line);
+  padding: 0 0 14px 16px;
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 2px 8px;
+}
+.order-timeline li::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: -5px;
+  height: 9px;
+  width: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.order-timeline small {
+  display: block;
+}
+.order-timeline button {
+  text-align: left;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.order-timeline button:hover {
+  text-decoration: underline;
+}
+.order-timeline p {
+  margin: 2px 0;
+  white-space: pre-wrap;
+}
+@media (max-width: 680px) {
+  .order-timeline li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .order-print.ant-btn {
+    width: 32px;
+    padding: 0;
+  }
+  .repair-actions {
+    padding: 6px 8px;
+  }
+  .repair-actions h4 {
+    font-size: 13px;
+  }
+  .order-print > span:last-child,
+  .repair-actions .compact-return > span:last-child,
+  .repair-actions .other-transitions > span:first-child {
+    display: none;
+  }
+}

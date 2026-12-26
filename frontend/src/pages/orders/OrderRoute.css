@@ -95,15 +95,21 @@
 .repair-map button:hover {
   background: var(--wash);
 }
+.order-progress:has(+ .repair-next) {
+  border-radius: 12px 12px 0 0;
+}
 .repair-next {
   background: var(--wash);
-  border-top: 1px solid var(--line);
-  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-top: 0;
+  margin-top: -12px;
+  padding: 7px 14px;
   border-radius: 0 0 12px 12px;
 }
-.repair-next > div:first-child {
-  flex: 1;
-  min-width: min(100%, 250px);
+@media (max-width: 620px) {
+  .repair-next {
+    margin-top: -9px;
+  }
 }
 .repair-next h4 {
   font-size: 15px;
@@ -126,7 +132,7 @@
   color: var(--caution);
   margin-top: 4px;
 }
-.repair-next .ant-btn {
+.repair-actions .ant-btn {
   white-space: normal;
   height: auto;
   min-height: 34px;
@@ -182,10 +188,10 @@
   .repair-next h4 {
     font-size: 14px;
   }
-  .repair-next .ant-space {
+  .repair-actions .ant-space {
     gap: 6px !important;
   }
-  .repair-next .ant-btn {
+  .repair-actions .ant-btn {
     padding-inline: 9px;
     font-size: 13px;
   }
