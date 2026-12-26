@@ -165,6 +165,7 @@ try {
   assert.ok(replay[0] && replay[0] === replay[1]);
   await page.unroute("**/api/v1/orders/*/payments/");
   await page.unroute("**/api/v1/orders/?**");
+  await page.unroute(/\/api\/v1\/orders\/[123]\/$/);
 
   await page.goto(origin + "/orders/intake");
   const client = page.locator("main .ant-select").first();

@@ -125,7 +125,7 @@ export function OrderIssuePage() {
   );
   const hasSelectedDebt = selectedWithDebt.length > 0;
   const hasNegativeBalance = selectedOrders.some((row) => new Decimal(row.debt).lt(0));
-  const { details, canIssue, verify } = useIssueDetails(selectedOrders);
+  const { details, canIssue, verify, mismatch } = useIssueDetails(selectedOrders);
   const canConfirmIssue =
     canIssue &&
     !hasNegativeBalance &&
@@ -354,6 +354,15 @@ export function OrderIssuePage() {
             </div>
           ) : (
             <Space direction="vertical" style={{ width: "100%" }} size="middle">
+              {mismatch && (
+                <Alert
+                  type="warning"
+                  message="Карточка и очередь различаются"
+                  action={
+                    <Button onClick={() => void listQuery.refetch()}>Обновить очередь</Button>
+                  }
+                />
+              )}
               <ul className="issue-selection">
                 {selectedOrders.map((row, index) => (
                   <li key={row.id}>

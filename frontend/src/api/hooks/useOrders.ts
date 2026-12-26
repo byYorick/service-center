@@ -91,7 +91,9 @@ export function useOrder(id: number | undefined, verify = false) {
     queryKey: keys.orders.detail(id ?? 0),
     enabled: Boolean(id),
     queryFn: () => fetchOrder(id!),
-    ...(verify ? { refetchOnMount: "always" as const, retry: false } : {}),
+    ...(verify
+      ? { refetchOnMount: "always" as const, refetchOnWindowFocus: true, retry: false }
+      : {}),
   });
 }
 

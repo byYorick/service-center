@@ -236,6 +236,62 @@ try {
   assert.equal(revised.items[0].quantity, "3.000");
   assert.equal(revised.items[0].unit_cost, "10.50");
   assert.equal(revised.cash_transaction_id, null);
+  const own = await post("/parts/", {
+    article: "REPAIR-" + randomUUID(),
+    name: "Контроллер питания для проверки адресного резерва",
+  });
+  const main = (await get("/warehouses/")).results.find((w) => w.kind === "service_main");
+  const lot = await post("/stock/openings/", {
+    part: own.id,
+    warehouse: main.id,
+    quantity: "2",
+    unit_cost: "10.00",
+    sale_price: "50.00",
+  });
+  const extra = await post(needs, { part: own.id, quantity: "3" });
+  const pathNeed = needs + extra.id + "/";
+  const [reservation] = await post(pathNeed + "reserve/", { lot: lot.lot_id, quantity: "1" });
+  const operation = pathNeed + "reservations/" + reservation.id + "/";
+  for (const action of ["issue", "use"]) {
+    const changed = await page.request.post(origin + root + operation + action + "/", {
+      headers,
+      data: { quantity: "1" },
+    });
+    assert.equal(changed.status(), 200, await changed.text());
+  }
+  await page.goto(origin + "/orders/" + order.id + "?tab=work");
+  const rowNeed = page.getByRole("row").filter({ hasText: own.article });
+  await rowNeed.getByText("Не хватает 1", { exact: true }).waitFor();
+  await rowNeed.getByRole("button", { name: "Списать сразу" }).click();
+  const quick = page.getByRole("dialog", { name: "Списать сразу" });
+  assert.equal(await quick.getByLabel("Количество", { exact: true }).inputValue(), "1");
+  const attempts = [];
+  await page.route("**" + root + pathNeed + "reserve-and-use/", async (route) => {
+    attempts.push(route.request().headers()["idempotency-key"]);
+    if (attempts.length > 1) return route.continue();
+    const response = await route.fetch();
+    assert.ok(response.ok(), await response.text());
+    return route.fulfill({ status: 503, body: "lost response" });
+  });
+  await quick.getByRole("button", { name: "Списать сразу" }).dblclick();
+  await quick.waitFor({ state: "hidden" });
+  assert.equal(attempts.length, 2);
+  assert.ok(attempts[0] && attempts[0] === attempts[1]);
+  await page.reload();
+  await rowNeed.getByRole("button", { name: "Заявка под заказ" }).click();
+  const requestModal = page.getByRole("dialog", { name: "Новая заявка на закупку" });
+  await selectEntity(requestModal, "Поставщик", supplier.name);
+  await requestModal.getByLabel("Ожидаемая дата").fill(expected);
+  const [ordered] = await Promise.all([
+    waitPost("/purchase-requests/"),
+    requestModal.getByRole("button", { name: "Создать заявку" }).click(),
+  ]);
+  assert.equal(ordered.status(), 201, await ordered.text());
+  const line = ordered.request().postDataJSON().items[0];
+  assert.equal(line.requirement, extra.id);
+  assert.equal(line.expected_shortage, "1.000");
+  await rowNeed.getByText(/Заявка №.*Черновик/).waitFor();
+  assert.equal(await rowNeed.getByRole("button", { name: "Заявка под заказ" }).count(), 0);
   assert.deepEqual(errors, []);
   console.log("Chromium подтвердил импорт черновика, заявку, приход, кассу и резерв по партии.");
 

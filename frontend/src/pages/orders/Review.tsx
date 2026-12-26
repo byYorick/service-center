@@ -1,4 +1,4 @@
-import { copyMessage } from "./ClientMessage";
+import { copyMessage } from "@/shared/copyMessage";
 import { notification } from "@/shared/feedback";
 import { useState } from "react";
 import { Alert, Button, Checkbox, Form, Input, InputNumber, Modal, Select, Space, Tag } from "antd";
@@ -109,6 +109,7 @@ export function Review({
     staleTime: 0,
     queryFn: async () => (await apiClient.get<ReviewData>(base + "reconciliation/")).data,
   });
+  const [copying, setCopying] = useState(false);
   const d = q.data;
   const openRows = d?.rows.filter((r) => +r.reserved || +r.issued) ?? [];
   const [form] = Form.useForm();
@@ -155,7 +156,7 @@ export function Review({
         >
           {q.isError ? (
             <Alert type="error" message="Не удалось загрузить заказ" />
-          ) : !d || q.isFetching ? (
+          ) : !d || (q.isFetching && !copying) ? (
             "Загрузка…"
           ) : page === "follow" ? (
             <>
@@ -185,12 +186,17 @@ export function Review({
                     onFocus={(e) => e.target.select()}
                   />
                   <Button
-                    disabled={q.isFetching}
+                    loading={copying}
                     onClick={async () => {
-                      const latest = await q.refetch();
-                      if (latest.isSuccess && latest.data.message === d.message)
-                        await copyMessage(d.message);
-                      else notification.warning({ message: "Смету нужно сверить заново" });
+                      setCopying(true);
+                      try {
+                        const latest = await q.refetch();
+                        if (latest.isSuccess && latest.data.message === d.message)
+                          await copyMessage(d.message);
+                        else notification.warning({ message: "Смету нужно сверить заново" });
+                      } finally {
+                        setCopying(false);
+                      }
                     }}
                   >
                     Скопировать

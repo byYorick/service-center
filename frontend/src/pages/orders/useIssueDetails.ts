@@ -21,6 +21,9 @@ export function useIssueDetails(rows: OrderListItem[]) {
       refetchOnMount: "always" as const,
     })),
   });
+  const mismatch = details.some(
+    (q, i) => q.isSuccess && !q.isFetching && !matches(q.data, rows[i]),
+  );
   const canIssue = details.every(
     (q, i) =>
       q.isSuccess &&
@@ -39,5 +42,5 @@ export function useIssueDetails(rows: OrderListItem[]) {
         (!q.data.navigation.blocked.issued || q.data.navigation.can_issue_with_debt),
     );
   }
-  return { details, canIssue, verify };
+  return { details, canIssue, verify, mismatch };
 }

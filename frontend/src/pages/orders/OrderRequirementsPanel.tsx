@@ -133,6 +133,7 @@ function ReservationActionForm({
 }
 
 function ReserveForm({
+  client,
   requirement,
   quick,
   onSave,
@@ -140,6 +141,7 @@ function ReserveForm({
   saving,
 }: {
   requirement: Requirement;
+  client: number;
   quick: boolean;
   onSave: (data: QuickConsume) => Promise<void>;
   onClose: () => void;
@@ -149,13 +151,14 @@ function ReserveForm({
   const warehouse = Form.useWatch("warehouse", form);
   const condition = Form.useWatch("condition", form);
   const location = Form.useWatch("location", form);
+  const [consignment, setConsignment] = useState(false);
   const lots = usePartLots(
     requirement.part,
     {
       warehouse,
       location,
       condition,
-      owner: "service",
+      owner: consignment ? client : "service",
       available_only: true,
       only_positive: true,
       page_size: 100,
@@ -197,8 +200,22 @@ function ReserveForm({
         onFinish={onSave}
       >
         <Typography.Paragraph>
-          Собственные партии · {requirement.part_article} · {requirement.part_name}
+          {requirement.part_article} · {requirement.part_name}
         </Typography.Paragraph>
+        <Form.Item label="Владелец партии">
+          <Select
+            aria-label="Владелец партии"
+            value={consignment ? "client" : "service"}
+            options={[
+              { value: "service", label: "Сервис" },
+              { value: "client", label: "Клиент этого заказа" },
+            ]}
+            onChange={(value) => {
+              setConsignment(value === "client");
+              form.setFieldsValue({ warehouse: undefined, location: undefined, lot: undefined });
+            }}
+          />
+        </Form.Item>
         <Form.Item name="warehouse" label="Склад">
           <EntitySelect
             entity="warehouse"
@@ -226,13 +243,13 @@ function ReserveForm({
           <Form.Item
             name="lot"
             label="Партия"
-            rules={[{ required: failedScan, message: "Выберите доступную партию" }]}
+            rules={[{ required: failedScan || consignment, message: "Выберите доступную партию" }]}
           >
             <Select
               showSearch
               optionFilterProp="label"
               allowClear
-              placeholder="Автоматически по FIFO"
+              placeholder={consignment ? "Выберите партию клиента" : "Автоматически по FIFO"}
               loading={lots.isFetching}
               options={lots.data?.results.map((lot) => ({
                 value: lot.id,
@@ -573,6 +590,7 @@ export function OrderRequirementsPanel({ order }: { order: RepairOrder }) {
       )}
       {reserving && (
         <ReserveForm
+          client={order.client}
           {...reserving}
           onClose={() => setReserving(undefined)}
           saving={mutation.isPending}
