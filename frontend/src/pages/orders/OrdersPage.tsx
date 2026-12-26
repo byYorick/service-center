@@ -4,7 +4,7 @@ import { useState } from "react";
 import { FilterOutlined, PlusOutlined } from "@ant-design/icons";
 import { Button, Grid, Input, Segmented, Select, Space, Tag, Typography } from "antd";
 import dayjs from "dayjs";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useOrderBoard, useOrders, useTechnicians } from "@/api/hooks/useOrders";
 import type { OrderListItem, OrderStatus } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
@@ -104,6 +104,8 @@ export function OrdersPage() {
   const compact = !Grid.useBreakpoint().lg;
   const { role, me } = useAuth();
   const isTechnician = role === "technician";
+  const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const view = searchParams.get("view") === "board" ? "board" : "table";
 
@@ -344,6 +346,18 @@ export function OrdersPage() {
             onOrderingChange={setOrdering}
             emptyText="Заказы не найдены"
             emptyDescription="Измените фильтры или выполните приёмку"
+            onRow={(record) => ({
+              onClick: (event) => {
+                if ((event.target as HTMLElement).closest("a")) return;
+                void navigate(`/orders/${record.id}`, {
+                  state: {
+                    from: location.pathname + location.search,
+                    top: window.scrollY,
+                  },
+                });
+              },
+              style: { cursor: "pointer" },
+            })}
             toolbar={filtersToolbar}
             columns={
               compact
