@@ -23,7 +23,7 @@ async function shot(name) {
   await page.waitForTimeout(500);
   await page.screenshot({ path: process.env.SHOTS + "/" + name + ".png" });
 }
-async function choose(term) {
+async function chooseParameter(term) {
   await page
     .locator(".ant-select-dropdown:visible .ant-select-item-option-content")
     .filter({ hasText: term })
@@ -53,7 +53,7 @@ try {
   await field("Наименование", form).fill(parent);
   await field("Поля шаблона", form).focus();
   await field("Поля шаблона", form).fill(code);
-  await choose(code);
+  await chooseParameter(code);
   await field("Наименование", form).click();
   await form.getByText("1. " + param + " V", { exact: true }).waitFor();
   const [saved] = await Promise.all([
@@ -63,7 +63,10 @@ try {
   const category = await saved.json();
   assert.deepEqual(category.template, [code]);
   await form.waitFor({ state: "hidden" });
+  // Дерево перемонтируется при выборе созданной категории и при поиске.
+  await page.waitForURL((u) => u.searchParams.get("category") === String(category.id));
   await field("Найти категорию").fill(parent);
+  await page.locator(".ant-tree-node-selected").filter({ hasText: parent }).waitFor();
   await button("Действия категории · " + parent).click();
   await page.getByText("Добавить подкатегорию", { exact: true }).click();
   const child = "Понижающие " + suffix;
@@ -122,17 +125,43 @@ try {
   const kitCode = "kit-" + suffix;
   await field("Код", kit).fill(kitCode);
   await field("Название", kit).fill("Ремонт питания");
-  await field("Запчасть", kit).fill(item.article);
-  await choose(item.article);
+  // Дождаться открытия вложенного окна и результатов именно этого поиска.
+  const part = field("Запчасть", kit);
+  await part.click();
+  const [search] = await Promise.all([
+    page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/v1/parts/" && url.searchParams.get("search") === item.article;
+    }),
+    part.fill(item.article),
+  ]);
+  assert.equal(search.status(), 200, await search.text());
+  const label = item.article + " — " + item.name;
+  await page.locator(".ant-select-dropdown:visible").getByText(label, { exact: true }).click();
+  await kit.getByTitle(label, { exact: true }).waitFor();
   const [first] = await Promise.all([
     response("repair-kits/"),
     button("Опубликовать", kit).click(),
   ]);
-  assert.equal((await first.json()).version, 1);
+  assert.equal(first.status(), 201, await first.text());
+  const original = await first.json();
+  assert.equal(original.version, 1);
+  assert.deepEqual(
+    original.items.map((row) => row.part),
+    [item.id],
+  );
+  assert.equal(original.items[0].quantity, "1.000");
   await button("Создать версию").click();
   await field("Количество").fill("3");
   const [second] = await Promise.all([response("repair-kits/"), button("Опубликовать").click()]);
+  assert.equal(second.status(), 201, await second.text());
   const published = await second.json();
+  assert.equal(published.code, original.code);
+  assert.notEqual(published.id, original.id);
+  assert.deepEqual(
+    published.items.map((row) => row.part),
+    [item.id],
+  );
   assert.equal(published.version, 2);
   assert.equal(published.items[0].quantity, "3.000");
   await dialog("Комплекты ремонта")

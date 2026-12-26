@@ -89,32 +89,53 @@ try {
   await field("Запрос поиска").fill("x");
   assert.equal(await page.locator('[role="dialog"] a').count(), 0);
   await page.keyboard.press("Escape");
-  await go("/settings/printing");
-  await Promise.all([
-    response("/printer/self-test/"),
-    page.getByText("Самопроверка", { exact: true }).click(),
+  const [settings] = await Promise.all([
+    response("/printer/settings/", "GET"),
+    go("/settings/printing"),
   ]);
-  await page.getByText("Не настроен", { exact: true }).waitFor();
+  const printer = await settings.json();
+  assert.equal(printer.device, "");
+  await page.getByText("не настроено", { exact: true }).waitFor();
+  const selfTest = page.getByRole("button", { name: /Самопроверка/ });
+  assert.ok(await selfTest.isDisabled());
+
+  // Имитируем потерю устройства после загрузки настроек. Сама команда идёт на тестовый API.
+  await page.route(
+    base + "/printer/settings/",
+    (route) => route.fulfill({ json: { ...printer, device: "/dev/usb/lp0" } }),
+    { times: 1 },
+  );
+  await page.getByText("Обновить", { exact: true }).click();
+  await page.getByText("/dev/usb/lp0", { exact: true }).waitFor();
+  const [check] = await Promise.all([response("/printer/self-test/"), selfTest.click()]);
+  const result = await check.json();
+  assert.equal(result.ok, false);
+  assert.equal(result.device, "Не настроен");
+  await page.getByText(result.detail, { exact: true }).waitFor();
+  await page.getByText(result.device, { exact: true }).waitFor();
   await go("/stock/lots/" + fixture.lot);
   await page.getByText("Печать этикетки", { exact: true }).click();
   await page.getByAltText("Предпросмотр этикетки").waitFor();
   await field("Количество копий").fill("101");
   assert.ok(await button("Печать").isDisabled());
   await field("Количество копий").fill("3");
-  let attempts = 0;
+  const jobs = [];
   await page.route("**/api/v1/labels/print/", async (route) => {
     const result = await route.fetch();
     assert.equal(result.status(), 201);
-    if (++attempts === 1) await route.abort("failed");
+    jobs.push((await result.json()).id);
+    if (jobs.length === 1) await route.abort("failed");
     else await route.fulfill({ response: result });
   });
   await Promise.all([response("/labels/print/"), button("Печать").click()]);
-  assert.equal(attempts, 2);
+  assert.equal(jobs.length, 2);
+  assert.ok(jobs[0]);
+  assert.equal(jobs[0], jobs[1]);
   await go("/print-jobs?status=failed");
-  const row = page.locator("tbody tr").filter({ hasText: "Повторить" }).first();
+  const row = page.locator(`tbody tr[data-row-key="${jobs[0]}"]`);
   await row.getByText("3", { exact: true }).waitFor();
   await Promise.all([
-    page.waitForResponse((r) => r.url().endsWith("/retry/") && r.ok()),
+    response("/print-jobs/" + jobs[0] + "/retry/"),
     row.getByText("Повторить").click(),
   ]);
   await button("Сбросить").click();
