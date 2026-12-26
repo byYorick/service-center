@@ -1047,3 +1047,33 @@ def test_invalid_intake_assignee_rolls_back_whole_group(api: APIClient, order_pe
         assert response.status_code == 400
         assert response.data["code"] == "invalid_technician"
         assert not RepairOrder.objects.filter(client=client).exists()
+
+
+@pytest.mark.django_db
+def test_br40_today_and_priority_before_pagination(api: APIClient, order_perms) -> None:
+    from unittest.mock import patch
+
+    tech = make_technician()
+    headers = _auth(tech)
+    midnight = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    today = midnight.date()
+    late = RepairOrderFactory(technician=tech, promised_at=midnight, callback_on=today)
+    later = RepairOrderFactory(technician=tech, promised_at=midnight + timedelta(hours=23))
+    call = RepairOrderFactory(technician=tech, callback_on=today)
+    RepairOrderFactory(technician=tech, promised_at=midnight + timedelta(days=1))
+    RepairOrderFactory(technician=tech, promised_at=midnight - timedelta(seconds=1))
+    RepairOrderFactory(
+        technician=tech, promised_at=midnight, closed_at=midnight, status=OrderStatus.ISSUED
+    )
+    RepairOrderFactory(promised_at=midnight)
+    RepairOrderFactory.create_batch(9, technician=tech)
+    with patch("django.utils.timezone.now", return_value=midnight + timedelta(hours=12)):
+        url = "/api/v1/orders/"
+        page = api.get(url + "?status_group=open&page_size=8", **headers).json()
+        assert page["count"] == 14
+        assert [row["id"] for row in page["results"]][1:4] == [late.id, call.id, later.id]
+        rows = api.get(url + "?focus=today", **headers).json()["results"]
+        assert [row["id"] for row in rows] == [late.id, later.id]
+        assert rows[0]["is_overdue"] and rows[0]["timing"]["callback_due"]
+        board = api.get(url + "board/?focus=today", **headers).json()
+        assert [r["id"] for c in board["columns"] for r in c["orders"]] == [late.id, later.id]

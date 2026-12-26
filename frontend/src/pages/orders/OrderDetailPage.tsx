@@ -1,3 +1,5 @@
+import { rememberRepair } from "@/shared/lastRepair";
+import { useEffect } from "react";
 import { OrderTimeline } from "./OrderTimeline";
 import { OrderHandover } from "./OrderHandover";
 import { Review } from "./Review";
@@ -65,7 +67,7 @@ function OrderDetail({ order }: { order: RepairOrder }) {
 
   const historyQuery = useOrderHistory(order.id);
   const flow = useOrderFlow(order, historyQuery.data ?? []);
-  const { hasPermission, role } = useAuth();
+  const { hasPermission, role, me } = useAuth();
   const canViewCost = hasPermission(PERM_VIEW_COST);
   const canAssignTechnician = role === "admin" || role === "receptionist";
 
@@ -209,6 +211,16 @@ function OrderDetail({ order }: { order: RepairOrder }) {
     },
   ];
   const activeTab = sections.some((section) => section.key === tab) ? tab : "overview";
+  useEffect(() => {
+    if (me && !order.closed_at)
+      rememberRepair({
+        user: me.id,
+        id: order.id,
+        technician: order.technician,
+        tab: activeTab,
+        stage: selected,
+      });
+  }, [me, order, activeTab, selected]);
   return (
     <div className="repair-page">
       <OrderHeader

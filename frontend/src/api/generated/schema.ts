@@ -8380,6 +8380,7 @@ export interface components {
             late: boolean;
             owner: string;
             action: string;
+            callback_due: boolean;
             /** Format: date */
             callback: string | null;
         };
@@ -11202,12 +11203,13 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12035,12 +12037,13 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12088,12 +12091,13 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12197,12 +12201,13 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12250,12 +12255,13 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12360,12 +12366,13 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12547,12 +12554,13 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12694,12 +12702,13 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12742,12 +12751,13 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;

@@ -10,12 +10,15 @@ import type { components } from "@/api/generated/schema";
 import { keys } from "@/api/keys";
 
 export function Timing({ value: t }: { value: components["schemas"]["Timing"] }) {
-  if (!t?.limit) return null;
+  if (!t?.limit && !t?.callback_due) return null;
   return (
     <div>
-      <Tag color={t.late ? "orange" : undefined}>
-        {t.late ? "Задержка этапа" : "Этап"} · {t.hours}/{t.limit} кал. ч
-      </Tag>
+      {t.callback_due && <Tag color="blue">Перезвонить</Tag>}
+      {t.limit ? (
+        <Tag color={t.late ? "orange" : undefined}>
+          {t.late ? "Задержка этапа" : "Этап"} · {t.hours}/{t.limit} кал. ч
+        </Tag>
+      ) : null}
       <div>{[t.owner, t.callback, t.action].filter(Boolean).join(" · ")}</div>
     </div>
   );

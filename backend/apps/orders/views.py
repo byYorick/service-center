@@ -171,7 +171,8 @@ class WorkTypeViewSet(viewsets.ModelViewSet):
 
 class RepairOrderFilter(django_filters.FilterSet):
     focus = django_filters.ChoiceFilter(
-        choices=[(v, v) for v in ("call", "waiting", "supply", "stage")], method="attention"
+        choices=[(v, v) for v in ("today", "call", "waiting", "supply", "stage")],
+        method="attention",
     )
 
     def attention(self, queryset, name, value):
@@ -279,6 +280,21 @@ def _resolve_part_item(data: dict) -> dict:
     }
 
 
+class QueueOrdering(OrderingFilter):
+    def filter_queryset(self, request, queryset, view):
+        params = request.query_params
+        if not params.get("ordering"):
+            if (
+                params.get("status_group") == "open"
+                or params.get("focus") in ("today", "call")
+                or params.get("overdue") == "true"
+            ):
+                return selectors.priority_queue(queryset)
+            if view.action == "board":
+                return queryset.order_by("promised_at", "id")
+        return super().filter_queryset(request, queryset, view)
+
+
 class OrderSearchFilter(SearchFilter):
     def filter_queryset(self, request, queryset, view):
         terms = self.get_search_terms(request)
@@ -315,7 +331,7 @@ class OrderSearchFilter(SearchFilter):
 )
 class RepairOrderViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
-    filter_backends = (DjangoFilterBackend, OrderSearchFilter, OrderingFilter)
+    filter_backends = (DjangoFilterBackend, OrderSearchFilter, QueueOrdering)
     filterset_class = RepairOrderFilter
     search_fields = (
         "number",
@@ -916,7 +932,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         qs = self.filter_queryset(selectors.orders_for_board(user=request.user))
         # Доска без пагинации: группировка по статусам жизненного цикла.
         by_status: dict[str, list] = {value: [] for value, _label in OrderStatus.choices}
-        for order in qs.order_by("promised_at", "id"):
+        for order in qs:
             by_status.setdefault(order.status, []).append(
                 {
                     "id": order.pk,

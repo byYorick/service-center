@@ -1,3 +1,4 @@
+import { rememberRepair } from "@/shared/lastRepair";
 import { removeDraft } from "@/shared/intakeDraft";
 import { storeAttempt } from "@/shared/intakeAttempt";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -33,6 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (username: string, password: string) => {
       await loginMutation.mutateAsync({ username, password });
+      rememberRepair(null);
       setHasSession(true);
       await queryClient.fetchQuery({ queryKey: keys.auth.me, queryFn: fetchMe });
     },
@@ -41,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     storeAttempt(null);
+    rememberRepair(null);
     removeDraft();
     await logoutMutation.mutateAsync();
     setAccessToken(null);

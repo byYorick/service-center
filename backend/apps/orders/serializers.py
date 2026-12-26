@@ -166,6 +166,7 @@ class TimingSerializer(serializers.Serializer):
     late = serializers.BooleanField()
     owner = serializers.CharField()
     action = serializers.CharField()
+    callback_due = serializers.BooleanField()
     callback = serializers.DateField(allow_null=True)
 
 

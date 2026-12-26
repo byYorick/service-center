@@ -1,3 +1,4 @@
+import { ContinueRepair } from "./orders/ContinueRepair";
 import { Alert, Button, Empty, Spin, Tag } from "antd";
 import {
   ArrowRightOutlined,
@@ -28,6 +29,7 @@ import { OrderLink } from "./orders/OrderLink";
 
 const queues = [
   { title: "В работе", key: "open", query: "status_group=open" },
+  { title: "Сегодня", key: "today", query: "focus=today" },
   { title: "Перезвонить", key: "call", query: "focus=call" },
   { title: "Просрочено", key: "late", query: "overdue=true" },
   { title: "Ждём детали", key: "parts", query: "status=awaiting_parts" },
@@ -58,6 +60,7 @@ function Queue() {
           Все заказы {orders.data && "· " + orders.data.count} <ArrowRightOutlined />
         </Link>
       </div>
+      {me && <ContinueRepair user={me.id} key={me.id} />}
       <div className="queue-filters">
         {queues.map((item) => (
           <button
@@ -114,6 +117,7 @@ function Queue() {
             </div>
             <span className={row.is_overdue ? "late" : ""}>
               {row.is_overdue && "Просрочен · "}
+              {row.timing?.callback_due && "Перезвонить · "}
               {row.promised_at ? dayjs(row.promised_at).format("DD.MM · HH:mm") : "Без срока"}
             </span>
           </OrderLink>

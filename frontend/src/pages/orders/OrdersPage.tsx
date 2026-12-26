@@ -228,6 +228,7 @@ export function OrdersPage() {
             value={params.filters.focus}
             options={[
               { value: "stage", label: "Задержка этапа" },
+              { value: "today", label: "Сегодня" },
               { value: "call", label: "Перезвонить сегодня" },
               { value: "waiting", label: "Нет ответа" },
               { value: "supply", label: "Просрочена поставка" },
@@ -348,7 +349,12 @@ export function OrdersPage() {
             emptyDescription="Измените фильтры или выполните приёмку"
             onRow={(record) => ({
               onClick: (event) => {
-                if ((event.target as HTMLElement).closest("a")) return;
+                if (
+                  (event.target as HTMLElement).closest(
+                    "a,button,input,label,select,textarea,[role=button]",
+                  )
+                )
+                  return;
                 void navigate(`/orders/${record.id}`, {
                   state: {
                     from: location.pathname + location.search,

@@ -86,11 +86,12 @@ export async function fetchOrder(id: number): Promise<RepairOrder> {
   return data;
 }
 
-export function useOrder(id: number | undefined) {
+export function useOrder(id: number | undefined, verify = false) {
   return useQuery({
     queryKey: keys.orders.detail(id ?? 0),
     enabled: Boolean(id),
     queryFn: () => fetchOrder(id!),
+    ...(verify ? { refetchOnMount: "always" as const, retry: false } : {}),
   });
 }
 
