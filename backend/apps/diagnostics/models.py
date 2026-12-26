@@ -99,6 +99,13 @@ class ApprovalDecision(models.TextChoices):
     DECLINED = "declined", "Отказ клиента"
 
 
+class ApprovalChannel(models.TextChoices):
+    PHONE = "phone", "Телефон"
+    SOCIAL = "social", "Соцсети"
+    IN_PERSON = "in_person", "Лично"
+    WITHOUT_APPROVAL = "without_approval", "Без согласования"
+
+
 class RepairApproval(models.Model):
     order = models.ForeignKey(
         "orders.RepairOrder", on_delete=models.PROTECT, related_name="approvals"
@@ -106,7 +113,11 @@ class RepairApproval(models.Model):
     quote = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True)
     decision = models.CharField(max_length=12, choices=ApprovalDecision.choices)
     amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
-    comment = models.CharField(max_length=500)
+    channel_kind = models.CharField(
+        max_length=32, choices=ApprovalChannel.choices, blank=True, default=""
+    )
+    channel = models.CharField(max_length=255, blank=True, default="")
+    comment = models.CharField(max_length=500, blank=True, default="")
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
 

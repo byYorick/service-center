@@ -134,6 +134,7 @@ function OrderDetail({ order }: { order: RepairOrder }) {
       children: (
         <ApprovalPanel
           order={order.id}
+          client={order.client}
           estimate={order.estimate}
           editable={!readonly && canAssignTechnician}
         />

@@ -3327,6 +3327,8 @@ export interface components {
             readonly decision: components["schemas"]["DecisionEnum"];
             /** Format: decimal */
             readonly amount: string | null;
+            readonly channel_kind: components["schemas"]["ChannelKindEnum"];
+            readonly channel: string;
             readonly comment: string;
             readonly author_name: string;
             /** Format: date-time */
@@ -3337,6 +3339,8 @@ export interface components {
             quote_id?: number;
             /** Format: decimal */
             amount?: string | null;
+            channel_kind: components["schemas"]["ChannelKindEnum"];
+            /** @default  */
             comment: string;
         };
         Arrival: {
@@ -3698,6 +3702,14 @@ export interface components {
         CatalogUnits: {
             units?: (components["schemas"]["UnitsEnum"] | components["schemas"]["BlankEnum"])[];
         };
+        /**
+         * @description * `phone` - Телефон
+         *     * `social` - Соцсети
+         *     * `in_person` - Лично
+         *     * `without_approval` - Без согласования
+         * @enum {string}
+         */
+        ChannelKindEnum: "phone" | "social" | "in_person" | "without_approval";
         ChargeDetail: {
             /** Format: decimal */
             discount: string;
@@ -3739,6 +3751,8 @@ export interface components {
             name: string;
             /** Телефон */
             phone?: string;
+            /** Аккаунт в соцсетях */
+            social?: string;
             email?: string;
             /** ИНН */
             inn?: string;
@@ -3746,6 +3760,8 @@ export interface components {
             legal_address?: string;
             /** Комментарий */
             note?: string;
+            /** Без согласования */
+            skip_approval?: boolean;
             /** Активен */
             is_active?: boolean;
             /**
@@ -4009,6 +4025,8 @@ export interface components {
             name: string;
             /** @default  */
             phone: string;
+            /** @default  */
+            social: string;
             email?: string;
             /** @default  */
             inn: string;
@@ -4016,6 +4034,8 @@ export interface components {
             legal_address: string;
             /** @default  */
             note: string;
+            /** @default false */
+            skip_approval: boolean;
             /** @default true */
             is_active: boolean;
         };
@@ -6587,10 +6607,12 @@ export interface components {
             kind?: components["schemas"]["ClientKindEnum"];
             name?: string;
             phone?: string;
+            social?: string;
             email?: string;
             inn?: string;
             legal_address?: string;
             note?: string;
+            skip_approval?: boolean;
             is_active?: boolean;
         };
         PatchedClientWarehouseUpdate: {

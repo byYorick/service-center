@@ -14,7 +14,7 @@ from rest_framework.test import APIClient
 
 from apps.common.exceptions import BusinessRuleViolation
 from apps.diagnostics.models import EntryKind, OrderAttachment
-from apps.diagnostics.services import files, journal
+from apps.diagnostics.services import approvals, files, journal
 from apps.finance.models import CashTransaction
 from apps.orders.models import OrderStatus
 from tests.factories import (
@@ -27,6 +27,10 @@ from tests.factories import (
 
 pytestmark = pytest.mark.django_db
 BASE = "/api/v1"
+
+
+def approval_write(**payload):
+    return {"channel_kind": "phone", **payload}
 
 
 def _image() -> bytes:
@@ -225,7 +229,9 @@ def test_approval_snapshots_and_blocks_work_until_current_consent():
     base = BASE + f"/orders/{order.pk}/"
     api.force_authenticate(user)
     first = api.post(
-        base + "approvals/", {"decision": "requested", "comment": "Звонок"}, format="json"
+        base + "approvals/",
+        approval_write(decision="requested", comment="Звонок"),
+        format="json",
     )
     assert first.status_code == 201, first.data
     assert first.data["amount"] == "150.00"
@@ -235,11 +241,13 @@ def test_approval_snapshots_and_blocks_work_until_current_consent():
     )
     new = api.post(
         base + "approvals/",
-        {"decision": "requested", "comment": "Смета обновлена", "amount": "210.00"},
+        approval_write(decision="requested", comment="Смета обновлена", amount="210.00"),
         format="json",
     )
     assert new.status_code == 201, new.data
-    accept = {"decision": "approved", "quote_id": new.data["id"], "comment": "Согласие по телефону"}
+    accept = approval_write(
+        decision="approved", quote_id=new.data["id"], comment="Согласие по телефону"
+    )
     api.force_authenticate(tech)
     assert api.post(base + "approvals/", accept, format="json").status_code == 403
     api.force_authenticate(user)
@@ -259,7 +267,9 @@ def test_new_quote_after_ready_blocks_issue_but_declined_order_can_be_returned()
     order = RepairOrderFactory(status=OrderStatus.READY)
     base = BASE + f"/orders/{order.pk}/"
     quote = api.post(
-        base + "approvals/", {"decision": "requested", "comment": "Новая смета"}, format="json"
+        base + "approvals/",
+        approval_write(decision="requested", comment="Новая смета"),
+        format="json",
     )
     assert quote.status_code == 201, quote.data
     issued = api.post(base + "transition/", {"to_status": "issued"}, format="json")
@@ -271,6 +281,7 @@ def test_new_quote_after_ready_blocks_issue_but_declined_order_can_be_returned()
         {
             "decision": "approved",
             "quote_id": quote.data["id"],
+            "channel_kind": "phone",
             "comment": "Клиент подтвердил новую смету",
         },
         format="json",
@@ -283,7 +294,7 @@ def test_new_quote_after_ready_blocks_issue_but_declined_order_can_be_returned()
     assert (
         api.post(
             cancelled_base + "approvals/",
-            {"decision": "requested", "comment": "Старая смета"},
+            approval_write(decision="requested", comment="Старая смета"),
             format="json",
         ).status_code
         == 201
@@ -361,13 +372,15 @@ def test_changed_estimate_requires_a_fresh_client_decision():
 
     def quote():
         return api.post(
-            url + "approvals/", {"decision": "requested", "comment": "Звонок"}, format="json"
+            url + "approvals/",
+            approval_write(decision="requested", comment="Звонок"),
+            format="json",
         ).data["id"]
 
     def approve(pk):
         return api.post(
             url + "approvals/",
-            {"decision": "approved", "quote_id": pk, "comment": "Подтверждено"},
+            approval_write(decision="approved", quote_id=pk, comment="Подтверждено"),
             format="json",
         )
 
@@ -393,14 +406,14 @@ def test_estimate_history_and_return_to_same_amount_does_not_restore_consent():
     def request_quote():
         return api.post(
             url + "approvals/",
-            {"decision": "requested", "comment": "Телефон", "amount": "200"},
+            approval_write(decision="requested", comment="Телефон", amount="200"),
             format="json",
         ).data["id"]
 
     def approve(pk):
         return api.post(
             url + "approvals/",
-            {"decision": "approved", "quote_id": pk, "comment": "Да"},
+            approval_write(decision="approved", quote_id=pk, comment="Да"),
             format="json",
         )
 
@@ -426,3 +439,100 @@ def test_estimate_history_and_return_to_same_amount_does_not_restore_consent():
     assert api.get(url + "estimate-changes/").data["results"][0]["amount"] is None
     api.force_authenticate(make_technician())
     assert api.get(url + "estimate-changes/").status_code in (403, 404)
+
+
+def test_approval_channel_comes_from_client_card():
+    api = APIClient()
+    api.force_authenticate(make_receptionist())
+    order = RepairOrderFactory(status=OrderStatus.APPROVAL, estimate="150.00")
+    order.client.social = "@client_repair"
+    order.client.save(update_fields=["social"])
+    url = f"/api/v1/orders/{order.pk}/approvals/"
+
+    missing = api.post(url, {"decision": "requested", "comment": "Без канала"}, format="json")
+    assert missing.status_code == 400
+
+    requested = api.post(
+        url, approval_write(decision="requested", channel_kind="social"), format="json"
+    )
+    assert requested.status_code == 201, requested.data
+    assert requested.data["channel_kind"] == "social"
+    assert requested.data["channel"] == "@client_repair"
+
+    order.client.social = "@changed"
+    order.client.save(update_fields=["social"])
+    history = api.get(url).data["results"][0]
+    assert history["channel"] == "@client_repair"
+
+    empty_phone = RepairOrderFactory(status=OrderStatus.APPROVAL, estimate="90.00")
+    empty_phone.client.phone = ""
+    empty_phone.client.social = "@only_social"
+    empty_phone.client.save(update_fields=["phone", "social"])
+    refused = api.post(
+        f"/api/v1/orders/{empty_phone.pk}/approvals/",
+        approval_write(decision="requested"),
+        format="json",
+    )
+    assert refused.status_code == 400
+    assert refused.data["code"] == "approval_channel_missing"
+
+    bare = RepairOrderFactory(status=OrderStatus.APPROVAL, estimate="90.00")
+    bare.client.phone = ""
+    bare.client.social = ""
+    bare.client.save(update_fields=["phone", "social"])
+    none = api.post(
+        f"/api/v1/orders/{bare.pk}/approvals/",
+        approval_write(decision="requested", channel_kind="social"),
+        format="json",
+    )
+    assert none.status_code == 400
+    assert none.data["code"] == "approval_channel_missing"
+
+    in_person = api.post(
+        f"/api/v1/orders/{bare.pk}/approvals/",
+        approval_write(decision="requested", channel_kind="in_person"),
+        format="json",
+    )
+    assert in_person.status_code == 201, in_person.data
+    assert in_person.data["channel_kind"] == "in_person"
+    assert in_person.data["channel"] == "Лично"
+
+    with pytest.raises(BusinessRuleViolation) as exc:
+        approvals.record_approval(
+            order=order,
+            user=make_receptionist(),
+            decision="requested",
+            channel_kind="email",
+        )
+    assert exc.value.code == "approval_channel_invalid"
+
+
+def test_skip_approval_client_can_start_repair_without_consent():
+    api = APIClient()
+    api.force_authenticate(make_receptionist())
+    order = RepairOrderFactory(
+        technician=make_technician(), status=OrderStatus.APPROVAL, estimate="150.00"
+    )
+    url = f"/api/v1/orders/{order.pk}/"
+
+    refused = api.post(
+        url + "approvals/",
+        approval_write(decision="requested", channel_kind="without_approval"),
+        format="json",
+    )
+    assert refused.status_code == 400
+    assert refused.data["code"] == "approval_channel_invalid"
+
+    order.client.skip_approval = True
+    order.client.save(update_fields=["skip_approval"])
+    requested = api.post(
+        url + "approvals/",
+        approval_write(decision="requested", channel_kind="without_approval"),
+        format="json",
+    )
+    assert requested.status_code == 201, requested.data
+    assert requested.data["channel_kind"] == "without_approval"
+    assert requested.data["channel"] == "Без согласования"
+    started = api.post(url + "transition/", {"to_status": "in_repair"}, format="json")
+    assert started.status_code == 200, started.data
+    assert started.data["status"] == "in_repair"

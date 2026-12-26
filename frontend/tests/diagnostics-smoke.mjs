@@ -106,7 +106,8 @@ try {
   await page.getByRole("button", { name: "Этап Согласование", exact: true }).click();
   await page.getByRole("button", { name: "Запросить согласование", exact: true }).click();
   const request = page.getByRole("dialog", { name: "Запрошено" });
-  await request.getByLabel("Канал связи и комментарий").fill("Позвонили клиенту");
+  await request.getByRole("radio", { name: /Телефон/ }).check();
+  await request.getByLabel("Комментарий").fill("Позвонили клиенту");
   const [quote] = await Promise.all([
     postResponse(order + "approvals/"),
     request.getByRole("button", { name: "Сохранить", exact: true }).click(),
@@ -118,7 +119,8 @@ try {
     .waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Записать согласие", exact: true }).click();
   const approval = page.getByRole("dialog", { name: "Согласовано" });
-  await approval.getByLabel("Канал связи и комментарий").fill("Клиент подтвердил смету");
+  await approval.getByRole("radio", { name: /Телефон/ }).check();
+  await approval.getByLabel("Комментарий").fill("Клиент подтвердил смету");
   const [accepted] = await Promise.all([
     postResponse(order + "approvals/"),
     approval.getByRole("button", { name: "Сохранить", exact: true }).click(),

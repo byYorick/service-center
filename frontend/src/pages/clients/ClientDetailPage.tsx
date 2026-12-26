@@ -85,10 +85,12 @@ function ClientMainTab({ clientId }: { clientId: number }) {
           <Typography.Text>
             {client.kind ? CLIENT_KIND_LABELS[client.kind] : "—"} · {client.phone || "без телефона"}
           </Typography.Text>
+          {client.social && <Typography.Text>{client.social}</Typography.Text>}
           {client.email && <Typography.Text>{client.email}</Typography.Text>}
           {client.legal_address && <Typography.Text>{client.legal_address}</Typography.Text>}
           {client.inn ? <Typography.Text>ИНН: {client.inn}</Typography.Text> : null}
           {client.note ? <Typography.Paragraph>{client.note}</Typography.Paragraph> : null}
+          {client.skip_approval ? <Tag>Без согласования</Tag> : null}
           <Tag color={client.is_active ? "success" : undefined}>
             {client.is_active ? "Активен" : "Неактивен"}
           </Tag>
@@ -103,10 +105,12 @@ function ClientMainTab({ clientId }: { clientId: number }) {
           kind: client.kind,
           name: client.name,
           phone: client.phone,
+          social: client.social,
           email: client.email,
           inn: client.inn,
           legal_address: client.legal_address,
           note: client.note,
+          skip_approval: client.skip_approval,
           is_active: client.is_active,
         }}
         onFinish={async (values) => {

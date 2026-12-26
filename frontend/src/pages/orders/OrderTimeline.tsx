@@ -97,7 +97,7 @@ export function OrderTimeline({
       section: "approvals",
       title: DECISIONS[row.decision] + " · " + estimate(row.amount),
       author: row.author_name,
-      text: row.comment,
+      text: [row.channel, row.comment].filter(Boolean).join(" · "),
     });
   }
   for (const row of order.works) {

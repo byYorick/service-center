@@ -457,10 +457,12 @@ function IntakeForm({ user, initial, warning, reset }: IntakeSession) {
                         is_active: true,
                         name: "",
                         phone: "",
+                        social: "",
                         email: "",
                         inn: "",
                         legal_address: "",
                         note: "",
+                        skip_approval: false,
                       });
                       setClientModalOpen(true);
                     }}
@@ -476,6 +478,7 @@ function IntakeForm({ user, initial, warning, reset }: IntakeSession) {
             {client && (
               <Space wrap style={{ marginTop: 8, overflowWrap: "anywhere" }}>
                 {client.phone && <a href={`tel:${client.phone}`}>{client.phone}</a>}
+                {client.social && <span>{client.social}</span>}
                 {client.email && <a href={`mailto:${client.email}`}>{client.email}</a>}
                 <Link target="_blank" to={`/clients/${client.id}`}>
                   Карточка клиента

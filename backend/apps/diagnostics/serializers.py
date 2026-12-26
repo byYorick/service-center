@@ -3,6 +3,7 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from apps.diagnostics.models import (
+    ApprovalChannel,
     ApprovalDecision,
     AttachmentKind,
     DiagnosticResult,
@@ -134,7 +135,8 @@ class ApprovalWriteSerializer(serializers.Serializer):
         required=False,
         allow_null=True,
     )
-    comment = serializers.CharField(max_length=500)
+    channel_kind = serializers.ChoiceField(choices=ApprovalChannel.choices)
+    comment = serializers.CharField(max_length=500, required=False, allow_blank=True, default="")
 
 
 class EstimateChangeSerializer(serializers.ModelSerializer):
@@ -159,6 +161,8 @@ class ApprovalSerializer(serializers.ModelSerializer):
             "quote_id",
             "decision",
             "amount",
+            "channel_kind",
+            "channel",
             "comment",
             "author_name",
             "created_at",

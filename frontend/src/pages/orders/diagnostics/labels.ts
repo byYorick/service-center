@@ -25,3 +25,10 @@ export const DECISIONS = {
   approved: "Согласовано",
   declined: "Отказ клиента",
 };
+
+export const CHANNELS = {
+  phone: "Телефон",
+  social: "Соцсети",
+  in_person: "Лично",
+  without_approval: "Без согласования",
+};

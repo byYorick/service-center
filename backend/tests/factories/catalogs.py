@@ -13,10 +13,12 @@ class ClientFactory(factory.django.DjangoModelFactory):
     kind = ClientKind.PERSON
     name = factory.Sequence(lambda n: f"Клиент {n}")
     phone = factory.Sequence(lambda n: f"+7900123{n:04d}")
+    social = ""
     email = ""
     inn = ""
     legal_address = ""
     note = ""
+    skip_approval = False
     is_active = True
 
 

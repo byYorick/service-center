@@ -23,10 +23,12 @@ def create_client(
     kind: str,
     name: str,
     phone: str = "",
+    social: str = "",
     email: str = "",
     inn: str = "",
     legal_address: str = "",
     note: str = "",
+    skip_approval: bool = False,
     is_active: bool = True,
 ) -> Client:
     _validate_organization_inn(kind=kind, inn=inn)
@@ -34,10 +36,12 @@ def create_client(
         kind=kind,
         name=name.strip(),
         phone=normalize_phone(phone),
+        social=social.strip(),
         email=email.strip(),
         inn=inn.strip(),
         legal_address=legal_address.strip(),
         note=note,
+        skip_approval=skip_approval,
         is_active=is_active,
     )
 
@@ -49,10 +53,12 @@ def update_client(
     kind: str | None = None,
     name: str | None = None,
     phone: str | None = None,
+    social: str | None = None,
     email: str | None = None,
     inn: str | None = None,
     legal_address: str | None = None,
     note: str | None = None,
+    skip_approval: bool | None = None,
     is_active: bool | None = None,
 ) -> Client:
     next_kind = kind if kind is not None else client.kind
@@ -65,6 +71,8 @@ def update_client(
         client.name = name.strip()
     if phone is not None:
         client.phone = normalize_phone(phone)
+    if social is not None:
+        client.social = social.strip()
     if email is not None:
         client.email = email.strip()
     if inn is not None:
@@ -73,6 +81,8 @@ def update_client(
         client.legal_address = legal_address.strip()
     if note is not None:
         client.note = note
+    if skip_approval is not None:
+        client.skip_approval = skip_approval
     if is_active is not None:
         client.is_active = is_active
     client.save()
