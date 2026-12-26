@@ -65,7 +65,6 @@ export function MobileNavigation({ groups, canIntake, open, setOpen }: Props) {
             key={path}
             to={target(path)}
             state={target(path) === state?.from ? { top: state.top } : undefined}
-            aria-label={label}
             aria-current={active === path ? "page" : undefined}
             onClick={(event) => {
               if (
@@ -121,7 +120,6 @@ export function MobileNavigation({ groups, canIntake, open, setOpen }: Props) {
                       key={path}
                       to={target(path)}
                       state={target(path) === state?.from ? { top: state.top } : undefined}
-                      aria-label={label}
                       aria-current={pathname === path ? "page" : undefined}
                       onClick={(event) => {
                         setOpen(false);
