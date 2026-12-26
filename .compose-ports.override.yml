@@ -1,0 +1,62 @@
+# Local override: live-reload from the working tree, LAN port 80,
+# and a fixed Docker subnet because VPN routes exhaust default pools.
+services:
+  api:
+    volumes: !override
+      - ./backend:/app
+      - media_data:/app/media
+    command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.dev
+      DEBUG: "True"
+
+  web:
+    image: node:20-alpine
+    build: !reset null
+    working_dir: /app
+    volumes: !override
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    environment:
+      VITE_PROXY_TARGET: http://api:8000
+      VITE_HMR_CLIENT_PORT: "80"
+    command:
+      - sh
+      - -c
+      - |
+        if [ ! -x node_modules/.bin/vite ]; then
+          npm ci
+        fi
+        npm run dev -- --host 0.0.0.0 --port 5173
+    healthcheck:
+      interval: 10s
+      timeout: 5s
+      start_period: 90s
+      retries: 12
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:5173').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+
+  nginx:
+    volumes: !override
+      - ./nginx/live.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/live-locations.conf:/etc/nginx/service-center-locations.conf:ro
+      - media_data:/app/media:ro
+      - ./nginx/runtime.conf:/etc/nginx/conf.d/00-runtime.conf:ro
+    healthcheck:
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 6
+      test: ["CMD", "wget", "-Y", "off", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1/"]
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.18.0.0/16
+
+volumes:
+  frontend_node_modules:

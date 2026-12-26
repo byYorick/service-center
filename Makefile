@@ -1,7 +1,9 @@
-.PHONY: init-env first-start up up-dev down build migrate makemigrations superuser shell lint test api-types backup restore backup-smoke backup-full backup-scheduled restore-full install-dev upgrade-smoke load-smoke
+.PHONY: init-env first-start up up-dev up-dev-demo down build migrate makemigrations superuser shell lint test api-types backup restore backup-smoke backup-full backup-scheduled restore-full install-dev upgrade-smoke load-smoke
 
 COMPOSE = docker compose
 COMPOSE_DEV = docker compose -f docker-compose.dev.yml
+COMPOSE_DEV_DEMO = docker compose -f docker-compose.dev.yml -f docker-compose.dev.demo.yml
+DEMO_ADMIN_PASSWORD ?= 12345678
 BACKUP_DIR ?= backups
 export BACKUP_DIR FILE RESTORE_DB RESTORE_MEDIA_DIR
 BACKEND_VENV = backend/.venv
@@ -23,9 +25,18 @@ up:
 up-dev:
 	$(COMPOSE_DEV) up --build
 
+up-dev-demo:
+	$(COMPOSE_DEV_DEMO) up --build -d --wait
+	$(COMPOSE_DEV_DEMO) exec -T api python manage.py migrate --noinput
+	$(COMPOSE_DEV_DEMO) exec -T api python manage.py create_admin --username admin --password "$(DEMO_ADMIN_PASSWORD)"
+	$(COMPOSE_DEV_DEMO) exec -T api python manage.py seed_demo
+	@printf '%s\n' "Демо-стек: http://localhost:5174  admin / $(DEMO_ADMIN_PASSWORD)"
+
 down:
 	$(COMPOSE) down
+	-$(COMPOSE) -f docker-compose.yml -f .compose-ports.override.yml down
 	-$(COMPOSE_DEV) down
+	-$(COMPOSE_DEV_DEMO) down
 
 build:
 	$(COMPOSE) build
