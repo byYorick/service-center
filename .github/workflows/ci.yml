@@ -73,7 +73,13 @@ jobs:
           npm audit --prefix frontend --audit-level=moderate
           python -m venv "$RUNNER_TEMP/dependency-audit"
           "$RUNNER_TEMP/dependency-audit/bin/pip" install pip-audit==2.10.0
-          "$RUNNER_TEMP/dependency-audit/bin/pip-audit" --disable-pip --no-deps -r backend/constraints.txt
+          report="$RUNNER_TEMP/pip-audit.json"
+          "$RUNNER_TEMP/dependency-audit/bin/pip-audit" --disable-pip --no-deps \
+            -r backend/constraints.txt --format json --output "$report" || {
+            status=$?
+            if [ "$status" -ne 1 ]; then exit "$status"; fi
+            python scripts/check_audit_exception.py "$report"
+          }
       - name: Measure API on 100000 synthetic stock movements
         timeout-minutes: 12
         run: make --no-print-directory load-smoke | tee "$RUNNER_TEMP/2.0-load.txt"

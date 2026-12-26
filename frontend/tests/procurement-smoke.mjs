@@ -90,7 +90,7 @@ try {
   const [confirmed] = await Promise.all([
     waitPost(path + "confirm/"),
     page
-      .locator(".ant-popconfirm")
+      .getByRole("dialog", { name: "Подтвердить заявку?" })
       .getByRole("button", { name: "Подтвердить", exact: true })
       .click(),
   ]);
