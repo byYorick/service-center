@@ -72,7 +72,15 @@ export function LoginPage() {
             <Input.Password autoComplete="current-password" />
           </Form.Item>
           <Form.Item>
-            <Button type="primary" htmlType="submit" loading={submitting} block>
+            <Button
+              type="primary"
+              htmlType="submit"
+              aria-label="Войти"
+              aria-busy={submitting}
+              disabled={submitting}
+              loading={submitting}
+              block
+            >
               Войти
             </Button>
           </Form.Item>

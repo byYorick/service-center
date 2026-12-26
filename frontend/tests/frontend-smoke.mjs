@@ -12,14 +12,29 @@ try {
   await page.goto(origin + "/login");
   await page.getByLabel("Логин", { exact: true }).fill("browser_ci");
   await page.getByLabel("Пароль", { exact: true }).fill("browser-ci-test-password");
+  const login = button("Войти");
+  let rejectLogin;
+  const rejected = new Promise((resolve) => {
+    rejectLogin = resolve;
+  });
   await page.route(
     "**/api/v1/auth/login/",
-    (route) => route.fulfill({ status: 400, body: "Bad Request" }),
+    async (route) => {
+      await rejected;
+      await route.fulfill({ status: 400, body: "Bad Request" });
+    },
     { times: 1 },
   );
-  await button("Войти").click();
+  try {
+    await Promise.all([page.waitForRequest("**/api/v1/auth/login/"), login.click()]);
+    assert.ok(await login.isDisabled());
+    assert.equal(await login.getAttribute("aria-busy"), "true");
+  } finally {
+    rejectLogin();
+  }
   await page.getByText("Не удалось войти (HTTP 400).", { exact: true }).waitFor();
-  await button("Войти").click();
+  assert.ok(await login.isEnabled());
+  await login.click();
   await page.waitForURL(origin + "/");
   const shortcuts = page.getByRole("navigation", { name: "Быстрые действия" });
   for (const [label, href] of [
