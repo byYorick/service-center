@@ -28,6 +28,8 @@ const HISTORY_FILTERS = {
 import { Timing } from "./Review";
 const FILTER_KEYS = [
   "focus",
+  "issued_from",
+  "issued_to",
   "accepted_from",
   "accepted_to",
   "status",
@@ -117,6 +119,8 @@ export function OrdersPage() {
   const listParams = isTechnician ? { ...apiParams, technician: me?.id } : apiParams;
   const boardParams = {
     focus: listParams.focus,
+    issued_from: listParams.issued_from,
+    issued_to: listParams.issued_to,
     accepted_from: listParams.accepted_from,
     accepted_to: listParams.accepted_to,
     status: listParams.status,
@@ -178,11 +182,15 @@ export function OrdersPage() {
               </Tag>
             ),
         )}
-        {(["accepted_from", "accepted_to"] as const).map(
+        {(["accepted_from", "accepted_to", "issued_from", "issued_to"] as const).map(
           (field) =>
             params.filters[field] && (
               <Tag key={field} closable onClose={() => setFilter(field, null)}>
-                {field === "accepted_from" ? "Принят с" : "По"}{" "}
+                {field === "issued_from"
+                  ? "Выдан с"
+                  : field === "accepted_from"
+                    ? "Принят с"
+                    : "По"}{" "}
                 {dayjs(params.filters[field]).format("DD.MM.YYYY")}
               </Tag>
             ),

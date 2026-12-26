@@ -7663,6 +7663,7 @@ export interface components {
             sales: string;
             order_discounts: string;
             document_total: string;
+            cash_refunds: string;
             cash_revenue: string;
             cash_repair: string;
             cash_sale: string;
@@ -11224,6 +11225,8 @@ export interface operations {
                  *     * `stage` - stage
                  */
                 focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12058,6 +12061,8 @@ export interface operations {
                  *     * `stage` - stage
                  */
                 focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12112,6 +12117,8 @@ export interface operations {
                  *     * `stage` - stage
                  */
                 focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12222,6 +12229,8 @@ export interface operations {
                  *     * `stage` - stage
                  */
                 focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12276,6 +12285,8 @@ export interface operations {
                  *     * `stage` - stage
                  */
                 focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12387,6 +12398,8 @@ export interface operations {
                  *     * `stage` - stage
                  */
                 focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12575,6 +12588,8 @@ export interface operations {
                  *     * `stage` - stage
                  */
                 focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12723,6 +12738,8 @@ export interface operations {
                  *     * `stage` - stage
                  */
                 focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12772,6 +12789,8 @@ export interface operations {
                  *     * `stage` - stage
                  */
                 focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;

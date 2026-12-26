@@ -36,6 +36,7 @@ export function useLogin() {
   return useMutation({
     mutationFn: async (payload: LoginPayload) => {
       const { data } = await apiClient.post<AccessToken>("/auth/login/", payload);
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "auth" });
       setAccessToken(data.access);
       return data;
     },

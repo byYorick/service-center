@@ -194,6 +194,8 @@ class RepairOrderFilter(django_filters.FilterSet):
         distinct=True,
     )
     overdue = django_filters.BooleanFilter(method="filter_overdue")
+    issued_from = django_filters.DateFilter(field_name="closed_at", lookup_expr="date__gte")
+    issued_to = django_filters.DateFilter(field_name="closed_at", lookup_expr="date__lte")
     accepted_from = django_filters.IsoDateTimeFilter(field_name="accepted_at", lookup_expr="gte")
     accepted_to = django_filters.IsoDateTimeFilter(field_name="accepted_at", lookup_expr="lte")
 
@@ -213,6 +215,8 @@ class RepairOrderFilter(django_filters.FilterSet):
             "fault_code",
             "diagnostic_part",
             "overdue",
+            "issued_from",
+            "issued_to",
             "accepted_from",
             "accepted_to",
         )

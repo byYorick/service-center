@@ -16,7 +16,7 @@ import { Alert, Button, Form, Input, InputNumber, Space, Spin, Switch, Typograph
 import { notification } from "@/shared/feedback";
 import dayjs from "dayjs";
 import { useMemo, useState } from "react";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { useDownloadReportXlsx, useReport, type ReportQueryParams } from "@/api/hooks/useReports";
 import type {
@@ -71,12 +71,26 @@ function ReportView({ name }: { name: string }) {
   const { hasPermission } = useAuth();
   const canViewCost = hasPermission(VIEW_COST_PERM);
 
-  const [filters, setFilters] = useState<FilterForm>(() => ({
-    date_from: monthStartIso(),
-    date_to: todayIso(),
+  const [params, setParams] = useSearchParams();
+  const from = params.get("date_from"),
+    to = params.get("date_to");
+  const valid =
+    from &&
+    to &&
+    dayjs(from).format("YYYY-MM-DD") === from &&
+    dayjs(to).format("YYYY-MM-DD") === to &&
+    from <= to;
+  const [filters, updateFilters] = useState<FilterForm>(() => ({
+    date_from: valid ? from : monthStartIso(),
+    date_to: valid ? to : todayIso(),
     days: 90,
     overdue: false,
   }));
+  function setFilters(values: FilterForm) {
+    updateFilters(values);
+    if (meta?.supportsPeriod && values.date_from && values.date_to)
+      setParams({ date_from: values.date_from, date_to: values.date_to }, { replace: true });
+  }
   const [form] = Form.useForm<FilterForm>();
   const selectedClient = Form.useWatch("client", form);
   const download = useDownloadReportXlsx();
@@ -309,7 +323,37 @@ function ReportView({ name }: { name: string }) {
 
       {reportQuery.isFetching && !reportQuery.data ? <Spin /> : null}
 
-      {!dirty && reportQuery.data ? (
+      {!dirty && reportQuery.isSuccess && ["cash", "revenue", "gross-margin"].includes(name) && (
+        <Space wrap>
+          <strong>
+            {dayjs(filters.date_from).format("DD.MM.YYYY")} —{" "}
+            {dayjs(filters.date_to).format("DD.MM.YYYY")}
+          </strong>
+          {name !== "revenue" && (
+            <Link to={`/reports/revenue?date_from=${filters.date_from}&date_to=${filters.date_to}`}>
+              Выручка и возвраты
+            </Link>
+          )}
+          {name !== "cash" && (
+            <Link to={`/reports/cash?date_from=${filters.date_from}&date_to=${filters.date_to}`}>
+              Касса и залоги
+            </Link>
+          )}
+          {name !== "gross-margin" && canViewCost && (
+            <Link
+              to={`/reports/gross-margin?date_from=${filters.date_from}&date_to=${filters.date_to}`}
+            >
+              Валовая маржа
+            </Link>
+          )}
+          <Link
+            to={`/orders?status=issued&issued_from=${filters.date_from}&issued_to=${filters.date_to}`}
+          >
+            Выданные заказы
+          </Link>
+        </Space>
+      )}
+      {!dirty && reportQuery.isSuccess && reportQuery.data ? (
         <ReportBody
           period={filters}
           name={meta.name}

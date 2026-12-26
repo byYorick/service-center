@@ -306,7 +306,11 @@ function OrderDetail({ order }: { order: RepairOrder }) {
           <div className="order-tools">
             <Review id={order.id} closed={!!order.closed_at} navigate={changeTab} />
           </div>
-          <OrderSummary order={order} canViewCost={canViewCost} />
+          <OrderSummary
+            onPayments={() => changeTab("payment")}
+            order={order}
+            canViewCost={canViewCost}
+          />
           {activeTab !== "payment" && (
             <OrderPaymentsPanel order={order} compact onJournal={() => changeTab("payment")} />
           )}

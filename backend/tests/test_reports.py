@@ -706,3 +706,45 @@ def test_sale_cost_rounds_per_sale_and_reconciles_across_partial_returns():
     )
     assert reports.gross_margin(period=ReportPeriod(date_from=today)).total_cost == Decimal("-0.01")
     assert reports.gross_margin().total_cost == Decimal("0.01")
+
+
+@pytest.mark.django_db
+def test_daily_cash_advance_before_midnight_and_refund():
+    from unittest.mock import patch
+
+    from apps.orders.selectors import order_debt
+
+    user = make_receptionist()
+    order = RepairOrderFactory(status=OrderStatus.READY)
+    works_service.add_work(order=order, work_type=WorkTypeFactory(price="1000.00"), user=user)
+    midnight = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    today = midnight.date()
+    period = ReportPeriod(today, today)
+    with patch("django.utils.timezone.now", return_value=midnight - timedelta(microseconds=1)):
+        payments_service.pay_order(
+            order=order,
+            amount="300.00",
+            method=PaymentMethod.CASH,
+            kind=PaymentKind.ADVANCE,
+            user=user,
+        )
+    assert order_debt(order=order) == 700
+    with patch("django.utils.timezone.now", return_value=midnight):
+        payments_service.pay_order(
+            order=order,
+            amount="700.00",
+            method=PaymentMethod.CASH,
+            kind=PaymentKind.FINAL,
+            user=user,
+        )
+    assert (
+        reports.dashboard(now=midnight).revenue_today
+        == reports.cash_report(period=period).revenue
+        == 700
+    )
+    payments_service.refund_order(
+        order=order, amount="50.00", method=PaymentMethod.CASH, user=user, reason="Возврат"
+    )
+    report = reports.revenue(period=period)
+    assert report.cash_refunds == 50
+    assert report.cash_revenue == reports.dashboard(now=midnight).revenue_today == 650

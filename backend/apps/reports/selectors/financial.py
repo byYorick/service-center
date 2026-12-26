@@ -56,6 +56,7 @@ class RevenueBreakdown:
     order_discounts: Decimal
     document_total: Decimal
     cash_revenue: Decimal  # только repair_revenue + sale_revenue (BR-29)
+    cash_refunds: Decimal
     cash_repair: Decimal
     cash_sale: Decimal
 
@@ -246,6 +247,12 @@ def revenue(*, period: ReportPeriod | None = None) -> RevenueBreakdown:
 
     cash_period = _cash_period(period)
     cash_rev = money(cash_service.revenue(period=cash_period))
+    refunds = filter_created_at(
+        CashTransaction.objects.filter(
+            kind__in=[CashKind.REPAIR_REVENUE, CashKind.SALE_REVENUE], direction=CashDirection.OUT
+        ),
+        period=period,
+    ).aggregate(amount=Sum("amount", default=ZERO_MONEY))["amount"]
     cash_repair = _sum_signed_cash(kind=CashKind.REPAIR_REVENUE, period=period)
     cash_sale = _sum_signed_cash(kind=CashKind.SALE_REVENUE, period=period)
 
@@ -260,6 +267,7 @@ def revenue(*, period: ReportPeriod | None = None) -> RevenueBreakdown:
         order_discounts=discounts,
         document_total=money(works_m + parts_m + exchange_m + sales_net - discounts),
         cash_revenue=cash_rev,
+        cash_refunds=money(refunds),
         cash_repair=cash_repair,
         cash_sale=cash_sale,
     )
