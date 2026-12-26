@@ -1,3 +1,4 @@
+import { Charges } from "./Charges";
 import { routeId } from "@/shared/routeId";
 import { DocumentLayout } from "@/components/DocumentLayout";
 import {
@@ -24,7 +25,6 @@ import { getApiErrorDetail } from "@/api/errors";
 import {
   useDeletePurchase,
   usePostPurchase,
-  usePrintPurchaseLabels,
   usePurchase,
   useUpdatePurchase,
   useVoidPurchase,
@@ -115,7 +115,6 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
   const deletePurchase = useDeletePurchase();
   const postPurchase = usePostPurchase();
   const voidPurchase = useVoidPurchase();
-  const printLabels = usePrintPurchaseLabels();
 
   const purchase = purchaseQuery.data;
   const isDraft = purchase?.status === "draft";
@@ -137,11 +136,10 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
     postPurchase.isPending ||
     deletePurchase.isPending ||
     voidPurchase.isPending;
-  const amount = canViewCost
-    ? canEditDraft
-      ? purchaseEstimate(draftItems)
-      : purchase?.total
-    : null;
+  const fees = purchase?.charges;
+  const mustReview =
+    !!fees && (fees.errors.length > 0 || !!(dirty && (+fees.discount || +fees.freight)));
+  const amount = canViewCost ? (dirty ? purchaseEstimate(draftItems) : purchase?.total) : null;
   const count = canEditDraft ? draftItems.length : purchase?.items.length;
   useEffect(() => {
     if (!purchase || !canEditDraft || dirty) {
@@ -165,27 +163,6 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
       })),
     );
   }, [purchase, canEditDraft, headerForm, dirty]);
-
-  const printAll = async () => {
-    try {
-      const data = await printLabels.mutateAsync(purchaseId);
-      const results = Array.isArray(data) ? data : data.results;
-      const failed = results.filter((job) => job.status === "failed");
-      const printed = results.filter((job) => job.status === "printed").length;
-      const queued = results.length - printed - failed.length;
-      const message =
-        "Напечатано " + printed + " · В очереди " + queued + " · Ошибок " + failed.length;
-      if (failed.length)
-        notification.warning({
-          message,
-          description: failed[0].error || "Повторите неудачные задания в журнале печати.",
-        });
-      else notification.success({ message });
-      setLabels(false);
-    } catch (error) {
-      notification.error({ message: getApiErrorDetail(error, "Не удалось напечатать этикетки") });
-    }
-  };
 
   const saveDraft = async () => {
     if (pendingLine) {
@@ -453,7 +430,9 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
                 type="primary"
                 loading={postPurchase.isPending || updatePurchase.isPending}
                 disabled={
-                  busy || (canEditDraft && (!draftItems.length || invoice.checking || pendingLine))
+                  mustReview ||
+                  busy ||
+                  (canEditDraft && (!draftItems.length || invoice.checking || pendingLine))
                 }
               >
                 Провести
@@ -483,13 +462,19 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
               Отменить проведение
             </Button>
           ) : null}
-          {isPosted ? (
-            <Button loading={printLabels.isPending} onClick={() => setLabels(true)}>
-              Печать этикеток
-            </Button>
-          ) : null}
+          {isPosted ? <Button onClick={() => setLabels(true)}>Печать этикеток</Button> : null}
         </Space>
 
+        {fees &&
+          (!dirty ? (
+            <Charges
+              data={fees}
+              busy={busy}
+              save={isDraft && canChange ? updatePurchase.mutateAsync : undefined}
+            />
+          ) : mustReview ? (
+            <p>Сохраните позиции и проверьте распределение перед проведением.</p>
+          ) : null)}
         {canEditDraft ? (
           <PurchaseDraftLines
             supplierId={supplierId}
@@ -534,9 +519,8 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
         {labels && purchase && isPosted && (
           <PurchaseLabels
             purchase={purchase}
-            busy={printLabels.isPending}
+
             close={() => setLabels(false)}
-            printAll={printAll}
           />
         )}
         <Modal

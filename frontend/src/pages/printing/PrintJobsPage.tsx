@@ -91,6 +91,12 @@ export function PrintJobsPage() {
             loading={retryJob.isPending && retryJob.variables === row.id}
             onClick={async () => {
               try {
+                if (
+                  !window.confirm(
+                    "Проверьте выход ленты и размер рулона. Повторить только это задание?",
+                  )
+                )
+                  return;
                 const job = await retryJob.mutateAsync(row.id);
                 if (job.status === "printed") {
                   notification.success({ message: "Повторное задание отправлено" });

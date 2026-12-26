@@ -207,7 +207,29 @@ class ProcurementNeedSerializer(serializers.Serializer):
     remaining = QuantityField()
 
 
+class NeedTimingSerializer(serializers.Serializer):
+    order = serializers.IntegerField()
+    number = serializers.CharField()
+    due = serializers.DateField(allow_null=True)
+    amount = QuantityField()
+    covered = QuantityField()
+
+
+class ArrivalSerializer(serializers.Serializer):
+    request = serializers.IntegerField()
+    supplier = serializers.CharField()
+    eta = serializers.DateField(allow_null=True)
+    amount = QuantityField()
+    late = serializers.BooleanField()
+    committed = QuantityField()
+
+
 class DeficitSerializer(serializers.Serializer):
+    deadline = serializers.DateField(allow_null=True)
+    deadline_shortage = QuantityField()
+    needs = NeedTimingSerializer(many=True)
+    arrivals = ArrivalSerializer(many=True)
+    priced = serializers.BooleanField()
     part = serializers.IntegerField()
     article = serializers.CharField()
     name = serializers.CharField()

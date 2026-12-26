@@ -1,3 +1,9 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { usePurchase, usePurchases } from "@/api/hooks/usePurchases";
+import { Charges } from "../purchases/Charges";
+import { useAuth } from "@/auth/useAuth";
+import { PERM_VIEW_PURCHASE } from "@/shared/permissions";
 import { Alert, Card, Col, Descriptions, Row, Space, Table, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type {
@@ -189,7 +195,66 @@ export function CashBody({ data }: { data: CashPeriodReport }) {
   );
 }
 
-export function PurchaseExpensesBody({ data }: { data: PurchaseExpensesReport }) {
+function ExpenseDetail({ id }: { id: number }) {
+  const doc = usePurchase(id);
+  return doc.data?.charges ? (
+    <Charges data={doc.data.charges} busy={false} />
+  ) : doc.isPending ? (
+    "Загрузка…"
+  ) : (
+    "Нет данных по себестоимости"
+  );
+}
+function Documents({ supplier, from, to }: { supplier: number; from?: string; to?: string }) {
+  const [page, set] = useState(1);
+  const docs = usePurchases({
+    supplier,
+    status: "posted",
+    date_from: from,
+    date_to: to,
+    page,
+    page_size: 10,
+  });
+  return (
+    <Table
+      rowKey="id"
+      loading={docs.isPending}
+      dataSource={docs.data?.results}
+      size="small"
+      columns={[
+        {
+          title: "Закупка",
+          render: (_, r) => (
+            <Link to={"/purchases/" + r.id}>
+              №{r.id} · {r.date}
+            </Link>
+          ),
+        },
+        { title: "Сумма", render: (_, r) => r.total && formatMoney(r.total) },
+      ]}
+      pagination={{
+        total: docs.data?.count,
+        current: page,
+        onChange: set,
+        pageSize: 10,
+        showSizeChanger: false,
+        hideOnSinglePage: true,
+      }}
+      expandable={{ expandedRowRender: (r) => <ExpenseDetail id={r.id} /> }}
+    />
+  );
+}
+export function PurchaseExpensesBody({
+  data,
+  from,
+  to,
+}: {
+  data: PurchaseExpensesReport;
+  from?: string;
+  to?: string;
+}) {
+  const { hasPermission } = useAuth();
+
   const columns: ColumnsType<PurchaseExpensesReport["results"][number]> = [
     { title: "Поставщик", dataIndex: "supplier_name" },
     {
@@ -206,6 +271,15 @@ export function PurchaseExpensesBody({ data }: { data: PurchaseExpensesReport })
       <Table
         scroll={{ x: "max-content" }}
         rowKey="supplier_id"
+        expandable={
+          hasPermission(PERM_VIEW_PURCHASE)
+            ? {
+                expandedRowRender: (r) => (
+                  <Documents supplier={r.supplier_id} from={from} to={to} />
+                ),
+              }
+            : undefined
+        }
         size="middle"
         pagination={false}
         columns={columns}

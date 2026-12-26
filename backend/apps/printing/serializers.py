@@ -138,3 +138,28 @@ class PartLabelPrintSerializer(PartLabelPreviewSerializer):
 class PartLabelImageSerializer(serializers.Serializer):
     png = serializers.CharField()
     device = serializers.CharField(allow_blank=True)
+
+
+class LayoutLineSerializer(serializers.Serializer):
+    field = serializers.RegexField(
+        r"^(cell|article|name|specs|mpn|mark|none|custom|param\.[\w.-]+)$", max_length=128
+    )
+    size = serializers.ChoiceField(choices=[22, 26, 28, 30, 34, 40])
+    bold = serializers.BooleanField()
+    align = serializers.ChoiceField(choices=["left", "center", "right"], required=False)
+
+
+class SharedLayoutSerializer(serializers.Serializer):
+    category = serializers.IntegerField(source="category_id", min_value=1)
+    purpose = serializers.ChoiceField(choices=["part", "address"])
+    media = serializers.ChoiceField(choices=list(PART_MEDIA))
+    lines = LayoutLineSerializer(many=True, min_length=4, max_length=4)
+
+
+class PrintAddressSerializer(serializers.Serializer):
+    lot_id = serializers.IntegerField()
+    location_id = serializers.IntegerField()
+    code = serializers.CharField(source="location__code")
+    name = serializers.CharField(source="location__name")
+    part = serializers.IntegerField(source="lot__part_id")
+    category = serializers.IntegerField(source="lot__part__category_id", allow_null=True)

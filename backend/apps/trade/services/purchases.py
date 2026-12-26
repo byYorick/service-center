@@ -16,6 +16,7 @@ from apps.finance.models import CashTransaction
 from apps.finance.services import cash as cash_service
 from apps.trade.models import Purchase, PurchaseItem, PurchaseStatus
 from apps.trade.selectors import purchase_total
+from apps.trade.services.charges import breakdown
 from apps.warehouse import selectors as stock_selectors
 from apps.warehouse.models import LotCondition, LotSource, MovementKind
 from apps.warehouse.services import stock as stock_service
@@ -127,12 +128,14 @@ def _received_at(purchase: Purchase):
     return timezone.make_aware(datetime.combine(purchase.date, time.min), tz)
 
 
-def _create_lot_and_receive(*, item: PurchaseItem, purchase: Purchase, user: User) -> None:
+def _create_lot_and_receive(
+    *, landed: Decimal, item: PurchaseItem, purchase: Purchase, user: User
+) -> None:
     ref = _document_ref(purchase)
     lot = stock_service.create_lot(
         part=item.part,
         condition=item.condition,
-        unit_cost=item.unit_cost,
+        unit_cost=landed,
         source=LotSource.PURCHASE,
         source_ref=ref,
         sale_price=item.sale_price,
@@ -241,6 +244,7 @@ def create_draft(
 @transaction.atomic
 def update_draft(
     *,
+    charges: dict | None = None,
     purchase: Purchase,
     items: list[PurchaseItemInput] | None = None,
     supplier: Supplier | None = None,
@@ -263,6 +267,12 @@ def update_draft(
             status_code=409,
         )
 
+    if charges:
+        for key in ("discount", "freight", "carrier_cost"):
+            if key in charges:
+                setattr(purchase, key, non_negative_money(charges[key], field=key))
+        if "payment_review" in charges:
+            purchase.payment_review = charges["payment_review"]
     if supplier is not None:
         purchase.supplier = supplier
     if date_value is not None:
@@ -303,10 +313,16 @@ def post(*, purchase: Purchase, user: User) -> Purchase:
 
     from apps.trade.services.receipts import prepare_post, reserve_received
 
+    costs = breakdown(purchase)
+    if costs["errors"]:
+        raise BusinessRuleViolation(
+            costs["errors"][0], code="purchase_reconciliation", rule="BR-03"
+        )
+    landed = {line["id"]: Decimal(line["unit"]) for line in costs["lines"]}
     planned = prepare_post(purchase, items)
     warehouse = service_main_warehouse()
     for item in items:
-        _create_lot_and_receive(item=item, purchase=purchase, user=user)
+        _create_lot_and_receive(landed=landed[item.pk], item=item, purchase=purchase, user=user)
         reserve_received(item=item, warehouse=warehouse, planned=planned, user=user)
 
     cash_txn = _register_expense(purchase=purchase, user=user)

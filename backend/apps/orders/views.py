@@ -56,6 +56,7 @@ from apps.orders.serializers import (
     BulkTransitionResponseSerializer,
     BulkTransitionSerializer,
     DeviceLocationOptionSerializer,
+    FollowSerializer,
     OpenWarrantyReturnSerializer,
     OrderEquipmentWriteSerializer,
     OrderPartAlternativeSerializer,
@@ -65,11 +66,13 @@ from apps.orders.serializers import (
     OrderWorkBulkWriteSerializer,
     OrderWorkSerializer,
     OrderWorkWriteSerializer,
+    RemovedSerializer,
     RepairOrderBulkCreateSerializer,
     RepairOrderCreateSerializer,
     RepairOrderDetailSerializer,
     RepairOrderListSerializer,
     RepairOrderUpdateSerializer,
+    ReviewSerializer,
     StatusChangeSerializer,
     TechnicianOptionSerializer,
     TransitionResponseSerializer,
@@ -81,6 +84,7 @@ from apps.orders.serializers import (
 from apps.orders.services import equipment as equipment_service
 from apps.orders.services import orders as orders_service
 from apps.orders.services import parts as parts_service
+from apps.orders.services import review
 from apps.orders.services import work_types as work_types_service
 from apps.orders.services import works as works_service
 from apps.warehouse.models import Part, StockLot
@@ -160,6 +164,13 @@ class WorkTypeViewSet(viewsets.ModelViewSet):
 
 
 class RepairOrderFilter(django_filters.FilterSet):
+    focus = django_filters.ChoiceFilter(
+        choices=[(v, v) for v in ("call", "waiting", "supply", "stage")], method="attention"
+    )
+
+    def attention(self, queryset, name, value):
+        return review.focus(queryset, value)
+
     status = django_filters.CharFilter()
     status_group = django_filters.CharFilter(method="filter_status_group")
     urgency = django_filters.CharFilter()
@@ -312,6 +323,10 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action == "create":
             return [CanCreateOrder()]
+        if self.action == "removed":
+            return [CanViewOrder(), CanWriteOrderParts()]
+        if self.action == "follow":
+            return [CanViewOrder(), CanUpdateOrder()]
         if self.action == "open_warranty_return":
             return [CanCreateOrder()]
         if self.action in (
@@ -860,6 +875,28 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
         payload.update(order_money_block(order=order))
         return Response(payload, status=status.HTTP_201_CREATED)
 
+    @extend_schema(responses=ReviewSerializer, tags=["orders"])
+    @action(detail=True, methods=["get"], filter_backends=[])
+    def reconciliation(self, request, pk=None):
+        return Response(review.review(self.get_object(), request.user))
+
+    @extend_schema(request=FollowSerializer, responses={204: None}, tags=["orders"])
+    @action(detail=True, methods=["post"], filter_backends=[])
+    def follow(self, request, pk=None):
+        serializer = FollowSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        review.follow(self.get_object(), request.user, **serializer.validated_data)
+        return Response(status=204)
+
+    @extend_schema(request=RemovedSerializer, responses={201: RemovedSerializer}, tags=["orders"])
+    @action(detail=True, methods=["post"], filter_backends=[])
+    @replayable(access="get_object")
+    def removed(self, request, pk=None):
+        serializer = RemovedSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        row = review.record_removed(self.get_object(), request.user, **serializer.validated_data)
+        return Response(RemovedSerializer(row).data, status=201)
+
     @extend_schema(
         responses={200: BoardResponseSerializer},
         tags=["orders"],
@@ -876,6 +913,7 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
                     "number": order.number,
                     "client_name": order.client.name,
                     "promised_at": order.promised_at,
+                    "timing": review.timing(order),
                     "is_overdue": selectors.is_overdue(order=order),
                     "urgency": order.urgency,
                     "technician_name": (

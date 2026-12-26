@@ -177,11 +177,15 @@ try {
     .last()
     .click();
   await button("Этикетка ячейки").waitFor();
-  await page.route("**/print-labels/", (route) =>
-    route.fulfill({ json: { count: 1, results: [{ status: "queued" }] }, status: 201 }),
+  await page.route("**/labels/print/", (route) =>
+    route.fulfill({ json: { id: 1, status: "queued" }, status: 201 }),
   );
+  await page.getByText("Рулон 30×20 мм установлен").click();
   await button("Все партии (1)").click();
   await page.getByText(/В очереди 1/).waitFor();
+  const series = page.getByRole("dialog", { name: "Этикетки закупки" });
+  await series.locator(".ant-modal-close").click();
+  await series.waitFor({ state: "hidden" });
   await page.getByRole("link", { name: /К списку/ }).click();
   await field("Поиск закупок").fill(invoice);
   await field("Поиск закупок").press("Enter");

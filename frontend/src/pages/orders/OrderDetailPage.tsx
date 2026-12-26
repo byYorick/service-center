@@ -1,3 +1,4 @@
+import { Review } from "./Review";
 import { routeId } from "@/shared/routeId";
 import { useState } from "react";
 import { OrderRoute } from "./OrderRoute";
@@ -281,6 +282,7 @@ function OrderDetail({ order }: { order: RepairOrder }) {
           </div>
         )}
         <OrderRoute order={order} flow={flow} selected={selected} open={openStage} />
+        <Review id={order.id} closed={!!order.closed_at} navigate={changeTab} />
         <OrderStage
           stage={selected ?? order.status}
           order={order}

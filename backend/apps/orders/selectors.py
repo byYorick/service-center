@@ -237,12 +237,28 @@ def order_money(*, order: RepairOrder, totals: OrderTotals | None = None) -> Ord
 
 
 def orders_for_board(*, user: User) -> QuerySet[RepairOrder]:
+    from apps.orders.services.review import timed
+
     # Доска выводит все заказы. Не загружаем тексты карточек и связи для детализации.
-    return (
+    return timed(
         orders_visible_to(user=user)
         .select_related(None)
         .select_related("client", "technician")
-        .only("number", "status", "promised_at", "urgency", "client__name", "technician__full_name")
+        .only(
+            "accepted_at",
+            "closed_at",
+            "next_action",
+            "callback_on",
+            "receptionist__full_name",
+            "receptionist__username",
+            "technician__username",
+            "number",
+            "status",
+            "promised_at",
+            "urgency",
+            "client__name",
+            "technician__full_name",
+        )
     )
 
 
@@ -260,7 +276,11 @@ def orders_for_list(qs: QuerySet[RepairOrder]) -> QuerySet[RepairOrder]:
             "device__serial_number",
             "equipment_revision__code",
             "technician__full_name",
-            "receptionist_id",
+            "receptionist__full_name",
+            "receptionist__username",
+            "technician__username",
+            "next_action",
+            "callback_on",
             "accepted_at",
             "promised_at",
             "closed_at",
@@ -269,7 +289,9 @@ def orders_for_list(qs: QuerySet[RepairOrder]) -> QuerySet[RepairOrder]:
             "discount",
         )
     )
-    return annotate_list_totals(rows)
+    from apps.orders.services.review import timed
+
+    return timed(annotate_list_totals(rows))
 
 
 def annotate_list_totals(qs: QuerySet[RepairOrder]) -> QuerySet[RepairOrder]:

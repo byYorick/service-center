@@ -146,6 +146,7 @@ def work_act_context(*, order: RepairOrder) -> dict[str, Any]:
             "client": order.client,
             "device_label": order_selectors.device_label(device=order.device),
             "works": works,
+            "removed_components": order.removed_components.order_by("pk"),
             "own_parts": own_parts,
             "consignment_parts": consignment_parts,
             "works_total": totals.works_total,

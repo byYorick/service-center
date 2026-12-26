@@ -50,6 +50,7 @@ from apps.printing.serializers import (
     PrintJobBatchResponseSerializer,
     PrintJobSerializer,
     ScanResultSerializer,
+    SharedLayoutSerializer,
 )
 from apps.printing.services import barcode as barcode_service
 from apps.printing.services import jobs as jobs_service
@@ -415,3 +416,33 @@ class PartLabelPrintView(APIView):
             part_id=part_id, user=request.user, **serializer.validated_data
         )
         return Response(PrintJobSerializer(job).data, status=status.HTTP_201_CREATED)
+
+
+class SharedLayoutsView(APIView):
+    def get_permissions(self):
+        return (
+            [CanManagePrinter()]
+            if self.request.method == "PUT"
+            else [CanPrintLabels(), CanViewPart()]
+        )
+
+    @extend_schema(responses=SharedLayoutSerializer(many=True), tags=["printing"])
+    def get(self, request):
+        from apps.printing.models import SharedLayout
+
+        return Response(SharedLayoutSerializer(SharedLayout.objects.all(), many=True).data)
+
+    @extend_schema(
+        request=SharedLayoutSerializer, responses=SharedLayoutSerializer, tags=["printing"]
+    )
+    def put(self, request):
+        from apps.printing.services.layouts import publish
+        from apps.warehouse.models import PartCategory
+
+        serializer = SharedLayoutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        category = get_object_or_404(PartCategory, pk=data.pop("category_id"), is_active=True)
+        return Response(
+            SharedLayoutSerializer(publish(category=category, user=request.user, **data)).data
+        )

@@ -84,14 +84,16 @@ def purchase_total(*, purchase: Purchase) -> Decimal:
     total = purchase.items.annotate(line_total=line).aggregate(
         total=Coalesce(Sum("line_total"), _ZERO)
     )["total"]
-    return total.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+    return (
+        total.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP) + purchase.freight - purchase.discount
+    )
 
 
 def annotate_purchase_totals(qs: QuerySet[Purchase]) -> QuerySet[Purchase]:
     line = ExpressionWrapper(F("items__quantity") * F("items__unit_cost"), output_field=_MONEY)
     return qs.annotate(
         items_count=Count("items"),
-        listed_total=Round(Sum(line, default=_ZERO), precision=2),
+        listed_total=Round(Sum(line, default=_ZERO), precision=2) + F("freight") - F("discount"),
     )
 
 

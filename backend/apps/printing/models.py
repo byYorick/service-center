@@ -39,6 +39,7 @@ class PrintJob(TimeStampedModel):
         max_length=128,
         help_text="шаблон:id, например lot:12",
     )
+    snapshot = models.BinaryField(null=True, editable=False)
     part_lines = models.JSONField("Строки этикетки для повтора", null=True, blank=True)
     payload_size = models.PositiveIntegerField("Размер данных, байт", default=0)
     copies = models.PositiveSmallIntegerField("Копий", default=1)
@@ -77,3 +78,18 @@ class LabelPrinterSettings(models.Model):
     mode = models.CharField(max_length=8, default="printer")
     speed = models.PositiveSmallIntegerField(default=3)
     density = models.PositiveSmallIntegerField(default=8)
+
+
+class SharedLayout(TimeStampedModel):
+    purpose = models.CharField(max_length=12)
+    category = models.ForeignKey("warehouse.PartCategory", on_delete=models.CASCADE)
+    media = models.CharField(max_length=8)
+    lines = models.JSONField()
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("purpose", "category", "media"), name="shared_layout_key"
+            )
+        ]

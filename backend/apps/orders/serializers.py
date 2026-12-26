@@ -157,7 +157,24 @@ class StatusChangeSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class TimingSerializer(serializers.Serializer):
+    hours = serializers.IntegerField()
+    limit = serializers.IntegerField(allow_null=True)
+    late = serializers.BooleanField()
+    owner = serializers.CharField()
+    action = serializers.CharField()
+    callback = serializers.DateField(allow_null=True)
+
+
 class RepairOrderListSerializer(serializers.ModelSerializer):
+    timing = serializers.SerializerMethodField()
+
+    @extend_schema_field(TimingSerializer)
+    def get_timing(self, obj):
+        from apps.orders.services.review import timing
+
+        return timing(obj)
+
     client = serializers.IntegerField(source="client_id", read_only=True)
     client_name = serializers.CharField(source="client.name", read_only=True)
     device = serializers.IntegerField(source="device_id", read_only=True)
@@ -192,6 +209,7 @@ class RepairOrderListSerializer(serializers.ModelSerializer):
             "closed_at",
             "urgency",
             "barcode",
+            "timing",
             "is_overdue",
             "total",
             "paid",
@@ -781,7 +799,30 @@ class OrderPartsBulkResponseSerializer(serializers.Serializer):
     order = OrderLinesMoneySerializer()
 
 
+class FollowSerializer(serializers.Serializer):
+    next_action = serializers.CharField(max_length=180, allow_blank=True)
+    callback_on = serializers.DateField(allow_null=True)
+
+
+class RemovedSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=180)
+    quantity = serializers.IntegerField(min_value=1, max_value=100000)
+    fate = serializers.ChoiceField(choices=["return", "check", "transfer"])
+    basis = serializers.CharField(max_length=180, allow_blank=True, default="")
+
+
+class ReviewSerializer(FollowSerializer):
+    gaps = serializers.ListField(child=serializers.CharField())
+    message = serializers.CharField()
+    plan = serializers.ListField(child=serializers.DictField())
+    rows = serializers.ListField(child=serializers.DictField())
+    installed = serializers.ListField(child=serializers.DictField())
+    original = serializers.ListField(child=serializers.DictField())
+    removed = RemovedSerializer(many=True)
+
+
 class BoardOrderSerializer(serializers.Serializer):
+    timing = TimingSerializer()
     id = serializers.IntegerField()
     number = serializers.CharField()
     client_name = serializers.CharField()

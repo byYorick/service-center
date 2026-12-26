@@ -87,6 +87,14 @@ def deficit_rows(parts: list[Part]) -> list[dict]:
         ).select_related("order")
     )
     coverage = need_balances(needs)
+    deadlines = defaultdict(list)
+    arrivals = defaultdict(list)
+    today = timezone.localdate()
+    priced = set(
+        SupplierOffer.objects.filter(
+            part_id__in=selected, supplier__is_active=True, valid_until__gte=today
+        ).values_list("part_id", flat=True)
+    )
     demand = defaultdict(lambda: ZERO)
     urgent = defaultdict(lambda: ZERO)
     outstanding = {}
@@ -98,6 +106,17 @@ def deficit_rows(parts: list[Part]) -> list[dict]:
         if need.order.status not in CONFIRMED_DEMAND_STATUSES:
             other_needs.add(need.pk)
             continue
+        when = timezone.localdate(need.order.promised_at) if need.order.promised_at else None
+        deadlines[need.part_id].append(
+            dict(
+                order=need.order_id,
+                number=need.order.number,
+                due=when,
+                amount=amount,
+                covered=coverage[need.pk],
+                need=need.pk,
+            )
+        )
         demand[need.part_id] += amount
         if need.order.urgency == OrderUrgency.URGENT:
             urgent[need.part_id] += amount
@@ -106,7 +125,37 @@ def deficit_rows(parts: list[Part]) -> list[dict]:
     expected = defaultdict(lambda: ZERO)
     committed_to_normal = defaultdict(lambda: ZERO)
     committed_outside_report = defaultdict(lambda: ZERO)
-    for item in current_deliveries().filter(part_id__in=selected):
+    deliveries = (
+        with_receipt_totals(
+            PurchaseRequestItem.objects.filter(
+                part_id__in=selected, request__status=PurchaseRequestStatus.CONFIRMED
+            )
+        )
+        .select_related("request", "request__supplier")
+        .order_by("request__expected_on", "id")
+    )
+    for item in deliveries:
+        left = max(ZERO, item.quantity - item.received)
+        if not left:
+            continue
+        eta = item.request.expected_on
+        late = eta is not None and eta < today
+        entry = dict(
+            request=item.request_id,
+            supplier=item.request.supplier.name,
+            eta=eta,
+            amount=left,
+            late=late,
+            committed=ZERO,
+            need=item.requirement_id,
+        )
+        arrivals[item.part_id].append(entry)
+        if not eta or late:
+            continue
+        if item.requirement_id in outstanding:
+            entry["committed"] = min(
+                outstanding[item.requirement_id], max(ZERO, item.coverage - item.received)
+            )
         expected[item.part_id] += max(ZERO, item.quantity - item.received)
         need_id = item.requirement_id
         if need_id in normal_needs or need_id in other_needs:
@@ -117,17 +166,48 @@ def deficit_rows(parts: list[Part]) -> list[dict]:
             else:
                 committed_to_normal[item.part_id] += committed
     return [
-        _deficit(
-            part=part,
-            stock=stock.get(part.pk),
-            demand=demand[part.pk],
-            urgent=urgent[part.pk],
-            expected=expected[part.pk],
-            expected_for_repair=expected[part.pk] - committed_outside_report[part.pk],
-            committed_to_normal=committed_to_normal[part.pk],
+        _forecast(
+            _deficit(
+                part=part,
+                stock=stock.get(part.pk),
+                demand=demand[part.pk],
+                urgent=urgent[part.pk],
+                expected=expected[part.pk],
+                expected_for_repair=expected[part.pk] - committed_outside_report[part.pk],
+                committed_to_normal=committed_to_normal[part.pk],
+            ),
+            deadlines[part.pk],
+            arrivals[part.pk],
+            today,
+            part.pk in priced,
         )
         for part in parts
     ]
+
+
+def _forecast(row, needs, arrivals, today, priced):
+    # Не расходуем поставки, закреплённые за более поздними заказами.
+    dates = sorted({max(n["due"], today) for n in needs if n["due"] and n["amount"]})
+    peak = ZERO
+    first = None
+    for date in dates:
+        due = {n["need"]: n["amount"] for n in needs if n["due"] and n["due"] <= date}
+        supply = sum(
+            (
+                a["amount"] - (ZERO if a["need"] in due else a["committed"])
+                for a in arrivals
+                if not a["late"] and a["eta"] and a["eta"] <= date
+            ),
+            ZERO,
+        )
+        gap = max(ZERO, sum(due.values(), ZERO) - row["available"] - supply)
+        if gap and not first:
+            first = date
+        peak = max(peak, gap)
+    row.update(
+        deadline=first, deadline_shortage=peak, needs=needs, arrivals=arrivals, priced=priced
+    )
+    return row
 
 
 def _deficit(*, part, stock, demand, urgent, expected, expected_for_repair, committed_to_normal):

@@ -150,6 +150,11 @@ class PurchaseRequestItem(TimeStampedModel):
 
 
 class Purchase(DocumentModel):
+    discount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    freight = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    carrier_cost = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    payment_review = models.BooleanField(default=False)
+
     """Закупка у поставщика. Черновик не влияет на учёт (AR-07)."""
 
     supplier = models.ForeignKey(

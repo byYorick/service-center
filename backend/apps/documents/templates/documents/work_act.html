@@ -107,6 +107,9 @@
 </table>
 <div class="words">Итого прописью: {{ total|money_words }}</div>
 
+{% if removed_components %}<h3>Снятые детали</h3>
+{% for part in removed_components %}<div>{{ part.name }} · {{ part.quantity }} шт. · {{ part.get_fate_display }}{% if part.basis %} · {{ part.basis }}{% endif %}</div>{% endfor %}
+{% endif %}
 <div class="note">Гарантия: {{ warranty_days }} дн.</div>
 
 <table class="signatures">

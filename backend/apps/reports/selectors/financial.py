@@ -375,7 +375,11 @@ def purchase_expenses(*, period: ReportPeriod | None = None) -> PurchaseExpenses
     )
     by_supplier_rows = (
         qs.values("supplier_id", "supplier__name")
-        .annotate(amount=Sum(Subquery(amounts, output_field=_MONEY), default=_ZERO))
+        .annotate(
+            amount=Sum(
+                Subquery(amounts, output_field=_MONEY) + F("freight") - F("discount"), default=_ZERO
+            )
+        )
         .order_by("supplier__name", "supplier_id")
     )
     by_supplier = [

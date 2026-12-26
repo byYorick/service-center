@@ -1,10 +1,10 @@
+import { keys } from "@/api/keys";
 import {
   Alert,
   Button,
   Form,
   Input,
   Modal,
-  Popconfirm,
   Space,
   Flex,
   Select,
@@ -38,6 +38,92 @@ import { ReceiptForm } from "./ReceiptForm";
 import { type RequestSeed, editSeed, left } from "./supply";
 import { RequestForm } from "./RequestForms";
 
+import { useQuery } from "@tanstack/react-query";
+import { apiClient } from "@/api/client";
+import type { Deficit } from "@/api/hooks/useProcurement";
+function Forecast({
+  row,
+  confirm,
+  busy,
+}: {
+  row: Request;
+  confirm: () => Promise<void>;
+  busy: boolean;
+}) {
+  const [open, set] = useState(false);
+  const q = useQuery({
+    enabled: open,
+    queryKey: keys.procurement.forecast(row.id),
+    staleTime: 0,
+    queryFn: async () =>
+      (await apiClient.get<Deficit[]>("/purchase-requests/" + row.id + "/forecast/")).data,
+  });
+  return (
+    <>
+      <Button loading={busy} onClick={() => set(true)}>
+        Подтвердить
+      </Button>
+      {open && (
+        <Modal
+          open
+          title="Подтвердить заявку?"
+          okText="Подтвердить"
+          cancelText="Назад"
+          confirmLoading={busy}
+          okButtonProps={{ disabled: !q.data || q.isFetching || q.isError }}
+          onCancel={() => set(false)}
+          onOk={async () => {
+            await confirm();
+            set(false);
+          }}
+        >
+          <p>Поставка попадёт в прогноз · {row.expected_on}</p>
+          {q.isError
+            ? "Ошибка загрузки прогноза"
+            : q.isFetching
+              ? "Обновление…"
+              : q.data?.map((r) => {
+                  const items = row.items.filter((x) => x.part === r.part);
+                  const sum = items.reduce((a, x) => a.plus(x.quantity), new Decimal(0));
+                  return (
+                    <div key={r.part}>
+                      <strong>
+                        {r.article} · {r.name}
+                      </strong>
+                      <p>
+                        Доступно {+r.available} · резерв {+r.reserved} · ожидается {+r.expected} ·
+                        дефицит {+r.suggested} · к сроку {+r.deadline_shortage}
+                      </p>
+                      {items.map((i) => (
+                        <div key={i.id}>
+                          Заявка {+i.quantity} {i.unit}{" "}
+                          {i.quoted_price &&
+                            " · " +
+                              new Decimal(i.quantity).mul(i.quoted_price).toFixed(2) +
+                              " " +
+                              i.quoted_currency}
+                        </div>
+                      ))}
+                      {sum.gt(r.suggested) && (
+                        <Alert
+                          type="warning"
+                          message={
+                            "Сверх дефицита " +
+                            sum.minus(r.suggested).toFixed() +
+                            " " +
+                            r.unit +
+                            ". Проверьте уже заказанное."
+                          }
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+        </Modal>
+      )}
+    </>
+  );
+}
 const REQUEST_LABELS = { draft: "Черновик", confirmed: "Подтверждена", cancelled: "Отменена" };
 
 function RequestsPanel({
@@ -237,20 +323,11 @@ function RequestsPanel({
                   <Button onClick={() => edit(editSeed(row))}>Изменить</Button>
                 )}
                 {editable && row.status === "draft" && (
-                  <Popconfirm
-                    title="Подтвердить заявку?"
-                    description={
-                      "Поставка попадёт в прогноз. Позиций " +
-                      row.items.length +
-                      " · " +
-                      row.expected_on
-                    }
-                    okText="Подтвердить"
-                    cancelText="Назад"
-                    onConfirm={() => change("confirm", row)}
-                  >
-                    <Button loading={mutation.isPending}>Подтвердить</Button>
-                  </Popconfirm>
+                  <Forecast
+                    row={row}
+                    busy={mutation.isPending}
+                    confirm={() => change("confirm", row)}
+                  />
                 )}
                 {canCreate &&
                   row.status === "confirmed" &&

@@ -143,6 +143,8 @@ class RepairOrder(TimeStampedModel):
         blank=True,
     )
     accepted_at = models.DateTimeField("Принят")
+    callback_on = models.DateField(null=True, blank=True, db_index=True)
+    next_action = models.CharField(max_length=180, blank=True)
     promised_at = models.DateTimeField("Срок", null=True, blank=True)
     closed_at = models.DateTimeField("Закрыт", null=True, blank=True)
     defect_declared = models.TextField("Неисправность со слов клиента")
@@ -359,3 +361,19 @@ class OrderPart(TimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.order_id}: lot {self.lot_id} × {self.quantity}"
+
+
+class RemovedComponent(TimeStampedModel):
+    class Fate(models.TextChoices):
+        RETURN = "return", "Вернуть клиенту"
+        CHECK = "check", "Оставить на проверку"
+        TRANSFER = "transfer", "Передать сервису по документу"
+
+    order = models.ForeignKey(
+        RepairOrder, on_delete=models.PROTECT, related_name="removed_components"
+    )
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    name = models.CharField(max_length=180)
+    quantity = models.PositiveIntegerField()
+    fate = models.CharField(max_length=16, choices=Fate.choices)
+    basis = models.CharField(max_length=180, blank=True)

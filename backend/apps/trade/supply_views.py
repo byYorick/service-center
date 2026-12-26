@@ -195,6 +195,12 @@ class PurchaseRequestViewSet(
             self.get_serializer([_attach_request_flags(row) for row in rows], many=True).data
         )
 
+    @extend_schema(responses=DeficitSerializer(many=True))
+    @action(detail=True, methods=["get"], filter_backends=[], pagination_class=None)
+    def forecast(self, request, pk=None):
+        parts = Part.objects.filter(pk__in=self.get_object().items.values("part_id"))
+        return Response(DeficitSerializer(deficit_rows(list(parts)), many=True).data)
+
     def retrieve(self, request, *args, **kwargs):
         return Response(self.get_serializer(_attach_request_flags(self.get_object())).data)
 
@@ -313,7 +319,19 @@ class DeficitView(APIView):
                 | Q(vendor_codes__vendor_sku__icontains=term)
                 | Q(supplier_offers__vendor_sku__icontains=term)
             ).distinct()
-        results = [row for row in deficit_rows(list(query)) if row["suggested"] > 0]
+        focus = request.query_params.get("focus")
+
+        def include(row):
+            if focus == "ordered":
+                return bool(row["arrivals"])
+            if focus == "late":
+                return any(a["late"] for a in row["arrivals"])
+            if focus == "today":
+                return row["deadline"] == timezone.localdate()
+            relevant = row["suggested"] > 0 or row["deadline_shortage"] > 0
+            return relevant and (focus != "unpriced" or not row["priced"])
+
+        results = [row for row in deficit_rows(list(query)) if include(row)]
         results.sort(
             key=lambda row: (
                 -row["urgent_shortage"],

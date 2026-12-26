@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
+from io import BytesIO
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
+from PIL import Image
 
 from apps.common.exceptions import BusinessRuleViolation
 from apps.printing.models import PART_LABEL, TEST_LABEL, LabelTemplate, PrintJob, PrintJobStatus
@@ -70,7 +72,7 @@ def print_label(
     image = label_service.render(template=template, obj=obj)
     payload = tspl_service.build_job(image, copies)
     ref = barcode_service.object_ref(template=template, object_id=int(obj.pk))
-    return _submit(template, ref, payload, copies, user)
+    return _submit(template, ref, payload, copies, user, image=image)
 
 
 @transaction.atomic
@@ -84,7 +86,8 @@ def print_part_label(
     *, part_id: int, lines: list[dict], copies: int, device: str, user: User, media: str = "30x20"
 ) -> PrintJob:
     copies = _validate_copies(copies)
-    payload = tspl_service.build_job(label_service.render_part_label(lines, media), copies)
+    image = label_service.render_part_label(lines, media)
+    payload = tspl_service.build_job(image, copies)
     if not device or device != tspl_service.configured_device():
         raise BusinessRuleViolation(
             "Принтер этикеток изменился. Обновите предпросмотр перед отправкой.",
@@ -93,7 +96,13 @@ def print_part_label(
             status_code=409,
         )
     return _submit(
-        PART_LABEL, f"part:{part_id}", payload, copies, user, lines={"media": media, "lines": lines}
+        PART_LABEL,
+        f"part:{part_id}",
+        payload,
+        copies,
+        user,
+        image=image,
+        lines={"media": media, "lines": lines},
     )
 
 
@@ -104,9 +113,14 @@ def _submit(
     copies: int,
     user: User | None,
     *,
+    image=None,
     lines: dict | None = None,
 ) -> PrintJob:
+    buffer = BytesIO()
+    if image is not None:
+        image.save(buffer, format="PNG")
     job = PrintJob.objects.create(
+        snapshot=buffer.getvalue() or None,
         template=template,
         object_ref=ref,
         payload_size=len(payload),
@@ -151,7 +165,9 @@ def retry_job(*, job: PrintJob, user: User | None = None) -> PrintJob:
             rule="BR-42",
             status_code=409,
         )
-    if locked.template == PART_LABEL:
+    if locked.snapshot:
+        image = Image.open(BytesIO(bytes(locked.snapshot)))
+    elif locked.template == PART_LABEL:
         # Задания до выбора формата хранили только строки на ленте 30 × 20.
         snapshot = locked.part_lines
         if isinstance(snapshot, list):
