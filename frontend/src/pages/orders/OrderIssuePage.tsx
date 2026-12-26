@@ -439,7 +439,16 @@ export function OrderIssuePage() {
       </div>
 
       {!wide && selectedOrders.length > 0 && (
-        <Card size="small" style={{ position: "fixed", bottom: 0, left: 8, right: 8, zIndex: 10 }}>
+        <Card
+          size="small"
+          style={{
+            position: "fixed",
+            bottom: "var(--mobile-nav-height, 0px)",
+            left: 8,
+            right: 8,
+            zIndex: 10,
+          }}
+        >
           <Button block onClick={() => document.getElementById("issue-review")?.scrollIntoView()}>
             Проверить ({selectedOrders.length}) · к оплате {formatMoney(selectedDebt)}
           </Button>

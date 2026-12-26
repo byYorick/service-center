@@ -437,3 +437,107 @@ body {
     text-align: center;
   }
 }
+
+.mobile-layout {
+  --mobile-nav-height: calc(60px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: var(--mobile-nav-height);
+}
+html:has(.mobile-layout) {
+  scroll-padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+}
+.mobile-nav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+  height: var(--mobile-nav-height);
+  padding: 3px env(safe-area-inset-right, 0px) calc(3px + env(safe-area-inset-bottom, 0px))
+    env(safe-area-inset-left, 0px);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 -3px 14px #1326370a;
+}
+.mobile-nav > :is(a, button) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-size: clamp(11px, 3.3vw, 13px);
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--muted);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.mobile-nav > :is(a, button) > span {
+  display: grid;
+  place-items: center;
+  font-size: 19px;
+  width: min(46px, 100%);
+  height: 27px;
+  border-radius: 16px;
+}
+.mobile-nav > :is([aria-current], [aria-expanded="true"], :hover) {
+  color: var(--accent);
+}
+.mobile-nav > :is([aria-current], [aria-expanded="true"], :active) > span {
+  background: var(--wash);
+}
+.mobile-nav > :focus-visible,
+.mobile-sections a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.mobile-sections {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.mobile-sections h3 {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 16px 0 6px;
+}
+.mobile-sections section > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr));
+  gap: 6px;
+}
+.mobile-sections a {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px;
+  min-height: 46px;
+  border-radius: 9px;
+  background: var(--soft);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.mobile-sections a > span {
+  color: var(--accent);
+  font-size: 17px;
+}
+.mobile-sections a:is([aria-current], :hover) {
+  background: var(--wash);
+  color: var(--accent);
+}
+
+.mobile-layout .work-header .ant-btn,
+.mobile-layout .intake-submit .ant-btn-primary,
+.mobile-layout .issue-review .ant-btn-primary,
+.mobile-layout .repair-actions .ant-btn-primary {
+  min-height: 44px;
+  min-width: 44px;
+}
+.mobile-layout .work-header .ant-btn-icon-only {
+  width: 44px;
+}
