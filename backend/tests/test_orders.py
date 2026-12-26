@@ -21,9 +21,9 @@ from apps.orders.models import (
 )
 from apps.orders.services import orders as orders_service
 from apps.orders.services import parts as parts_service
+from apps.orders.services import work_types
 from apps.orders.services import works as works_service
 from apps.orders.services.orders import InvalidTransition, OrderClosed
-from apps.orders.workflow import TRANSITIONS
 from apps.trade.services import sales as sales_service
 from apps.warehouse import selectors as stock_selectors
 from apps.warehouse.models import LotSource, MovementKind, StockLot, StockMovement
@@ -197,12 +197,28 @@ def test_br13_concurrent_create_yields_unique_numbers() -> None:
     assert RepairOrder.objects.filter(number__in=results).count() == 2
 
 
+# BR-14. Сверяем маршрут независимо от TRANSITIONS, чтобы изменение правил
+# не меняло автоматически и ожидаемый результат тестов.
+EXPECTED_TRANSITIONS = {
+    OrderStatus.ACCEPTED: [OrderStatus.IN_REPAIR, OrderStatus.DIAGNOSTICS, OrderStatus.DECLINED],
+    OrderStatus.DIAGNOSTICS: [OrderStatus.IN_REPAIR, OrderStatus.APPROVAL, OrderStatus.IRREPARABLE],
+    OrderStatus.APPROVAL: [OrderStatus.AWAITING_PARTS, OrderStatus.IN_REPAIR, OrderStatus.DECLINED],
+    OrderStatus.AWAITING_PARTS: [OrderStatus.IN_REPAIR],
+    OrderStatus.IN_REPAIR: [OrderStatus.QUALITY_CHECK, OrderStatus.IRREPARABLE],
+    OrderStatus.QUALITY_CHECK: [OrderStatus.READY, OrderStatus.IN_REPAIR, OrderStatus.IRREPARABLE],
+    OrderStatus.READY: [OrderStatus.ISSUED, OrderStatus.QUALITY_CHECK],
+    OrderStatus.DECLINED: [OrderStatus.ISSUED],
+    OrderStatus.IRREPARABLE: [OrderStatus.ISSUED],
+    OrderStatus.ISSUED: [],
+}
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     ("from_status", "to_status"),
     [
         (src, dst)
-        for src, targets in TRANSITIONS.items()
+        for src, targets in EXPECTED_TRANSITIONS.items()
         for dst in targets
         if (src, dst)
         not in {
@@ -214,10 +230,6 @@ def test_br13_concurrent_create_yields_unique_numbers() -> None:
 def test_br14_allowed_transition_succeeds(from_status: str, to_status: str) -> None:
     user = make_receptionist()
     order = RepairOrderFactory(status=from_status, closed_at=None)
-    if from_status == OrderStatus.ISSUED:
-        order.closed_at = timezone.now()
-        order.closure_type = ClosureType.REPAIR
-        order.save(update_fields=["closed_at", "closure_type", "updated_at"])
 
     updated = orders_service.transition(order=order, to_status=to_status, user=user, comment="ок")
 
@@ -233,30 +245,35 @@ def test_br14_allowed_transition_succeeds(from_status: str, to_status: str) -> N
 
 
 @pytest.mark.django_db
-def test_br14_forbidden_transition_raises_invalid_transition() -> None:
+@pytest.mark.parametrize("from_status", OrderStatus.values)
+def test_br14_forbidden_transition_raises_invalid_transition(from_status: str) -> None:
     user = make_receptionist()
-    order = RepairOrderFactory(status=OrderStatus.ACCEPTED)
+    issued = from_status == OrderStatus.ISSUED
+    order = RepairOrderFactory(
+        status=from_status,
+        closed_at=timezone.now() if issued else None,
+        closure_type=ClosureType.REPAIR if issued else "",
+    )
+    for target in OrderStatus.values:
+        if target in EXPECTED_TRANSITIONS[from_status]:
+            continue
+        with pytest.raises(InvalidTransition) as exc:
+            orders_service.transition(order=order, to_status=target, user=user)
+        assert exc.value.code == "invalid_transition"
+        assert exc.value.rule == "BR-14"
 
-    with pytest.raises(InvalidTransition) as exc:
-        orders_service.transition(
-            order=order,
-            to_status=OrderStatus.READY,
-            user=user,
-        )
-
-    assert exc.value.code == "invalid_transition"
-    assert exc.value.rule == "BR-14"
     order.refresh_from_db()
-    assert order.status == OrderStatus.ACCEPTED
-    assert not StatusChange.objects.filter(order=order, to_status=OrderStatus.READY).exists()
+    assert order.status == from_status
+    assert not StatusChange.objects.filter(order=order).exists()
 
 
 @pytest.mark.django_db
 def test_br14_available_transitions_match_workflow() -> None:
     user = make_receptionist()
     order = RepairOrderFactory(status=OrderStatus.APPROVAL)
-    assert orders_service.available_transitions(order, user) == list(
-        TRANSITIONS[OrderStatus.APPROVAL]
+    assert (
+        orders_service.available_transitions(order, user)
+        == EXPECTED_TRANSITIONS[OrderStatus.APPROVAL]
     )
 
 
@@ -829,3 +846,56 @@ def test_removing_paid_part_rolls_back_order_stock_and_payment():
     refund_order(order=order, user=user, amount="100", method="cash")
     parts_service.remove_part(order_part=line, user=user)
     assert stock_selectors.lot_balance(lot, warehouse=main, owner=None) == Decimal("4")
+
+
+@pytest.mark.django_db
+def test_br18_work_price_is_preserved_when_catalog_changes() -> None:
+    user = make_receptionist()
+    order = RepairOrderFactory()
+    work_type = work_types.create_work_type(name="Диагностика", price="120.05")
+    first = works_service.add_work(order=order, user=user, work_type=work_type)
+    work_types.update_work_type(
+        work_type=work_type,
+        name=" Диагностика платы ",
+        price="200.50",
+        category=" Электроника ",
+        default_duration=30,
+    )
+    work_type.refresh_from_db()
+    assert work_type.name == "Диагностика платы"
+    assert work_type.category == "Электроника"
+    assert work_type.default_duration == 30
+    second = works_service.add_work(order=order, user=user, work_type=work_type)
+    first.refresh_from_db()
+    assert first.price == Decimal("120.05")
+    assert second.price == Decimal("200.50")
+    assert selectors.order_totals(order=order).total == Decimal("320.55")
+
+
+@pytest.mark.django_db
+def test_br41_deactivated_work_type_keeps_history_and_blocks_new_lines() -> None:
+    user = make_receptionist()
+    order = RepairOrderFactory()
+    work_type = WorkTypeFactory(price="125.00")
+    works_service.add_work(order=order, user=user, work_type=work_type)
+    work_types.deactivate_work_type(work_type=work_type)
+    work_type.refresh_from_db()
+    with pytest.raises(BusinessRuleViolation) as exc:
+        works_service.add_work(order=order, user=user, work_type=work_type)
+    assert exc.value.code == "work_type_inactive"
+    assert order.works.get().price == Decimal("125.00")
+    work_types.update_work_type(work_type=work_type, is_active=True)
+    work_type.refresh_from_db()
+    assert work_type.is_active
+    assert work_type.price == Decimal("125.00")
+
+
+@pytest.mark.django_db
+def test_negative_work_price_does_not_save_other_changes() -> None:
+    work_type = WorkTypeFactory(name="Диагностика", price="120.00")
+    with pytest.raises(BusinessRuleViolation) as exc:
+        work_types.update_work_type(work_type=work_type, name="Замена", price="-0.01")
+    assert exc.value.code == "negative_price"
+    work_type.refresh_from_db()
+    assert work_type.name == "Диагностика"
+    assert work_type.price == Decimal("120.00")

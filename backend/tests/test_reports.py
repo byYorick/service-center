@@ -257,6 +257,12 @@ def test_br29_revenue_excludes_deposits() -> None:
     # Залог не в выручке.
     assert cash.revenue + cash.deposits_in == Decimal("4000.00")
 
+    sheet = load_workbook(BytesIO(export_report_xlsx(name="cash"))).active
+    amounts = dict(sheet.iter_rows(min_row=2, values_only=True))
+    assert amounts["revenue"] == "1000.00"
+    assert amounts["deposits_in"] == "3000.00"
+    assert amounts["balance"] == "4000.00"
+
 
 @pytest.mark.django_db
 def test_gross_margin_directions_sum_to_total() -> None:
@@ -594,6 +600,16 @@ def test_revenue_document_breakdown() -> None:
     margin = reports.gross_margin(period=period)
     assert margin.total_revenue == breakdown.document_total
     assert margin.total_margin == Decimal("425.00")
+
+    revenue_file = export_report_xlsx(name="revenue", period=period)
+    amounts = dict(
+        load_workbook(BytesIO(revenue_file)).active.iter_rows(min_row=2, values_only=True)
+    )
+    assert amounts["order_discounts"] == "25.00"
+    assert amounts["document_total"] == "455.00"
+    margin_file = export_report_xlsx(name="gross-margin", period=period)
+    rows = list(load_workbook(BytesIO(margin_file)).active.values)
+    assert rows[-1] == ("total", "455.00", "30.00", "425.00")
 
 
 @pytest.mark.django_db
