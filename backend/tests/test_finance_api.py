@@ -126,6 +126,7 @@ def test_pay_and_list_payments(api: APIClient, finance_perms) -> None:
     assert create.status_code == 201
     assert create.data["amount"] == "400.00"
     assert create.data["kind"] == "advance"
+    assert create.data["comment"] == "Аванс"
     assert create.data["paid"] == "400.00"
     assert create.data["debt"] == "600.00"
     assert create.data["deposit_applied"] == "0.00"
@@ -244,6 +245,7 @@ def test_refund_and_exceeds_paid(api: APIClient, finance_perms) -> None:
     )
     assert refund.status_code == 201
     assert refund.data["kind"] == "refund"
+    assert refund.data["comment"] == "Частичный возврат"
     assert refund.data["paid"] == "200.00"
     assert refund.data["debt"] == "800.00"
 

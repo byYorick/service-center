@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from getpass import getpass
+
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.accounts.models import User
@@ -15,7 +17,8 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser) -> None:
         parser.add_argument("--username", required=True, help="Логин")
-        parser.add_argument("--password", required=True, help="Пароль")
+        parser.add_argument("--password", help="Без параметра пароль запрашивается в терминале")
+        parser.add_argument("--new-only", action="store_true", help="Только новый пользователь")
         parser.add_argument("--full-name", default="Администратор", help="ФИО")
         parser.add_argument("--phone", default="", help="Телефон")
 
@@ -25,10 +28,16 @@ class Command(BaseCommand):
         full_name: str = options["full_name"]
         phone: str = options["phone"]
 
+        existing = User.objects.filter(username=username).first()
+        if existing is not None and options["new_only"]:
+            raise CommandError("Логин уже занят. Существующая учётная запись не изменена.")
+        if password is None:
+            password = getpass("Пароль администратора: ")
+            if password != getpass("Повторите пароль: "):
+                raise CommandError("Пароли не совпадают.")
         if len(password) < 8:
             raise CommandError("Пароль должен быть не короче 8 символов")
 
-        existing = User.objects.filter(username=username).first()
         if existing is not None:
             update_user(
                 user=existing,

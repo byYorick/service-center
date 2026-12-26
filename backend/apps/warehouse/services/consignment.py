@@ -12,7 +12,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.clients.models import Client, Warehouse, WarehouseKind
+from apps.clients.selectors import consignment_zone
 from apps.common.exceptions import BusinessRuleViolation
+from apps.common.services.amounts import non_negative_money, positive_quantity
 from apps.warehouse import selectors as stock_selectors
 from apps.warehouse.models import (
     ClientReceipt,
@@ -71,34 +73,6 @@ class ForeignPartInOrder(BusinessRuleViolation):
             rule="BR-10",
             fields={"lot": ["Партия принадлежит другому клиенту"]},
         )
-
-
-def _as_money(value: Decimal | str, *, field: str) -> Decimal:
-    amount = value if isinstance(value, Decimal) else Decimal(str(value))
-    if amount < Decimal("0"):
-        raise BusinessRuleViolation(
-            "Сумма не может быть отрицательной",
-            code="negative_amount",
-            rule="",
-            fields={field: ["Значение должно быть ≥ 0"]},
-        )
-    return amount
-
-
-def _as_positive_quantity(value: Decimal | str) -> Decimal:
-    qty = value if isinstance(value, Decimal) else Decimal(str(value))
-    if qty <= Decimal("0"):
-        raise BusinessRuleViolation(
-            "Количество должно быть больше нуля",
-            code="non_positive_quantity",
-            rule="",
-            fields={"quantity": ["Укажите количество больше нуля"]},
-        )
-    return qty
-
-
-def _consignment_zone() -> Warehouse:
-    return Warehouse.objects.get(kind=WarehouseKind.CONSIGNMENT_ZONE)
 
 
 def _ensure_client_warehouse(*, warehouse: Warehouse, client: Client) -> None:
@@ -209,8 +183,8 @@ def _post_receipt_line(
     user: User,
     document_ref: str,
 ) -> ClientReceiptItem:
-    qty = _as_positive_quantity(line.quantity)
-    price = _as_money(line.client_unit_price, field="client_unit_price")
+    qty = positive_quantity(line.quantity)
+    price = non_negative_money(line.client_unit_price, field="client_unit_price")
     if line.condition not in LotCondition.values:
         raise BusinessRuleViolation(
             "Неизвестное состояние партии",
@@ -263,7 +237,7 @@ def take_for_repair(
     Перемещение со склада клиента в зону давальческих без смены владельца (BR-08).
     order — duck-typing (pk, client), без зависимости warehouse→orders (AR-03).
     """
-    qty = _as_positive_quantity(quantity)
+    qty = positive_quantity(quantity)
     if lot.source != LotSource.CLIENT:
         raise BusinessRuleViolation(
             "Забрать в ремонт можно только давальческую партию",
@@ -281,7 +255,7 @@ def take_for_repair(
 
     source_wh = from_warehouse or _resolve_from_warehouse(lot=lot, owner=client)
     _ensure_client_warehouse(warehouse=source_wh, client=client)
-    zone = _consignment_zone()
+    zone = consignment_zone()
     document_ref = f"repairorder:{order.pk}"
 
     # BR-08: склад меняется, владелец — тот же клиент.
@@ -334,7 +308,7 @@ def return_to_client(
     Возврат из зоны давальческих на склад клиента.
     Физически — перемещение (BR-05); владелец не меняется (BR-08).
     """
-    qty = _as_positive_quantity(quantity)
+    qty = positive_quantity(quantity)
     if lot.source != LotSource.CLIENT:
         raise BusinessRuleViolation(
             "Возвращать можно только давальческую партию",
@@ -357,7 +331,7 @@ def return_to_client(
     if owner is None or owner.pk != client.pk:
         raise ForeignPartInOrder("Нельзя вернуть деталь другому клиенту")
 
-    source_wh = from_warehouse or _consignment_zone()
+    source_wh = from_warehouse or consignment_zone()
     document_ref = f"client_return:{lot.pk}"
 
     return stock_service.move(
@@ -385,7 +359,7 @@ def receive_removed_part(
     """Приход снятой неисправной детали на склад клиента (если клиент её сохраняет)."""
     client = order.client
     _ensure_client_warehouse(warehouse=warehouse, client=client)
-    qty = _as_positive_quantity(quantity)
+    qty = positive_quantity(quantity)
     document_ref = f"repairorder:{order.pk}:removed"
 
     lot = stock_service.create_lot(

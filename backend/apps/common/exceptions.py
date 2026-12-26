@@ -34,10 +34,9 @@ def custom_exception_handler(exc: Exception, context: dict[str, Any]) -> Respons
     if isinstance(exc, BusinessRuleViolation):
         # CS-08: ожидаемый отказ, не exception-stack (слой 15).
         logger.info(
-            "business_rule_refusal code=%s rule=%s detail=%s",
+            "business_rule_refusal code=%s rule=%s",
             exc.code,
             exc.rule,
-            exc.detail,
         )
         return Response(
             {

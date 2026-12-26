@@ -5,7 +5,7 @@ import dayjs from "dayjs";
 import { Link, useNavigate } from "react-router-dom";
 import { useTeardowns, type TeardownListItem, type TeardownStatus } from "@/api/hooks/useTeardowns";
 import { useAuth } from "@/auth/useAuth";
-import { DataTable, useDataTableParams } from "@/components/DataTable";
+import { DateRangeFilter, DataTable, useDataTableParams } from "@/components/DataTable";
 import { RoleGate } from "@/components/RoleGate";
 import { formatMoney } from "@/shared/money";
 import { PERM_VIEW_COST } from "@/shared/permissions";
@@ -42,9 +42,10 @@ export function TeardownsPage() {
   const navigate = useNavigate();
   const { hasPermission } = useAuth();
   const canViewCost = hasPermission(PERM_VIEW_COST);
-  const { params, apiParams, setPage, setOrdering, setSearch, setFilter } = useDataTableParams({
-    filterKeys: FILTER_KEYS,
-  });
+  const { params, apiParams, resetFilters, setPage, setOrdering, setSearch, setFilter } =
+    useDataTableParams({
+      filterKeys: FILTER_KEYS,
+    });
   const listQuery = useTeardowns(apiParams);
 
   const columns: ColumnsType<TeardownListItem> = [
@@ -136,6 +137,7 @@ export function TeardownsPage() {
             <Input.Search
               allowClear
               placeholder="Донор, артикул, номер"
+              key={params.search}
               defaultValue={params.search}
               onSearch={setSearch}
               style={{ width: 280 }}
@@ -148,22 +150,8 @@ export function TeardownsPage() {
               options={TEARDOWN_STATUS_OPTIONS}
               onChange={(v) => setFilter("status", v ?? null)}
             />
-            <Input
-              type="date"
-              style={{ width: 160 }}
-              value={params.filters.date_from ?? ""}
-              onChange={(e) => setFilter("date_from", e.target.value || null)}
-              aria-label="Дата с"
-              title="Дата с"
-            />
-            <Input
-              type="date"
-              style={{ width: 160 }}
-              value={params.filters.date_to ?? ""}
-              onChange={(e) => setFilter("date_to", e.target.value || null)}
-              aria-label="Дата по"
-              title="Дата по"
-            />
+            <DateRangeFilter filters={params.filters} setFilter={setFilter} />
+            <Button onClick={resetFilters}>Сбросить</Button>
           </Space>
         }
       />

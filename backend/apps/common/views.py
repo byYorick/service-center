@@ -14,10 +14,11 @@ from apps.common.services import company_settings as company_settings_service
 
 def _database_ok() -> bool:
     try:
-        connection.ensure_connection()
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            return cursor.fetchone() == (1,)
     except Exception:  # noqa: BLE001 — health must never raise
         return False
-    return True
 
 
 @extend_schema(

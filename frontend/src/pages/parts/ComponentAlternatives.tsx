@@ -30,6 +30,7 @@ function AlternativeForm({
   close: () => void;
 }) {
   const [form] = Form.useForm<AlternativeWrite>();
+  const status = Form.useWatch("status", form);
   const save = useSaveAlternative(part, row?.id);
   return (
     <Modal
@@ -53,6 +54,19 @@ function AlternativeForm({
             .catch(() => undefined)
         }
       >
+        {row && (
+          <Alert
+            type="info"
+            message={[
+              row.replacement_article,
+              row.replacement_name,
+              row.board_code || "Без привязки к плате",
+              row.board_version,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          />
+        )}
         {!row && (
           <>
             <Form.Item name="replacement" label="Аналог" rules={[{ required: true }]}>
@@ -69,8 +83,21 @@ function AlternativeForm({
         <Form.Item name="source" label="Источник" rules={[{ required: true, whitespace: true }]}>
           <Input maxLength={255} />
         </Form.Item>
-        <Form.Item name="conditions" label="Условия и ограничения">
-          <Input.TextArea maxLength={1000} />
+        <Form.Item
+          name="conditions"
+          label="Условия и ограничения"
+          rules={[
+            {
+              required: status === "verified" || status === "conditional",
+              whitespace: true,
+              message: "Укажите условия применения замены",
+            },
+          ]}
+        >
+          <Input.TextArea
+            placeholder="Например, только для платы V2 с заменой резистора R5"
+            maxLength={1000}
+          />
         </Form.Item>
       </Form>
     </Modal>
@@ -86,25 +113,44 @@ function Comparison({
   base: ParameterValue[];
   close: () => void;
 }) {
+  const [differences, setDifferences] = useState(false);
   const replacement = useComponent(row.replacement, false);
   const target = new Map(
     replacement.data?.parameters.map((value) => [value.definition.code, value]),
   );
   const source = new Map(base.map((value) => [value.definition.code, value]));
   const codes = [...new Set([...source.keys(), ...target.keys()])];
+  const rows = codes.map((code) => {
+    const original = source.get(code),
+      analog = target.get(code);
+    return {
+      code,
+      original,
+      analog,
+      diff: !original || !analog || valueLabel(original) !== valueLabel(analog),
+    };
+  });
   return (
     <Modal open onCancel={close} footer={null} title={`Сравнение с ${row.replacement_article}`}>
+      <Alert
+        type={row.status === "verified" ? "success" : "warning"}
+        message={[labels[row.status], row.board_code || "Без привязки к плате", row.board_version]
+          .filter(Boolean)
+          .join(" · ")}
+        description={[row.conditions, row.source].filter(Boolean).join(" · ")}
+      />
+      <Button size="small" style={{ marginBlock: 12 }} onClick={() => setDifferences(!differences)}>
+        {differences ? "Все параметры" : "Только отличия"}
+      </Button>
       {replacement.isError && <Alert type="error" message={getApiErrorDetail(replacement.error)} />}
       <Table
         rowKey="code"
         size="small"
         pagination={false}
         loading={replacement.isLoading}
-        dataSource={codes.map((code) => ({
-          code,
-          original: source.get(code),
-          analog: target.get(code),
-        }))}
+        dataSource={differences ? rows.filter((r) => r.diff) : rows}
+        locale={{ emptyText: differences ? "Отличий не найдено" : "Нет данных для сравнения" }}
+        rowClassName={(r) => (r.diff ? "parameter-diff" : "")}
         columns={[
           {
             title: "Параметр",
@@ -129,19 +175,33 @@ export function ComponentAlternatives({ part, base }: { part: number; base: Para
   const [page, setPage] = useState(1);
   const [editor, setEditor] = useState<Alternative | "new">();
   const [comparison, setComparison] = useState<Alternative>();
-  const alternatives = useAlternatives(part, page);
+  const [board, setBoard] = useState<number | null>();
+  const alternatives = useAlternatives(part, page, undefined, board);
   return (
     <>
       {alternatives.isError && (
         <Alert type="error" message={getApiErrorDetail(alternatives.error)} />
       )}
       <Table<Alternative>
+        scroll={{ x: 560 }}
         rowKey="id"
         size="small"
         loading={alternatives.isLoading}
         title={() => (
-          <Space>
-            Аналоги{" "}
+          <Space wrap>
+            Аналоги
+            <div style={{ width: 215 }}>
+              <EquipmentSelect
+                path="board-revisions"
+                placeholder="Все ревизии плат"
+                value={board}
+                onChange={(v) => {
+                  setBoard(v);
+                  setPage(1);
+                }}
+              />
+            </div>
+            {board && <Tag>Включены общие замены</Tag>}{" "}
             {role === "admin" && <Button onClick={() => setEditor("new")}>Добавить аналог</Button>}
           </Space>
         )}
@@ -162,10 +222,24 @@ export function ComponentAlternatives({ part, base }: { part: number; base: Para
             title: "Применимость",
             render: (_, row) => (
               <Space direction="vertical" size={0}>
-                <Tag color={row.status === "verified" ? "green" : undefined}>
+                <Tag
+                  color={
+                    row.status === "verified"
+                      ? "green"
+                      : row.status === "rejected"
+                        ? "red"
+                        : row.status === "conditional"
+                          ? "orange"
+                          : undefined
+                  }
+                >
                   {labels[row.status]}
                 </Tag>
-                <span>{row.board_code ? `Плата ${row.board_code}` : "Без привязки к плате"}</span>
+                <span>
+                  {row.board_code
+                    ? `Плата ${[row.board_code, row.board_version].filter(Boolean).join(" · ")}`
+                    : "Без привязки к плате"}
+                </span>
                 <span>{row.conditions || row.source}</span>
                 {row.conditions && <span>{row.source}</span>}
               </Space>

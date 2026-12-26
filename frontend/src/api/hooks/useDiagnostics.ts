@@ -1,3 +1,4 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import type { components } from "../generated/schema";
@@ -16,6 +17,7 @@ export type DiagnosticTemplateWrite = Schemas["DiagnosticTemplateWrite"];
 type Collections = {
   diagnostics: Diagnostic;
   approvals: Approval;
+  "estimate-changes": Schemas["EstimateChange"];
   attachments: OrderAttachment;
 };
 
@@ -36,10 +38,11 @@ export function useDiagnosticTemplates(order: number, enabled: boolean) {
 }
 
 export function usePublishDiagnosticTemplate(order: number) {
+  const post = useReplayablePost();
   const client = useQueryClient();
   return useMutation({
     mutationFn: (data: DiagnosticTemplateWrite) =>
-      apiClient.post(`/orders/${order}/diagnostics/templates/`, data),
+      post(`/orders/${order}/diagnostics/templates/`, data),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.diagnostics.all }),
   });
 }
@@ -83,19 +86,20 @@ type TechnicalWrite =
   | { type: "attachment"; data: FormData };
 
 export function useWriteTechnical(order: number) {
+  const post = useReplayablePost();
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (operation: TechnicalWrite) => {
       const base = `/orders/${order}/`;
       switch (operation.type) {
         case "entry":
-          return apiClient.post(base + "diagnostics/", operation.data);
+          return post(base + "diagnostics/", operation.data);
         case "revision":
-          return apiClient.post(base + `diagnostics/${operation.entry}/versions/`, operation.data);
+          return post(base + `diagnostics/${operation.entry}/versions/`, operation.data);
         case "addendum":
-          return apiClient.post(base + "diagnostics/addendum/", operation.data);
+          return post(base + "diagnostics/addendum/", operation.data);
         case "approval":
-          return apiClient.post(base + "approvals/", operation.data);
+          return post(base + "approvals/", operation.data);
         case "attachment":
           return apiClient.post(base + "attachments/", operation.data);
       }

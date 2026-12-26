@@ -1,0 +1,140 @@
+.quick-part {
+  white-space: normal;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  padding: 4px 0;
+}
+.quick-part > span,
+.picker-vendor {
+  font-size: 13px;
+  color: #52667c;
+}
+.quick-available {
+  color: #086a59;
+  font-variant-numeric: tabular-nums;
+}
+.purchase-vendor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.picker-filters {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr minmax(155px, 0.75fr);
+  gap: 10px 16px;
+  align-items: end;
+}
+.picker-filters > label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.picker-filters .ant-select {
+  width: 100%;
+  min-width: 0;
+}
+.picker-status {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin: 17px 0 12px;
+}
+.picker-results {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.picker-card {
+  min-width: 0;
+  border: 1px solid #dfe5ec;
+  border-radius: 10px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+}
+.picker-ident h4 {
+  margin: 2px 0 10px;
+  font-size: 15px;
+  line-height: 1.4;
+  min-height: 42px;
+}
+.picker-balance {
+  padding: 10px;
+  background: #eff8f5;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
+  min-height: 77px;
+}
+.picker-balance strong {
+  color: #075b50;
+  font-size: 16px;
+}
+.picker-balance > div {
+  margin-top: 5px;
+  font-size: 13px;
+}
+.picker-address,
+.picker-card dl div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  justify-content: space-between;
+}
+.picker-address b {
+  white-space: nowrap;
+}
+.picker-vendor {
+  margin-top: 12px;
+}
+.picker-card dl {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+.picker-card dl div {
+  padding: 5px 2px;
+  border-top: 1px solid #edf0f4;
+}
+.picker-card dt {
+  color: #506078;
+}
+.picker-card dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 500;
+}
+.picker-different {
+  background: #fff7e2;
+}
+@media (min-width: 861px) {
+  .picker-card {
+    display: grid;
+    grid-row: span 5;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+  .picker-card button {
+    align-self: start;
+  }
+}
+@media (max-width: 860px) {
+  .picker-filters,
+  .picker-results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 580px) {
+  .picker-filters,
+  .picker-results {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .picker-ident h4 {
+    min-height: 0;
+  }
+}

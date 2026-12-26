@@ -382,3 +382,47 @@ def test_changed_estimate_requires_a_fresh_client_decision():
     assert (
         api.post(url + "transition/", {"to_status": "in_repair"}, format="json").status_code == 200
     )
+
+
+def test_estimate_history_and_return_to_same_amount_does_not_restore_consent():
+    api = APIClient()
+    api.force_authenticate(make_receptionist())
+    order = RepairOrderFactory(status=OrderStatus.APPROVAL, estimate="150")
+    url = f"/api/v1/orders/{order.pk}/"
+
+    def request_quote():
+        return api.post(
+            url + "approvals/",
+            {"decision": "requested", "comment": "Телефон", "amount": "200"},
+            format="json",
+        ).data["id"]
+
+    def approve(pk):
+        return api.post(
+            url + "approvals/",
+            {"decision": "approved", "quote_id": pk, "comment": "Да"},
+            format="json",
+        )
+
+    def change_back():
+        for amount in ("210", "210", "200"):
+            assert api.patch(url, {"estimate": amount}, format="json").status_code == 200
+
+    first = request_quote()
+    change_back()
+    assert approve(first).status_code == 409
+    assert approve(request_quote()).status_code == 201
+    change_back()
+    assert api.get(url + "approvals/").data["results"][0]["outdated"]
+    assert (
+        api.post(url + "transition/", {"to_status": "in_repair"}, format="json").data["code"]
+        == "approval_quote_stale"
+    )
+    assert approve(request_quote()).status_code == 201
+    history = api.get(url + "estimate-changes/").data["results"]
+    assert len(history) == 5
+    assert history[-1]["previous"] == "150.00" and history[-1]["amount"] == "200.00"
+    assert api.patch(url, {"estimate": None}, format="json").status_code == 200
+    assert api.get(url + "estimate-changes/").data["results"][0]["amount"] is None
+    api.force_authenticate(make_technician())
+    assert api.get(url + "estimate-changes/").status_code in (403, 404)

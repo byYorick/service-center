@@ -140,6 +140,8 @@ export const keys = {
   },
   parts: {
     all: ["parts"] as const,
+    purchaseOptions: (params: Record<string, string>) =>
+      ["parts", "purchase-options", params] as const,
     list: (params?: Record<string, unknown>) => ["parts", "list", params] as const,
     detail: (id: number) => ["parts", "detail", id] as const,
     component: (id: number, includeInactive: boolean) =>
@@ -195,13 +197,14 @@ export const keys = {
     all: ["purchases"] as const,
     list: (params?: Record<string, unknown>) => ["purchases", "list", params] as const,
     detail: (id: number) => ["purchases", "detail", id] as const,
-    pendingForOrder: (orderId: number) => ["purchases", "pending-for-order", orderId] as const,
   },
   sales: {
     all: ["sales"] as const,
     list: (params?: Record<string, unknown>) => ["sales", "list", params] as const,
     detail: (id: number) => ["sales", "detail", id] as const,
   },
+  supplierOptions: ["entity-select", "supplier"] as const,
+  partOptions: ["entity-select", "part"] as const,
   entitySelect: (
     kind: "client" | "part" | "warehouse" | "supplier" | "order",
     search: string,
@@ -220,6 +223,8 @@ export const keys = {
     job: (id: number) => ["printing", "jobs", "detail", id] as const,
     preview: (template: string, objectId: number) =>
       ["printing", "preview", template, objectId] as const,
+    partLabel: (partId: number, lines: readonly unknown[]) =>
+      ["printing", "part-label", partId, lines] as const,
     printer: ["printing", "printer"] as const,
   },
   /** PDF печатные формы (слой 13). Blob не кешируем в Query — ключи для единообразия фабрики. */

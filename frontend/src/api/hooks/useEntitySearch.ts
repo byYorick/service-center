@@ -75,8 +75,9 @@ export function useEntitySearch(
 ) {
   return useQuery({
     queryKey: keys.entitySelect(kind, search, params),
-    queryFn: async (): Promise<EntityOption[]> => {
+    queryFn: async ({ signal }): Promise<EntityOption[]> => {
       const { data } = await apiClient.get<EntityPage>(endpoint(kind), {
+        signal,
         params: {
           page: 1,
           page_size: 25,

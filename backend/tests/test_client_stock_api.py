@@ -231,6 +231,18 @@ def test_client_stock_flow_take_return_report(api: APIClient, client_stock_perms
     assert take.data["document_ref"] == f"repairorder:{order.pk}"
     assert len(take.data["movements"]) == 2
 
+    from django.utils import timezone
+
+    order.closed_at = timezone.now()
+    order.save(update_fields=["closed_at"])
+    denied = api.post(
+        f"/api/v1/clients/{client.pk}/stock/take-for-repair/",
+        {"lot": lot_id, "quantity": "1.000", "order": order.pk},
+        format="json",
+        **_auth(receptionist),
+    )
+    assert denied.data["code"] == "order_closed"
+
     stock_zone = api.get(
         f"/api/v1/clients/{client.pk}/stock/",
         **headers,

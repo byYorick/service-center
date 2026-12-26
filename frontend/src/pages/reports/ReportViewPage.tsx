@@ -63,7 +63,11 @@ function monthStartIso(): string {
  */
 export function ReportViewPage() {
   const { name = "" } = useParams<{ name: string }>();
+  return <ReportView key={name} name={name} />;
+}
+function ReportView({ name }: { name: string }) {
   const meta = getReportMeta(name);
+  const [dirty, setDirty] = useState(false);
   const { hasPermission } = useAuth();
   const canViewCost = hasPermission(VIEW_COST_PERM);
 
@@ -74,6 +78,7 @@ export function ReportViewPage() {
     overdue: false,
   }));
   const [form] = Form.useForm<FilterForm>();
+  const selectedClient = Form.useWatch("client", form);
   const download = useDownloadReportXlsx();
 
   const queryParams = useMemo((): ReportQueryParams | undefined => {
@@ -164,7 +169,11 @@ export function ReportViewPage() {
           <Typography.Text type="secondary">{meta.description}</Typography.Text>
         </div>
         <Space wrap>
-          <Button onClick={onDownload} loading={download.isPending} disabled={!clientReady}>
+          <Button
+            onClick={onDownload}
+            loading={download.isPending}
+            disabled={!clientReady || dirty || !reportQuery.isSuccess || reportQuery.isFetching}
+          >
             Excel
           </Button>
           <Link to="/reports">← К списку</Link>
@@ -175,7 +184,16 @@ export function ReportViewPage() {
         form={form}
         layout="inline"
         initialValues={filters}
+        onValuesChange={(changed) => {
+          setDirty(true);
+          if ("client" in changed && meta.supportsWarehouse) form.setFieldValue("warehouse", null);
+        }}
         onFinish={(values) => {
+          if (values.date_from && values.date_to && values.date_from > values.date_to) {
+            form.setFields([{ name: "date_to", errors: ["Дата окончания раньше начала периода"] }]);
+            return;
+          }
+          setDirty(false);
           setFilters({
             date_from: values.date_from || monthStartIso(),
             date_to: values.date_to || todayIso(),
@@ -189,10 +207,18 @@ export function ReportViewPage() {
       >
         {meta.supportsPeriod ? (
           <>
-            <Form.Item name="date_from" label="С">
+            <Form.Item
+              name="date_from"
+              label="С"
+              rules={[{ required: true, message: "Укажите начало периода" }]}
+            >
               <Input type="date" />
             </Form.Item>
-            <Form.Item name="date_to" label="По">
+            <Form.Item
+              name="date_to"
+              label="По"
+              rules={[{ required: true, message: "Укажите конец периода" }]}
+            >
               <Input type="date" />
             </Form.Item>
           </>
@@ -211,12 +237,25 @@ export function ReportViewPage() {
           <Form.Item name="warehouse" label="Склад" style={{ minWidth: 220 }}>
             <EntitySelect
               entity="warehouse"
-              params={filters.client ? { client: filters.client } : undefined}
+              disabled={meta.requiresClient && !selectedClient}
+              params={selectedClient ? { client: selectedClient } : undefined}
             />
           </Form.Item>
         ) : null}
         {meta.supportsDays ? (
-          <Form.Item name="days" label="Дней без движения">
+          <Form.Item
+            name="days"
+            label="Дней без движения"
+            rules={[
+              {
+                required: true,
+                type: "integer",
+                min: 1,
+                max: 3650,
+                message: "От 1 до 3650 целых дней",
+              },
+            ]}
+          >
             <InputNumber min={1} max={3650} />
           </Form.Item>
         ) : null}
@@ -230,7 +269,31 @@ export function ReportViewPage() {
             Показать
           </Button>
         </Form.Item>
+        <Button
+          onClick={() => {
+            const defaults = {
+              date_from: monthStartIso(),
+              date_to: todayIso(),
+              days: 90,
+              overdue: false,
+              client: null,
+              warehouse: null,
+            };
+            form.resetFields();
+            form.setFieldsValue(defaults);
+            setFilters(defaults);
+            setDirty(false);
+          }}
+        >
+          Сбросить
+        </Button>
       </Form>
+      {dirty && (
+        <Alert
+          type="info"
+          message="Фильтры изменены. Нажмите «Показать», чтобы обновить отчёт и выгрузить Excel."
+        />
+      )}
 
       {meta.requiresClient && !filters.client ? (
         <Alert type="info" showIcon message="Выберите клиента, чтобы загрузить отчёт" />
@@ -246,25 +309,38 @@ export function ReportViewPage() {
 
       {reportQuery.isFetching && !reportQuery.data ? <Spin /> : null}
 
-      {reportQuery.data ? (
-        <ReportBody name={meta.name} data={reportQuery.data} canViewCost={canViewCost} />
+      {!dirty && reportQuery.data ? (
+        <ReportBody
+          period={filters}
+          name={meta.name}
+          data={reportQuery.data}
+          canViewCost={canViewCost}
+        />
       ) : null}
     </Space>
   );
 }
 
 function ReportBody({
+  period,
   name,
   data,
   canViewCost,
 }: {
+  period: FilterForm;
   name: string;
   data: unknown;
   canViewCost: boolean;
 }) {
   switch (name) {
     case "orders-by-status":
-      return <OrdersByStatusBody data={data as OrdersByStatusReport} />;
+      return (
+        <OrdersByStatusBody
+          from={period.date_from}
+          to={period.date_to}
+          data={data as OrdersByStatusReport}
+        />
+      );
     case "overdue-orders":
       return <OverdueOrdersBody data={data as OverdueOrdersReport} />;
     case "avg-repair-time":

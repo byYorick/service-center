@@ -1,4 +1,4 @@
-import { Button, Image, InputNumber, Modal, Space, Spin, Typography } from "antd";
+import { Button, Image, Input, Modal, Space, Spin, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import { PrinterOutlined } from "@ant-design/icons";
 import { useEffect, useMemo, useState } from "react";
@@ -40,7 +40,8 @@ export function PrintLabelButton({
   type = "default",
 }: PrintLabelButtonProps) {
   const [open, setOpen] = useState(false);
-  const [copies, setCopies] = useState(1);
+  const [copies, setCopies] = useState("1");
+  const valid = /^(?:[1-9][0-9]?|100)$/.test(copies);
   const printLabel = usePrintLabel();
   const previewQuery = useLabelPreview(template, objectId, open);
 
@@ -67,7 +68,7 @@ export function PrintLabelButton({
         size={size}
         type={type}
         onClick={() => {
-          setCopies(1);
+          setCopies("1");
           setOpen(true);
         }}
       >
@@ -76,16 +77,20 @@ export function PrintLabelButton({
       <Modal
         title="Печать этикетки"
         open={open}
-        onCancel={() => setOpen(false)}
+        onCancel={() => {
+          if (!printLabel.isPending) setOpen(false);
+        }}
+        okButtonProps={{ disabled: !valid || !previewUrl || previewQuery.isError }}
         okText="Печать"
         cancelText="Отмена"
         confirmLoading={printLabel.isPending}
         onOk={async () => {
+          if (!valid || !copies || printLabel.isPending) return;
           try {
             const job = await printLabel.mutateAsync({
               template,
               object_id: objectId,
-              copies,
+              copies: parseInt(copies, 10),
             });
             notifyPrintResult(job);
             setOpen(false);
@@ -100,13 +105,17 @@ export function PrintLabelButton({
         <Space direction="vertical" size="middle" style={{ width: "100%" }}>
           <Space align="center">
             <Typography.Text>Копий:</Typography.Text>
-            <InputNumber
-              min={1}
-              max={100}
+            <Input
+              aria-label="Количество копий"
+              status={valid ? undefined : "error"}
+              inputMode="numeric"
               value={copies}
-              onChange={(value) => setCopies(typeof value === "number" ? value : 1)}
+              onChange={(event) => setCopies(event.target.value)}
             />
           </Space>
+          {!valid && (
+            <Typography.Text type="danger">Укажите от 1 до 100 целых копий</Typography.Text>
+          )}
           <Typography.Text type="secondary">
             Предпросмотр 30×20 мм (без расхода этикеток)
           </Typography.Text>

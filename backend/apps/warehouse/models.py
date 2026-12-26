@@ -67,7 +67,14 @@ class InventoryStatus(models.TextChoices):
     POSTED = "posted", "Проведена"
 
 
+class ArticleSequence(models.Model):
+    prefix = models.CharField(max_length=32, unique=True)
+    last_number = models.PositiveBigIntegerField(default=0)
+
+
 class PartCategory(TimeStampedModel):
+    prefix = models.CharField(max_length=32, blank=True, default="")
+    template = models.JSONField(default=list, blank=True)
     name = models.CharField("Наименование", max_length=255)
     parent = models.ForeignKey(
         "self",
@@ -88,7 +95,21 @@ class PartCategory(TimeStampedModel):
         return self.name
 
 
+class PartVendorCode(models.Model):
+    part = models.ForeignKey("Part", related_name="vendor_codes", on_delete=models.CASCADE)
+    supplier = models.ForeignKey("trade.Supplier", on_delete=models.PROTECT)
+    vendor_sku = models.CharField(max_length=128)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("supplier", "vendor_sku"), name="unique_part_vendor_sku"
+            )
+        ]
+
+
 class Part(TimeStampedModel):
+    storage_locations = models.ManyToManyField("StorageLocation", blank=True)
     category = models.ForeignKey(
         PartCategory,
         on_delete=models.PROTECT,

@@ -1,3 +1,4 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import type { components } from "../generated/schema";
@@ -54,10 +55,11 @@ export function useRepairCases(params: ListQueryParams) {
 }
 
 export function useSaveProtocol(order: number) {
+  const post = useReplayablePost();
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (data: ProtocolWrite) =>
-      (await apiClient.post<QualityProtocol>(`/orders/${order}/quality/`, data)).data,
+      (await post<QualityProtocol>(`/orders/${order}/quality/`, data)).data,
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: keys.quality.protocols(order) }),
@@ -68,18 +70,20 @@ export function useSaveProtocol(order: number) {
 }
 
 export function usePublishTemplate() {
+  const post = useReplayablePost();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (data: TemplateWrite) => apiClient.post("/quality/templates/", data),
+    mutationFn: async (data: TemplateWrite) => post("/quality/templates/", data),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.quality.templates }),
   });
 }
 
 export function usePublishRepairCase(order: number) {
+  const post = useReplayablePost();
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (data: RepairCaseWrite) =>
-      (await apiClient.post<RepairCase>(`/orders/${order}/repair-case/`, data)).data,
+      (await post<RepairCase>(`/orders/${order}/repair-case/`, data)).data,
     onSuccess: () => client.invalidateQueries({ queryKey: keys.quality.cases }),
   });
 }

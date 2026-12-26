@@ -251,8 +251,10 @@ def test_zero_estimate_write_off_without_cost_in_lot() -> None:
     assert scrap.lot is not None
     assert scrap.lot.unit_cost == Decimal("0.00")
     assert stock_selectors.lot_balance(scrap.lot, warehouse=main, owner=None) == Decimal("0")
+    receipt = StockMovement.objects.get(lot=scrap.lot, kind=MovementKind.TEARDOWN_IN)
     assert StockMovement.objects.filter(
         lot=scrap.lot,
+        location=receipt.location,
         kind=MovementKind.WRITE_OFF,
         document_ref=f"teardown:{teardown.pk}",
     ).exists()
@@ -380,3 +382,22 @@ def test_teardown_rechecks_invested_cost_before_posting():
     assert not draft.items.filter(lot__isnull=False).exists()
     fresh = teardown_service.create_draft(user=user, source_loaner_item=item)
     assert fresh.source_cost == draft.source_cost + Decimal("10")
+
+
+@pytest.mark.django_db
+def test_entire_donor_value_is_allocated_and_void_restores_full_balance() -> None:
+    user = UserFactory()
+    donor = _buy_donor(user=user, unit_cost="17.25", quantity="3")
+    main = service_main_warehouse()
+    draft = teardown_service.create_draft(user=user, source_lot=donor)
+    assert draft.source_cost == Decimal("51.75")
+    row = teardown_service.add_item(
+        teardown=draft, part=PartFactory(), quantity="1", estimated_value="5.00"
+    )
+    posted = teardown_service.post(teardown=draft, user=user)
+    row.refresh_from_db()
+    assert row.allocated_cost == row.lot.unit_cost == Decimal("51.75")
+    assert stock_selectors.lot_balance(donor, warehouse=main, owner=None) == 0
+    teardown_service.void(teardown=posted, user=user, reason="Проверка отмены")
+    assert stock_selectors.lot_balance(donor, warehouse=main, owner=None) == 3
+    assert stock_selectors.lot_balance(row.lot, warehouse=main, owner=None) == 0

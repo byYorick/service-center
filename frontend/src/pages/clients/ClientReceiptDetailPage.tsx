@@ -71,7 +71,7 @@ export function ClientReceiptDetailPage() {
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Space>
-        <Link to={`/clients/${clientId}`}>← К карточке клиента</Link>
+        <Link to={`/clients/${clientId}?tab=stock`}>← К складу клиента</Link>
       </Space>
       <Space align="center" wrap>
         <Typography.Title level={3} style={{ margin: 0 }}>

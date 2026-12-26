@@ -1,5 +1,20 @@
+x-runtime: &runtime
+  restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+x-probe: &probe
+  interval: 15s
+  timeout: 5s
+  start_period: 30s
+  retries: 3
+
 services:
   db:
+    <<: *runtime
     image: postgres:16
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-service_center}
@@ -14,6 +29,7 @@ services:
       retries: 10
 
   api:
+    <<: *runtime
     build: ./backend
     env_file:
       - .env
@@ -30,17 +46,34 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "python", "/app/config/healthcheck.py"]
     expose:
       - "8000"
 
   web:
+    <<: *runtime
     build: ./frontend
     volumes:
       - frontend_static:/out
-    # Populate shared volume with built static files, then idle.
-    command: ["sh", "-c", "cp -a /dist/. /out/ && exec tail -f /dev/null"]
+    # Publish index.html only after the referenced assets are available.
+    command:
+      - sh
+      - -ec
+      - |
+        for file in /dist/*; do
+          [ "$$file" = /dist/index.html ] || cp -a "$$file" /out/
+        done
+        cp /dist/index.html /out/.index-new
+        mv -f /out/.index-new /out/index.html
+        exec tail -f /dev/null
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "cmp", "/dist/index.html", "/out/index.html"]
 
   nginx:
+    <<: *runtime
     image: nginx:1.27-alpine
     ports:
       - "80:80"
@@ -49,9 +82,15 @@ services:
       - ./nginx/locations.conf:/etc/nginx/service-center-locations.conf:ro
       - frontend_static:/usr/share/nginx/html:ro
       - media_data:/app/media:ro
+      - ./nginx/runtime.conf:/etc/nginx/conf.d/00-runtime.conf:ro
+    healthcheck:
+      <<: *probe
+      test: ["CMD", "wget", "-Y", "off", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:8090/index.html"]
     depends_on:
-      - api
-      - web
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
 
 volumes:
   pgdata:

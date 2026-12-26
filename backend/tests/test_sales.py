@@ -424,3 +424,45 @@ def test_br36_partial_returns_reconcile_to_discounted_total() -> None:
             flat=True,
         )
     ) == [Decimal("0.01"), Decimal("0.02"), Decimal("0.02")]
+
+
+@pytest.mark.django_db
+def test_br04_fifo_accounts_for_same_draft_only() -> None:
+    user = UserFactory()
+    part = PartFactory()
+    older = _receive_lot(part=part, quantity=Decimal("2"), user=user)
+    newer = _receive_lot(part=part, quantity=Decimal("1"), user=user)
+    sale = sales_service.create_draft(user=user)
+    sales_service.add_item(sale=sale, lot=older, quantity="1.5")
+    rows = sales_service.add_item(sale=sale, part=part, quantity="1.5")
+    assert [(row.lot_id, row.quantity) for row in rows] == [
+        (older.pk, Decimal("0.5")),
+        (newer.pk, Decimal("1")),
+    ]
+    with pytest.raises(stock_service.InsufficientStock) as exc:
+        sales_service.add_item(sale=sale, part=part, quantity="0.001")
+    assert exc.value.code == "insufficient_stock"
+    other = sales_service.create_draft(user=user)
+    assert sales_service.add_item(sale=other, part=part, quantity="2")[0].lot_id == older.pk
+    sales_service.post(sale=sale, user=user)
+    assert stock_selectors.lot_balance(older) == stock_selectors.lot_balance(newer) == 0
+    with pytest.raises(stock_service.InsufficientStock):
+        sales_service.post(sale=other, user=user)
+    assert Payment.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_br04_manual_selection_is_atomic_and_respects_part() -> None:
+    user = UserFactory()
+    lot = _receive_lot(user=user)
+    other = _receive_lot(user=user)
+    sale = sales_service.create_draft(user=user)
+    with pytest.raises(BusinessRuleViolation) as exc:
+        sales_service.add_item(
+            sale=sale,
+            part=lot.part,
+            quantity="2",
+            selection={lot.pk: Decimal("1"), other.pk: Decimal("1")},
+        )
+    assert exc.value.code == "sale_lot_mismatch"
+    assert not sale.items.exists()

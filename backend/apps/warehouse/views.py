@@ -19,8 +19,8 @@ from apps.clients.models import Client, Warehouse, WarehouseKind
 from apps.common.catalog import apply_catalog_active_filter, hard_or_soft_delete
 from apps.common.idempotency import replayable
 from apps.common.pagination import StandardPagination
-from apps.warehouse import component_selectors, selectors
-from apps.warehouse.component_serializers import ComponentFilterSerializer
+from apps.warehouse import component_selectors, location_selectors, purchase_selectors, selectors
+from apps.warehouse.component_serializers import ComponentFilterSerializer, VendorCodeSerializer
 from apps.warehouse.models import Inventory, Part, PartCategory, StockLot, StorageLocation
 from apps.warehouse.permissions import (
     CanAddInventory,
@@ -39,6 +39,7 @@ from apps.warehouse.permissions import (
     user_can_view_cost,
 )
 from apps.warehouse.serializers import (
+    CreatedPartSerializer,
     InventoryApplyResponseSerializer,
     InventoryCreateSerializer,
     InventoryItemSerializer,
@@ -55,6 +56,8 @@ from apps.warehouse.serializers import (
     PartUpdateSerializer,
     PartWriteSerializer,
     PickPreviewSerializer,
+    PurchaseOptionFilterSerializer,
+    PurchaseOptionSerializer,
     StockMovementSerializer,
     StockOpeningResultSerializer,
     StockOpeningSerializer,
@@ -67,6 +70,7 @@ from apps.warehouse.serializers import (
 from apps.warehouse.services import catalog as catalog_service
 from apps.warehouse.services import inventory as inventory_service
 from apps.warehouse.services import stock as stock_service
+from apps.warehouse.services.part_cards import link_vendor_code
 from apps.warehouse.services.storage_locations import validate_location
 
 
@@ -173,7 +177,11 @@ class PartFilter(django_filters.FilterSet):
     def filter_identifier(self, queryset, name, value):
         return component_selectors.filter_identifier(queryset, value)
 
-    category = django_filters.NumberFilter(field_name="category_id")
+    category = django_filters.NumberFilter(method="filter_category")
+
+    def filter_category(self, queryset, name, value):
+        return component_selectors.filter_category(queryset, value)
+
     is_active = django_filters.BooleanFilter()
 
     class Meta:
@@ -294,7 +302,7 @@ class PartCategoryViewSet(viewsets.ModelViewSet):
     retrieve=extend_schema(responses={200: PartSerializer}, tags=["parts"]),
     create=extend_schema(
         request=PartWriteSerializer,
-        responses={201: PartSerializer},
+        responses={201: CreatedPartSerializer},
         tags=["parts"],
     ),
     partial_update=extend_schema(
@@ -309,11 +317,21 @@ class PartViewSet(viewsets.ModelViewSet):
     serializer_class = PartSerializer
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     filterset_class = PartFilter
-    search_fields = ("article", "sku", "name", "mpn", "markings__key", "manufacturer__name")
-    ordering_fields = ("article", "name", "sale_price", "created_at")
+    search_fields = (
+        "article",
+        "sku",
+        "name",
+        "mpn",
+        "markings__key",
+        "manufacturer__name",
+        "vendor_codes__vendor_sku",
+    )
+    ordering_fields = ("article", "name", "sale_price", "created_at", "available")
     ordering = ("article",)
 
     def get_permissions(self):
+        if self.action == "link_vendor":
+            return [CanViewPart(), CanEditPart()]
         if self.action == "create":
             return [CanAddPart()]
         if self.action in ("partial_update", "update"):
@@ -322,14 +340,36 @@ class PartViewSet(viewsets.ModelViewSet):
             return [CanDeactivatePart()]
         return [CanViewPart()]
 
+    def list(self, request: Request, *args, **kwargs) -> Response:
+        items = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(items)
+        if self.catalog_filters.get("with_stock"):
+            stock = location_selectors.stock_at_locations(page)
+            for part in page:
+                part.catalog_stock = stock[part.pk]
+        return self.get_paginated_response(self.get_serializer(page, many=True).data)
+
     def filter_queryset(self, queryset):
-        filtered = super().filter_queryset(queryset)
+        data = {}
         if self.action == "list":
             filters = ComponentFilterSerializer(data=self.request.query_params)
             filters.is_valid(raise_exception=True)
-            filtered = component_selectors.filter_parameter(filtered, filters.validated_data)
-            available = filters.validated_data.get("available_only", False)
-            location_id = filters.validated_data.get("stock_location")
+            data = filters.validated_data
+            self.catalog_filters = data
+        stock_status = data.get("stock_status")
+        order = self.request.query_params.get("ordering", "").split(",")
+        order_stock = any(field.strip().lstrip("-") == "available" for field in order)
+        if stock_status or order_stock or data.get("with_stock"):
+            self.check_stock_filter_permission()
+        if stock_status or order_stock:
+            queryset = selectors.with_catalog_availability(queryset, stock_status)
+        filtered = super().filter_queryset(queryset)
+        if self.action == "list":
+            if order_stock:
+                filtered = filtered.order_by(*filtered.query.order_by, "pk")
+            filtered = component_selectors.filter_parameter(filtered, data)
+            available = data.get("available_only", False)
+            location_id = data.get("stock_location")
             if available or location_id is not None:
                 self.check_stock_filter_permission()
                 location = (
@@ -345,6 +385,33 @@ class PartViewSet(viewsets.ModelViewSet):
 
         return apply_catalog_active_filter(filtered, self.request)
 
+    @extend_schema(
+        parameters=[PurchaseOptionFilterSerializer],
+        responses={200: PurchaseOptionSerializer(many=True)},
+        tags=["parts"],
+    )
+    @action(detail=False, methods=["get"], url_path="purchase-options", filter_backends=[])
+    def purchase_options(self, request):
+        filters = PurchaseOptionFilterSerializer(data=request.query_params)
+        filters.is_valid(raise_exception=True)
+        options = purchase_selectors.purchase_options(self.get_queryset(), filters.validated_data)
+        page = self.paginate_queryset(options)
+        rows = purchase_selectors.purchase_rows(
+            page, show_stock=CanViewStockLot().has_permission(request, self)
+        )
+        return self.get_paginated_response(PurchaseOptionSerializer(rows, many=True).data)
+
+    @extend_schema(
+        request=VendorCodeSerializer, responses={200: VendorCodeSerializer}, tags=["parts"]
+    )
+    @action(detail=True, methods=["post"], url_path="vendor-codes", filter_backends=[])
+    def link_vendor(self, request, pk=None):
+        part = self.get_object()
+        serializer = VendorCodeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        code = link_vendor_code(part_id=part.pk, **serializer.validated_data)
+        return Response(VendorCodeSerializer(code).data)
+
     def check_stock_filter_permission(self):
         permission = CanViewStockLot()
         if not permission.has_permission(self.request, self):
@@ -358,12 +425,16 @@ class PartViewSet(viewsets.ModelViewSet):
         category = (
             get_object_or_404(PartCategory, pk=category_id) if category_id is not None else None
         )
+        if data.get("cell_code") or data.get("generate_cell"):
+            for permission in (CanViewStockLot(), CanOperateStock()):
+                if not permission.has_permission(request, self):
+                    self.permission_denied(request, message=permission.message)
         part = catalog_service.create_part(category=category, **data)
-        return Response(PartSerializer(part).data, status=status.HTTP_201_CREATED)
+        return Response(CreatedPartSerializer(part).data, status=status.HTTP_201_CREATED)
 
     def partial_update(self, request: Request, *args, **kwargs) -> Response:
         part = self.get_object()
-        serializer = PartUpdateSerializer(data=request.data, partial=True)
+        serializer = PartUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
         set_category = "category_id" in data
@@ -853,9 +924,10 @@ class StockViewSet(viewsets.ViewSet):
         tags=["inventories"],
     ),
 )
-class InventoryViewSet(viewsets.ModelViewSet):
+class InventoryViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Inventory.objects.select_related("warehouse", "created_by").prefetch_related(
         "items__lot__part",
+        "items__location",
         "items__owner",
     )
     serializer_class = InventorySerializer
@@ -878,6 +950,7 @@ class InventoryViewSet(viewsets.ModelViewSet):
             return InventoryListSerializer
         return InventorySerializer
 
+    @replayable()
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = InventoryCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -913,11 +986,13 @@ class InventoryViewSet(viewsets.ModelViewSet):
     )
     @extend_schema(
         methods=["PUT", "PATCH"],
+        parameters=[OpenApiParameter("revision", str, required=False)],
         request=InventoryLineWriteSerializer(many=True),
         responses={200: InventoryItemSerializer(many=True)},
         tags=["inventories"],
     )
     @action(detail=True, methods=["get", "put", "patch"], url_path="lines")
+    @replayable(access="get_object")
     def lines(self, request: Request, pk: str | None = None) -> Response:
         inventory = self.get_object()
         if request.method == "GET":
@@ -939,16 +1014,20 @@ class InventoryViewSet(viewsets.ModelViewSet):
         write_ser.is_valid(raise_exception=True)
 
         with transaction.atomic():
-            updated = self._set_lines(inventory, write_ser.validated_data)
+            locked = inventory_service.lock_draft(inventory, self._revision(request))
+            updated = self._set_lines(locked, write_ser.validated_data)
+            items = locked.items.select_related(
+                "lot__part", "owner", "location", "inventory"
+            ).filter(pk__in=updated)
+            return Response(InventoryItemSerializer(items, many=True).data)
 
-        items = inventory.items.select_related("lot__part", "owner", "location").filter(
-            pk__in=updated
-        )
-        return Response(InventoryItemSerializer(items, many=True).data)
+    @staticmethod
+    def _revision(request):
+        value = request.query_params.get("revision")
+        return drf_serializers.DateTimeField().run_validation(value) if value is not None else None
 
     @staticmethod
     def _set_lines(inventory, data):
-        Inventory.objects.select_for_update().get(pk=inventory.pk)
         stock_service.lock_lots(line["lot"] for line in data)
         updated = []
         for line in data:
@@ -971,13 +1050,16 @@ class InventoryViewSet(viewsets.ModelViewSet):
     @extend_schema(
         request=None,
         responses={200: InventoryApplyResponseSerializer},
+        parameters=[OpenApiParameter("revision", str, required=False)],
         tags=["inventories"],
     )
     @action(detail=True, methods=["post"], url_path="apply")
     @replayable(access="get_object")
     def apply(self, request: Request, pk: str | None = None) -> Response:
         inventory = self.get_object()
-        posted = inventory_service.apply(inventory=inventory, user=request.user)
+        posted = inventory_service.apply(
+            inventory=inventory, user=request.user, revision=self._revision(request)
+        )
         movements = list(selectors.movement_history().filter(document_ref=f"inventory:{posted.pk}"))
         posted = (
             Inventory.objects.select_related("warehouse", "created_by")

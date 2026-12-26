@@ -161,3 +161,16 @@ class OrderAttachment(models.Model):
                 fields=("order", "filename", "version"), name="order_attachment_version_unique"
             ),
         ]
+
+
+class EstimateChange(models.Model):
+    order = models.ForeignKey(
+        "orders.RepairOrder", on_delete=models.PROTECT, related_name="estimate_changes"
+    )
+    previous = models.DecimalField(max_digits=12, decimal_places=2, null=True)
+    amount = models.DecimalField(max_digits=12, decimal_places=2, null=True)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-id",)

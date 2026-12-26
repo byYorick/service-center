@@ -1,70 +1,37 @@
 import { routeId } from "@/shared/routeId";
-import { useState, useRef, useEffect } from "react";
+import { useState } from "react";
 import { OrderRoute } from "./OrderRoute";
 import { OrderStage, EstimatePanel } from "./OrderStage";
 import { useOrderFlow, isStage, stages, type Stage } from "./useOrderFlow";
 import { OrderSectionBar } from "./OrderSectionBar";
 import type { TabsProps } from "antd";
-import { Alert, Card, Descriptions, Space, Spin, Table, Tabs, Typography } from "antd";
+import { Alert, Button, Space, Spin, Table, Tabs } from "antd";
 import { JournalPanel } from "./diagnostics/JournalPanel";
+import { EstimateHistory } from "./diagnostics/EstimateHistory";
 import { ApprovalPanel } from "./diagnostics/ApprovalPanel";
 import { AttachmentPanel } from "./diagnostics/AttachmentPanel";
 import { OrderEquipmentPanel } from "@/pages/equipment/OrderEquipmentPanel";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { useOrder, useOrderHistory } from "@/api/hooks/useOrders";
 import type { OrderStatus, OrderStatusChange, RepairOrder } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
 import { ORDER_STATUS_LABELS } from "@/shared/labels";
-import { formatMoney, isPositiveMoney } from "@/shared/money";
+
 import { PERM_CHANGE_REPAIR_ORDER, PERM_VIEW_COST } from "@/shared/permissions";
 import { QualityPanel } from "./quality/QualityPanel";
 import { OrderLoanersPanel } from "./OrderLoanersPanel";
 import { OrderRequirementsPanel } from "./OrderRequirementsPanel";
 import { OrderPaymentsPanel } from "./OrderPaymentsPanel";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { Grid } from "antd";
-import { DocumentLayout } from "@/components/DocumentLayout";
+import "./Repair.css";
+import { OrderSummary } from "./OrderSummary";
 import { OrderHeader } from "./OrderHeader";
 import { OrderMetaPanel } from "./OrderMetaPanel";
 import { OrderWorksPanel } from "./OrderWorksPanel";
 import { OrderPartsPanel } from "./OrderPartsPanel";
-function TotalsPanel({ order, canViewCost }: { order: RepairOrder; canViewCost: boolean }) {
-  // Итоги только с сервера (BR-18 / AR-24) — не пересчитываем в браузере.
-  return (
-    <Card title="Итоги" size="small">
-      <Descriptions column={1} size="small">
-        <Descriptions.Item label="Работы">{formatMoney(order.works_total)}</Descriptions.Item>
-        <Descriptions.Item label="Запчасти">{formatMoney(order.parts_total)}</Descriptions.Item>
-        <Descriptions.Item label="Подмена">{formatMoney(order.loaner_total)}</Descriptions.Item>
-        <Descriptions.Item label="Скидка">{formatMoney(order.discount)}</Descriptions.Item>
-        <Descriptions.Item label="Итого">
-          <Typography.Text strong>{formatMoney(order.total)}</Typography.Text>
-        </Descriptions.Item>
-        {canViewCost && order.cost_total != null ? (
-          <Descriptions.Item label="Себестоимость">
-            {formatMoney(order.cost_total)}
-          </Descriptions.Item>
-        ) : null}
-        {canViewCost && order.margin != null ? (
-          <Descriptions.Item label="Маржа">{formatMoney(order.margin)}</Descriptions.Item>
-        ) : null}
-        <Descriptions.Item label="Оплачено">{formatMoney(order.paid)}</Descriptions.Item>
-        <Descriptions.Item label="Зачтено залогом">
-          {formatMoney(order.deposit_applied)}
-        </Descriptions.Item>
-        <Descriptions.Item label="Долг">
-          <Typography.Text type={isPositiveMoney(order.debt) ? "danger" : undefined}>
-            {formatMoney(order.debt)}
-          </Typography.Text>
-        </Descriptions.Item>
-      </Descriptions>
-    </Card>
-  );
-}
-
 export function OrderDetailPage() {
   const { id } = useParams();
   const validId = routeId(id);
@@ -94,7 +61,7 @@ export function OrderDetailPage() {
 function OrderDetail({ order }: { order: RepairOrder }) {
   const [target, setTarget] = useState<OrderStatus | null>(null);
   const [warranty, setWarranty] = useState(false);
-  const workspace = useRef<HTMLDivElement>(null);
+
   const historyQuery = useOrderHistory(order.id);
   const flow = useOrderFlow(order, historyQuery.data ?? []);
   const { hasPermission, role } = useAuth();
@@ -105,18 +72,21 @@ function OrderDetail({ order }: { order: RepairOrder }) {
   const location = useLocation();
   const stage = params.get("stage");
   const selected = isStage(stage) ? stage : undefined;
-  const tab = selected ? stages[selected][1] : (params.get("tab") ?? "overview");
-  useEffect(() => {
-    if (selected) workspace.current?.scrollIntoView();
-  }, [selected]);
-  function openStage(key: Stage | "loaners", replace = false) {
+  const tab = selected ? stages[selected][1] : (params.get("tab") ?? stages[order.status][1]);
+  function openStage(key: Stage | "loaners") {
     const next = new URLSearchParams(params);
+    if (key === order.status) return followStatus();
     if (key === "loaners") next.delete("stage");
     else next.set("stage", key);
     next.set("tab", key === "loaners" ? key : stages[key][1]);
-    setParams(next, { replace, state: location.state });
-    if (key === "loaners" || key === selected)
-      requestAnimationFrame(() => workspace.current?.scrollIntoView());
+    setParams(next, { state: location.state });
+  }
+  function followStatus() {
+    const next = new URLSearchParams(params);
+    next.delete("tab");
+    next.delete("stage");
+    setParams(next, { replace: true, state: location.state });
+    window.scrollTo({ top: 0 });
   }
   function changeTab(value: string) {
     const next = new URLSearchParams(params);
@@ -124,7 +94,6 @@ function OrderDetail({ order }: { order: RepairOrder }) {
     next.set("tab", value);
     setParams(next, { replace: true, state: location.state });
   }
-  const wide = Grid.useBreakpoint().lg;
 
   const readonly = Boolean(order?.is_readonly);
   const historyColumns: ColumnsType<OrderStatusChange> = [
@@ -235,10 +204,14 @@ function OrderDetail({ order }: { order: RepairOrder }) {
       key: "estimate",
       label: "Смета",
       children: (
-        <EstimatePanel
-          order={order}
-          editable={!readonly && hasPermission(PERM_CHANGE_REPAIR_ORDER)}
-        />
+        <>
+          {" "}
+          <EstimatePanel
+            order={order}
+            editable={!readonly && hasPermission(PERM_CHANGE_REPAIR_ORDER)}
+          />
+          <EstimateHistory order={order.id} />{" "}
+        </>
       ),
     },
     { key: "stock", label: "Склад и резервы", children: <OrderRequirementsPanel order={order} /> },
@@ -267,69 +240,87 @@ function OrderDetail({ order }: { order: RepairOrder }) {
   ];
   const activeTab = sections.some((section) => section.key === tab) ? tab : "overview";
   return (
-    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+    <div className="repair-page">
       <OrderHeader
-        key={order.id}
         order={order}
         showLoaners={() => openStage("loaners")}
         transitionTarget={target}
         setTransitionTarget={setTarget}
-        transitions={flow.allowed}
         warrantyOpen={warranty}
         setWarrantyOpen={setWarranty}
         canOpenWarranty={!!flow.canWarranty}
-        onTransition={(key) => openStage(key, true)}
+        onTransition={followStatus}
       />
-      <Typography.Text strong>
-        {[
-          order.device_label,
-          order.client_name,
-          order.technician_name,
-          order.promised_at && dayjs(order.promised_at).format("DD.MM.YYYY HH:mm"),
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </Typography.Text>
-      {order.defect_declared && <Typography.Text>{order.defect_declared}</Typography.Text>}
-      <OrderRoute order={order} flow={flow} selected={selected} open={openStage} />
-      <div ref={workspace} style={{ scrollMarginTop: 12 }}>
-        {historyQuery.isError && (
-          <Alert type="warning" message="Не удалось загрузить историю статусов" />
-        )}
-        {selected && (
-          <div style={{ marginBottom: 12 }}>
-            <OrderStage
-              stage={selected}
-              order={order}
-              flow={flow}
-              open={openStage}
-              transition={setTarget}
-              warranty={() => setWarranty(true)}
-            />
+      <div className="repair-box order-progress">
+        <div className="order-facts">
+          <div>
+            <span>Оборудование</span>
+            <strong>{order.device_label}</strong>
+          </div>
+          <div>
+            <span>Клиент</span>
+            <Link to={`/clients/${order.client}`}>{order.client_name || "#" + order.client}</Link>
+            {order.client_phone && <span>{order.client_phone}</span>}
+          </div>
+          <div>
+            <span>Мастер</span>
+            {order.technician_name || "Не назначен"}
+          </div>
+          <div>
+            <span>{order.closed_at ? "Выдан" : "Срок"}</span>
+            <strong className={order.is_overdue ? "overdue" : undefined}>
+              {order.closed_at || order.promised_at
+                ? dayjs(order.closed_at ?? order.promised_at).format("DD.MM.YYYY HH:mm")
+                : "Не указан"}
+            </strong>
+          </div>
+        </div>
+        {order.defect_declared && (
+          <div className="order-defect">
+            <span>Неисправность</span> {order.defect_declared}
           </div>
         )}
-        <DocumentLayout
-          summary={
-            <Space direction="vertical" style={{ width: "100%" }}>
-              <TotalsPanel order={order} canViewCost={canViewCost} />
-              {activeTab !== "payment" && <OrderPaymentsPanel key={order.id} order={order} />}
-            </Space>
-          }
-        >
-          <Tabs
-            key={order.id}
-            activeKey={activeTab}
-            onChange={changeTab}
-            tabPosition="top"
-            size={wide ? "middle" : "small"}
-            id="order-sections"
-            items={sections}
-            renderTabBar={() => (
-              <OrderSectionBar items={sections} value={activeTab} onChange={changeTab} />
-            )}
-          />
-        </DocumentLayout>
+        <OrderRoute order={order} flow={flow} selected={selected} open={openStage} />
+        <OrderStage
+          stage={selected ?? order.status}
+          order={order}
+          flow={flow}
+          open={openStage}
+          transition={setTarget}
+        />
       </div>
-    </Space>
+      {historyQuery.isError && (
+        <Alert type="warning" message="Не удалось загрузить историю статусов" />
+      )}
+      <div
+        className="order-layout"
+        data-billing={
+          ["ready", "declined", "irreparable"].includes(order.status) &&
+          !selected &&
+          activeTab === stages[order.status][1]
+        }
+      >
+        <Tabs
+          activeKey={activeTab}
+          id="order-sections"
+          items={sections}
+          onChange={changeTab}
+          renderTabBar={() => (
+            <OrderSectionBar items={sections} value={activeTab} onChange={changeTab} />
+          )}
+        />
+        <aside className="order-summary">
+          <OrderSummary order={order} canViewCost={canViewCost} />
+          {activeTab !== "payment" && (
+            <OrderPaymentsPanel order={order} compact onJournal={() => changeTab("payment")} />
+          )}
+          {activeTab !== "history" && (
+            <Button type="text" block onClick={() => changeTab("history")}>
+              История статусов
+            </Button>
+          )}
+        </aside>
+      </div>
+    </div>
   );
 }

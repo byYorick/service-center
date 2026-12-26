@@ -332,3 +332,20 @@ def test_loaners_xlsx_matches_filtered_json(api: APIClient, report_perms) -> Non
     header, row = load_workbook(BytesIO(xlsx.content)).active.values
     assert row[header.index("issue_id")] == expected.pk
     assert row[header.index("deposit_amount")] == "50.00"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("output", ["json", "xlsx"])
+def test_report_rejects_reversed_period(api, report_perms, output):
+    result = api.get(
+        "/api/v1/reports/orders-by-status/",
+        {
+            "date_from": "2026-03-02",
+            "date_to": "2026-03-01",
+            "format": output,
+        },
+        **_auth(make_receptionist()),
+    )
+    assert result.status_code == 400
+    assert result.data["code"] == "validation_error"
+    assert "date_to" in result.data["fields"]

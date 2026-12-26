@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Input, Select, Space, Switch, Table, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { Link } from "react-router-dom";
@@ -47,13 +48,15 @@ function PartLotsExpand({
   condition?: string;
   canViewCost: boolean;
 }) {
+  const [page, setPage] = useState(1);
   const lotsQuery = usePartLots(partId, {
+    page,
     warehouse,
     location,
     owner,
     condition,
     only_positive: true,
-    page_size: 100,
+    page_size: 25,
   });
 
   const columns: ColumnsType<PartLot> = [
@@ -106,7 +109,14 @@ function PartLotsExpand({
       loading={lotsQuery.isFetching}
       columns={columns}
       dataSource={lotsQuery.data?.results}
-      pagination={false}
+      pagination={{
+        current: page,
+        pageSize: 25,
+        total: lotsQuery.data?.count,
+        showSizeChanger: false,
+        onChange: setPage,
+        hideOnSinglePage: true,
+      }}
       locale={{ emptyText: "Нет партий" }}
     />
   );
@@ -202,6 +212,7 @@ export function StockPage() {
         </Typography.Title>
         <Space wrap>
           <Link to="/stock/locations">Места хранения</Link>
+          <Link to="/stock/locations?kind=quarantine">Карантин</Link>
           {canOperate && (
             <Space wrap>
               <Link to="/stock/openings">Ввод остатков</Link>
@@ -236,6 +247,7 @@ export function StockPage() {
         expandable={{
           expandedRowRender: (row) => (
             <PartLotsExpand
+              key={JSON.stringify(params.filters)}
               partId={row.part}
               warehouse={params.filters.warehouse}
               location={params.filters.location}

@@ -23,6 +23,7 @@ def _money(value: Decimal | None) -> str:
 
 
 class PaymentSerializer(serializers.ModelSerializer):
+    comment = serializers.CharField(source="cash_transaction.comment", read_only=True)
     amount = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=True)
     cash_transaction_id = serializers.IntegerField(read_only=True)
     user = serializers.IntegerField(source="user_id", read_only=True)
@@ -36,6 +37,7 @@ class PaymentSerializer(serializers.ModelSerializer):
             "method",
             "kind",
             "cash_transaction_id",
+            "comment",
             "user",
             "user_name",
             "created_at",

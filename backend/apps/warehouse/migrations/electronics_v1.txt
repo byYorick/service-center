@@ -1,0 +1,132 @@
+r Сопротивление Ω
+tol Допуск %
+p Мощность W
+v Напряжение V
+i Ток A
+tcr ТКС, ppm/°C
+type Тип
+temp Диапазон температур, °C
+pins Контакты
+turns Число оборотов
+b B-константа, К
+pulse Импульсный ток A
+c Ёмкость µF
+diel Диэлектрик
+esr ESR Ω
+ripple Ток пульсаций A
+size Размеры, мм
+pitch Шаг mm
+l Индуктивность µH
+sat Ток насыщения A
+dcr Сопротивление обмотки Ω
+z Импеданс Ω
+f Частота MHz
+vin Входное напряжение, В
+vout Выходное напряжение, В
+iso Напряжение изоляции V
+ppm Стабильность, ppm
+out Выход
+band Полоса пропускания MHz
+vr Обратное напряжение V
+vf Прямое напряжение V
+tr Время восстановления ns
+conf Схема включения
+vz Напряжение стабилизации V
+clamp Напряжение ограничения V
+ce Напряжение К–Э V
+ic Ток коллектора A
+hfe Коэффициент усиления hFE
+ch Число каналов
+ds Напряжение С–И V
+id Ток стока A
+on Сопротивление открытого канала mΩ
+gate Порог затвора V
+qg Заряд затвора nC
+ig Ток управления mA
+hold Ток удержания A
+supply Питание, В
+io Выходной ток A
+drop Падение напряжения mV
+bus Интерфейс
+bat Тип аккумулятора
+delay Задержка ns
+offset Напряжение смещения mV
+slew Скорость нарастания, В/мкс
+bits Разрядность, бит
+series Серия
+cpu Ядро
+ram ОЗУ
+mem Объём памяти
+ctr Передача тока CTR %
+color Цвет
+wave Длина волны, нм
+angle Угол, °
+light Яркость / световой поток
+sensitivity Чувствительность
+res Разрешение
+speed Быстродействие
+coil Напряжение катушки V
+contacts Контактная группа
+mount Монтаж
+positions Положения
+rows Ряды
+gender Вилка / розетка
+wire Сечение провода, мм²
+range Диапазон измерений
+protocol Протокол
+
+#R Резисторы
+1199 SMD-резисторы|r tol p v tcr type temp
+1203 Выводные резисторы|r tol p v tcr type temp
+1191,1195 Переменные и подстроечные|r type p turns tol v
+#C Конденсаторы
+1142 Керамические конденсаторы|c v diel tol temp
+1140,1139 Электролитические конденсаторы|c v tol esr ripple temp size pitch
+1150 Танталовые конденсаторы|c v tol esr ripple temp
+1144 Плёночные конденсаторы|c v diel tol pitch temp
+#L Индуктивности и трансформаторы
+1181,1165 Катушки и дроссели|l i sat dcr tol f type
+1170 Ферритовые бусины|z f i dcr
+690,693 Трансформаторы|type vin vout p f iso size
+#D Диоды
+1430 Выпрямительные, Шоттки и импульсные|type vr i vf tr
+856 Диодные мосты|vr i vf type
+1431 Стабилитроны|vz p tol i
+702 Супрессоры TVS|type vr clamp p ch c
+#Q Транзисторы и тиристоры
+1425 Биполярные транзисторы|type ce ic hfe p f
+1436 Полевые транзисторы MOSFET и JFET|type ds id on gate qg p
+1440 Транзисторы IGBT|ce ic p gate qg
+864,866 Тиристоры и симисторы|type v i ig hold gate
+#IC Микросхемы
+1032,1029 Стабилизаторы и преобразователи|type vout io vin drop f ch
+1616,1005 Контроллеры заряда и BMS|bat i supply bus ch
+1011,1016,1014 Драйверы|type ch io supply conf
+1441,1604 Усилители и компараторы|type ch band slew offset supply
+975,951 Логика и интерфейсы|type series ch bus supply delay
+941 Микроконтроллеры|cpu bits f mem ram bus supply
+1288 Микросхемы памяти|type mem bus f supply
+#LED Оптоэлектроника
+412,415 Светодиоды|color vf i light angle wave p
+1034,1035 Оптопары|type ctr iso ch vf out
+404,405,407 Дисплеи и индикаторы|type res size bus color supply
+#X Разъёмы
+792,793 Штыревые и гнездовые|pins pitch rows gender mount i v
+721 Разъёмы питания|size type i v mount
+842 USB, HDMI и DVI|type gender pins protocol mount i
+819,808 Клеммники|pins pitch wire i v mount
+#K Реле и переключатели
+1668,1669,538 Реле|type coil contacts i v mount
+651,645 Кнопки|type size contacts i v mount
+647,650,653 Переключатели|type positions contacts i v mount
+#F Защита цепей
+124,127 Предохранители|type i v speed size mount
+131 Варисторы|v clamp pulse tol size
+1272,1273 Термисторы|type r b tol p temp
+#Y Резонаторы
+1155,1160 Кварцы и керамические резонаторы|f c ppm esr temp
+1157 Генераторы|f ppm supply out temp
+#S Датчики
+1271,1274 Датчики температуры|type range tol bus supply res
+1246 Датчики Холла|type sensitivity supply io
+1256 Датчики освещённости и УФ|type sensitivity bus res supply

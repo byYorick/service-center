@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING, TypedDict
 from django.db import transaction
 
 from apps.clients.models import Warehouse, WarehouseKind
+from apps.clients.selectors import consignment_zone, service_main_warehouse
 from apps.common.exceptions import BusinessRuleViolation
+from apps.common.services.amounts import non_negative_money
 from apps.orders.models import OrderPart
 from apps.orders.services.orders import check_reduced_total, lock_editable_order
 from apps.warehouse.models import LotSource, MovementKind, StockLot
@@ -31,29 +33,9 @@ class PartItemInput(TypedDict, total=False):
     price: Decimal | str | None
 
 
-def _as_money(value: Decimal | str, *, field: str) -> Decimal:
-    amount = value if isinstance(value, Decimal) else Decimal(str(value))
-    if amount < Decimal("0"):
-        raise BusinessRuleViolation(
-            "Сумма не может быть отрицательной",
-            code="negative_amount",
-            rule="",
-            fields={field: ["Значение должно быть ≥ 0"]},
-        )
-    return amount
-
-
-def default_warehouse() -> Warehouse:
-    return Warehouse.objects.get(kind=WarehouseKind.SERVICE_MAIN)
-
-
-def default_consignment_warehouse() -> Warehouse:
-    return Warehouse.objects.get(kind=WarehouseKind.CONSIGNMENT_ZONE)
-
-
 def _resolve_price(*, lot: StockLot, price: Decimal | str | None) -> Decimal:
     if price is not None:
-        return _as_money(price, field="price")
+        return non_negative_money(price, field="price")
     if lot.sale_price is not None:
         return lot.sale_price
     return lot.part.sale_price
@@ -150,7 +132,7 @@ def add_part(
     qty = stock_service.positive_quantity(quantity)
 
     if lot is not None and _is_consignment_lot(lot):
-        wh = warehouse or default_consignment_warehouse()
+        wh = warehouse or consignment_zone()
         return [
             _issue_one(
                 order=order,
@@ -162,7 +144,7 @@ def add_part(
             )
         ]
 
-    wh = warehouse or default_warehouse()
+    wh = warehouse or service_main_warehouse()
     if lot is not None:
         return [
             _issue_one(

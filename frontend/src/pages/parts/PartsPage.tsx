@@ -4,7 +4,6 @@ import {
   Popover,
   Collapse,
   Grid,
-  Form,
   Input,
   Modal,
   Select,
@@ -20,18 +19,14 @@ import type { DataNode } from "antd/es/tree";
 import { PlusOutlined, MoreOutlined } from "@ant-design/icons";
 import { useMemo, useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
-import {
-  useCreatePartCategory,
-  useDeactivatePartCategory,
-  usePartCategories,
-  useUpdatePartCategory,
-} from "@/api/hooks/usePartCategories";
-import { useCreatePart, useDeactivatePart, useParts, useUpdatePart } from "@/api/hooks/useParts";
-import type { Part, PartCategory, PartCategoryWrite, PartWrite } from "@/api/types";
+import { usePartCategories, useUpdatePartCategory } from "@/api/hooks/usePartCategories";
+import { useDeactivatePart, useParts } from "@/api/hooks/useParts";
+import type { Part, PartCategory } from "@/api/types";
 import { DataTable, useDataTableParams } from "@/components/DataTable";
 import { RoleGate } from "@/components/RoleGate";
 import { useAuth } from "@/auth/useAuth";
-import { applyApiFieldErrors } from "@/shared/form";
+import { CategoryEditor } from "./CategoryEditor";
+import { categoryPath, lineage } from "./categoryPath";
 import { formatMoney } from "@/shared/money";
 import {
   PERM_ADD_PART,
@@ -39,7 +34,6 @@ import {
   PERM_CHANGE_PART,
   PERM_CHANGE_PART_CATEGORY,
   PERM_DELETE_PART,
-  PERM_DELETE_PART_CATEGORY,
 } from "@/shared/permissions";
 
 import { MarkingRecognitionDialog } from "./MarkingRecognitionDialog";
@@ -47,16 +41,21 @@ import { RepairKitsDialog } from "./RepairKitsDialog";
 import { ComponentFilter, ComponentRegistries } from "./ComponentCatalogControls";
 import { CATALOG_FILTER_KEYS } from "./componentFilters";
 import { ComponentDetails } from "./ComponentDetails";
+import { FreeStock, PartLocations } from "./CatalogStock";
+import "./PartsPage.css";
 import { ComponentImport } from "./ComponentImport";
 
-const FILTER_KEYS = ["category", "is_active", ...CATALOG_FILTER_KEYS];
+const FILTER_KEYS = ["category", "is_active", "stock_status", ...CATALOG_FILTER_KEYS];
 
 function buildCategoryTree(categories: PartCategory[]): DataNode[] {
+  const visible = new Set(categories.map((c) => c.id));
   const byParent = new Map<number | null, PartCategory[]>();
   for (const category of categories) {
-    const list = byParent.get(category.parent_id) ?? [];
+    const parent =
+      category.parent_id && visible.has(category.parent_id) ? category.parent_id : null;
+    const list = byParent.get(parent) ?? [];
     list.push(category);
-    byParent.set(category.parent_id, list);
+    byParent.set(parent, list);
   }
 
   const walk = (parentId: number | null): DataNode[] =>
@@ -69,41 +68,15 @@ function buildCategoryTree(categories: PartCategory[]): DataNode[] {
   return walk(null);
 }
 
-function PartFormFields({
-  categoryOptions,
-}: {
-  categoryOptions: { value: number; label: string }[];
-}) {
-  return (
-    <>
-      <Form.Item name="article" label="Артикул" rules={[{ required: true }]}>
-        <Input />
-      </Form.Item>
-      <Form.Item name="name" label="Наименование" rules={[{ required: true }]}>
-        <Input />
-      </Form.Item>
-      <Form.Item name="category_id" label="Категория">
-        <Select allowClear options={categoryOptions} placeholder="Без категории" />
-      </Form.Item>
-      <Form.Item name="unit" label="Ед. изм.">
-        <Input />
-      </Form.Item>
-      <Form.Item name="sale_price" label="Цена продажи">
-        <Input placeholder="0.00" />
-      </Form.Item>
-      <Form.Item name="min_stock" label="Мин. остаток">
-        <Input placeholder="0" />
-      </Form.Item>
-      <Form.Item name="is_active" label="Активна" valuePropName="checked">
-        <Switch />
-      </Form.Item>
-    </>
-  );
-}
+import { CreatePartDialog, EditPartDialog } from "./PartForm";
 
 export function PartsPage() {
-  const desktop = Grid.useBreakpoint().xl;
-  const { hasPermission } = useAuth();
+  const screens = Grid.useBreakpoint();
+  const desktop = screens.xl;
+  const { hasPermission, role } = useAuth();
+  const [showHidden, setShowHidden] = useState(false);
+  const [treeSearch, setTreeSearch] = useState("");
+  const [parent, setParent] = useState<number>();
   const [showRecognition, setShowRecognition] = useState(false);
   const [showKits, setShowKits] = useState(false);
   const { params, apiParams, setPage, setOrdering, setSearch, setFilter, patchParams } =
@@ -111,71 +84,123 @@ export function PartsPage() {
       filterKeys: FILTER_KEYS,
     });
 
-  const categoriesQuery = usePartCategories({ page_size: 200 });
-  const partsQuery = useParts(apiParams);
+  const categoriesQuery = usePartCategories({
+    page_size: 200,
+    include_inactive: showHidden || undefined,
+  });
+  const showStock = hasPermission("warehouse.view_stocklot");
+  const partsQuery = useParts({ ...apiParams, with_stock: showStock || undefined });
+  const stockFilter =
+    params.filters.available_only === "true" ? "available" : params.filters.stock_status || "all";
 
-  const createPart = useCreatePart();
-  const updatePart = useUpdatePart();
   const deactivatePart = useDeactivatePart();
-  const createCategory = useCreatePartCategory();
+
   const updateCategory = useUpdatePartCategory();
-  const deactivateCategory = useDeactivatePartCategory();
 
   const [component, setComponent] = useState<Part | null>(null);
   const [catalogModal, setCatalogModal] = useState<"registry" | "import" | "filter">();
-  const hasCatalogFilter = CATALOG_FILTER_KEYS.some((filter) => params.filters[filter]);
+  const hasCatalogFilter = CATALOG_FILTER_KEYS.some(
+    (filter) => filter !== "available_only" && params.filters[filter],
+  );
   const canEditComponents = hasPermission(PERM_CHANGE_PART);
 
   const [partCreateOpen, setPartCreateOpen] = useState(false);
   const [editPart, setEditPart] = useState<Part | null>(null);
   const [categoryModal, setCategoryModal] = useState<"create" | PartCategory | null>(null);
-  const [partCreateForm] = Form.useForm<PartWrite>();
-  const [partEditForm] = Form.useForm<PartWrite>();
-  const [categoryForm] = Form.useForm<PartCategoryWrite>();
 
   const categories = useMemo(
     () => categoriesQuery.data?.results ?? [],
     [categoriesQuery.data?.results],
   );
-  const treeData = useMemo(() => buildCategoryTree(categories), [categories]);
-  const categoryOptions = categories.map((c) => ({ value: c.id, label: c.name }));
+  const treeData = useMemo(() => {
+    const q = treeSearch.trim().toLowerCase();
+    if (!q) return buildCategoryTree(categories);
+    const visible = new Set(
+      categories
+        .filter((c) => c.name.toLowerCase().includes(q))
+        .flatMap((c) => lineage(categories, c.id)),
+    );
+    return buildCategoryTree(categories.filter((c) => visible.has(c)));
+  }, [categories, treeSearch]);
+  const categoryOptions = categories
+    .filter((c) => c.is_active)
+    .map((c) => ({ value: c.id, label: categoryPath(categories, c.id) }));
   const selectedCategory = params.filters.category;
 
   const categoryMenu = (category: PartCategory): MenuProps["items"] => {
     const items: MenuProps["items"] = [];
-    if (hasPermission(PERM_CHANGE_PART_CATEGORY)) {
+    if (category.is_active && hasPermission(PERM_ADD_PART_CATEGORY)) {
       items.push({
-        key: "edit",
-        label: "Изменить",
+        key: "child",
+        label: "Добавить подкатегорию",
         onClick: () => {
-          categoryForm.setFieldsValue({
-            name: category.name,
-            parent_id: category.parent_id,
-            is_active: category.is_active,
-          });
-          setCategoryModal(category);
+          setParent(category.id);
+          setCategoryModal("create");
         },
       });
     }
-    if (category.is_active && hasPermission(PERM_DELETE_PART_CATEGORY)) {
+    if (hasPermission(PERM_CHANGE_PART_CATEGORY)) {
       items.push({
-        key: "deactivate",
-        label: "Деактивировать",
-        danger: true,
-        onClick: async () => {
-          try {
-            await deactivateCategory.mutateAsync(category.id);
-            notification.success({ message: "Категория деактивирована" });
-          } catch (error) {
-            notification.error({
-              message: getApiErrorDetail(error, "Не удалось деактивировать"),
-            });
-          }
+        key: "edit",
+        label: "Изменить и настроить шаблон",
+        onClick: () => setCategoryModal(category),
+        disabled: !category.is_active,
+      });
+      const active = category.is_active;
+      items.push({
+        key: "toggle",
+        label: active ? "Деактивировать" : "Восстановить",
+        danger: active,
+        onClick: () => {
+          Modal.confirm({
+            title: (active ? "Деактивировать" : "Восстановить") + " «" + category.name + "»?",
+            content: active
+              ? "Категория будет скрыта. Позиции и подкатегории сохранятся."
+              : "Категория снова станет доступна для выбора.",
+            okText: active ? "Деактивировать" : "Восстановить",
+            cancelText: "Отмена",
+            onOk: async () => {
+              try {
+                await updateCategory.mutateAsync({ id: category.id, is_active: !active });
+                if (active && String(category.id) === selectedCategory) setFilter("category", null);
+                notification.success({
+                  message: active ? "Категория деактивирована" : "Категория восстановлена",
+                });
+              } catch (e) {
+                notification.error({ message: getApiErrorDetail(e) });
+              }
+            },
+          });
         },
       });
     }
     return items;
   };
+
+  const tools = [
+    { label: "Распознать маркировку", onClick: () => setShowRecognition(true) },
+    { label: "Комплекты ремонта", onClick: () => setShowKits(true) },
+    {
+      label: "Справочники",
+      onClick: () => setCatalogModal("registry"),
+      hidden: !canEditComponents,
+    },
+    {
+      label: "Импорт Excel/CSV",
+      onClick: () => setCatalogModal("import"),
+      hidden: !canEditComponents || !hasPermission(PERM_ADD_PART),
+    },
+    {
+      label: "Категория",
+      hidden: !hasPermission(PERM_ADD_PART_CATEGORY),
+      onClick: () => {
+        setParent(categories.find((c) => String(c.id) === selectedCategory && c.is_active)?.id);
+        setCategoryModal("create");
+      },
+    },
+  ]
+    .filter((tool) => !tool.hidden)
+    .map((tool) => ({ ...tool, key: tool.label }));
 
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
@@ -184,52 +209,22 @@ export function PartsPage() {
           Номенклатура
         </Typography.Title>
         <Space wrap>
-          <Button onClick={() => setShowRecognition(true)}>Распознать маркировку</Button>
-          {showRecognition && (
-            <MarkingRecognitionDialog
-              close={() => setShowRecognition(false)}
-              search={(term) => {
-                setFilter("identifier", term);
-                setShowRecognition(false);
-              }}
-            />
+          {screens.xl ? (
+            tools.map((tool) => (
+              <Button key={tool.key} onClick={tool.onClick}>
+                {tool.label}
+              </Button>
+            ))
+          ) : (
+            <Dropdown trigger={["click"]} menu={{ items: tools }}>
+              <Button>Ещё</Button>
+            </Dropdown>
           )}
-          <Button onClick={() => setShowKits(true)}>Комплекты ремонта</Button>
-          {showKits && <RepairKitsDialog close={() => setShowKits(false)} />}
-          {canEditComponents && (
-            <Button onClick={() => setCatalogModal("registry")}>Справочники</Button>
-          )}
-          {canEditComponents && hasPermission(PERM_ADD_PART) && (
-            <Button onClick={() => setCatalogModal("import")}>Импорт Excel/CSV</Button>
-          )}
-          <RoleGate permission={PERM_ADD_PART_CATEGORY}>
-            <Button
-              onClick={() => {
-                categoryForm.setFieldsValue({
-                  name: "",
-                  parent_id: selectedCategory ? Number(selectedCategory) : null,
-                  is_active: true,
-                });
-                setCategoryModal("create");
-              }}
-            >
-              Категория
-            </Button>
-          </RoleGate>
           <RoleGate permission={PERM_ADD_PART}>
             <Button
               type="primary"
               icon={<PlusOutlined />}
               onClick={() => {
-                partCreateForm.setFieldsValue({
-                  article: "",
-                  name: "",
-                  category_id: selectedCategory ? Number(selectedCategory) : null,
-                  unit: "шт",
-                  sale_price: "0.00",
-                  min_stock: "0",
-                  is_active: true,
-                });
                 setPartCreateOpen(true);
               }}
             >
@@ -242,7 +237,9 @@ export function PartsPage() {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: desktop ? "240px minmax(0,1fr)" : "minmax(0,1fr)",
+          gridTemplateColumns: desktop
+            ? "clamp(196px, 100vw - 1030px, 240px) minmax(0,1fr)"
+            : "minmax(0,1fr)",
           gap: 16,
         }}
       >
@@ -255,15 +252,52 @@ export function PartsPage() {
               label: "Категории",
               children: (
                 <Space direction="vertical" style={{ width: "100%" }}>
+                  <Input
+                    placeholder="Найти категорию"
+                    aria-label="Найти категорию"
+                    allowClear
+                    value={treeSearch}
+                    onChange={(e) => setTreeSearch(e.target.value)}
+                  />
+                  {role === "admin" && (
+                    <Space>
+                      <Switch
+                        aria-label="Показать неактивные"
+                        size="small"
+                        checked={showHidden}
+                        onChange={(value) => {
+                          setShowHidden(value);
+                          if (
+                            !value &&
+                            categories.some(
+                              (c) => !c.is_active && String(c.id) === selectedCategory,
+                            )
+                          )
+                            setFilter("category", null);
+                        }}
+                      />
+                      Неактивные
+                    </Space>
+                  )}
                   {categoriesQuery.isError ? (
                     <Typography.Text type="danger">
                       {getApiErrorDetail(categoriesQuery.error, "Не удалось загрузить категории")}
                     </Typography.Text>
                   ) : (
                     <Tree
+                      blockNode
+                      className="parts-category-tree"
                       treeData={[{ key: "all", title: "Все категории", children: treeData }]}
                       selectedKeys={selectedCategory ? [selectedCategory] : ["all"]}
-                      defaultExpandAll
+                      key={JSON.stringify([treeSearch, selectedCategory, categories.length])}
+                      defaultExpandAll={!!treeSearch}
+                      defaultExpandedKeys={[
+                        "all",
+                        ...lineage(categories, Number(selectedCategory)).map((c) => String(c.id)),
+                        ...categories
+                          .filter((c) => c.name === "Радиокомпоненты")
+                          .map((c) => String(c.id)),
+                      ]}
                       onSelect={(keys) => {
                         const key = keys[0];
                         if (!key || key === "all") {
@@ -282,19 +316,27 @@ export function PartsPage() {
                         }
                         const items = categoryMenu(category);
                         if (!items?.length) {
-                          return <span>{node.title as string}</span>;
+                          return <span title={node.title as string}>{node.title as string}</span>;
                         }
                         return (
-                          <Dropdown trigger={["contextMenu"]} menu={{ items }}>
-                            <span>{node.title as string}</span>
-                          </Dropdown>
+                          <div className="category-node">
+                            <Dropdown trigger={["contextMenu"]} menu={{ items }}>
+                              <span title={node.title as string}>{node.title as string}</span>
+                            </Dropdown>
+                            <Dropdown trigger={["click"]} menu={{ items }}>
+                              <Button
+                                size="small"
+                                type="text"
+                                icon={<MoreOutlined />}
+                                onClick={(e) => e.stopPropagation()}
+                                aria-label={"Действия категории · " + category.name}
+                              />
+                            </Dropdown>
+                          </div>
                         );
                       }}
                     />
                   )}
-                  <Typography.Text type="secondary">
-                    Правый клик по категории открывает действия
-                  </Typography.Text>
                 </Space>
               ),
             },
@@ -303,6 +345,8 @@ export function PartsPage() {
 
         <Space direction="vertical" style={{ flex: 1, minWidth: 0, width: "100%" }}>
           <DataTable<Part>
+            scroll={{ x: screens.md ? (showStock ? 640 : 580) : true }}
+            size="middle"
             rowKey="id"
             loading={partsQuery.isLoading}
             error={partsQuery.error}
@@ -316,60 +360,149 @@ export function PartsPage() {
             emptyText="Позиции не найдены"
             emptyDescription="Выберите категорию или добавьте номенклатуру"
             toolbar={
-              <Space wrap style={{ marginBottom: 16 }}>
+              <div className="parts-filter-bar">
                 <Input.Search
                   allowClear
-                  placeholder="Артикул, SKU, MPN или маркировка"
+                  placeholder="Название, артикул или маркировка"
+                  key={params.search}
                   aria-label="Поиск по каталогу"
                   defaultValue={params.search}
                   onSearch={setSearch}
-                  style={{ width: desktop ? 300 : 246 }}
                 />
+                {showStock && (
+                  <Select
+                    aria-label="Наличие в каталоге"
+                    value={stockFilter}
+                    options={[
+                      { value: "all", label: "Все позиции" },
+                      { value: "available", label: "Есть свободные" },
+                      { value: "empty", label: "Нет свободных" },
+                      { value: "below_min", label: "Ниже минимума" },
+                    ]}
+                    onChange={(value) =>
+                      patchParams({
+                        page: 1,
+                        filters: {
+                          available_only: value === "available" ? "true" : null,
+                          stock_status: value === "empty" || value === "below_min" ? value : null,
+                        },
+                      })
+                    }
+                  />
+                )}
                 <Button
                   type={hasCatalogFilter ? "primary" : "default"}
                   onClick={() => setCatalogModal("filter")}
                 >
                   Фильтры компонентов
                 </Button>
-              </Space>
+                {(params.search || Object.keys(params.filters).length > 0 || params.ordering) && (
+                  <Button
+                    onClick={() =>
+                      patchParams({
+                        search: null,
+                        ordering: null,
+                        page: 1,
+                        filters: Object.fromEntries(FILTER_KEYS.map((k) => [k, null])),
+                      })
+                    }
+                  >
+                    Сбросить
+                  </Button>
+                )}
+              </div>
             }
             columns={[
-              { title: "Артикул", dataIndex: "article", sorter: true },
+              {
+                title: "Артикул",
+                dataIndex: "article",
+                responsive: ["md"],
+                width: 100,
+                sorter: true,
+                render: (text: string) => (
+                  <div style={{ maxWidth: 150, overflowWrap: "anywhere" }}>{text}</div>
+                ),
+              },
               {
                 title: "Наименование",
                 dataIndex: "name",
                 sorter: true,
                 render: (name: string, record) => (
-                  <Button
-                    type="link"
-                    style={{ paddingInline: 0 }}
-                    onClick={() => setComponent(record)}
-                  >
-                    {name}
-                  </Button>
+                  <div style={{ overflowWrap: "anywhere" }}>
+                    {!screens.md && (
+                      <div>
+                        <Typography.Text type="secondary">{record.article}</Typography.Text>
+                      </div>
+                    )}
+                    <Button
+                      type="link"
+                      style={{
+                        padding: 0,
+                        height: "auto",
+                        whiteSpace: "normal",
+                        textAlign: "left",
+                        maxWidth: "100%",
+                      }}
+                      onClick={() => setComponent(record)}
+                    >
+                      {name}
+                    </Button>
+                    <div className="catalog-meta">
+                      {record.package && <span className="catalog-package">{record.package}</span>}
+                      {!record.is_active && <Tag>Неактивна</Tag>}
+                      {[record.manufacturer_name, record.mpn, record.category_name]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
+                    {!screens.md && (
+                      <div>
+                        {showStock && (
+                          <div className="catalog-mobile-stock">
+                            <FreeStock part={record} compact />
+                            <PartLocations part={record} />
+                          </div>
+                        )}
+                        {formatMoney(record.sale_price)} / {record.unit}
+                      </div>
+                    )}
+                  </div>
                 ),
               },
-              { title: "MPN", dataIndex: "mpn" },
-              { title: "Производитель", responsive: ["lg"], dataIndex: "manufacturer_name" },
-              { title: "Категория", responsive: ["lg"], dataIndex: "category_name" },
-              { title: "Ед.", responsive: ["md"], dataIndex: "unit" },
               {
-                title: "Цена",
-                dataIndex: "sale_price",
+                title: "Свободно",
+                dataIndex: "available",
+                responsive: ["md"],
+                width: 110,
                 sorter: true,
-                render: (price: string) => formatMoney(price),
+                hidden: !showStock,
+                render: (_, record) => <FreeStock part={record} />,
               },
               {
-                title: "Статус",
-                dataIndex: "is_active",
-                render: (active: boolean) =>
-                  active ? <Tag color="success">Активна</Tag> : <Tag>Неактивна</Tag>,
+                title: "Ячейки",
+                key: "locations",
+                responsive: ["md"],
+                width: 132,
+                hidden: !showStock,
+                render: (_, record) => <PartLocations part={record} />,
+              },
+              {
+                title: "Цена продажи",
+                dataIndex: "sale_price",
+                responsive: ["md"],
+                width: 140,
+                sorter: true,
+                render: (price: string, record) => (
+                  <>
+                    {formatMoney(price)}{" "}
+                    <Typography.Text type="secondary">/ {record.unit}</Typography.Text>
+                  </>
+                ),
               },
               {
                 title: "",
                 key: "actions",
-                fixed: "right",
-                width: 56,
+                fixed: screens.md ? "right" : undefined,
+                width: 48,
                 render: (_, record) =>
                   hasPermission(PERM_CHANGE_PART) ||
                   (record.is_active && hasPermission(PERM_DELETE_PART)) ? (
@@ -383,15 +516,6 @@ export function PartsPage() {
                               type="link"
                               onClick={() => {
                                 setEditPart(record);
-                                partEditForm.setFieldsValue({
-                                  article: record.article,
-                                  name: record.name,
-                                  category_id: record.category_id,
-                                  unit: record.unit,
-                                  sale_price: record.sale_price,
-                                  min_stock: record.min_stock,
-                                  is_active: record.is_active,
-                                });
                               }}
                             >
                               Изменить
@@ -436,6 +560,16 @@ export function PartsPage() {
         </Space>
       </div>
 
+      {showRecognition && (
+        <MarkingRecognitionDialog
+          close={() => setShowRecognition(false)}
+          search={(term) => {
+            setFilter("identifier", term);
+            setShowRecognition(false);
+          }}
+        />
+      )}
+      {showKits && <RepairKitsDialog close={() => setShowKits(false)} />}
       {component && (
         <ComponentDetails
           key={component.id}
@@ -447,6 +581,7 @@ export function PartsPage() {
       {catalogModal === "registry" && (
         <ComponentRegistries
           categories={categoryOptions}
+          defaultCategory={categoryOptions.find((o) => String(o.value) === selectedCategory)?.value}
           onClose={() => setCatalogModal(undefined)}
         />
       )}
@@ -456,124 +591,40 @@ export function PartsPage() {
           values={params.filters}
           onClose={() => setCatalogModal(undefined)}
           onChange={(filters) => {
-            patchParams({ filters, page: 1 });
+            patchParams({
+              filters: { ...filters, ...(filters.available_only ? { stock_status: null } : {}) },
+              page: 1,
+            });
             setCatalogModal(undefined);
           }}
         />
       )}
-      <Modal
-        title="Новая позиция"
-        open={partCreateOpen}
-        onCancel={() => setPartCreateOpen(false)}
-        onOk={() => partCreateForm.submit()}
-        confirmLoading={createPart.isPending}
-        destroyOnHidden
-        okText="Создать"
-        cancelText="Отмена"
-      >
-        <Form
-          form={partCreateForm}
-          layout="vertical"
-          onFinish={async (values) => {
-            try {
-              await createPart.mutateAsync(values);
-              notification.success({ message: "Позиция создана" });
-              setPartCreateOpen(false);
-              partCreateForm.resetFields();
-            } catch (error) {
-              applyApiFieldErrors(partCreateForm, error);
-              notification.error({
-                message: getApiErrorDetail(error, "Не удалось создать"),
-              });
-            }
+      {partCreateOpen && (
+        <CreatePartDialog
+          key={selectedCategory}
+          categoryId={
+            selectedCategory &&
+            !categories.some((c) => String(c.id) === selectedCategory && !c.is_active)
+              ? Number(selectedCategory)
+              : null
+          }
+          onClose={() => setPartCreateOpen(false)}
+        />
+      )}
+      {editPart && <EditPartDialog part={editPart} onClose={() => setEditPart(null)} />}
+      {categoryModal && (
+        <CategoryEditor
+          categories={categories}
+          category={categoryModal === "create" ? undefined : categoryModal}
+          parent={parent}
+          close={() => setCategoryModal(null)}
+          saved={(id) => {
+            setCategoryModal(null);
+            setTreeSearch("");
+            setFilter("category", String(id));
           }}
-        >
-          <PartFormFields categoryOptions={categoryOptions} />
-        </Form>
-      </Modal>
-
-      <Modal
-        title={editPart ? `Позиция «${editPart.article}»` : "Позиция"}
-        open={Boolean(editPart)}
-        onCancel={() => setEditPart(null)}
-        onOk={() => partEditForm.submit()}
-        confirmLoading={updatePart.isPending}
-        destroyOnHidden
-        okText="Сохранить"
-        cancelText="Отмена"
-      >
-        <Form
-          form={partEditForm}
-          layout="vertical"
-          onFinish={async (values) => {
-            if (!editPart) {
-              return;
-            }
-            try {
-              await updatePart.mutateAsync({ id: editPart.id, ...values });
-              notification.success({ message: "Позиция обновлена" });
-              setEditPart(null);
-            } catch (error) {
-              applyApiFieldErrors(partEditForm, error);
-              notification.error({
-                message: getApiErrorDetail(error, "Не удалось сохранить"),
-              });
-            }
-          }}
-        >
-          <PartFormFields categoryOptions={categoryOptions} />
-        </Form>
-      </Modal>
-
-      <Modal
-        title={categoryModal === "create" ? "Новая категория" : "Категория"}
-        open={Boolean(categoryModal)}
-        onCancel={() => setCategoryModal(null)}
-        onOk={() => categoryForm.submit()}
-        confirmLoading={createCategory.isPending || updateCategory.isPending}
-        destroyOnHidden
-        okText={categoryModal === "create" ? "Создать" : "Сохранить"}
-        cancelText="Отмена"
-      >
-        <Form
-          form={categoryForm}
-          layout="vertical"
-          onFinish={async (values) => {
-            try {
-              if (categoryModal === "create") {
-                await createCategory.mutateAsync(values);
-                notification.success({ message: "Категория создана" });
-              } else if (categoryModal) {
-                await updateCategory.mutateAsync({ id: categoryModal.id, ...values });
-                notification.success({ message: "Категория обновлена" });
-              }
-              setCategoryModal(null);
-              categoryForm.resetFields();
-            } catch (error) {
-              applyApiFieldErrors(categoryForm, error);
-              notification.error({
-                message: getApiErrorDetail(error, "Не удалось сохранить категорию"),
-              });
-            }
-          }}
-        >
-          <Form.Item name="name" label="Наименование" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="parent_id" label="Родитель">
-            <Select
-              allowClear
-              options={categoryOptions.filter(
-                (o) => categoryModal === "create" || o.value !== categoryModal?.id,
-              )}
-              placeholder="Корень"
-            />
-          </Form.Item>
-          <Form.Item name="is_active" label="Активна" valuePropName="checked">
-            <Switch />
-          </Form.Item>
-        </Form>
-      </Modal>
+        />
+      )}
     </Space>
   );
 }

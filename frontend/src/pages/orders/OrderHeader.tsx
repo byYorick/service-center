@@ -1,3 +1,5 @@
+import dayjs from "dayjs";
+import { PrinterOutlined } from "@ant-design/icons";
 import { Button, Form, Input, Modal, Space, Tag, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 
@@ -8,7 +10,7 @@ import type { OrderStatus, RepairOrder } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
 import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { PrintLabelButton } from "@/components/PrintLabelButton";
-import { ORDER_STATUS_LABELS, ORDER_TRANSITION_ACTION_LABELS } from "@/shared/labels";
+import { ORDER_STATUS_LABELS } from "@/shared/labels";
 import { canIssueOrders } from "@/shared/permissions";
 import { OrderBackLink } from "./OrderLink";
 import { Popover } from "antd";
@@ -25,7 +27,6 @@ export function OrderHeader({
   setTransitionTarget,
   warrantyOpen,
   setWarrantyOpen,
-  transitions,
   canOpenWarranty,
   onTransition,
 }: {
@@ -35,7 +36,6 @@ export function OrderHeader({
   setTransitionTarget: (key: OrderStatus | null) => void;
   warrantyOpen: boolean;
   setWarrantyOpen: (value: boolean) => void;
-  transitions: OrderStatus[];
   canOpenWarranty: boolean;
   onTransition: (key: OrderStatus) => void;
 }) {
@@ -48,7 +48,7 @@ export function OrderHeader({
   const [warrantyForm] = Form.useForm<WarrantyFormValues>();
   return (
     <>
-      <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
+      <div className="repair-between">
         <Space direction="vertical" size={4}>
           <OrderBackLink />
           <Space align="center" wrap>
@@ -71,17 +71,17 @@ export function OrderHeader({
             ) : null}
             {readonly ? <Tag>Только чтение</Tag> : null}
           </Space>
-          <Typography.Text type="secondary">Штрихкод: {order.barcode}</Typography.Text>
         </Space>
         <Space wrap>
           {showIssueQueue && order.status === "ready" ? (
-            <Link to={`/orders/issue?client=${order.client}`}>К выдаче</Link>
+            <Link to={`/orders/issue?client=${order.client}`}>Все заказы клиента к выдаче</Link>
           ) : null}
           <Popover
             trigger="click"
             placement="bottom"
             content={
               <Space direction="vertical">
+                <Typography.Text type="secondary">Штрихкод {order.barcode}</Typography.Text>
                 <PrintLabelButton template="order" objectId={order.id} />
                 <PrintDocumentButton
                   documentType="acceptance_receipt"
@@ -100,7 +100,7 @@ export function OrderHeader({
               </Space>
             }
           >
-            <Button>Печать</Button>
+            <Button icon={<PrinterOutlined aria-hidden="true" />}>Печать</Button>
           </Popover>
           {canOpenWarranty && order.status === "issued" ? (
             <Button
@@ -111,28 +111,15 @@ export function OrderHeader({
               Гарантийный возврат
             </Button>
           ) : null}
-          {transitions.map((toStatus) => (
-            <Button
-              key={toStatus}
-              type={toStatus === "in_repair" || toStatus === "issued" ? "primary" : "default"}
-              onClick={() => {
-                setTransitionTarget(toStatus);
-              }}
-            >
-              {toStatus === "issued" && order.navigation.can_issue_with_debt
-                ? "Выдать с долгом"
-                : (ORDER_TRANSITION_ACTION_LABELS[toStatus] ??
-                  ORDER_STATUS_LABELS[toStatus] ??
-                  toStatus)}
-            </Button>
-          ))}
         </Space>
-      </Space>
+      </div>
       <Modal
         title="Гарантийный возврат"
         open={warrantyOpen}
         destroyOnHidden
-        onCancel={() => setWarrantyOpen(false)}
+        onCancel={() => {
+          if (!openWarranty.isPending) setWarrantyOpen(false);
+        }}
         confirmLoading={openWarranty.isPending}
         okText="Открыть гарантию"
         cancelText="Отмена"
@@ -162,6 +149,24 @@ export function OrderHeader({
         <Typography.Paragraph type="secondary">
           Будет создан новый заказ-наряд. Исходный заказ {order.number} останется выданным.
         </Typography.Paragraph>
+        <Typography.Paragraph>
+          {order.device_label} · {order.client_name}
+          {order.closed_at && (
+            <>
+              {" "}
+              · Гарантия до{" "}
+              {dayjs(order.closed_at)
+                .add(order.warranty_days * 24, "hour")
+                .format("DD.MM.YYYY HH:mm")}
+            </>
+          )}
+        </Typography.Paragraph>
+        {order.warranty_children_count > 0 && (
+          <Typography.Paragraph type="warning">
+            Уже открывали гарантийные заказы ({order.warranty_children_count}). Проверьте, что это
+            новое обращение.
+          </Typography.Paragraph>
+        )}
         <Form name="orderWarranty" form={warrantyForm} layout="vertical" preserve={false}>
           <Form.Item name="defect_declared" label="Неисправность по гарантии">
             <Input.TextArea rows={3} placeholder="Необязательно" />

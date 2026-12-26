@@ -121,6 +121,12 @@ def test_repair_kit_preview_and_application_do_not_write_off_stock(api_client):
         "/api/v1/repair-kits/", {**data, "name": "Новая версия"}, format="json"
     )
     assert second.data["version"] == 2
+    for base in (0, 1):
+        stale = api_client.post(
+            "/api/v1/repair-kits/", {**data, "base_version": base}, format="json"
+        )
+        assert stale.status_code == 409
+    assert first.data["items"][0]["part_name"] == part.name
     assert first.data["version"] == 1
     kit = first.data["id"]
     availability = api_client.get(f"/api/v1/repair-kits/{kit}/availability/")

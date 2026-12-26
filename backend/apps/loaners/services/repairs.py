@@ -9,8 +9,9 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from apps.clients.models import Warehouse, WarehouseKind
+from apps.clients.selectors import service_main_warehouse
 from apps.common.exceptions import BusinessRuleViolation
+from apps.common.services.amounts import non_negative_money, positive_quantity
 from apps.finance.models import ZERO_MONEY
 from apps.loaners.models import (
     LoanerItem,
@@ -31,36 +32,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def _as_money(value: Decimal | str, *, field: str) -> Decimal:
-    amount = value if isinstance(value, Decimal) else Decimal(str(value))
-    if amount < ZERO_MONEY:
-        raise BusinessRuleViolation(
-            "Сумма не может быть отрицательной",
-            code="negative_amount",
-            rule="",
-            fields={field: ["Значение должно быть ≥ 0"]},
-        )
-    return amount
-
-
-def _as_positive_quantity(value: Decimal | str, *, field: str = "quantity") -> Decimal:
-    qty = value if isinstance(value, Decimal) else Decimal(str(value))
-    if qty <= Decimal("0"):
-        raise BusinessRuleViolation(
-            "Количество должно быть больше нуля",
-            code="non_positive_quantity",
-            rule="",
-            fields={field: ["Укажите количество больше нуля"]},
-        )
-    return qty
-
-
 def _document_ref(repair: LoanerRepair) -> str:
     return f"loanerrepair:{repair.pk}"
-
-
-def _service_main() -> Warehouse:
-    return Warehouse.objects.get(kind=WarehouseKind.SERVICE_MAIN)
 
 
 def _ensure_draft(repair: LoanerRepair) -> None:
@@ -185,7 +158,7 @@ def add_part(
 ) -> LoanerRepairPart:
     locked = _lock_repair(repair)
     _ensure_draft(locked)
-    qty = _as_positive_quantity(quantity)
+    qty = positive_quantity(quantity)
     lot = StockLot.objects.select_for_update().get(pk=lot.pk)
     if lot.source == LotSource.CLIENT:
         raise BusinessRuleViolation(
@@ -195,7 +168,7 @@ def add_part(
             fields={"lot": ["Выберите партию собственности сервиса"]},
         )
     # Предпроверка остатка на основном складе (фактическое списание — при post).
-    warehouse = _service_main()
+    warehouse = service_main_warehouse()
     balance = stock_selectors.lot_balance(lot, warehouse=warehouse, owner=None, available_only=True)
     if balance < qty:
         raise stock_service.InsufficientStock(
@@ -235,11 +208,11 @@ def add_work(
 ) -> LoanerRepairWork:
     locked = _lock_repair(repair)
     _ensure_draft(locked)
-    qty = _as_positive_quantity(quantity)
+    qty = positive_quantity(quantity)
     if price is None:
-        amount = _as_money(work_type.price, field="price")
+        amount = non_negative_money(work_type.price, field="price")
     else:
-        amount = _as_money(price, field="price")
+        amount = non_negative_money(price, field="price")
     return LoanerRepairWork.objects.create(
         repair=locked,
         work_type=work_type,
@@ -264,7 +237,7 @@ def remove_work(*, repair: LoanerRepair, work: LoanerRepairWork) -> None:
 
 def _write_off_parts(*, repair: LoanerRepair, user: User) -> Decimal:
     """Списание позиций; возвращает parts_cost по зафиксированным unit_cost."""
-    warehouse = _service_main()
+    warehouse = service_main_warehouse()
     ref = _document_ref(repair)
     total = ZERO_MONEY
     parts = list(repair.parts.select_related("lot"))
@@ -287,7 +260,7 @@ def _write_off_parts(*, repair: LoanerRepair, user: User) -> Decimal:
 
 
 def _reverse_parts(*, repair: LoanerRepair, user: User) -> None:
-    warehouse = _service_main()
+    warehouse = service_main_warehouse()
     ref = _document_ref(repair)
     parts = list(repair.parts.select_related("lot"))
     stock_service.lock_lots(part.lot_id for part in parts)

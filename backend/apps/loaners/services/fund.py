@@ -8,40 +8,26 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
-from apps.clients.models import Warehouse, WarehouseKind
+from apps.clients.models import Warehouse
+from apps.clients.selectors import service_main_warehouse
 from apps.common.exceptions import BusinessRuleViolation
+from apps.common.services.amounts import non_negative_money
 from apps.finance.models import ZERO_MONEY
 from apps.loaners.models import LoanerItem, LoanerItemState, LoanerOrigin
 from apps.printing.services import barcode as barcode_service
-from apps.warehouse.models import LotCondition
+from apps.warehouse.models import LotCondition, LotSource, StockLot
 from apps.warehouse.services import stock as stock_service
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
     from apps.orders.models import RepairOrder
-    from apps.warehouse.models import Part, StockLot
+    from apps.warehouse.models import Part
 
 logger = logging.getLogger(__name__)
 
 
-def _as_money(value: Decimal | str, *, field: str) -> Decimal:
-    amount = value if isinstance(value, Decimal) else Decimal(str(value))
-    if amount < ZERO_MONEY:
-        raise BusinessRuleViolation(
-            "Сумма не может быть отрицательной",
-            code="negative_amount",
-            rule="",
-            fields={field: ["Значение должно быть ≥ 0"]},
-        )
-    return amount
-
-
 def _assign_barcode(item: LoanerItem) -> None:
     barcode_service.assign_if_empty(item)
-
-
-def _service_main() -> Warehouse:
-    return Warehouse.objects.get(kind=WarehouseKind.SERVICE_MAIN)
 
 
 @transaction.atomic
@@ -83,8 +69,8 @@ def create_item(
             fields={"condition": ["Выберите допустимое состояние"]},
         )
 
-    price = _as_money(exchange_price, field="exchange_price")
-    cost = _as_money(acquired_cost, field="acquired_cost")
+    price = non_negative_money(exchange_price, field="exchange_price")
+    cost = non_negative_money(acquired_cost, field="acquired_cost")
 
     if origin == LoanerOrigin.OWN_STOCK:
         if source_lot is None:
@@ -93,6 +79,14 @@ def create_item(
                 code="source_lot_required",
                 rule="",
                 fields={"source_lot": ["Обязательное поле для own_stock"]},
+            )
+        source_lot = StockLot.objects.select_for_update().get(pk=source_lot.pk)
+        if source_lot.part_id != part.pk or source_lot.source == LotSource.CLIENT:
+            raise BusinessRuleViolation(
+                "Выберите собственную партию указанной номенклатуры.",
+                code="loaner_source_lot_invalid",
+                rule="BR-21",
+                fields={"source_lot_id": ["Проверьте номенклатуру и владельца партии"]},
             )
         cost = source_lot.unit_cost
 
@@ -111,7 +105,7 @@ def create_item(
     _assign_barcode(item)
 
     if origin == LoanerOrigin.OWN_STOCK and source_lot is not None:
-        warehouse = source_warehouse or _service_main()
+        warehouse = source_warehouse or service_main_warehouse()
         # Списание со склада сервиса в пользу поэкземплярного фонда (AR-02).
         stock_service.write_off(
             lot=source_lot,

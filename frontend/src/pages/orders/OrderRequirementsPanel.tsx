@@ -51,12 +51,16 @@ function positive(quantity: string) {
   return new Decimal(quantity).greaterThan(0);
 }
 
+function decimalInput(value: string) {
+  return value.trim().replace(",", ".");
+}
+
 function quantityRule(max?: string) {
   return {
     async validator(_: unknown, value: string | undefined) {
       if (!value) return;
       if (!/^\d+(?:\.\d{1,3})?$/.test(value) || !positive(value)) {
-        throw new Error("Введите положительное количество, до трёх знаков после точки");
+        throw new Error("Введите положительное количество, до трёх знаков после запятой");
       }
       if (max && new Decimal(value).greaterThan(max)) {
         throw new Error(`Укажите не больше ${formatQuantity(max)}`);
@@ -95,6 +99,7 @@ function ReservationActionForm({
       <Form form={form} layout="vertical" initialValues={{ quantity: max }} onFinish={onSave}>
         <Form.Item
           name="quantity"
+          normalize={decimalInput}
           label="Количество"
           extra={`Доступно для операции ${formatQuantity(max)}`}
           rules={[{ required: true }, quantityRule(max)]}
@@ -102,7 +107,7 @@ function ReservationActionForm({
           <Input inputMode="decimal" />
         </Form.Item>
         {operation === "use" && (
-          <Form.Item name="price" label="Цена за единицу">
+          <Form.Item name="price" normalize={decimalInput} label="Цена за единицу">
             <Input inputMode="decimal" placeholder="Цена партии" />
           </Form.Item>
         )}
@@ -204,13 +209,14 @@ function ReserveForm({
         </Form.Item>
         <Form.Item
           name="quantity"
+          normalize={decimalInput}
           label="Количество"
           rules={[{ required: true }, quantityRule(requirement.outstanding)]}
         >
           <Input inputMode="decimal" />
         </Form.Item>
         {quick && (
-          <Form.Item name="price" label="Цена за единицу">
+          <Form.Item name="price" normalize={decimalInput} label="Цена за единицу">
             <Input inputMode="decimal" placeholder="Цена партии" />
           </Form.Item>
         )}
@@ -245,7 +251,12 @@ function CreateRequirementForm({
         <Form.Item name="part" label="Номенклатура" rules={[{ required: true }]}>
           <EntitySelect entity="part" />
         </Form.Item>
-        <Form.Item name="quantity" label="Количество" rules={[{ required: true }]}>
+        <Form.Item
+          name="quantity"
+          normalize={decimalInput}
+          label="Количество"
+          rules={[{ required: true }, quantityRule()]}
+        >
           <Input inputMode="decimal" />
         </Form.Item>
         <Form.Item name="comment" label="Комментарий">
@@ -366,73 +377,79 @@ export function OrderRequirementsPanel({ order }: { order: RepairOrder }) {
           message={getApiErrorDetail(query.error, "Не удалось загрузить потребности")}
         />
       )}
-      <Table<Requirement>
-        rowKey="id"
-        size="small"
-        loading={query.isLoading}
-        dataSource={query.data}
-        pagination={false}
-        scroll={{ x: 780 }}
-        locale={{ emptyText: "Потребностей нет" }}
-        columns={[
-          {
-            title: "Номенклатура",
-            render: (_, need) => (
-              <Space direction="vertical" size={0}>
-                <Typography.Text>
-                  {need.part_article} · {need.part_name}
-                </Typography.Text>
-                {need.comment && <Typography.Text type="secondary">{need.comment}</Typography.Text>}
-                {need.cancelled_at && <Tag>Отменена</Tag>}
-              </Space>
-            ),
-          },
-          { title: "Требуется", render: (_, need) => formatQuantity(need.quantity) },
-          { title: "Не обеспечено", render: (_, need) => formatQuantity(need.outstanding) },
-          {
-            title: "Распределение",
-            render: (_, need) => (need.reservations.length ? renderReservations(need) : "—"),
-          },
-          {
-            title: "",
-            render: (_, need) =>
-              !need.cancelled_at && (
-                <Space wrap>
-                  {canReserve && positive(need.outstanding) && (
-                    <>
-                      <Button
-                        size="small"
-                        onClick={() => setReserving({ requirement: need, quick: false })}
-                      >
-                        Резерв
-                      </Button>
-                      <Button
-                        size="small"
-                        onClick={() => setReserving({ requirement: need, quick: true })}
-                      >
-                        Списать сразу
-                      </Button>
-                    </>
+      {query.isSuccess && query.data.length === 0 ? (
+        <span className="repair-empty">Потребностей в запчастях пока нет</span>
+      ) : (
+        <Table<Requirement>
+          rowKey="id"
+          size="small"
+          loading={query.isLoading}
+          dataSource={query.data}
+          pagination={false}
+          scroll={{ x: 780 }}
+          locale={{ emptyText: "Потребностей нет" }}
+          columns={[
+            {
+              title: "Номенклатура",
+              render: (_, need) => (
+                <Space direction="vertical" size={0}>
+                  <Typography.Text>
+                    {need.part_article} · {need.part_name}
+                  </Typography.Text>
+                  {need.comment && (
+                    <Typography.Text type="secondary">{need.comment}</Typography.Text>
                   )}
-                  {canEdit && !need.reservations.some((row) => positive(row.issued)) && (
-                    <Popconfirm
-                      title="Отменить потребность и освободить остаток резерва?"
-                      okText="Подтвердить"
-                      cancelText="Назад"
-                      onConfirm={() =>
-                        save({ action: "cancel", requirement: need.id }, () => undefined)
-                      }
-                    >
-                      <Button size="small" type="link">
-                        Отменить потребность
-                      </Button>
-                    </Popconfirm>
-                  )}
+                  {need.cancelled_at && <Tag>Отменена</Tag>}
                 </Space>
               ),
-          },
-        ]}
-      />
+            },
+            { title: "Требуется", render: (_, need) => formatQuantity(need.quantity) },
+            { title: "Не обеспечено", render: (_, need) => formatQuantity(need.outstanding) },
+            {
+              title: "Распределение",
+              render: (_, need) => (need.reservations.length ? renderReservations(need) : "—"),
+            },
+            {
+              title: "",
+              render: (_, need) =>
+                !need.cancelled_at && (
+                  <Space wrap>
+                    {canReserve && positive(need.outstanding) && (
+                      <>
+                        <Button
+                          size="small"
+                          onClick={() => setReserving({ requirement: need, quick: false })}
+                        >
+                          Резерв
+                        </Button>
+                        <Button
+                          size="small"
+                          onClick={() => setReserving({ requirement: need, quick: true })}
+                        >
+                          Списать сразу
+                        </Button>
+                      </>
+                    )}
+                    {canEdit && !need.reservations.some((row) => positive(row.issued)) && (
+                      <Popconfirm
+                        title="Отменить потребность и освободить остаток резерва?"
+                        okText="Подтвердить"
+                        cancelText="Назад"
+                        onConfirm={() =>
+                          save({ action: "cancel", requirement: need.id }, () => undefined)
+                        }
+                      >
+                        <Button size="small" type="link">
+                          Отменить потребность
+                        </Button>
+                      </Popconfirm>
+                    )}
+                  </Space>
+                ),
+            },
+          ]}
+        />
+      )}
       {creating && (
         <CreateRequirementForm
           onClose={() => setCreating(false)}

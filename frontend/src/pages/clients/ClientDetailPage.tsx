@@ -1,3 +1,4 @@
+import { ClientFormFields } from "./ClientFormFields";
 import { routeId } from "@/shared/routeId";
 import {
   Alert,
@@ -5,7 +6,6 @@ import {
   Form,
   Input,
   Modal,
-  Select,
   Space,
   Spin,
   Switch,
@@ -16,7 +16,7 @@ import {
 import { notification } from "@/shared/feedback";
 import { PlusOutlined } from "@ant-design/icons";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { useClient, useUpdateClient } from "@/api/hooks/useClients";
 import {
@@ -43,9 +43,10 @@ import { DataTable, useDataTableParams } from "@/components/DataTable";
 import { PrintLabelButton } from "@/components/PrintLabelButton";
 import { RoleGate } from "@/components/RoleGate";
 import { applyApiFieldErrors } from "@/shared/form";
-import { CLIENT_KIND_LABELS, CLIENT_KIND_OPTIONS } from "@/shared/labels";
+import { CLIENT_KIND_LABELS } from "@/shared/labels";
 import {
   PERM_ADD_DEVICE,
+  PERM_ADD_REPAIR_ORDER,
   PERM_ADD_WAREHOUSE,
   PERM_CHANGE_CLIENT,
   PERM_CHANGE_DEVICE,
@@ -84,6 +85,8 @@ function ClientMainTab({ clientId }: { clientId: number }) {
           <Typography.Text>
             {client.kind ? CLIENT_KIND_LABELS[client.kind] : "—"} · {client.phone || "без телефона"}
           </Typography.Text>
+          {client.email && <Typography.Text>{client.email}</Typography.Text>}
+          {client.legal_address && <Typography.Text>{client.legal_address}</Typography.Text>}
           {client.inn ? <Typography.Text>ИНН: {client.inn}</Typography.Text> : null}
           {client.note ? <Typography.Paragraph>{client.note}</Typography.Paragraph> : null}
           <Tag color={client.is_active ? "success" : undefined}>
@@ -119,47 +122,31 @@ function ClientMainTab({ clientId }: { clientId: number }) {
         }}
         style={{ maxWidth: 560 }}
       >
-        <Form.Item name="kind" label="Вид" rules={[{ required: true }]}>
-          <Select options={CLIENT_KIND_OPTIONS} />
-        </Form.Item>
-        <Form.Item
-          name="name"
-          label={kind === "organization" ? "Наименование" : "ФИО"}
-          rules={[{ required: true, message: "Укажите название" }]}
-        >
-          <Input />
-        </Form.Item>
-        <Form.Item name="phone" label="Телефон">
-          <Input />
-        </Form.Item>
-        <Form.Item name="email" label="Email">
-          <Input />
-        </Form.Item>
-        {kind === "organization" ? (
-          <>
-            <Form.Item
-              name="inn"
-              label="ИНН"
-              rules={[{ required: true, message: "Для организации укажите ИНН" }]}
-            >
-              <Input />
-            </Form.Item>
-            <Form.Item name="legal_address" label="Юридический адрес">
-              <Input.TextArea rows={2} />
-            </Form.Item>
-          </>
-        ) : null}
-        <Form.Item name="note" label="Комментарий">
-          <Input.TextArea rows={2} />
-        </Form.Item>
-        <Form.Item name="is_active" label="Активен" valuePropName="checked">
-          <Switch />
-        </Form.Item>
+        <ClientFormFields kind={kind} exclude={clientId} />
         <Button type="primary" htmlType="submit" loading={updateClient.isPending}>
           Сохранить
         </Button>
       </Form>
     </RoleGate>
+  );
+}
+
+function WarehouseFields() {
+  return (
+    <>
+      <Form.Item name="name" label="Название" rules={[{ required: true }]}>
+        <Input />
+      </Form.Item>
+      <Form.Item name="code" label="Код">
+        <Input />
+      </Form.Item>
+      <Form.Item name="address" label="Адрес">
+        <Input />
+      </Form.Item>
+      <Form.Item name="is_active" label="Активен" valuePropName="checked">
+        <Switch />
+      </Form.Item>
+    </>
   );
 }
 
@@ -307,18 +294,7 @@ function WarehousesTab({ clientId }: { clientId: number }) {
             }
           }}
         >
-          <Form.Item name="name" label="Название" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="code" label="Код">
-            <Input />
-          </Form.Item>
-          <Form.Item name="address" label="Адрес">
-            <Input />
-          </Form.Item>
-          <Form.Item name="is_active" label="Активен" valuePropName="checked">
-            <Switch />
-          </Form.Item>
+          <WarehouseFields />
         </Form>
       </Modal>
 
@@ -351,18 +327,7 @@ function WarehousesTab({ clientId }: { clientId: number }) {
             }
           }}
         >
-          <Form.Item name="name" label="Название" rules={[{ required: true }]}>
-            <Input />
-          </Form.Item>
-          <Form.Item name="code" label="Код">
-            <Input />
-          </Form.Item>
-          <Form.Item name="address" label="Адрес">
-            <Input />
-          </Form.Item>
-          <Form.Item name="is_active" label="Активен" valuePropName="checked">
-            <Switch />
-          </Form.Item>
+          <WarehouseFields />
         </Form>
       </Modal>
     </Space>
@@ -465,6 +430,13 @@ function DevicesTab({ clientId }: { clientId: number }) {
             key: "actions",
             render: (_, record) => (
               <Space>
+                {record.is_active && (
+                  <RoleGate permission={PERM_ADD_REPAIR_ORDER}>
+                    <Link to={`/orders/intake?client=${clientId}&device=${record.id}`}>
+                      Повторная приёмка
+                    </Link>
+                  </RoleGate>
+                )}
                 <Link to={`/orders?device=${record.id}`}>История ремонтов</Link>
                 <RoleGate permission={PERM_CHANGE_DEVICE}>
                   <Button
@@ -573,7 +545,7 @@ function DevicesTab({ clientId }: { clientId: number }) {
             }
           }}
         >
-          <DeviceFormFields clientId={clientId} />
+          <DeviceFormFields clientId={clientId} exclude={editItem?.id} />
         </Form>
       </Modal>
     </Space>
@@ -582,6 +554,17 @@ function DevicesTab({ clientId }: { clientId: number }) {
 
 export function ClientDetailPage() {
   const { id } = useParams();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab");
+  const changeTab = (key: string) =>
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        next.set("tab", key);
+        return next;
+      },
+      { replace: true },
+    );
   const clientId = routeId(id);
   const clientQuery = useClient(clientId);
 
@@ -595,11 +578,24 @@ export function ClientDetailPage() {
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Space>
         <Link to="/clients">← К списку</Link>
+        {clientQuery.data?.is_active && (
+          <RoleGate permission={PERM_ADD_REPAIR_ORDER}>
+            <Link to={`/orders/intake?client=${clientId}`}>Принять оборудование</Link>
+          </RoleGate>
+        )}
       </Space>
       <Typography.Title level={3} style={{ margin: 0 }}>
         {title}
       </Typography.Title>
       <Tabs
+        activeKey={
+          tab === "stock" || tab === "warehouses"
+            ? "warehouses"
+            : tab === "devices"
+              ? "devices"
+              : "main"
+        }
+        onChange={changeTab}
         destroyOnHidden
         items={[
           { key: "main", label: "Карточка", children: <ClientMainTab clientId={clientId} /> },
@@ -608,6 +604,8 @@ export function ClientDetailPage() {
             label: "Склады",
             children: (
               <Tabs
+                activeKey={tab === "stock" ? "stock" : "list"}
+                onChange={(key) => changeTab(key === "stock" ? "stock" : "warehouses")}
                 destroyOnHidden
                 items={[
                   {

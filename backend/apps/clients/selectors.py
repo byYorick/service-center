@@ -3,6 +3,30 @@ from __future__ import annotations
 from django.db.models import Q, QuerySet
 
 from apps.clients.models import Client, Device, Warehouse, WarehouseKind
+from apps.common.phone import normalize_phone
+
+
+def client_search(queryset, term):
+    term = term.strip()
+    if not term:
+        return queryset
+    match = Q(name__icontains=term) | Q(inn__icontains=term) | Q(email__icontains=term)
+    if all(c.isdigit() or c in "+-() ." for c in term):
+        phone = normalize_phone(term)
+        if phone:
+            match |= Q(phone__icontains=phone)
+    return queryset.filter(match)
+
+
+def client_matches(queryset, params):
+    match = Q()
+    for field in ("phone", "email", "inn", "name"):
+        value = params.get("match_" + field, "").strip()
+        if field == "phone":
+            value = normalize_phone(value)
+        if value:
+            match |= Q(**{field + "__iexact": value})
+    return queryset.filter(match) if match else queryset.none()
 
 
 def search_clients(
@@ -15,13 +39,7 @@ def search_clients(
     if not include_inactive:
         qs = qs.filter(is_active=True)
 
-    term = (query or "").strip()
-    if term:
-        # icontains → ILIKE в PostgreSQL (кириллица без учёта регистра).
-        qs = qs.filter(
-            Q(name__icontains=term) | Q(phone__icontains=term) | Q(inn__icontains=term),
-        )
-    return qs.order_by("name")
+    return client_search(qs, query or "").order_by("name")
 
 
 def client_devices(
@@ -53,3 +71,11 @@ def list_service_warehouses(*, include_inactive: bool = False) -> QuerySet[Wareh
     if not include_inactive:
         qs = qs.filter(is_active=True)
     return qs.order_by("kind")
+
+
+def service_main_warehouse() -> Warehouse:
+    return Warehouse.objects.get(kind=WarehouseKind.SERVICE_MAIN)
+
+
+def consignment_zone() -> Warehouse:
+    return Warehouse.objects.get(kind=WarehouseKind.CONSIGNMENT_ZONE)

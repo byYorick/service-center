@@ -275,6 +275,6 @@ export function useOrderFlow(order: RepairOrder, history: OrderStatusChange[]) {
       description,
     };
   }
-  return { info, processes, supply, canWarranty, expired, allowed };
+  return { info, processes, supply, canWarranty, expired, allowed, pending, outstanding };
 }
 export type OrderFlow = ReturnType<typeof useOrderFlow>;

@@ -1,7 +1,8 @@
-import { Alert, Button, Card, Form, Input, Modal, Select, Space, Table, Typography } from "antd";
+import { Alert, Button, Card, Form, Input, Modal, Select, Table, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
+import Decimal from "decimal.js";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
 import { useOrderPayments, usePayOrder, useRefundOrder } from "@/api/hooks/usePayments";
@@ -32,9 +33,25 @@ type RefundFormValues = {
 
 type Props = {
   order: RepairOrder;
+  compact?: boolean;
+  onJournal?: () => void;
 };
 
-export function OrderPaymentsPanel({ order }: Props) {
+function amountRule(limit: string, message: string) {
+  return {
+    validator(_: unknown, raw: string) {
+      const value = raw?.trim().replace(",", ".");
+      if (!value) return Promise.resolve();
+      if (!/^\d{1,10}(\.\d{1,2})?$/.test(value) || !new Decimal(value).gt(0))
+        return Promise.reject(new Error("Введите сумму больше нуля с точностью до копеек"));
+      return new Decimal(value).lte(limit)
+        ? Promise.resolve()
+        : Promise.reject(new Error(message + formatMoney(limit)));
+    },
+  };
+}
+
+export function OrderPaymentsPanel({ order, compact = false, onJournal }: Props) {
   const { role, permissions } = useAuth();
   const paymentsQuery = useOrderPayments(order.id);
   const payOrder = usePayOrder(order.id);
@@ -78,6 +95,15 @@ export function OrderPaymentsPanel({ order }: Props) {
       render: (v: string) => formatMoney(v),
     },
     {
+      title: "Комментарий или причина возврата",
+      dataIndex: "comment",
+      render: (value: string) => (
+        <div style={{ maxWidth: 260, whiteSpace: "normal", overflowWrap: "anywhere" }}>
+          {value || "—"}
+        </div>
+      ),
+    },
+    {
       title: "Кто",
       dataIndex: "user_name",
       key: "user_name",
@@ -85,70 +111,90 @@ export function OrderPaymentsPanel({ order }: Props) {
     },
   ];
 
+  const controls = (
+    <div className="repair-pay-controls">
+      {canPay && (
+        <Button
+          type={
+            !compact || order.status === "ready" || !order.available_transitions.length
+              ? "primary"
+              : "default"
+          }
+          block={compact}
+          size="middle"
+          disabled={!canPay || !paymentsQuery.isSuccess || paymentsQuery.isFetching}
+          onClick={() => {
+            payForm.setFieldsValue({
+              amount: order.debt,
+              method: "cash",
+              kind: "final",
+              comment: undefined,
+            });
+            setPayOpen(true);
+          }}
+        >
+          Принять оплату
+        </Button>
+      )}
+      {canRefund && !compact && (
+        <Button
+          size="middle"
+          disabled={!canRefund || !paymentsQuery.isSuccess || paymentsQuery.isFetching}
+          onClick={() => {
+            refundForm.setFieldsValue({
+              amount: order.paid,
+              method: "cash",
+              reason: undefined,
+            });
+            setRefundOpen(true);
+          }}
+        >
+          Возврат
+        </Button>
+      )}
+
+      {compact && (
+        <Button type="link" onClick={onJournal}>
+          Платежи{canRefund ? " и возвраты" : ""}
+        </Button>
+      )}
+    </div>
+  );
   return (
     <>
-      <Card
-        title="Оплаты"
-        size="small"
-        extra={
-          showPayActions ? (
-            <Space>
-              <Button
-                type="primary"
-                size="small"
-                disabled={!canPay || !paymentsQuery.isSuccess || paymentsQuery.isFetching}
-                onClick={() => {
-                  payForm.setFieldsValue({
-                    amount: order.debt,
-                    method: "cash",
-                    kind: "final",
-                    comment: undefined,
-                  });
-                  setPayOpen(true);
-                }}
-              >
-                Принять оплату
-              </Button>
-              <Button
-                size="small"
-                disabled={!canRefund || !paymentsQuery.isSuccess || paymentsQuery.isFetching}
-                onClick={() => {
-                  refundForm.setFieldsValue({
-                    amount: order.paid,
-                    method: "cash",
-                    reason: undefined,
-                  });
-                  setRefundOpen(true);
-                }}
-              >
-                Возврат
-              </Button>
-            </Space>
-          ) : null
-        }
-      >
-        {paymentsQuery.isError && (
-          <Alert type="error" message="Не удалось загрузить журнал оплат" />
-        )}
-        <Table<OrderPayment>
-          scroll={{ x: "max-content" }}
-          size="small"
-          rowKey="id"
-          loading={paymentsQuery.isFetching}
-          columns={columns}
-          dataSource={paymentsQuery.data}
-          pagination={false}
-          locale={{ emptyText: "Платежей пока нет" }}
-        />
-        <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
-          Суммы учитывают проведённые платежи и возвраты.
-        </Typography.Paragraph>
-      </Card>
+      {compact ? (
+        <>
+          {paymentsQuery.isError && (
+            <Alert type="error" message="Не удалось загрузить журнал оплат" />
+          )}
+          {controls}
+        </>
+      ) : (
+        <Card size="small" title="Платежи" extra={controls}>
+          {paymentsQuery.isError && (
+            <Alert type="error" message="Не удалось загрузить журнал оплат" />
+          )}
+          <Table<OrderPayment>
+            scroll={{ x: "max-content" }}
+            size="small"
+            rowKey="id"
+            loading={paymentsQuery.isFetching}
+            columns={columns}
+            dataSource={paymentsQuery.data}
+            pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
+            locale={{ emptyText: "Платежей пока нет" }}
+          />
+          <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
+            Суммы учитывают проведённые платежи и возвраты.
+          </Typography.Paragraph>
+        </Card>
+      )}
 
       <Modal
         title="Принять оплату"
         open={payOpen}
         onCancel={() => {
+          if (payOrder.isPending) return;
           setPayOpen(false);
           payForm.resetFields();
         }}
@@ -159,7 +205,8 @@ export function OrderPaymentsPanel({ order }: Props) {
         cancelText="Отмена"
       >
         <Typography.Paragraph type="secondary">
-          Долг по заказу: {formatMoney(order.debt)}. Сверх суммы заказа сервер отклонит (BR-31).
+          Заказ {order.number} · {order.client_name}
+          <br />К оплате <strong>{formatMoney(order.debt)}</strong>. Можно принять часть суммы.
         </Typography.Paragraph>
         <Form<PayFormValues>
           form={payForm}
@@ -187,7 +234,10 @@ export function OrderPaymentsPanel({ order }: Props) {
           <Form.Item
             name="amount"
             label="Сумма"
-            rules={[{ required: true, message: "Укажите сумму" }]}
+            rules={[
+              { required: true, message: "Укажите сумму" },
+              amountRule(order.debt, "К оплате не больше "),
+            ]}
           >
             <Input inputMode="decimal" placeholder="0.00" />
           </Form.Item>
@@ -211,6 +261,7 @@ export function OrderPaymentsPanel({ order }: Props) {
         title="Возврат клиенту"
         open={refundOpen}
         onCancel={() => {
+          if (refundOrder.isPending) return;
           setRefundOpen(false);
           refundForm.resetFields();
         }}
@@ -222,7 +273,7 @@ export function OrderPaymentsPanel({ order }: Props) {
         okButtonProps={{ danger: true }}
       >
         <Typography.Paragraph type="secondary">
-          Оплачено: {formatMoney(order.paid)}. Возврат не больше оплаченного (BR-31).
+          Можно вернуть до <strong>{formatMoney(order.paid)}</strong>.
         </Typography.Paragraph>
         <Form<RefundFormValues>
           form={refundForm}
@@ -233,7 +284,7 @@ export function OrderPaymentsPanel({ order }: Props) {
               await refundOrder.mutateAsync({
                 amount: values.amount.trim().replace(",", "."),
                 method: values.method,
-                reason: values.reason ?? "",
+                reason: values.reason?.trim() ?? "",
               });
               notification.success({ message: "Возврат оформлен" });
               setRefundOpen(false);
@@ -249,7 +300,10 @@ export function OrderPaymentsPanel({ order }: Props) {
           <Form.Item
             name="amount"
             label="Сумма"
-            rules={[{ required: true, message: "Укажите сумму" }]}
+            rules={[
+              { required: true, message: "Укажите сумму" },
+              amountRule(order.paid, "К возврату не больше "),
+            ]}
           >
             <Input inputMode="decimal" placeholder="0.00" />
           </Form.Item>

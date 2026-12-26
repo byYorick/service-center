@@ -8,6 +8,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import syslog
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -90,20 +91,20 @@ def api_running() -> bool:
     return "api" in completed.stdout.splitlines()
 
 
+def api_healthy(url: str) -> bool:
+    try:
+        with urlopen(url, timeout=5) as response:
+            data = json.loads(response.read(4096))
+        return (
+            isinstance(data, dict) and data.get("status") == "ok" and data.get("database") is True
+        )
+    except (URLError, OSError, ValueError):
+        return False
+
+
 def wait_for_api(url: str) -> None:
     limit = time.monotonic() + 60
-    while True:
-        try:
-            with urlopen(url, timeout=5) as response:
-                data = json.loads(response.read(4096))
-            if (
-                isinstance(data, dict)
-                and data.get("status") == "ok"
-                and data.get("database") is True
-            ):
-                return
-        except (URLError, OSError, ValueError):
-            pass
+    while not api_healthy(url):
         if time.monotonic() >= limit:
             raise ValueError("API после запуска не подтвердил доступность базы данных.")
         time.sleep(2)
@@ -111,10 +112,6 @@ def wait_for_api(url: str) -> None:
 
 def scheduled(*, root: Path, secondary: Path | None, reserve: int, keep_days: int, health_url: str):
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if secondary is not None:
-        if not secondary.is_dir() or secondary.resolve() == root.resolve():
-            raise ValueError("Укажите отдельный существующий каталог на носителе для копии.")
-        check_capacity(secondary, reserve)
     check_capacity(root, reserve)
     with (root / ".scheduled.lock").open("a") as lock:
         try:
@@ -135,14 +132,21 @@ def scheduled(*, root: Path, secondary: Path | None, reserve: int, keep_days: in
                 compose("start", "api")
                 wait_for_api(health_url)
 
+        # Даже при недоступном внешнем носителе остаётся проверенный локальный комплект.
+        rotate(root, days=keep_days, keep=bundle)
         target = None
         if secondary is not None:
-            check_capacity(
-                secondary, sum((bundle / name).stat().st_size for name in (DUMP, MEDIA, MANIFEST))
-            )
+            if not secondary.is_dir() or secondary.resolve() == root.resolve():
+                raise ValueError("Нет отдельного каталога на носителе. Локальная копия готова.")
+            if (
+                os.getenv("BACKUP_REQUIRE_MOUNT") == "1"
+                and secondary.stat().st_dev == root.stat().st_dev
+            ):
+                raise ValueError("Второй носитель не подключён. Локальная копия готова.")
+            size = sum((bundle / name).stat().st_size for name in (DUMP, MEDIA, MANIFEST))
+            check_capacity(secondary, reserve + size)
             target = copy_bundle(bundle, secondary)
             rotate(secondary, days=keep_days, keep=target)
-        rotate(root, days=keep_days, keep=bundle)
     return bundle, target
 
 
@@ -172,6 +176,7 @@ def main():
     except (KeyboardInterrupt, ValueError, OSError, subprocess.SubprocessError) as exc:
         # Docker/HTTP exception details may contain environment values.
         detail = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
+        syslog.syslog(syslog.LOG_ERR, f"Service Center — ошибка резервного копирования. {detail}")
         sys.stderr.write(
             f"{datetime.now(UTC).isoformat()} Ошибка планового копирования. {detail}\n"
         )

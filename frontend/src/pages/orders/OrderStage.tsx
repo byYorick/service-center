@@ -1,11 +1,13 @@
-import { Alert, Button, Card, Flex, Form, Input, Typography, Space } from "antd";
+import { Button, Card, Dropdown, Form, Input, Space } from "antd";
+import { DownOutlined, ArrowRightOutlined } from "@ant-design/icons";
 import { Link } from "react-router-dom";
+import { ORDER_TRANSITION_ACTION_LABELS } from "@/shared/labels";
 import { useUpdateOrder } from "@/api/hooks/useOrders";
 import { getApiErrorDetail } from "@/api/errors";
 import type { RepairOrder, OrderStatus } from "@/api/types";
 import { notification } from "@/shared/feedback";
-import { formatMoney } from "@/shared/money";
-import { isStatus, stages, stamp, type OrderFlow, type Stage } from "./useOrderFlow";
+import { formatMoney, isPositiveMoney } from "@/shared/money";
+import { isStatus, stages, type OrderFlow, type Stage } from "./useOrderFlow";
 
 export function EstimatePanel({ order, editable }: { order: RepairOrder; editable: boolean }) {
   const save = useUpdateOrder();
@@ -55,140 +57,114 @@ type Props = {
   stage: Stage;
   order: RepairOrder;
   flow: OrderFlow;
-  open: (key: Stage) => void;
+  open: (key: Stage | "loaners") => void;
   transition: (target: OrderStatus) => void;
-  warranty: () => void;
 };
-export function OrderStage({ stage, order, flow, open, transition, warranty }: Props) {
+const forward: Partial<Record<OrderStatus, OrderStatus>> = {
+  accepted: "diagnostics",
+  diagnostics: "approval",
+  approval: "in_repair",
+  awaiting_parts: "in_repair",
+  in_repair: "quality_check",
+  quality_check: "ready",
+  ready: "issued",
+  declined: "issued",
+  irreparable: "issued",
+};
+const actions: Partial<Record<OrderStatus, string>> = {
+  diagnostics: "Начать диагностику",
+  approval: "На согласование",
+  in_repair: "Начать ремонт",
+  awaiting_parts: "Ожидать запчасти",
+  quality_check: "На контроль качества",
+  ready: "Готов к выдаче",
+  issued: "Выдать",
+};
+
+export function OrderStage({ stage, order, flow, open, transition }: Props) {
+  const current = order.status;
+  const reviewing = stage !== current;
   const info = flow.info(stage);
-  const { routes, blocked } = order.navigation;
-  const targets = info.current
-    ? routes[order.status].filter(isStatus)
-    : info.available && isStatus(stage)
-      ? [stage]
-      : [];
-  const back = order.status === "quality_check" && stage === "in_repair";
-  const actions: Partial<Record<Stage, Stage[]>> = {
-    diagnostics: ["estimate"],
-    estimate: ["approval"],
-    approval: ["stock"],
-    stock: ["awaiting_parts", "in_repair"],
-    ready: ["payment"],
-    payment: ["issued"],
-    issued: ["warranty"],
-  };
-  const links = new Set<Stage>(actions[stage]);
-  for (const key of routes[stage] ?? []) {
-    if (isStatus(key) && !targets.includes(key) && key !== order.status) links.add(key);
+  const closed = current === "issued";
+  const next = forward[current];
+  const { blocked, can_issue_with_debt: withDebt } = order.navigation;
+  const target =
+    reviewing && isStatus(stage) && info.available ? stage : !reviewing ? next : undefined;
+  const canAdvance = target && flow.allowed.includes(target) && !(target === "issued" && withDebt);
+  const reason = reviewing ? info.blocked : next && blocked[next];
+  const waitingForLoaner = next === "issued" && !!flow.pending;
+  const title = closed && !reviewing ? "Оборудование выдано" : stages[stage][0];
+  const due = next === "issued" && !reviewing && isPositiveMoney(order.debt);
+  function stageHint() {
+    if (due)
+      return (
+        "Осталось принять " + formatMoney(order.debt) + ". Перед выдачей проверьте комплектность."
+      );
+    if (closed && !reviewing) return "Заказ закрыт. Документы доступны в меню печати.";
+    if (reviewing && isStatus(stage)) {
+      if (info.available) return "Подтвердите переход, чтобы изменить статус заказа.";
+      return info.visit
+        ? "Вы просматриваете пройденный этап."
+        : "Просмотр этапа. Статус заказа не изменён.";
+    }
+    if (stage === "warranty") return info.description;
+    if (current === "quality_check" && canAdvance)
+      return "Испытания пройдены. Подтвердите готовность оборудования.";
+    if (next === "issued" && canAdvance)
+      return "Сверьте клиента, аппарат и комплектность. Подтвердите передачу клиенту.";
+    return stages[stage][2];
   }
-  const hint =
-    stage === "issued" && info.current
-      ? "Заказ закрыт. Документы доступны в меню печати."
-      : stage === "warranty" && flow.expired
-        ? "Срок гарантии истёк."
-        : stages[stage][2];
+  function actionLabel(key: OrderStatus) {
+    if (key === "issued" && withDebt) return "Выдать с долгом";
+    if (key === "quality_check" && current === "ready") return "Повторить испытания";
+    if (key === "in_repair" && current === "quality_check") return "Вернуть в ремонт";
+    return actions[key] ?? ORDER_TRANSITION_ACTION_LABELS[key];
+  }
+  const options = flow.allowed
+    .filter((k) => !(canAdvance && k === target))
+    .map((key) => ({
+      key,
+      label: actionLabel(key),
+      onClick: () => transition(key),
+    }));
   return (
-    <Card size="small" styles={{ body: { overflowWrap: "anywhere" } }}>
-      <Space direction="vertical" style={{ width: "100%" }}>
-        <Flex wrap align="center" justify="space-between" gap={8}>
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            {stages[stage][0]}
-          </Typography.Title>
-          <Button
-            size="small"
-            onClick={() => document.getElementById("order-route")?.scrollIntoView()}
-          >
-            К схеме
+    <div className="repair-next repair-between" data-closed={closed && !reviewing}>
+      <div>
+        <h4>{title}</h4>
+        <p>{stageHint()}</p>
+        {info.visit?.event.comment && stage !== "accepted" && <p>{info.visit.event.comment}</p>}
+        {reason && <p className="repair-warning">{reason}</p>}
+        {flow.supply && (stage === "stock" || stage === "awaiting_parts") && (
+          <Link to={`/procurement?tab=requests&order=${order.id}`}>
+            Заявки и поставки по заказу
+          </Link>
+        )}
+      </div>
+      <Space wrap>
+        {reviewing && <Button onClick={() => open(current)}>К текущему этапу</Button>}
+        {!reviewing && (current === "diagnostics" || current === "approval") && (
+          <Button onClick={() => open("estimate")}>Смета</Button>
+        )}
+        {!reviewing && waitingForLoaner && (
+          <Button onClick={() => open("loaners")}>Закрыть подмену</Button>
+        )}
+        {!reviewing && reason && !!flow.outstanding && current === "in_repair" ? (
+          <Button onClick={() => open("stock")}>Проверить запчасти</Button>
+        ) : null}
+        {!reviewing && options.length > 0 && (
+          <Dropdown trigger={["click"]} menu={{ items: options }}>
+            <Button>
+              Другие действия <DownOutlined aria-hidden="true" />
+            </Button>
+          </Dropdown>
+        )}
+        {canAdvance && (
+          <Button type="primary" onClick={() => transition(target)}>
+            {actionLabel(target)}
+            <ArrowRightOutlined aria-hidden="true" />
           </Button>
-        </Flex>
-        <Typography.Text>
-          {info.description} · {info.responsible}
-        </Typography.Text>
-        {info.current && stage !== "issued" && order.promised_at && (
-          <Typography.Text type={order.is_overdue ? "danger" : "secondary"}>
-            Срок заказа · {stamp(order.promised_at)}
-          </Typography.Text>
         )}
-        {info.start && !info.visits.length && (
-          <Typography.Text type="secondary">
-            {stamp(info.start)}
-            {info.end && " — " + stamp(info.end)}
-          </Typography.Text>
-        )}
-        {info.visits.map(({ event, next, duration, end }, index) => (
-          <div key={event.id}>
-            <Typography.Text type="secondary">
-              {info.visits.length > 1 ? "Цикл " + (index + 1) + " · " : ""}
-              {stamp(event.created_at)}
-              {end && stage !== "issued" ? " — " + stamp(end) : ""}{" "}
-              {stage !== "issued" ? " · " + duration : ""} · {event.user_name || "#" + event.user}
-            </Typography.Text>
-            {event.comment && <div>{event.comment}</div>}
-            {next && (
-              <div>
-                Итог → {stages[next.to_status][0]}
-                {next.comment ? " · " + next.comment : ""}
-              </div>
-            )}
-          </div>
-        ))}
-        {stage === "warranty" && <div>Гарантийных возвратов · {order.warranty_children_count}</div>}
-        {(!order.is_readonly || stage === "warranty" || info.current) && (
-          <Typography.Text>{hint}</Typography.Text>
-        )}
-        {info.blocked && <Alert type="warning" showIcon message={info.blocked} />}
-        {!info.current && !info.available && !info.blocked && isStatus(stage) && (
-          <Typography.Text type="secondary">
-            Прямого перехода из текущего статуса нет.
-          </Typography.Text>
-        )}
-        {info.current &&
-          Object.entries(blocked).map(
-            ([target, reason]) =>
-              isStatus(target) && (
-                <Alert
-                  key={target}
-                  type="warning"
-                  showIcon
-                  message={stages[target][0] + " · " + reason}
-                />
-              ),
-          )}
-        <Flex wrap gap={8}>
-          {targets
-            .filter((key) => flow.allowed.includes(key))
-            .map((key) => (
-              <Button key={key} type="primary" onClick={() => transition(key)}>
-                {key === "issued" && order.navigation.can_issue_with_debt
-                  ? "Выдать с долгом"
-                  : "Перевести → " + stages[key][0]}
-              </Button>
-            ))}
-          {back && (
-            <Button type="primary" onClick={() => open("quality_check")}>
-              Оформить возврат через испытания
-            </Button>
-          )}
-          {stage === "warranty" && flow.canWarranty && (
-            <Button type="primary" onClick={warranty}>
-              Открыть гарантийный возврат
-            </Button>
-          )}
-          {flow.supply && ["stock", "awaiting_parts"].includes(stage) && (
-            <Link to={`/procurement?tab=requests&order=${order.id}`}>
-              Заявки и поставки по заказу
-            </Link>
-          )}
-          {Array.from(links).map((key) => (
-            <Button key={key} onClick={() => open(key)}>
-              Открыть · {stages[key][0]}
-            </Button>
-          ))}
-          {!info.current && (
-            <Button onClick={() => open(order.status)}>Вернуться к текущему этапу</Button>
-          )}
-        </Flex>
       </Space>
-    </Card>
+    </div>
   );
 }

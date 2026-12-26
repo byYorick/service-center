@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from base64 import b64encode
 from io import BytesIO
 from typing import Any
 
 import django_filters
 from django.db.models import QuerySet
 from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
@@ -21,12 +23,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.clients.models import Warehouse
-from apps.common.dates import parse_query_boundary
 from apps.common.exceptions import BusinessRuleViolation
+from apps.common.filters import CreatedAtRangeFilter
+from apps.common.idempotency import replayable
 from apps.loaners.models import LoanerItem
 from apps.orders import selectors as order_selectors
 from apps.orders.models import RepairOrder
-from apps.printing.models import LabelTemplate, PrintJob
+from apps.printing.models import PART_LABEL, TEST_LABEL, LabelTemplate, PrintJob
 from apps.printing.permissions import (
     TEMPLATE_VIEW_PERMS,
     CanManagePrinter,
@@ -39,7 +42,11 @@ from apps.printing.serializers import (
     LabelPreviewQuerySerializer,
     LabelPrintBatchSerializer,
     LabelPrintSerializer,
+    PartLabelImageSerializer,
+    PartLabelPreviewSerializer,
+    PartLabelPrintSerializer,
     PrinterCommandResultSerializer,
+    PrinterSettingsSerializer,
     PrintJobBatchResponseSerializer,
     PrintJobSerializer,
     ScanResultSerializer,
@@ -47,41 +54,19 @@ from apps.printing.serializers import (
 from apps.printing.services import barcode as barcode_service
 from apps.printing.services import jobs as jobs_service
 from apps.printing.services import labels as label_service
+from apps.printing.services import printers
 from apps.printing.services import tspl as tspl_service
-from apps.warehouse.models import StockLot, StorageLocation
+from apps.warehouse.models import Part, StockLot, StorageLocation
+from apps.warehouse.permissions import CanViewPart
 
 
-class PrintJobFilter(django_filters.FilterSet):
+class PrintJobFilter(CreatedAtRangeFilter):
     status = django_filters.CharFilter()
     template = django_filters.CharFilter()
-    date_from = django_filters.CharFilter(method="filter_date_from")
-    date_to = django_filters.CharFilter(method="filter_date_to")
 
     class Meta:
         model = PrintJob
         fields = ("status", "template", "date_from", "date_to")
-
-    def filter_date_from(
-        self,
-        queryset: QuerySet[PrintJob],
-        name: str,  # noqa: ARG002
-        value: str,
-    ) -> QuerySet[PrintJob]:
-        boundary = parse_query_boundary(value, field="date_from")
-        if boundary is None:
-            return queryset
-        return queryset.filter(created_at__gte=boundary)
-
-    def filter_date_to(
-        self,
-        queryset: QuerySet[PrintJob],
-        name: str,  # noqa: ARG002
-        value: str,
-    ) -> QuerySet[PrintJob]:
-        boundary = parse_query_boundary(value, field="date_to", end_of_day=True)
-        if boundary is None:
-            return queryset
-        return queryset.filter(created_at__lte=boundary)
 
 
 def _user_has_template_view(user, template: str) -> bool:
@@ -141,8 +126,11 @@ def scan_title_and_url(*, obj: Any, object_type: str) -> tuple[str, str]:
 
 def _printer_result(error: str | None) -> Response:
     if error:
-        return Response({"ok": False, "detail": error}, status=status.HTTP_200_OK)
-    return Response({"ok": True}, status=status.HTTP_200_OK)
+        return Response(
+            {"ok": False, "detail": error, "device": tspl_service.printer_name()},
+            status=status.HTTP_200_OK,
+        )
+    return Response({"ok": True, "device": tspl_service.printer_name()}, status=status.HTTP_200_OK)
 
 
 @extend_schema(
@@ -153,15 +141,20 @@ def _printer_result(error: str | None) -> Response:
 class LabelPrintView(APIView):
     permission_classes: list[type[BasePermission]] = [CanPrintLabels]
 
-    def post(self, request: Request) -> Response:
-        serializer = LabelPrintSerializer(data=request.data)
+    def prepare_label(self):
+        serializer = LabelPrintSerializer(data=self.request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         obj = load_label_object(
             template=data["template"],
             object_id=data["object_id"],
-            user=request.user,
+            user=self.request.user,
         )
+        return data, obj
+
+    @replayable(access="prepare_label")
+    def post(self, request: Request) -> Response:
+        data, obj = self.prepare_label()
         job = jobs_service.print_label(
             template=data["template"],
             obj=obj,
@@ -179,17 +172,22 @@ class LabelPrintView(APIView):
 class LabelPrintBatchView(APIView):
     permission_classes: list[type[BasePermission]] = [CanPrintLabels]
 
-    def post(self, request: Request) -> Response:
-        serializer = LabelPrintBatchSerializer(data=request.data)
+    def prepare_batch(self):
+        serializer = LabelPrintBatchSerializer(data=self.request.data)
         serializer.is_valid(raise_exception=True)
         items: list[tuple[str, Any, int]] = []
         for item in serializer.validated_data["items"]:
             obj = load_label_object(
                 template=item["template"],
                 object_id=item["object_id"],
-                user=request.user,
+                user=self.request.user,
             )
             items.append((item["template"], obj, item["copies"]))
+        return items
+
+    @replayable(access="prepare_batch")
+    def post(self, request: Request) -> Response:
+        items = self.prepare_batch()
         jobs = jobs_service.print_batch(items=items, user=request.user)
         return Response(
             {"count": len(jobs), "results": PrintJobSerializer(jobs, many=True).data},
@@ -252,16 +250,31 @@ class PrintJobViewSet(viewsets.ReadOnlyModelViewSet):
             return qs
         return qs.filter(user=user)
 
+    def prepare_retry(self) -> PrintJob:
+        job = self.get_object()
+        if job.template == PART_LABEL:
+            for permission in (CanPrintLabels(), CanViewPart()):
+                if not permission.has_permission(self.request, self):
+                    raise PermissionDenied(permission.message)
+            get_object_or_404(Part, pk=job.object_ref.partition(":")[2])
+            return job
+        if job.template == TEST_LABEL:
+            if not CanManagePrinter().has_permission(self.request, self):
+                raise PermissionDenied(CanManagePrinter.message)
+            return job
+        template, object_id = barcode_service.parse_object_ref(job.object_ref)
+        load_label_object(template=template, object_id=object_id, user=self.request.user)
+        return job
+
     @extend_schema(
         request=None,
         responses={200: PrintJobSerializer},
         tags=["printing"],
     )
     @action(detail=True, methods=["post"], url_path="retry")
+    @replayable(access="prepare_retry")
     def retry(self, request: Request, pk: str | None = None) -> Response:
-        job = self.get_object()
-        template, object_id = barcode_service.parse_object_ref(job.object_ref)
-        load_label_object(template=template, object_id=object_id, user=request.user)
+        job = self.prepare_retry()
         retried = jobs_service.retry_job(job=job, user=request.user)
         return Response(PrintJobSerializer(retried).data)
 
@@ -331,3 +344,74 @@ class ScanView(APIView):
                 "barcode": barcode,
             }
         )
+
+
+class PrinterSettingsView(APIView):
+    permission_classes: list[type[BasePermission]] = [CanManagePrinter]
+
+    @extend_schema(responses={200: PrinterSettingsSerializer}, tags=["printing"])
+    def get(self, request: Request) -> Response:  # noqa: ARG002
+        return Response(printers.configuration())
+
+    @extend_schema(
+        request=PrinterSettingsSerializer,
+        responses={200: PrinterSettingsSerializer},
+        tags=["printing"],
+    )
+    def put(self, request: Request) -> Response:
+        serializer = PrinterSettingsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(printers.save_options(serializer.validated_data["options"]))
+
+
+@extend_schema(request=None, responses={200: PrinterCommandResultSerializer}, tags=["printing"])
+class PrinterTestLabelView(APIView):
+    permission_classes: list[type[BasePermission]] = [CanManagePrinter]
+
+    @replayable()
+    def post(self, request: Request) -> Response:
+        job = jobs_service.print_test_label(user=request.user)
+        return _printer_result(job.error)
+
+
+class PartLabelPreviewView(APIView):
+    permission_classes = [CanPrintLabels, CanViewPart]
+
+    @extend_schema(
+        request=PartLabelPreviewSerializer,
+        responses={200: PartLabelImageSerializer},
+        tags=["printing"],
+    )
+    def post(self, request: Request, part_id: int) -> Response:
+        get_object_or_404(Part, pk=part_id)
+        serializer = PartLabelPreviewSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        image = label_service.render_part_label(**serializer.validated_data)
+        buffer = BytesIO()
+        image.save(buffer, format="PNG")
+        return Response(
+            {
+                "png": b64encode(buffer.getvalue()).decode("ascii"),
+                "device": tspl_service.configured_device(),
+            }
+        )
+
+
+class PartLabelPrintView(APIView):
+    permission_classes = [CanPrintLabels, CanViewPart]
+
+    def check_part(self):
+        return get_object_or_404(Part, pk=self.kwargs["part_id"])
+
+    @extend_schema(
+        request=PartLabelPrintSerializer, responses={201: PrintJobSerializer}, tags=["printing"]
+    )
+    @replayable(access="check_part")
+    def post(self, request: Request, part_id: int) -> Response:
+        self.check_part()
+        serializer = PartLabelPrintSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        job = jobs_service.print_part_label(
+            part_id=part_id, user=request.user, **serializer.validated_data
+        )
+        return Response(PrintJobSerializer(job).data, status=status.HTTP_201_CREATED)

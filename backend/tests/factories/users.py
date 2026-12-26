@@ -1,4 +1,7 @@
+from functools import cache
+
 import factory
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Group
 
 from apps.accounts.models import User
@@ -8,6 +11,12 @@ from apps.accounts.roles import (
     ROLE_STOREKEEPER,
     ROLE_TECHNICIAN,
 )
+
+
+@cache
+def _default_test_password() -> str:
+    # Только фикстуры. Для явно заданных паролей проверяем обычный путь set_password.
+    return make_password("password123")
 
 
 class UserFactory(factory.django.DjangoModelFactory):
@@ -22,8 +31,10 @@ class UserFactory(factory.django.DjangoModelFactory):
 
     @factory.post_generation
     def password(self, create, extracted, **kwargs):
-        raw = extracted if extracted is not None else "password123"
-        self.set_password(raw)
+        if extracted is None:
+            self.password = _default_test_password()
+        else:
+            self.set_password(extracted)
         if create:
             self.save(update_fields=["password"])
 

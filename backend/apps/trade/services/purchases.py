@@ -3,17 +3,19 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import date, datetime, time
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django.db import transaction
 from django.utils import timezone
 
-from apps.clients.models import Warehouse, WarehouseKind
+from apps.clients.selectors import service_main_warehouse
 from apps.common.exceptions import BusinessRuleViolation
+from apps.common.services.amounts import non_negative_money, positive_quantity
 from apps.finance.models import CashTransaction
 from apps.finance.services import cash as cash_service
 from apps.trade.models import Purchase, PurchaseItem, PurchaseStatus
+from apps.trade.selectors import purchase_total
 from apps.warehouse import selectors as stock_selectors
 from apps.warehouse.models import LotCondition, LotSource, MovementKind
 from apps.warehouse.services import stock as stock_service
@@ -26,7 +28,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_MONEY_QUANT = Decimal("0.01")
 _PURCHASE_EXPENSE = "purchase_expense"
 _PAYMENT_CASH = "cash"
 
@@ -40,38 +41,11 @@ class PurchaseItemInput:
     sale_price: Decimal | str | None = None
     reserved_for_order: RepairOrder | None = None
     request_item: PurchaseRequestItem | None = None
-
-
-def _as_money(value: Decimal | str, *, field: str) -> Decimal:
-    amount = value if isinstance(value, Decimal) else Decimal(str(value))
-    if amount < Decimal("0"):
-        raise BusinessRuleViolation(
-            "Сумма не может быть отрицательной",
-            code="negative_amount",
-            rule="BR-03" if field == "unit_cost" else "",
-            fields={field: ["Значение должно быть ≥ 0"]},
-        )
-    return amount
-
-
-def _as_positive_quantity(value: Decimal | str) -> Decimal:
-    qty = value if isinstance(value, Decimal) else Decimal(str(value))
-    if qty <= Decimal("0"):
-        raise BusinessRuleViolation(
-            "Количество должно быть больше нуля",
-            code="non_positive_quantity",
-            rule="",
-            fields={"quantity": ["Укажите количество больше нуля"]},
-        )
-    return qty
+    pack_size: Decimal | str | None = None
 
 
 def _document_ref(purchase: Purchase) -> str:
     return f"purchase:{purchase.pk}"
-
-
-def _service_main() -> Warehouse:
-    return Warehouse.objects.get(kind=WarehouseKind.SERVICE_MAIN)
 
 
 def _ensure_draft(purchase: Purchase) -> None:
@@ -106,16 +80,28 @@ def _validate_condition(condition: str) -> str:
 
 
 def _normalize_item(item: PurchaseItemInput) -> dict:
+    quantity = positive_quantity(item.quantity)
+    pack_size = None
+    if item.pack_size is not None:
+        pack_size = positive_quantity(item.pack_size, field="pack_size")
+        if quantity % pack_size:
+            raise BusinessRuleViolation(
+                "Количество должно соответствовать целому числу упаковок",
+                code="purchase_incomplete_pack",
+                rule="",
+                fields={"pack_size": ["Проверьте размер упаковки и количество"]},
+            )
     sale: Decimal | None
     if item.sale_price is None:
         sale = None
     else:
-        sale = _as_money(item.sale_price, field="sale_price")
+        sale = non_negative_money(item.sale_price, field="sale_price")
     return {
         "part": item.part,
         "condition": _validate_condition(item.condition),
-        "quantity": _as_positive_quantity(item.quantity),
-        "unit_cost": _as_money(item.unit_cost, field="unit_cost"),
+        "quantity": quantity,
+        "pack_size": pack_size,
+        "unit_cost": non_negative_money(item.unit_cost, field="unit_cost", rule="BR-03"),
         "sale_price": sale,
         "reserved_for_order": item.reserved_for_order,
         "request_item": item.request_item,
@@ -136,13 +122,6 @@ def _replace_items(*, purchase: Purchase, items: list[PurchaseItemInput]) -> Non
     )
 
 
-def _items_total(purchase: Purchase) -> Decimal:
-    total = Decimal("0")
-    for item in purchase.items.all():
-        total += item.quantity * item.unit_cost
-    return total.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
-
-
 def _received_at(purchase: Purchase):
     tz = timezone.get_current_timezone()
     return timezone.make_aware(datetime.combine(purchase.date, time.min), tz)
@@ -161,7 +140,7 @@ def _create_lot_and_receive(*, item: PurchaseItem, purchase: Purchase, user: Use
     )
     stock_service.receive(
         lot=lot,
-        warehouse=_service_main(),
+        warehouse=service_main_warehouse(),
         quantity=item.quantity,
         kind=MovementKind.PURCHASE_IN,
         document_ref=ref,
@@ -175,7 +154,7 @@ def _create_lot_and_receive(*, item: PurchaseItem, purchase: Purchase, user: Use
 
 def _register_expense(*, purchase: Purchase, user: User) -> CashTransaction | None:
     # BR-32: закупка сразу проводит расход по кассе.
-    total = _items_total(purchase)
+    total = purchase_total(purchase=purchase)
     # amount > 0 в кассе; нулевая сумма — без проводки.
     if total <= Decimal("0"):
         return None
@@ -191,7 +170,7 @@ def _register_expense(*, purchase: Purchase, user: User) -> CashTransaction | No
 
 
 def _assert_lots_fully_available(purchase: Purchase) -> None:
-    warehouse = _service_main()
+    warehouse = service_main_warehouse()
     for item in purchase.items.select_related("lot"):
         if item.lot_id is None:
             raise BusinessRuleViolation(
@@ -222,7 +201,7 @@ def _assert_lots_fully_available(purchase: Purchase) -> None:
 
 
 def _reverse_stock(*, purchase: Purchase, user: User) -> None:
-    warehouse = _service_main()
+    warehouse = service_main_warehouse()
     ref = _document_ref(purchase)
     for item in purchase.items.select_related("lot"):
         stock_service.issue(
@@ -325,7 +304,7 @@ def post(*, purchase: Purchase, user: User) -> Purchase:
     from apps.trade.services.receipts import prepare_post, reserve_received
 
     planned = prepare_post(purchase, items)
-    warehouse = _service_main()
+    warehouse = service_main_warehouse()
     for item in items:
         _create_lot_and_receive(item=item, purchase=purchase, user=user)
         reserve_received(item=item, warehouse=warehouse, planned=planned, user=user)
@@ -350,6 +329,14 @@ def void(*, purchase: Purchase, user: User, reason: str = "") -> Purchase:
 
     stock_service.lock_lots(purchase.items.values_list("lot_id", flat=True))
     _assert_lots_fully_available(purchase)
+    reason = reason.strip()
+    if not reason or len(reason) > 500:
+        raise BusinessRuleViolation(
+            "Укажите причину отмены закупки",
+            code="purchase_void_reason_required",
+            rule="",
+            fields={"reason": ["От 1 до 500 символов"]},
+        )
     _reverse_stock(purchase=purchase, user=user)
 
     if purchase.cash_transaction_id is not None:
@@ -357,10 +344,11 @@ def void(*, purchase: Purchase, user: User, reason: str = "") -> Purchase:
         cash_service.reverse(
             transaction=purchase.cash_transaction,
             user=user,
-            reason=reason or f"Отмена закупки #{purchase.pk}",
+            reason=reason,
         )
 
     purchase.status = PurchaseStatus.VOIDED
     purchase.voided_at = timezone.now()
-    purchase.save(update_fields=["status", "voided_at", "updated_at"])
+    purchase.void_reason = reason
+    purchase.save(update_fields=["status", "voided_at", "void_reason", "updated_at"])
     return purchase

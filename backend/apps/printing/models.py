@@ -12,6 +12,10 @@ class LabelTemplate(models.TextChoices):
     LOCATION = "location", "Место хранения"
 
 
+TEST_LABEL = "test"
+PART_LABEL = "part"
+
+
 class PrintJobStatus(models.TextChoices):
     QUEUED = "queued", "В очереди"
     PRINTED = "printed", "Напечатано"
@@ -24,13 +28,18 @@ class PrintJob(TimeStampedModel):
     template = models.CharField(
         "Шаблон",
         max_length=32,
-        choices=LabelTemplate.choices,
+        choices=[
+            *LabelTemplate.choices,
+            (TEST_LABEL, "Тестовая этикетка"),
+            (PART_LABEL, "Номенклатура"),
+        ],
     )
     object_ref = models.CharField(
         "Объект",
         max_length=128,
         help_text="шаблон:id, например lot:12",
     )
+    part_lines = models.JSONField("Строки этикетки для повтора", null=True, blank=True)
     payload_size = models.PositiveIntegerField("Размер данных, байт", default=0)
     copies = models.PositiveSmallIntegerField("Копий", default=1)
     status = models.CharField(
@@ -60,3 +69,11 @@ class PrintJob(TimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.template}:{self.object_ref} [{self.status}]"
+
+
+class LabelPrinterSettings(models.Model):
+    """Параметры единственного серверного принтера TSPL."""
+
+    mode = models.CharField(max_length=8, default="printer")
+    speed = models.PositiveSmallIntegerField(default=3)
+    density = models.PositiveSmallIntegerField(default=8)

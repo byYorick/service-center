@@ -209,3 +209,52 @@ def test_refresh_rejects_deactivated_account(api: APIClient) -> None:
     response = api.post("/api/v1/auth/refresh/", HTTP_ORIGIN="http://testserver")
     assert response.status_code == 401
     assert response.data["code"] == "invalid_refresh"
+
+
+@pytest.mark.django_db
+def test_last_admin_and_password_reset(api: APIClient) -> None:
+    admin = make_admin(password="secret123")
+    _ensure_admin_user_perms(admin)
+    path = f"/api/v1/users/{admin.pk}/"
+    header = _auth_header(admin)
+    for patch in ({"role": "technician"}, {"is_active": False}):
+        refused = api.patch(path, patch, format="json", **header)
+        assert refused.status_code == 409
+        assert refused.data["code"] == "last_admin"
+    other = make_admin()
+    refresh = RefreshToken.for_user(admin)
+    result = api.patch(path, {"password": " changed123 "}, format="json", **_auth_header(other))
+    assert result.status_code == 200
+    assert api.get("/api/v1/auth/me/", **header).status_code == 401
+    api.cookies[REFRESH_COOKIE_NAME] = str(refresh)
+    rejected = api.post("/api/v1/auth/refresh/")
+    assert rejected.status_code == 401
+    assert rejected.data["code"] == "invalid_refresh"
+    login = api.post(
+        "/api/v1/auth/login/",
+        {"username": admin.username, "password": " changed123 "},
+        format="json",
+    )
+    assert login.status_code == 200
+    assert (
+        api.patch(path, {"is_active": False}, format="json", **_auth_header(other)).status_code
+        == 200
+    )
+
+
+@pytest.mark.django_db
+def test_user_duplicate_keeps_existing_role_and_rejects_blank_password(api):
+    admin = make_admin()
+    _ensure_admin_user_perms(admin)
+    path = "/api/v1/users/"
+    auth = _auth_header(admin)
+    data = {"username": "operator", "role": "technician", "password": " " * 8}
+    invalid = api.post(path, data, format="json", **auth)
+    assert invalid.data["code"] == "validation_error"
+    data["password"] = "test-password"
+    created = api.post(path, data, format="json", **auth)
+    assert created.status_code == 201
+    data["role"] = "admin"
+    duplicate = api.post(path, data, format="json", **auth)
+    assert duplicate.data["code"] == "username_taken"
+    assert api.get(f"{path}{created.data['id']}/", **auth).data["role"] == "technician"

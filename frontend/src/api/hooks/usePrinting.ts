@@ -1,15 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useReplayablePost } from "./useReplayablePost";
 import { apiClient } from "../client";
 import { keys } from "../keys";
 import { toSearchParams, type ListQueryParams } from "../listParams";
 import type {
-  LabelPrintBatchResult,
-  LabelPrintBatchWrite,
   LabelPrintWrite,
+  PartLabelImage,
+  PartLabelLine,
+  PartLabelPrint,
   LabelTemplate,
   PaginatedPrintJobList,
   PrintJob,
   PrinterActionResult,
+  PrinterSettings,
 } from "../types";
 
 export function usePrintJobs(params?: ListQueryParams) {
@@ -25,23 +28,11 @@ export function usePrintJobs(params?: ListQueryParams) {
 }
 
 export function usePrintLabel() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: LabelPrintWrite) => {
-      const { data } = await apiClient.post<PrintJob>("/labels/print/", payload);
-      return data;
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.printing.jobsAll });
-    },
-  });
-}
-
-export function usePrintLabelBatch() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (payload: LabelPrintBatchWrite) => {
-      const { data } = await apiClient.post<LabelPrintBatchResult>("/labels/print-batch/", payload);
+      const { data } = await post<PrintJob>("/labels/print/", payload);
       return data;
     },
     onSuccess: async () => {
@@ -71,10 +62,11 @@ export function useLabelPreview(
 }
 
 export function useRetryPrintJob() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      const { data } = await apiClient.post<PrintJob>(`/print-jobs/${id}/retry/`, {});
+      const { data } = await post<PrintJob>(`/print-jobs/${id}/retry/`, {});
       return data;
     },
     onSuccess: async () => {
@@ -83,20 +75,79 @@ export function useRetryPrintJob() {
   });
 }
 
-export function usePrinterGapDetect() {
+export function usePrinterSettings(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.printing.printer,
+    enabled,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) =>
+      (await apiClient.get<PrinterSettings>("/printer/settings/", { signal })).data,
+  });
+}
+
+export function useSavePrinter() {
+  const client = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
-      const { data } = await apiClient.post<PrinterActionResult>("/printer/gap-detect/", {});
-      return data;
+    mutationFn: async (options: PrinterSettings["options"]) =>
+      (await apiClient.put<PrinterSettings>("/printer/settings/", { options })).data,
+    onSuccess: (settings) => {
+      client.setQueryData(keys.printing.printer, settings);
     },
   });
 }
 
-export function usePrinterSelfTest() {
+export type PrinterCommand = "gap-detect" | "self-test" | "test-label";
+
+export function usePrinterCommand() {
+  const post = useReplayablePost();
+  const client = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
-      const { data } = await apiClient.post<PrinterActionResult>("/printer/self-test/", {});
-      return data;
+    mutationFn: async (command: PrinterCommand) =>
+      (await post<PrinterActionResult>(`/printer/${command}/`, {})).data,
+    onSuccess: (_, command) => {
+      if (command === "test-label") {
+        void client.invalidateQueries({ queryKey: keys.printing.jobsAll });
+      }
+    },
+  });
+}
+
+export function usePartLabelImage(
+  partId: number,
+  lines: PartLabelLine[],
+  media: PartLabelPrint["media"],
+  editing = false,
+) {
+  return useQuery({
+    queryKey: keys.printing.partLabel(partId, [media, ...lines]),
+    enabled: lines.length > 0,
+    retry: false,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      if (editing) {
+        await new Promise((resolve) => setTimeout(resolve, 180));
+        signal.throwIfAborted();
+      }
+      return (
+        await apiClient.post<PartLabelImage>(
+          `/labels/parts/${partId}/preview/`,
+          { lines, media },
+          { signal },
+        )
+      ).data;
+    },
+  });
+}
+
+export function usePartLabelPrint(partId: number) {
+  const post = useReplayablePost();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: PartLabelPrint) =>
+      (await post<PrintJob>(`/labels/parts/${partId}/print/`, payload)).data,
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: keys.printing.jobsAll });
     },
   });
 }

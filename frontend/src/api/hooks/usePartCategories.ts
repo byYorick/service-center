@@ -16,7 +16,16 @@ export function usePartCategories(params?: ListQueryParams) {
       const { data } = await apiClient.get<PaginatedPartCategoryList>("/part-categories/", {
         params: toSearchParams(params),
       });
-      return data;
+      const results = [...data.results];
+      let next = data.next;
+      for (let page = 2; next && !params?.page; page++) {
+        const response = await apiClient.get<PaginatedPartCategoryList>("/part-categories/", {
+          params: toSearchParams({ ...params, page }),
+        });
+        results.push(...response.data.results);
+        next = response.data.next;
+      }
+      return { ...data, results, next };
     },
   });
 }
@@ -29,7 +38,11 @@ export function useCreatePartCategory() {
       return data;
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.partCategories.all });
+      await Promise.all(
+        [keys.partCategories.all, keys.parts.all].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
   });
 }
@@ -38,23 +51,17 @@ export function useUpdatePartCategory() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...payload }: PartCategoryUpdate & { id: number }) => {
-      const { data } = await apiClient.patch<PartCategory>(`/part-categories/${id}/`, payload);
+      const { data } = await apiClient.patch<PartCategory>(`/part-categories/${id}/`, payload, {
+        params: payload.is_active === true ? { include_inactive: true } : undefined,
+      });
       return data;
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.partCategories.all });
-    },
-  });
-}
-
-export function useDeactivatePartCategory() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: number) => {
-      await apiClient.delete(`/part-categories/${id}/`);
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.partCategories.all });
+      await Promise.all(
+        [keys.partCategories.all, keys.parts.all].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
   });
 }

@@ -77,13 +77,19 @@ export function usePurchaseRequestMutation() {
     mutationFn: async (
       operation:
         | { action: "create"; payload: RequestWrite }
-        | { action: "confirm"; id: number }
+        | { action: "revise"; id: number; payload: Schemas["RequestRevision"] }
+        | { action: "confirm"; id: number; revision: string }
         | { action: "cancel"; id: number; reason: string },
     ) => {
       if (operation.action === "create") {
         return (await apiClient.post<Request>("/purchase-requests/", operation.payload)).data;
       }
-      const payload = operation.action === "cancel" ? { reason: operation.reason } : {};
+      const payload =
+        operation.action === "revise"
+          ? operation.payload
+          : operation.action === "cancel"
+            ? { reason: operation.reason }
+            : { revision: operation.revision };
       return (
         await apiClient.post<Request>(
           `/purchase-requests/${operation.id}/${operation.action}/`,

@@ -16,6 +16,9 @@ def _quote(offer, required):
     return {
         "part": offer.part_id,
         "part_article": offer.part.article,
+        "part_name": offer.part.name,
+        "required": required,
+        "unit": offer.part.unit,
         "offer": offer.pk,
         "vendor_sku": offer.vendor_sku,
         "quantity": amount,

@@ -27,10 +27,8 @@ class RolePermission(BasePermission):
         return user.has_perms(self.permission_codenames)
 
 
-class CanViewOrEditCompanySettings(RolePermission):
-    """Чтение — любой аутентифицированный; изменение — admin (change_companysettings)."""
-
-    permission_codenames = ("common.change_companysettings",)
+class IsAuthenticatedReadOnlyOr(RolePermission):
+    """Чтение для авторизованных пользователей, запись по разрешениям подкласса."""
 
     def has_permission(self, request: Request, view: APIView) -> bool:
         user = request.user
@@ -39,3 +37,19 @@ class CanViewOrEditCompanySettings(RolePermission):
         if request.method in SAFE_METHODS:
             return True
         return super().has_permission(request, view)
+
+
+class CanViewOrEditCompanySettings(IsAuthenticatedReadOnlyOr):
+    """Чтение — любой аутентифицированный; изменение — admin (change_companysettings)."""
+
+    permission_codenames = ("common.change_companysettings",)
+
+
+class CanDeactivateCatalogEntry(RolePermission):
+    """Допуск к действию. Физическое удаление проверяется отдельно."""
+
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        user = request.user
+        if user is None or not user.is_authenticated:
+            return False
+        return any(user.has_perm(code) for code in self.permission_codenames)

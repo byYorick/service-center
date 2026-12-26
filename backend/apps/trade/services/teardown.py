@@ -11,8 +11,10 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
-from apps.clients.models import Warehouse, WarehouseKind
+from apps.clients.models import Warehouse
+from apps.clients.selectors import service_main_warehouse
 from apps.common.exceptions import BusinessRuleViolation
+from apps.common.services.amounts import non_negative_money, positive_quantity
 from apps.finance.models import ZERO_MONEY
 from apps.loaners.models import LoanerItem, LoanerItemState, LoanerRepairStatus
 from apps.loaners.services import fund as loaner_fund
@@ -41,36 +43,8 @@ class AllocationLine:
     is_scrap: bool
 
 
-def _as_money(value: Decimal | str, *, field: str) -> Decimal:
-    amount = value if isinstance(value, Decimal) else Decimal(str(value))
-    if amount < ZERO_MONEY:
-        raise BusinessRuleViolation(
-            "Сумма не может быть отрицательной",
-            code="negative_amount",
-            rule="",
-            fields={field: ["Значение должно быть ≥ 0"]},
-        )
-    return amount
-
-
-def _as_positive_quantity(value: Decimal | str) -> Decimal:
-    qty = value if isinstance(value, Decimal) else Decimal(str(value))
-    if qty <= Decimal("0"):
-        raise BusinessRuleViolation(
-            "Количество должно быть больше нуля",
-            code="non_positive_quantity",
-            rule="",
-            fields={"quantity": ["Укажите количество больше нуля"]},
-        )
-    return qty
-
-
 def _document_ref(teardown: Teardown) -> str:
     return f"teardown:{teardown.pk}"
-
-
-def _service_main() -> Warehouse:
-    return Warehouse.objects.get(kind=WarehouseKind.SERVICE_MAIN)
 
 
 def _ensure_draft(teardown: Teardown) -> None:
@@ -220,7 +194,7 @@ def _lock_source_cost(
 
     if source_lot is not None:
         lot = StockLot.objects.select_for_update().get(pk=source_lot.pk)
-        balance = stock_selectors.lot_balance(lot, warehouse=_service_main(), owner=None)
+        balance = stock_selectors.lot_balance(lot, warehouse=service_main_warehouse(), owner=None)
         if balance <= Decimal("0"):
             raise BusinessRuleViolation(
                 "У партии-донора нет остатка на основном складе",
@@ -228,7 +202,16 @@ def _lock_source_cost(
                 rule="BR-38",
                 fields={"source_lot": ["Остаток должен быть больше нуля"]},
             )
-        return _as_money(lot.unit_cost, field="source_cost")
+        # BR-38: при проведении расходуется весь остаток донора на основном складе.
+        total = (lot.unit_cost * balance).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+        if total > Decimal("9999999999.99"):
+            raise BusinessRuleViolation(
+                "Стоимость партии превышает допустимую сумму разборки.",
+                code="teardown_source_cost_overflow",
+                rule="BR-37",
+                fields={"source_lot": ["Проверьте количество и стоимость партии"]},
+            )
+        return non_negative_money(total, field="source_cost")
 
     assert source_loaner_item is not None
     item = LoanerItem.objects.select_for_update().get(pk=source_loaner_item.pk)
@@ -239,7 +222,7 @@ def _lock_source_cost(
             rule="BR-38",
             fields={"source_loaner_item": [f"Текущее состояние: {item.get_state_display()}"]},
         )
-    return _as_money(item.acquired_cost + item.invested_cost, field="source_cost")
+    return non_negative_money(item.acquired_cost + item.invested_cost, field="source_cost")
 
 
 @transaction.atomic
@@ -306,8 +289,8 @@ def add_item(
 ) -> TeardownItem:
     teardown = Teardown.objects.select_for_update().get(pk=teardown.pk)
     _ensure_draft(teardown)
-    qty = _as_positive_quantity(quantity)
-    estimate = _as_money(estimated_value, field="estimated_value")
+    qty = positive_quantity(quantity)
+    estimate = non_negative_money(estimated_value, field="estimated_value")
     item = TeardownItem.objects.create(
         teardown=teardown,
         part=part,
@@ -337,10 +320,10 @@ def update_item(
     locked = TeardownItem.objects.select_for_update().get(pk=item.pk)
     fields: list[str] = ["updated_at"]
     if quantity is not None:
-        locked.quantity = _as_positive_quantity(quantity)
+        locked.quantity = positive_quantity(quantity)
         fields.append("quantity")
     if estimated_value is not None:
-        locked.estimated_value = _as_money(estimated_value, field="estimated_value")
+        locked.estimated_value = non_negative_money(estimated_value, field="estimated_value")
         fields.append("estimated_value")
     locked.save(update_fields=fields)
     return locked
@@ -386,7 +369,7 @@ def _create_result_lot(
         source_ref=ref,
         note=f"Разборка #{teardown.pk}",
     )
-    stock_service.receive(
+    receipt = stock_service.receive(
         lot=lot,
         warehouse=warehouse,
         quantity=item.quantity,
@@ -401,6 +384,7 @@ def _create_result_lot(
             lot=lot,
             warehouse=warehouse,
             quantity=item.quantity,
+            location=receipt.location,
             reason=f"Неликвид разборки #{teardown.pk}",
             document_ref=ref,
             user=user,
@@ -413,7 +397,7 @@ def _create_result_lot(
 def _write_off_donor(*, teardown: Teardown, user: User) -> None:
     """Списание донора полностью (BR-38)."""
     ref = _document_ref(teardown)
-    warehouse = _service_main()
+    warehouse = service_main_warehouse()
 
     if teardown.source_lot_id is not None:
         lot = StockLot.objects.select_for_update().get(pk=teardown.source_lot_id)
@@ -481,7 +465,7 @@ def post(*, teardown: Teardown, user: User) -> Teardown:
 
     lines = compute_allocation(source_cost=teardown.source_cost, items=items)
     by_id = {line.item_id: line for line in lines}
-    warehouse = _service_main()
+    warehouse = service_main_warehouse()
 
     for item in items:
         line = by_id[item.pk]
@@ -512,7 +496,7 @@ def post(*, teardown: Teardown, user: User) -> Teardown:
 
 def _assert_lots_reversible(teardown: Teardown) -> None:
     """Отмена запрещена, если снятая деталь уже израсходована."""
-    warehouse = _service_main()
+    warehouse = service_main_warehouse()
     ref = _document_ref(teardown)
     for item in teardown.items.select_related("lot"):
         if item.lot_id is None:
@@ -554,7 +538,7 @@ def _assert_lots_reversible(teardown: Teardown) -> None:
 
 
 def _reverse_result_lots(*, teardown: Teardown, user: User) -> None:
-    warehouse = _service_main()
+    warehouse = service_main_warehouse()
     ref = _document_ref(teardown)
     for item in teardown.items.select_related("lot"):
         if item.estimated_value == ZERO_MONEY:
@@ -584,7 +568,7 @@ def _reverse_result_lots(*, teardown: Teardown, user: User) -> None:
 
 def _restore_donor(*, teardown: Teardown, user: User) -> None:
     ref = _document_ref(teardown)
-    warehouse = _service_main()
+    warehouse = service_main_warehouse()
     if teardown.source_lot_id is not None:
         stock_service.restore_issued(
             lot=teardown.source_lot,

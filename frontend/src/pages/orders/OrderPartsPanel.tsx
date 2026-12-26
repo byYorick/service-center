@@ -159,24 +159,28 @@ export function OrderPartsPanel({ order }: { order: RepairOrder }) {
                 setPartOpen(true);
               }}
             >
-              Добавить
+              Списать запчасти
             </Button>
           )
         }
       >
-        <Table<OrderPart>
-          size="small"
-          scroll={{ x: "max-content" }}
-          rowKey="id"
-          columns={partColumns}
-          dataSource={order.parts}
-          pagination={false}
-          locale={{ emptyText: "Запчасти не списаны" }}
-          rowClassName={(row) => (row.is_consignment ? "order-part-consignment" : "")}
-        />
+        {order.parts.length === 0 ? (
+          <span className="repair-empty">Запчасти пока не списаны</span>
+        ) : (
+          <Table<OrderPart>
+            size="small"
+            scroll={{ x: "max-content" }}
+            rowKey="id"
+            columns={partColumns}
+            dataSource={order.parts}
+            pagination={false}
+            locale={{ emptyText: "Запчасти не списаны" }}
+            rowClassName={(row) => (row.is_consignment ? "order-part-consignment" : "")}
+          />
+        )}
         {order.parts.some((p) => p.is_consignment) ? (
           <Typography.Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
-            Давальческие позиции справочные: цена 0, в сумму и маржу заказа не входят (BR-11).
+            Детали клиента не влияют на сумму и маржу заказа.
           </Typography.Paragraph>
         ) : null}
       </Card>
@@ -184,6 +188,7 @@ export function OrderPartsPanel({ order }: { order: RepairOrder }) {
         title="Списать запчасти"
         open={partOpen}
         onCancel={() => {
+          if (addParts.isPending) return;
           setPartOpen(false);
           partForm.resetFields();
         }}
@@ -210,8 +215,8 @@ export function OrderPartsPanel({ order }: { order: RepairOrder }) {
               .map((row) => ({
                 part: row.part!,
                 warehouse: row.warehouse!,
-                quantity: String(row.quantity),
-                price: row.price || undefined,
+                quantity: String(row.quantity).trim().replace(",", "."),
+                price: row.price?.trim().replace(",", ".") || undefined,
               }));
             if (items.length === 0) {
               notification.error({ message: "Добавьте хотя бы одну строку" });
@@ -238,33 +243,10 @@ export function OrderPartsPanel({ order }: { order: RepairOrder }) {
           <Form.List name="items">
             {(fields, { add, remove }) => (
               <Space direction="vertical" size="small" style={{ width: "100%" }}>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "minmax(180px, 2fr) minmax(160px, 1.5fr) 100px 120px 36px",
-                    gap: 8,
-                    color: "rgba(0,0,0,0.45)",
-                    fontSize: 12,
-                  }}
-                >
-                  <span>Номенклатура</span>
-                  <span>Склад</span>
-                  <span>Кол-во</span>
-                  <span>Цена</span>
-                  <span />
-                </div>
                 {fields.map((field) => (
-                  <div
-                    key={field.key}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns:
-                        "minmax(180px, 2fr) minmax(160px, 1.5fr) 100px 120px 36px",
-                      gap: 8,
-                      alignItems: "start",
-                    }}
-                  >
+                  <div key={field.key} className="repair-line part-line">
                     <Form.Item
+                      label="Номенклатура"
                       name={[field.name, "part"]}
                       rules={[{ required: true, message: "Укажите" }]}
                       style={{ marginBottom: 0 }}
@@ -272,6 +254,7 @@ export function OrderPartsPanel({ order }: { order: RepairOrder }) {
                       <EntitySelect entity="part" placeholder="Номенклатура" />
                     </Form.Item>
                     <Form.Item
+                      label="Склад"
                       name={[field.name, "warehouse"]}
                       rules={[{ required: true, message: "Склад" }]}
                       style={{ marginBottom: 0 }}
@@ -283,14 +266,19 @@ export function OrderPartsPanel({ order }: { order: RepairOrder }) {
                       />
                     </Form.Item>
                     <Form.Item
+                      label="Кол-во"
                       name={[field.name, "quantity"]}
                       rules={[{ required: true, message: "Кол-во" }]}
                       style={{ marginBottom: 0 }}
                     >
-                      <Input />
+                      <Input inputMode="decimal" />
                     </Form.Item>
-                    <Form.Item name={[field.name, "price"]} style={{ marginBottom: 0 }}>
-                      <Input placeholder="из партии" />
+                    <Form.Item
+                      label="Цена, ₽"
+                      name={[field.name, "price"]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <Input inputMode="decimal" placeholder="Из партии" />
                     </Form.Item>
                     <Button
                       type="text"

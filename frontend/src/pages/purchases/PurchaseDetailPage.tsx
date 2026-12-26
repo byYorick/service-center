@@ -4,24 +4,21 @@ import {
   Alert,
   Button,
   Card,
-  Col,
   Descriptions,
   Form,
   Input,
   Modal,
   Popconfirm,
-  Row,
-  Select,
   Space,
   Spin,
   Table,
   Tag,
   Typography,
 } from "antd";
-import { notification, modal } from "@/shared/feedback";
+import { notification } from "@/shared/feedback";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import {
@@ -34,14 +31,9 @@ import {
 } from "@/api/hooks/usePurchases";
 import type { LotCondition, Purchase, PurchaseItem, PurchaseItemWrite } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
-import { EntitySelect } from "@/components/EntitySelect";
 import { RoleGate } from "@/components/RoleGate";
 import { applyApiFieldErrors } from "@/shared/form";
-import {
-  LOT_CONDITION_LABELS,
-  LOT_CONDITION_OPTIONS,
-  PURCHASE_STATUS_LABELS,
-} from "@/shared/labels";
+import { LOT_CONDITION_LABELS, PURCHASE_STATUS_LABELS } from "@/shared/labels";
 import { formatMoney } from "@/shared/money";
 import {
   PERM_ADD_PURCHASE,
@@ -51,7 +43,17 @@ import {
   PERM_VOID_DOCUMENT,
 } from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
-import type { HeaderFormValues, AddLineValues } from "./purchaseForms";
+import {
+  type HeaderFormValues,
+  purchasePayload,
+  purchaseEstimate,
+  packLabel,
+} from "./purchaseForms";
+import { PurchaseHeaderFields } from "./PurchaseHeaderFields";
+import { useInvoiceCheck } from "./useInvoiceCheck";
+import { PurchaseDraftLines } from "./PurchaseDraftFields";
+import { PurchaseLabels } from "./PurchaseLabels";
+import { PurchaseLeaveGuard } from "./PurchaseLeaveGuard";
 import { NewPurchasePage } from "./NewPurchasePage";
 function statusColor(status: Purchase["status"]): string {
   switch (status) {
@@ -95,6 +97,13 @@ function TotalsPanel({ purchase, canViewCost }: { purchase: Purchase; canViewCos
 
 function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const listUrl =
+    "/purchases" +
+    (typeof state?.filters === "string" && state.filters.startsWith("?") ? state.filters : "");
+  const leaving = useRef(false);
+  const [changed, setChanged] = useState(false);
+  const [labels, setLabels] = useState(false);
   const { hasPermission } = useAuth();
   const canViewCost = hasPermission(PERM_VIEW_COST);
   const canChange = hasPermission(PERM_CHANGE_PURCHASE);
@@ -114,14 +123,28 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
   const canEditDraft = isDraft && canChange && linkedRequest == null;
   const isPosted = purchase?.status === "posted";
 
+  const [pendingLine, setPendingLine] = useState(false);
   const [headerForm] = Form.useForm<HeaderFormValues>();
-  const [addForm] = Form.useForm<AddLineValues>();
+  const supplierId = Form.useWatch("supplier", headerForm);
+  const invoice = useInvoiceCheck(headerForm, canEditDraft ? supplierId : undefined, purchaseId);
   const [draftItems, setDraftItems] = useState<PurchaseItemWrite[]>([]);
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
 
+  const dirty = canEditDraft && (pendingLine || changed);
+  const busy =
+    updatePurchase.isPending ||
+    postPurchase.isPending ||
+    deletePurchase.isPending ||
+    voidPurchase.isPending;
+  const amount = canViewCost
+    ? canEditDraft
+      ? purchaseEstimate(draftItems)
+      : purchase?.total
+    : null;
+  const count = canEditDraft ? draftItems.length : purchase?.items.length;
   useEffect(() => {
-    if (!purchase) {
+    if (!purchase || !canEditDraft || dirty) {
       return;
     }
     headerForm.setFieldsValue({
@@ -133,6 +156,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
     setDraftItems(
       purchase.items.map((item) => ({
         part: item.part,
+        pack_size: item.pack_size,
         condition: item.condition,
         quantity: item.quantity,
         unit_cost: item.unit_cost ?? "0",
@@ -140,76 +164,61 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
         reserved_for_order: item.reserved_for_order,
       })),
     );
-  }, [purchase, headerForm]);
+  }, [purchase, canEditDraft, headerForm, dirty]);
 
-  const offerPrintLabels = () => {
-    modal.confirm({
-      title: "Напечатать этикетки всех партий?",
-      content: "Будут напечатаны этикетки для каждой позиции проведённой закупки.",
-      okText: "Печать",
-      cancelText: "Отмена",
-      onOk: async () => {
-        try {
-          const data = await printLabels.mutateAsync(purchaseId);
-          const results = Array.isArray(data) ? data : data.results;
-          const failed = results.filter((job) => job.status === "failed");
-          if (failed.length === 0) {
-            notification.success({
-              message: `Напечатано этикеток: ${results.length}`,
-            });
-          } else if (failed.length === results.length) {
-            notification.warning({
-              message: "Печать не удалась",
-              description: failed[0]?.error || "Принтер недоступен. Повторите из журнала печати.",
-            });
-          } else {
-            notification.warning({
-              message: `Частичный успех: ${results.length - failed.length} из ${results.length}`,
-              description: "Неудачные задания можно повторить в журнале печати.",
-            });
-          }
-        } catch (error) {
-          notification.error({
-            message: getApiErrorDetail(error, "Не удалось напечатать этикетки"),
-          });
-        }
-      },
-    });
+  const printAll = async () => {
+    try {
+      const data = await printLabels.mutateAsync(purchaseId);
+      const results = Array.isArray(data) ? data : data.results;
+      const failed = results.filter((job) => job.status === "failed");
+      const printed = results.filter((job) => job.status === "printed").length;
+      const queued = results.length - printed - failed.length;
+      const message =
+        "Напечатано " + printed + " · В очереди " + queued + " · Ошибок " + failed.length;
+      if (failed.length)
+        notification.warning({
+          message,
+          description: failed[0].error || "Повторите неудачные задания в журнале печати.",
+        });
+      else notification.success({ message });
+      setLabels(false);
+    } catch (error) {
+      notification.error({ message: getApiErrorDetail(error, "Не удалось напечатать этикетки") });
+    }
   };
 
   const saveDraft = async () => {
-    const header = await headerForm.validateFields();
+    if (pendingLine) {
+      notification.warning({ message: "Сначала добавьте позицию или завершите её редактирование" });
+      return false;
+    }
     if (draftItems.length === 0) {
       notification.error({ message: "В документе должна быть хотя бы одна позиция" });
-      return;
+      return false;
     }
+    const header = await headerForm.validateFields().catch(() => null);
+    if (!header) return false;
     try {
-      await updatePurchase.mutateAsync({
-        supplier: header.supplier,
-        date: header.date || undefined,
-        document_number: header.document_number || "",
-        comment: header.comment || "",
-        items: draftItems,
-      });
+      await updatePurchase.mutateAsync(purchasePayload(header, draftItems));
+      setChanged(false);
       notification.success({ message: "Черновик сохранён" });
+      return true;
     } catch (error) {
       if (!applyApiFieldErrors(headerForm, error)) {
         notification.error({
           message: getApiErrorDetail(error, "Не удалось сохранить"),
         });
       }
-      throw error;
+      return false;
     }
   };
 
   const onPost = async () => {
+    if (busy || (canEditDraft && dirty && !(await saveDraft()))) return;
     try {
-      if (canEditDraft) {
-        await saveDraft();
-      }
       await postPurchase.mutateAsync(purchaseId);
       notification.success({ message: "Закупка проведена" });
-      offerPrintLabels();
+      setLabels(true);
     } catch (error) {
       notification.error({
         message: getApiErrorDetail(error, "Не удалось провести"),
@@ -218,10 +227,11 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
   };
 
   const onVoid = async () => {
+    if (!voidReason.trim() || busy) return;
     try {
       await voidPurchase.mutateAsync({
         id: purchaseId,
-        reason: voidReason.trim() || undefined,
+        reason: voidReason.trim(),
       });
       notification.success({ message: "Проведение отменено" });
       setVoidOpen(false);
@@ -237,7 +247,8 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
     try {
       await deletePurchase.mutateAsync(purchaseId);
       notification.success({ message: "Черновик удалён" });
-      navigate("/purchases", { replace: true });
+      leaving.current = true;
+      navigate(listUrl, { replace: true });
     } catch (error) {
       notification.error({
         message: getApiErrorDetail(error, "Не удалось удалить"),
@@ -245,16 +256,16 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
     }
   };
 
-  const itemColumns: ColumnsType<PurchaseItem | PurchaseItemWrite> = [
+  const itemColumns: ColumnsType<PurchaseItem> = [
     {
       title: "Артикул",
       key: "article",
-      render: (_, row) => ("part_article" in row ? row.part_article : `№${row.part}`),
+      render: (_, row) => row.part_article,
     },
     {
       title: "Наименование",
       key: "name",
-      render: (_, row) => ("part_name" in row ? row.part_name : ""),
+      render: (_, row) => row.part_name,
     },
     {
       title: "Состояние",
@@ -264,7 +275,14 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
     {
       title: "Кол-во",
       dataIndex: "quantity",
-      render: (v: string) => formatQuantity(v),
+      render: (v: string, row) => (
+        <>
+          {formatQuantity(v).replace(".", ",")} {row.part_unit}
+          {row.pack_size && (
+            <span className="purchase-pack-note">{packLabel(v, row.pack_size, row.part_unit)}</span>
+          )}
+        </>
+      ),
     },
     ...(canViewCost
       ? [
@@ -289,7 +307,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
       title: "Заказ-наряд",
       key: "order",
       render: (_, row) => {
-        if ("reserved_for_order_number" in row && row.reserved_for_order_number) {
+        if (row.reserved_for_order_number) {
           return row.reserved_for_order_number;
         }
         if (row.reserved_for_order != null) {
@@ -302,11 +320,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
       title: "Партия",
       key: "lot",
       render: (_, row) =>
-        "lot" in row && row.lot != null ? (
-          <Link to={`/stock/lots/${row.lot}`}>{row.lot}</Link>
-        ) : (
-          "—"
-        ),
+        row.lot != null ? <Link to={`/stock/lots/${row.lot}`}>{row.lot}</Link> : "—",
     },
   ];
 
@@ -321,7 +335,8 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
   }
 
   return (
-    <Spin spinning={purchaseQuery.isLoading}>
+    <Spin spinning={purchaseQuery.isLoading || busy}>
+      <PurchaseLeaveGuard dirty={dirty} leaving={leaving} />
       <Space direction="vertical" size="large" style={{ width: "100%" }}>
         <Space style={{ width: "100%", justifyContent: "space-between" }} wrap>
           <Space wrap>
@@ -334,45 +349,38 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
               </Tag>
             ) : null}
           </Space>
-          <Link to="/purchases">← К списку</Link>
+          <Link to={listUrl}>← К списку</Link>
         </Space>
 
         {purchase ? (
           <DocumentLayout
             summary={
               <>
-                <TotalsPanel purchase={purchase} canViewCost={canViewCost} />
+                {canEditDraft ? (
+                  <Card size="small" title={dirty ? "Есть изменения" : "Черновик"}>
+                    <div>Позиций в документе · {count}</div>
+                    {amount != null && (
+                      <div>
+                        К оплате · <strong>{formatMoney(amount)}</strong>
+                      </div>
+                    )}
+                    <Typography.Text type="secondary">
+                      До проведения остатки и касса не меняются.
+                    </Typography.Text>
+                  </Card>
+                ) : (
+                  <TotalsPanel purchase={purchase} canViewCost={canViewCost} />
+                )}
               </>
             }
           >
             {canEditDraft ? (
-              <Form form={headerForm} layout="vertical">
-                <Row gutter={16}>
-                  <Col xs={24} md={12}>
-                    <Form.Item
-                      name="supplier"
-                      label="Поставщик"
-                      rules={[{ required: true, message: "Укажите поставщика" }]}
-                    >
-                      <EntitySelect entity="supplier" />
-                    </Form.Item>
-                  </Col>
-                  <Col xs={24} md={12}>
-                    <Form.Item name="date" label="Дата">
-                      <Input type="date" />
-                    </Form.Item>
-                  </Col>
-                  <Col xs={24} md={12}>
-                    <Form.Item name="document_number" label="Номер документа поставщика">
-                      <Input />
-                    </Form.Item>
-                  </Col>
-                  <Col span={24}>
-                    <Form.Item name="comment" label="Комментарий">
-                      <Input.TextArea rows={2} />
-                    </Form.Item>
-                  </Col>
-                </Row>
+              <Form form={headerForm} layout="vertical" onValuesChange={() => setChanged(true)}>
+                <PurchaseHeaderFields
+                  invoice={invoice}
+                  hasLines={draftItems.length > 0 || pendingLine}
+                  original={purchase}
+                />
               </Form>
             ) : (
               <Descriptions bordered size="small" column={{ xs: 1, md: 2 }}>
@@ -394,6 +402,11 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
                     {dayjs(purchase.voided_at).format("DD.MM.YYYY HH:mm")}
                   </Descriptions.Item>
                 ) : null}
+                {purchase.void_reason && (
+                  <Descriptions.Item label="Причина отмены" span={2}>
+                    {purchase.void_reason}
+                  </Descriptions.Item>
+                )}
                 <Descriptions.Item label="Комментарий" span={2}>
                   {purchase.comment || "—"}
                 </Descriptions.Item>
@@ -404,22 +417,45 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
 
         <Space wrap>
           {linkedRequest != null && (
-            <Link to="/procurement?tab=requests">Заявка №{linkedRequest}</Link>
+            <Link to={"/procurement?tab=requests&request=" + linkedRequest}>
+              Заявка №{linkedRequest}
+            </Link>
           )}
           {canEditDraft ? (
-            <Button loading={updatePurchase.isPending} onClick={() => void saveDraft()}>
+            <Button
+              disabled={busy || invoice.checking || pendingLine || !draftItems.length}
+              loading={updatePurchase.isPending}
+              onClick={() => void saveDraft()}
+            >
               Сохранить
             </Button>
           ) : null}
           {isDraft && canChange ? (
             <Popconfirm
               title="Провести закупку?"
-              description="Будут созданы партии и движения прихода, расход по кассе. Документ станет неизменяемым."
+              description={
+                <div style={{ maxWidth: "min(320px,70vw)" }}>
+                  На склад поступят позиции закупки ({count}).{" "}
+                  {amount === "0.00"
+                    ? "Кассовой операции не будет."
+                    : amount
+                      ? "Из кассы будет списано " + formatMoney(amount) + "."
+                      : "При ненулевой сумме будет расход по кассе."}
+                  {dirty && " Сначала будут сохранены изменения."} После проведения документ можно
+                  только отменить.
+                </div>
+              }
               onConfirm={() => void onPost()}
               okText="Провести"
               cancelText="Отмена"
             >
-              <Button type="primary" loading={postPurchase.isPending || updatePurchase.isPending}>
+              <Button
+                type="primary"
+                loading={postPurchase.isPending || updatePurchase.isPending}
+                disabled={
+                  busy || (canEditDraft && (!draftItems.length || invoice.checking || pendingLine))
+                }
+              >
                 Провести
               </Button>
             </Popconfirm>
@@ -427,13 +463,17 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
           {isDraft && canDelete ? (
             <Popconfirm
               title="Удалить черновик?"
-              description="Проведённые документы удалить нельзя — только отменить проведение."
+              description={
+                "Черновик №" +
+                purchaseId +
+                " и его строки будут удалены без возможности восстановления. Склад и касса не изменятся."
+              }
               onConfirm={() => void onDelete()}
               okText="Удалить"
               cancelText="Отмена"
               okButtonProps={{ danger: true }}
             >
-              <Button danger loading={deletePurchase.isPending}>
+              <Button danger disabled={busy} loading={deletePurchase.isPending}>
                 Удалить
               </Button>
             </Popconfirm>
@@ -444,101 +484,61 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
             </Button>
           ) : null}
           {isPosted ? (
-            <Button loading={printLabels.isPending} onClick={() => offerPrintLabels()}>
+            <Button loading={printLabels.isPending} onClick={() => setLabels(true)}>
               Печать этикеток
             </Button>
           ) : null}
         </Space>
 
-        <Table
-          scroll={{ x: "max-content" }}
-          rowKey={(row, index) =>
-            "id" in row && typeof row.id === "number" ? row.id : `draft-${index}`
-          }
-          size="middle"
-          pagination={false}
-          loading={purchaseQuery.isFetching}
-          columns={
-            canEditDraft
-              ? [
-                  ...itemColumns.filter((c) => c.key !== "lot"),
-                  {
-                    title: "",
-                    key: "remove",
-                    width: 80,
-                    render: (_: unknown, __: unknown, index: number) => (
-                      <Button
-                        type="link"
-                        danger
-                        size="small"
-                        onClick={() => setDraftItems((prev) => prev.filter((_, i) => i !== index))}
-                      >
-                        Удалить
-                      </Button>
-                    ),
-                  },
-                ]
-              : itemColumns
-          }
-          dataSource={canEditDraft ? draftItems : (purchase?.items ?? [])}
-          locale={{ emptyText: "Нет позиций" }}
-        />
-
         {canEditDraft ? (
-          <Form
-            form={addForm}
-            layout="inline"
-            initialValues={{ condition: "new", quantity: "1", unit_cost: "0" }}
-            onFinish={(values) => {
-              setDraftItems((prev) => [
-                ...prev,
-                {
-                  part: values.part,
-                  condition: values.condition,
-                  quantity: values.quantity,
-                  unit_cost: values.unit_cost,
-                  sale_price: values.sale_price || null,
-                  reserved_for_order: values.reserved_for_order ?? null,
-                },
-              ]);
-              addForm.resetFields(["part", "sale_price", "reserved_for_order"]);
-              addForm.setFieldsValue({ condition: "new", quantity: "1", unit_cost: "0" });
+          <PurchaseDraftLines
+            supplierId={supplierId}
+            onPending={setPendingLine}
+            items={draftItems}
+            pending={pendingLine}
+            setItems={(value) => {
+              setChanged(true);
+              setDraftItems(value);
             }}
-          >
-            <Form.Item
-              name="part"
-              rules={[{ required: true, message: "Номенклатура" }]}
-              style={{ minWidth: 260 }}
-            >
-              <EntitySelect entity="part" />
-            </Form.Item>
-            <Form.Item name="condition" rules={[{ required: true }]}>
-              <Select options={LOT_CONDITION_OPTIONS} style={{ width: 160 }} />
-            </Form.Item>
-            <Form.Item name="quantity" rules={[{ required: true, message: "Кол-во" }]}>
-              <Input placeholder="Кол-во" style={{ width: 100 }} />
-            </Form.Item>
-            <Form.Item name="unit_cost" rules={[{ required: true, message: "Себестоимость" }]}>
-              <Input placeholder="Себест." style={{ width: 120 }} />
-            </Form.Item>
-            <Form.Item name="sale_price">
-              <Input placeholder="Цена продажи" style={{ width: 120 }} />
-            </Form.Item>
-            <Form.Item name="reserved_for_order" style={{ width: 240 }}>
-              <EntitySelect
-                entity="order"
-                placeholder="Заказ-наряд"
-                params={{ status_group: "open" }}
-              />
-            </Form.Item>
-            <Form.Item>
-              <Button type="dashed" htmlType="submit">
-                Добавить
-              </Button>
-            </Form.Item>
-          </Form>
-        ) : null}
+            initialUnits={Object.fromEntries(
+              (purchase?.items ?? []).map((item) => [item.part, item.part_unit]),
+            )}
+            showCost={canViewCost}
+            initialOrders={Object.fromEntries(
+              (purchase?.items ?? []).flatMap((row) =>
+                row.reserved_for_order && row.reserved_for_order_number
+                  ? [[row.reserved_for_order, row.reserved_for_order_number]]
+                  : [],
+              ),
+            )}
+            initialLabels={Object.fromEntries(
+              (purchase?.items ?? []).map((item) => [
+                item.part,
+                [item.part_article, item.part_name].filter(Boolean).join(" — "),
+              ]),
+            )}
+          />
+        ) : (
+          <Table
+            scroll={{ x: "max-content" }}
+            rowKey="id"
+            size="middle"
+            pagination={false}
+            loading={purchaseQuery.isFetching}
+            columns={itemColumns}
+            dataSource={purchase?.items ?? []}
+            locale={{ emptyText: "Нет позиций" }}
+          />
+        )}
 
+        {labels && purchase && isPosted && (
+          <PurchaseLabels
+            purchase={purchase}
+            busy={printLabels.isPending}
+            close={() => setLabels(false)}
+            printAll={printAll}
+          />
+        )}
         <Modal
           title="Отменить проведение"
           open={voidOpen}
@@ -549,16 +549,23 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
           onOk={() => void onVoid()}
           confirmLoading={voidPurchase.isPending}
           okText="Отменить проведение"
-          okButtonProps={{ danger: true }}
+          cancelText="Назад"
+          okButtonProps={{ danger: true, disabled: !voidReason.trim() }}
           destroyOnHidden
         >
           <Typography.Paragraph>
-            Будут созданы обратные складские движения и обратная кассовая операция. Если партия уже
-            частично израсходована — отмена будет отклонена.
+            Приход на склад будет отменён.{" "}
+            {purchase?.cash_transaction_id
+              ? "По кассе будет создана обратная операция."
+              : "Кассовой операции не будет."}{" "}
+            Если партия уже частично израсходована — отмена будет отклонена.
           </Typography.Paragraph>
           <Input.TextArea
             rows={3}
-            placeholder="Причина (необязательно)"
+            aria-label="Причина отмены"
+            maxLength={500}
+            showCount
+            placeholder="Укажите причину отмены"
             value={voidReason}
             onChange={(e) => setVoidReason(e.target.value)}
           />
@@ -590,5 +597,5 @@ export function PurchaseDetailPage() {
     return <Alert type="error" showIcon message="Некорректный идентификатор закупки" />;
   }
 
-  return <ExistingPurchasePage purchaseId={purchaseId} />;
+  return <ExistingPurchasePage key={purchaseId} purchaseId={purchaseId} />;
 }

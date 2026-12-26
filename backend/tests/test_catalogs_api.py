@@ -9,6 +9,7 @@ from apps.clients.models import ClientKind, WarehouseKind
 from apps.common.services import company_settings as company_settings_service
 from tests.factories import (
     ClientFactory,
+    DeviceFactory,
     PartCategoryFactory,
     WarehouseFactory,
     make_admin,
@@ -244,6 +245,33 @@ def test_client_warehouses_and_devices_nested(api: APIClient, catalog_perms) -> 
 
 
 @pytest.mark.django_db
+def test_device_changes_respect_client_and_site(api: APIClient, catalog_perms) -> None:
+    headers = _auth(make_receptionist(username="rec-device", password="secret123"))
+    site = WarehouseFactory()
+    device = DeviceFactory(client=site.client, site=site)
+    wrong = f"/api/v1/clients/{ClientFactory().pk}/devices/{device.pk}/"
+    nested = f"/api/v1/clients/{device.client_id}/devices/{device.pk}/"
+    direct = f"/api/v1/devices/{device.pk}/"
+
+    assert api.patch(wrong, {"note": "Чужой"}, format="json", **headers).status_code == 404
+    assert api.delete(wrong, **headers).status_code == 404
+    device.refresh_from_db()
+    assert device.is_active and not device.note
+
+    updated = api.patch(nested, {"note": "Проверено"}, format="json", **headers)
+    assert updated.status_code == 200
+    assert updated.data["site_id"] == site.pk
+    cleared = api.patch(direct, {"site_id": None}, format="json", **headers)
+    assert cleared.status_code == 200
+    assert cleared.data["site_id"] is None
+    assert cleared.data["note"] == "Проверено"
+    assert api.delete(nested, **headers).status_code == 204
+    device.refresh_from_db()
+    assert not device.is_active
+    assert api.get(direct, **headers).status_code == 404
+
+
+@pytest.mark.django_db
 def test_device_site_mismatch_via_api(api: APIClient, catalog_perms) -> None:
     user = make_receptionist(username="rec-site", password="secret123")
     client = ClientFactory()
@@ -304,13 +332,18 @@ def test_work_types_and_suppliers(api: APIClient, catalog_perms) -> None:
     receptionist = make_receptionist(username="rec-wt", password="secret123")
     storekeeper = make_storekeeper(username="store-sup", password="secret123")
 
-    wt = api.post(
-        "/api/v1/work-types/",
-        {"name": "Диагностика", "price": "800.00", "default_duration": 30},
-        format="json",
-        **_auth(receptionist),
-    )
+    def create_work():
+        return api.post(
+            "/api/v1/work-types/",
+            {"name": "Диагностика", "price": "800.00", "default_duration": 30},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="create-work",
+            **_auth(receptionist),
+        )
+
+    wt = create_work()
     assert wt.status_code == 201
+    assert create_work().data["id"] == wt.data["id"]
     assert wt.data["price"] == "800.00"
 
     sup = api.post(
@@ -415,3 +448,96 @@ def test_schema_contains_catalog_paths(api: APIClient) -> None:
         "/api/v1/warehouses/",
     ):
         assert path in body
+
+
+@pytest.mark.django_db
+def test_supplier_contacts_and_matches(api: APIClient, catalog_perms) -> None:
+    base = "/api/v1/suppliers/"
+    url = base + "matches/"
+    assert api.post(url, {"name": "Детали"}, format="json").status_code == 401
+    api.force_authenticate(make_storekeeper())
+    payload = {
+        "name": "Радио Shop",
+        "phone": "+7 (900) 123-45-67",
+        "contact_person": "Иван",
+        "website": "https://shop.example.org",
+        "note": "Склад №1",
+    }
+    created = api.post(base, payload, format="json")
+    assert created.status_code == 201
+    assert created.data["website"] == payload["website"]
+    assert created.data["phone"] == "+79001234567"
+    pk = created.data["id"]
+    for website in ("ftp://shop.example.org", "javascript:alert(1)", "нет"):
+        assert api.post(base, {**payload, "website": website}, format="json").status_code == 400
+    assert api.post(base, {"name": "Другой"}, format="json").status_code == 201
+    assert (
+        api.post(base, {"name": "Радио Shop", "is_active": False}, format="json").status_code == 201
+    )
+
+    def matches(**params):
+        response = api.post(url, params, format="json")
+        assert response.status_code == 200
+        return [r["id"] for r in response.data]
+
+    assert matches(name="  Радио SHOP ") == [pk]
+    assert matches(name="Магазин", phone="8 900 1234567") == [pk]
+    assert matches(name="Магазин", phone="") == []
+    assert matches(name=payload["name"], phone=payload["phone"], exclude_id=pk) == []
+    duplicate = api.post(base, payload, format="json")
+    assert duplicate.status_code == 201
+    assert matches(name=payload["name"], phone=payload["phone"]) == [pk, duplicate.data["id"]]
+    detail = f"{base}{pk}/"
+    assert (
+        api.patch(detail, {"note": "Доставка"}, format="json").data["website"] == payload["website"]
+    )
+    assert api.patch(detail, {"website": ""}, format="json").data["website"] == ""
+
+
+@pytest.mark.django_db
+def test_intake_contact_and_serial_matches_with_replay(api, catalog_perms):
+    from apps.equipment.models import EquipmentModel, EquipmentRevision
+
+    api.force_authenticate(make_receptionist())
+    payload = {"name": "Иван Петров", "kind": "person", "phone": "8 (900) 123-45-67"}
+    url = "/api/v1/clients/"
+
+    def save(path, data, key):
+        result = api.post(path, data, format="json", HTTP_IDEMPOTENCY_KEY=key)
+        assert result.status_code == 201, result.data
+        return result.data["id"]
+
+    client = save(url, payload, "client")
+    assert save(url, payload, "client") == client
+    second = ClientFactory(email="contacts@example.com")
+    assert api.get(url, {"search": "8 900 123-45-67"}).data["results"][0]["id"] == client
+    rows = api.get(url, {"match_phone": "9001234567", "match_email": "Contacts@example.com"}).data
+    assert {row["id"] for row in rows["results"]} == {client, second.pk}
+    path = f"{url}{client}/devices/"
+    data = {"kind": "Блок питания", "serial_number": "TEST-05", "model": "Маркировка"}
+    device = save(path, data, "device")
+    assert save(path, data, "device") == device
+    assert api.get(path, {"serial_number": "test-05"}).data["count"] == 1
+    model = EquipmentModel.objects.create(name="A", manufacturer="M", kind="БП")
+    revision = EquipmentRevision.objects.create(equipment_model=model, code="A1")
+    api.force_authenticate(make_admin())
+    updated = api.patch(
+        f"{path}{device}/",
+        {"equipment_model": model.pk, "equipment_revision": revision.pk},
+        format="json",
+    )
+    assert updated.status_code == 200, updated.data
+    assert updated.data["model"] == "Маркировка"
+    assert updated.data["equipment_revision"] == revision.pk
+
+
+@pytest.mark.django_db
+def test_company_invalid_contact_and_period(api, catalog_perms):
+    admin = make_admin()
+    for field, value in (("phone", "нет"), ("default_warranty_days", 99999999)):
+        result = api.patch(
+            "/api/v1/company-settings/", {field: value}, format="json", **_auth(admin)
+        )
+        assert result.status_code == 400
+        assert result.data["code"] == "validation_error"
+        assert field in result.data["fields"]

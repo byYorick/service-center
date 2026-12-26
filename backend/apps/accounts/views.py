@@ -13,7 +13,7 @@ from apps.accounts.cookies import (
     get_refresh_from_request,
     set_refresh_cookie,
 )
-from apps.accounts.permissions import IsAdminRole, SameOriginAuthRequest
+from apps.accounts.permissions import CanManageUsers, IsAdminRole, SameOriginAuthRequest
 from apps.accounts.serializers import (
     AccessTokenSerializer,
     LoginSerializer,
@@ -118,6 +118,11 @@ class UserViewSet(
     search_fields = ("username", "full_name", "phone")
     ordering_fields = ("username", "full_name", "date_joined")
     ordering = ("username",)
+
+    def get_permissions(self):
+        if self.action in ("create", "partial_update"):
+            return [IsAdminRole(), CanManageUsers()]
+        return super().get_permissions()
 
     def get_serializer_class(self):
         if self.action == "create":

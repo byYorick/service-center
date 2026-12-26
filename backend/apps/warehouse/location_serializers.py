@@ -2,6 +2,8 @@ from rest_framework import serializers
 
 from apps.warehouse.models import StorageLocation, StorageLocationKind
 
+LOCATION_CODE = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$"
+
 
 class StorageLocationSerializer(serializers.ModelSerializer):
     warehouse_name = serializers.CharField(source="warehouse.name", read_only=True)
@@ -43,7 +45,7 @@ class StorageLocationWriteSerializer(serializers.Serializer):
             )
         ],
     )
-    code = serializers.RegexField(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$", max_length=40)
+    code = serializers.RegexField(LOCATION_CODE, max_length=40)
     name = serializers.CharField(max_length=120)
 
 

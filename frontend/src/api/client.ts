@@ -7,6 +7,14 @@ type RetriableConfig = InternalAxiosRequestConfig & {
 };
 
 const replayablePosts = [
+  /^\/labels\/print(?:-batch)?\/$/,
+  /^\/print-jobs\/\d+\/retry\/$/,
+  /^\/orders\/bulk-transition\/$/,
+  /^\/loaner-repairs\/(?:\d+\/(?:parts|works)\/)?$/,
+  /^\/teardowns\/(?:\d+\/items\/)?$/,
+  /^\/clients\/(?:\d+\/(?:devices|warehouses)\/)?$/,
+  /^\/(?:inventories|storage-locations|work-types)\/$/,
+  /^\/purchases\/$/,
   /^\/orders\/\d+\/repair-kits\/$/,
   /^\/repair-kits\/$/,
   /^\/repair-cases\/\d+\/revisions(?:\/\d+\/state)?\/$/,
@@ -16,10 +24,10 @@ const replayablePosts = [
   /^\/orders\/\d+\/part-requirements\/(?:\d+\/(?:cancel|reserve|reserve-and-use|reservations\/\d+\/(?:issue|use|release|return|scrap|quarantine))\/)?$/,
   /^\/(?:supplier-offers|purchase-requests)\/$/,
   /^\/purchase-requests\/\d+\/(?:confirm|cancel|receipts)\/$/,
-  /^\/orders\/\d+\/(?:approvals|diagnostics(?:\/addendum|\/\d+\/versions)?)\/$/,
+  /^\/orders\/\d+\/(?:approvals|diagnostics(?:\/templates|\/addendum|\/\d+\/versions)?)\/$/,
   /^\/orders\/\d+\/(?:quality|repair-case)\/$/,
   /^\/quality\/templates\/$/,
-  /^\/sales\/\d+\/returns\/$/,
+  /^\/sales\/(?:\d+\/(?:items|returns)\/)?$/,
   /^\/cash\/(?:manual|\d+\/reverse)\/$/,
   /^\/loaner-issues\/\d+\/(?:return|exchange|lost)\/$/,
   /^\/loaner-items\/\d+\/write-off\/$/,
@@ -30,13 +38,14 @@ const replayablePosts = [
 
 function isReplayableWrite(method: string | undefined, url: string | undefined): boolean {
   const path = url?.split("?", 1)[0] ?? "";
+  if (method === "put" && /^\/inventories\/\d+\/lines\/$/.test(path)) return true;
   if (method === "post") {
     return replayablePosts.some((pattern) => pattern.test(path));
   }
   return method === "delete" && /^\/orders\/\d+\/(?:parts|works)\/\d+\/$/.test(path);
 }
 
-function newReplayKey(): string {
+export function newReplayKey(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");

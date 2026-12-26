@@ -1,3 +1,4 @@
+import { getApiErrorDetail } from "@/api/errors";
 import { Select, Spin } from "antd";
 import { useMemo, useState } from "react";
 import {
@@ -8,10 +9,11 @@ import {
 
 type EntitySelectProps = {
   id?: string;
+  ariaLabel?: string;
   autoFocus?: boolean;
   entity: EntitySearchKind;
   value?: number | null;
-  onChange?: (value: number | null) => void;
+  onChange?: (value: number | null, option?: EntityOption) => void;
   placeholder?: string;
   allowClear?: boolean;
   disabled?: boolean;
@@ -26,6 +28,7 @@ type EntitySelectProps = {
  */
 export function EntitySelect({
   id,
+  ariaLabel,
   autoFocus,
   entity,
   value,
@@ -54,11 +57,14 @@ export function EntitySelect({
         ? "Номенклатура"
         : entity === "supplier"
           ? "Поставщик"
-          : "Склад";
+          : entity === "order"
+            ? "Заказ-наряд"
+            : "Склад";
 
   return (
     <Select
       id={id}
+      aria-label={ariaLabel}
       autoFocus={autoFocus}
       showSearch
       filterOption={false}
@@ -68,8 +74,22 @@ export function EntitySelect({
       value={value ?? undefined}
       options={options}
       onSearch={setSearch}
-      onChange={(next) => onChange?.(next ?? null)}
-      notFoundContent={query.isFetching ? <Spin size="small" /> : "Ничего не найдено"}
+      onOpenChange={(open) => {
+        if (!open) setSearch("");
+      }}
+      loading={query.isFetching}
+      onChange={(next, option) =>
+        onChange?.(next ?? null, Array.isArray(option) ? undefined : option)
+      }
+      notFoundContent={
+        query.isFetching ? (
+          <Spin size="small" />
+        ) : query.isError ? (
+          getApiErrorDetail(query.error)
+        ) : (
+          "Ничего не найдено"
+        )
+      }
       style={{ width: "100%" }}
     />
   );

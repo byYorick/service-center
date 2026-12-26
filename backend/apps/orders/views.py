@@ -7,6 +7,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -131,6 +132,7 @@ class WorkTypeViewSet(viewsets.ModelViewSet):
         qs = super().filter_queryset(queryset)
         return apply_catalog_active_filter(qs, self.request)
 
+    @replayable()
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = WorkTypeWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -565,12 +567,21 @@ class RepairOrderViewSet(viewsets.ModelViewSet):
             }
         )
 
+    def check_bulk_access(self) -> None:
+        serializer = BulkTransitionSerializer(data=self.request.data)
+        serializer.is_valid(raise_exception=True)
+        ids = serializer.validated_data["order_ids"]
+        visible = selectors.orders_visible_to(user=self.request.user).filter(pk__in=ids)
+        if visible.count() != len(ids):
+            raise PermissionDenied("Проверьте доступ к заказам перед повторной выдачей.")
+
     @extend_schema(
         request=BulkTransitionSerializer,
         responses={200: BulkTransitionResponseSerializer},
         tags=["orders"],
     )
     @action(detail=False, methods=["post"], url_path="bulk-transition")
+    @replayable(access="check_bulk_access")
     def bulk_transition(self, request: Request) -> Response:
         serializer = BulkTransitionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

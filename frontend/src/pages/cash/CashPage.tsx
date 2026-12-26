@@ -34,7 +34,7 @@ import type {
   PaymentMethod,
 } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
-import { DataTable, useDataTableParams } from "@/components/DataTable";
+import { DateRangeFilter, DataTable, useDataTableParams } from "@/components/DataTable";
 import { applyApiFieldErrors } from "@/shared/form";
 import {
   CASH_DIRECTION_LABELS,
@@ -62,7 +62,7 @@ export function CashPage() {
   const isAdmin = role === "admin";
   const canReverse = isAdmin || hasPermission(PERM_VOID_DOCUMENT);
 
-  const { params, apiParams, setPage, setOrdering, setFilter } = useDataTableParams({
+  const { params, apiParams, resetFilters, setPage, setOrdering, setFilter } = useDataTableParams({
     filterKeys: FILTER_KEYS,
   });
   const listQuery = useCashTransactions(apiParams);
@@ -73,6 +73,10 @@ export function CashPage() {
     date_from: params.filters.date_from || undefined,
     date_to: params.filters.date_to || undefined,
   };
+  const dates = new URLSearchParams();
+  if (totalsPeriod.date_from) dates.set("date_from", totalsPeriod.date_from);
+  if (totalsPeriod.date_to) dates.set("date_to", totalsPeriod.date_to);
+  const shiftLink = "/reports/cash-shift" + (dates.size ? "?" + dates.toString() : "");
   const totalsTitle =
     totalsPeriod.date_from || totalsPeriod.date_to
       ? "Итоги кассы за выбранный период"
@@ -80,7 +84,8 @@ export function CashPage() {
   const totalsQuery = useCashShiftReport(totalsPeriod);
 
   const [manualOpen, setManualOpen] = useState(false);
-  const [reverseId, setReverseId] = useState<number | null>(null);
+  const [original, setOriginal] = useState<CashTransaction | null>(null);
+  const reverseId = original?.id;
   const [reverseReason, setReverseReason] = useState("");
   const [manualForm] = Form.useForm<ManualFormValues>();
 
@@ -149,7 +154,7 @@ export function CashPage() {
         ) : canReverse &&
           (row.kind === "other_in" || row.kind === "other_out") &&
           !row.reverses_id ? (
-          <Button type="link" size="small" danger onClick={() => setReverseId(row.id)}>
+          <Button type="link" size="small" danger onClick={() => setOriginal(row)}>
             Сторно
           </Button>
         ) : row.reverses_id != null ? (
@@ -165,7 +170,7 @@ export function CashPage() {
           Касса
         </Typography.Title>
         <Space wrap>
-          <Link to="/reports/cash-shift">Отчёт за смену</Link>
+          <Link to={shiftLink}>Отчёт за смену</Link>
           {isAdmin ? (
             <Button
               type="primary"
@@ -214,7 +219,7 @@ export function CashPage() {
           </Row>
           <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
             Итоги учитывают все операции за период. Фильтры вида, способа и направления действуют
-            только на журнал. Подробнее в <Link to="/reports/cash-shift">отчёте за смену</Link>.
+            только на журнал. Подробнее в <Link to={shiftLink}>отчёте за смену</Link>.
           </Typography.Paragraph>
         </Card>
       ) : null}
@@ -263,22 +268,8 @@ export function CashPage() {
               options={CASH_DIRECTION_OPTIONS}
               onChange={(v) => setFilter("direction", v ?? null)}
             />
-            <Input
-              type="date"
-              style={{ width: 160 }}
-              value={params.filters.date_from ?? ""}
-              onChange={(e) => setFilter("date_from", e.target.value || null)}
-              aria-label="Дата с"
-              title="Дата с"
-            />
-            <Input
-              type="date"
-              style={{ width: 160 }}
-              value={params.filters.date_to ?? ""}
-              onChange={(e) => setFilter("date_to", e.target.value || null)}
-              aria-label="Дата по"
-              title="Дата по"
-            />
+            <DateRangeFilter filters={params.filters} setFilter={setFilter} />
+            <Button onClick={resetFilters}>Сбросить</Button>
           </Space>
         }
       />
@@ -358,7 +349,7 @@ export function CashPage() {
           <Form.Item
             name="comment"
             label="Основание"
-            rules={[{ required: true, message: "Укажите основание" }]}
+            rules={[{ required: true, whitespace: true, message: "Укажите основание" }]}
           >
             <Input.TextArea rows={2} />
           </Form.Item>
@@ -373,7 +364,7 @@ export function CashPage() {
         open={reverseId != null}
         onCancel={() => {
           if (reverseCash.isPending) return;
-          setReverseId(null);
+          setOriginal(null);
           setReverseReason("");
         }}
         confirmLoading={reverseCash.isPending}
@@ -387,10 +378,10 @@ export function CashPage() {
           try {
             await reverseCash.mutateAsync({
               id: reverseId,
-              reason: reverseReason ?? "",
+              reason: reverseReason.trim(),
             });
             notification.success({ message: "Обратная проводка создана" });
-            setReverseId(null);
+            setOriginal(null);
             setReverseReason("");
           } catch (error) {
             notification.error({
@@ -402,7 +393,17 @@ export function CashPage() {
         <Typography.Paragraph type="secondary">
           В журнале появится обратная операция со ссылкой на исходную.
         </Typography.Paragraph>
+        {original && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message={`${CASH_DIRECTION_LABELS[original.direction === "in" ? "out" : "in"]} · ${formatMoney(original.amount)} · ${PAYMENT_METHOD_LABELS[original.method]}`}
+            description={`Основание исходной операции — ${original.comment}`}
+          />
+        )}
         <Input.TextArea
+          aria-label="Причина сторно"
           rows={3}
           placeholder="Причина (необязательно)"
           value={reverseReason}

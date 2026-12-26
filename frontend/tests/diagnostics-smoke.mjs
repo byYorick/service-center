@@ -52,7 +52,7 @@ try {
     .click();
   await editor.getByRole("button", { name: "Добавить измерение" }).click();
   await editor.getByLabel("Величина", { exact: true }).fill("Тестовое значение");
-  await editor.getByLabel("Измерено", { exact: true }).fill("0");
+  await editor.getByLabel("Измерено", { exact: true }).fill("0,125");
   await editor.getByLabel("Единица", { exact: true }).fill("В");
   const [created] = await Promise.all([
     postResponse(order + "diagnostics/"),
@@ -60,7 +60,7 @@ try {
   ]);
   assert.equal(created.status(), 201, await created.text());
   const first = await created.json();
-  assert.equal(first.measurements[0].actual, "0.000000");
+  assert.equal(first.measurements[0].actual, "0.125000");
   assert.ok(created.request().headers()["idempotency-key"]);
   await page.getByRole("button", { name: "Исправить", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Исправить запись" });
@@ -103,7 +103,7 @@ try {
   await preview.locator(".ant-modal-close").click();
   await preview.waitFor({ state: "hidden" });
 
-  await page.getByRole("tab", { name: "Согласование", exact: true }).click();
+  await page.getByRole("button", { name: "Этап Согласование", exact: true }).click();
   await page.getByRole("button", { name: "Запросить согласование", exact: true }).click();
   const request = page.getByRole("dialog", { name: "Запрошено" });
   await request.getByLabel("Канал связи и комментарий").fill("Позвонили клиенту");
@@ -113,7 +113,9 @@ try {
   ]);
   assert.equal(quote.status(), 201, await quote.text());
   await request.waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: "Ремонт", exact: true }).waitFor({ state: "hidden" });
+  await page
+    .getByRole("button", { name: "Начать ремонт", exact: true })
+    .waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Записать согласие", exact: true }).click();
   const approval = page.getByRole("dialog", { name: "Согласовано" });
   await approval.getByLabel("Канал связи и комментарий").fill("Клиент подтвердил смету");
@@ -123,7 +125,33 @@ try {
   ]);
   assert.equal(accepted.status(), 201, await accepted.text());
   assert.equal((await accepted.json()).amount, "350.00");
-  await page.getByRole("button", { name: "Ремонт", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Начать ремонт", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Другие действия" }).click();
+  await page.getByRole("menuitem", { name: "Отказ клиента" }).click();
+  const decline = page.getByRole("dialog", { name: "Изменить статус заказа?" });
+  const confirm = decline.getByRole("button", { name: "Выполнить" });
+  assert.ok(await confirm.isDisabled());
+  await decline.getByLabel("Комментарий к переходу").fill("Клиент решил забрать аппарат");
+  assert.ok(await confirm.isEnabled());
+  await decline.getByRole("button", { name: "Отмена" }).click();
+  await decline.waitFor({ state: "hidden" });
+  assert.equal(
+    (await (await page.request.get(origin + root + order, { headers })).json()).status,
+    "approval",
+  );
+
+  await page.goto(origin + "/work-types");
+  await page.getByRole("button", { name: /Добавить/ }).click();
+  const work = page.getByRole("dialog", { name: "Новый вид работ" });
+  await work.getByLabel("Наименование").fill("Проверка цепи питания " + repair.number);
+  await work.getByLabel("Цена").fill("105,50");
+  const [savedWork] = await Promise.all([
+    postResponse("/work-types/"),
+    work.getByRole("button", { name: "Создать" }).click(),
+  ]);
+  assert.equal(savedWork.status(), 201, await savedWork.text());
+  assert.equal((await savedWork.json()).price, "105.50");
+  assert.ok(savedWork.request().headers()["idempotency-key"]);
   assert.deepEqual(errors, []);
   console.log(
     "Chromium подтвердил диагностику с измерением и версиями, приватное фото и согласование сметы.",

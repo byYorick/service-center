@@ -1,4 +1,5 @@
-import { Button, Flex, Select, Grid, type TabsProps } from "antd";
+import { Button, Dropdown, Select, Grid, type TabsProps } from "antd";
+import { DownOutlined } from "@ant-design/icons";
 
 export function OrderSectionBar({
   items,
@@ -9,47 +10,64 @@ export function OrderSectionBar({
   value: string;
   onChange: (key: string) => void;
 }) {
-  const compact = !Grid.useBreakpoint().md;
-  if (compact)
+  const screens = Grid.useBreakpoint();
+  if (!screens.md)
     return (
       <Select
         aria-label="Раздел заказа"
         value={value}
         options={items.map(({ key, label }) => ({ value: key, label }))}
-        onChange={(key) => onChange(key)}
+        onChange={onChange}
         style={{ width: "100%", marginBottom: 12 }}
       />
     );
+  const primary = ["overview", "diagnostics", "work"];
+  const pinned = [...primary, primary.includes(value) ? "attachments" : value];
+  const visible = pinned.map((key) => items.find((item) => item.key === key)!);
+  const more = items.filter((item) => !pinned.includes(item.key));
   return (
-    <Flex role="tablist" aria-label="Разделы заказа" wrap gap={4} style={{ marginBottom: 12 }}>
-      {items.map(({ key, label }, index) => (
-        <Button
-          key={key}
-          role="tab"
-          id={"order-sections-tab-" + key}
-          aria-controls={"order-sections-panel-" + key}
-          aria-selected={value === key}
-          tabIndex={value === key ? 0 : -1}
-          type={value === key ? "primary" : "text"}
-          onClick={() => onChange(key)}
-          onKeyDown={(event) => {
-            const targets: Record<string, number> = {
-              ArrowLeft: (index + items.length - 1) % items.length,
-              ArrowRight: (index + 1) % items.length,
-              Home: 0,
-              End: items.length - 1,
-            };
-            const next = targets[event.key];
-            if (next === undefined) return;
-            event.preventDefault();
-            const target = items[next].key;
-            document.getElementById("order-sections-tab-" + target)?.focus();
-            onChange(target);
-          }}
-        >
-          {label}
+    <div className="repair-sections">
+      <div role="tablist" aria-label="Разделы заказа">
+        {visible.map(({ key, label }, index) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            id={"order-sections-tab-" + key}
+            aria-controls={"order-sections-panel-" + key}
+            aria-selected={value === key}
+            tabIndex={value === key ? 0 : -1}
+            onClick={() => onChange(key)}
+            onKeyDown={(event) => {
+              const targets: Record<string, number> = {
+                ArrowLeft: (index + visible.length - 1) % visible.length,
+                ArrowRight: (index + 1) % visible.length,
+                Home: 0,
+                End: visible.length - 1,
+              };
+              const next = targets[event.key];
+              if (next === undefined) return;
+              event.preventDefault();
+              const target = visible[next].key;
+              document.getElementById("order-sections-tab-" + target)?.focus();
+              onChange(target);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <Dropdown
+        trigger={["click"]}
+        menu={{
+          items: more.map(({ key, label }) => ({ key, label })),
+          onClick: ({ key }) => onChange(key),
+        }}
+      >
+        <Button type="text">
+          Ещё <DownOutlined aria-hidden="true" />
         </Button>
-      ))}
-    </Flex>
+      </Dropdown>
+    </div>
   );
 }

@@ -1,3 +1,4 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import { keys } from "../keys";
@@ -8,8 +9,6 @@ import type {
   ClientStockTransferResult,
   PaginatedClientStockMovementList,
   PaginatedClientStockRowList,
-  ReceiveRemovedWrite,
-  RemovedLot,
   TakeForRepairWrite,
 } from "../types";
 
@@ -19,6 +18,8 @@ async function invalidateClientStock(
 ) {
   await queryClient.invalidateQueries({ queryKey: keys.clients.stockAll(clientId) });
   await queryClient.invalidateQueries({ queryKey: keys.stock.all });
+  await queryClient.invalidateQueries({ queryKey: keys.parts.all });
+  await queryClient.invalidateQueries({ queryKey: keys.storageLocations.all });
   await queryClient.invalidateQueries({ queryKey: keys.lots.all });
   await queryClient.invalidateQueries({ queryKey: keys.reports.all });
 }
@@ -52,10 +53,11 @@ export function useClientStockMovements(clientId: number | undefined, params?: L
 }
 
 export function useTakeForRepair(clientId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: TakeForRepairWrite) => {
-      const { data } = await apiClient.post<ClientStockTransferResult>(
+      const { data } = await post<ClientStockTransferResult>(
         `/clients/${clientId}/stock/take-for-repair/`,
         payload,
       );
@@ -69,27 +71,12 @@ export function useTakeForRepair(clientId: number) {
 }
 
 export function useReturnClientStock(clientId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: ClientStockReturnWrite) => {
-      const { data } = await apiClient.post<ClientStockTransferResult>(
+      const { data } = await post<ClientStockTransferResult>(
         `/clients/${clientId}/stock/return/`,
-        payload,
-      );
-      return data;
-    },
-    onSuccess: async () => {
-      await invalidateClientStock(queryClient, clientId);
-    },
-  });
-}
-
-export function useReceiveRemovedPart(clientId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (payload: ReceiveRemovedWrite) => {
-      const { data } = await apiClient.post<RemovedLot>(
-        `/clients/${clientId}/stock/receive-removed/`,
         payload,
       );
       return data;

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from datetime import date
+
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.common.models import CompanySettings
@@ -29,3 +32,13 @@ class CompanySettingsUpdateSerializer(serializers.Serializer):
     storage_terms = serializers.CharField(required=False, allow_blank=True)
     default_warranty_days = serializers.IntegerField(required=False, min_value=0)
     loaner_obligations_text = serializers.CharField(required=False, allow_blank=True)
+
+    def validate_default_warranty_days(self, value: int) -> int:
+        if value > (date.max - timezone.localdate()).days:
+            raise serializers.ValidationError("Срок гарантии выходит за пределы календаря.")
+        return value
+
+    def validate_phone(self, value: str) -> str:
+        if value and not any(c.isdecimal() for c in value):
+            raise serializers.ValidationError("Укажите номер телефона с цифрами.")
+        return value

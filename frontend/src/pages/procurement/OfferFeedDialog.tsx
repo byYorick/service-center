@@ -18,13 +18,15 @@ export function OfferFeedDialog({
       <Space direction="vertical" size="middle">
         <Form<{ supplier: number }>
           layout="vertical"
+          onValuesChange={() => preview.reset()}
           onFinish={({ supplier }) => file && preview.mutate({ supplier, file })}
         >
           <Form.Item name="supplier" label="Поставщик" rules={[{ required: true }]}>
             <EntitySelect entity="supplier" />
           </Form.Item>
-          <Space>
+          <Space wrap>
             <Upload
+              disabled={preview.isPending}
               maxCount={1}
               accept=".json"
               beforeUpload={(next) => {
@@ -48,6 +50,7 @@ export function OfferFeedDialog({
         {preview.data && (
           <Table
             rowKey="row"
+            scroll={{ x: 650 }}
             dataSource={preview.data}
             size="small"
             columns={[

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import { keys } from "../keys";
 import { toSearchParams, type ListQueryParams } from "../listParams";
-import type { PaginatedPartList, Part, PartUpdate, PartWrite } from "../types";
+import type { CreatedPart, PaginatedPartList, Part, PartUpdate, PartWrite } from "../types";
 
 export function useParts(params?: ListQueryParams) {
   return useQuery({
@@ -16,26 +16,22 @@ export function useParts(params?: ListQueryParams) {
   });
 }
 
-export function usePart(id: number | undefined) {
-  return useQuery({
-    queryKey: keys.parts.detail(id ?? 0),
-    enabled: Boolean(id),
-    queryFn: async (): Promise<Part> => {
-      const { data } = await apiClient.get<Part>(`/parts/${id}/`);
-      return data;
-    },
-  });
-}
-
 export function useCreatePart() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: PartWrite) => {
-      const { data } = await apiClient.post<Part>("/parts/", payload);
+      const { data } = await apiClient.post<CreatedPart>("/parts/", payload);
       return data;
     },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.parts.all });
+    onSuccess: async (created) => {
+      await Promise.all(
+        [
+          ...(created.cell_codes?.length ? [keys.storageLocations.all] : []),
+          keys.parts.all,
+          keys.partOptions,
+          keys.componentRegistry.list("manufacturers"),
+        ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      );
     },
   });
 }
@@ -47,9 +43,12 @@ export function useUpdatePart() {
       const { data } = await apiClient.patch<Part>(`/parts/${id}/`, payload);
       return data;
     },
-    onSuccess: async (_data, variables) => {
-      await queryClient.invalidateQueries({ queryKey: keys.parts.all });
-      await queryClient.invalidateQueries({ queryKey: keys.parts.detail(variables.id) });
+    onSuccess: async () => {
+      await Promise.all(
+        [keys.parts.all, keys.partOptions, keys.componentRegistry.list("manufacturers")].map(
+          (queryKey) => queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
   });
 }
@@ -58,11 +57,21 @@ export function useDeactivatePart() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: number) => {
-      await apiClient.delete(`/parts/${id}/`);
+      await apiClient.patch(`/parts/${id}/`, { is_active: false });
     },
-    onSuccess: async (_data, id) => {
-      await queryClient.invalidateQueries({ queryKey: keys.parts.all });
-      await queryClient.invalidateQueries({ queryKey: keys.parts.detail(id) });
+    onSuccess: async () => {
+      await Promise.all(
+        [keys.parts.all, keys.partOptions, keys.componentRegistry.list("manufacturers")].map(
+          (queryKey) => queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
     },
+  });
+}
+
+export function usePart(id: number) {
+  return useQuery({
+    queryKey: keys.parts.detail(id),
+    queryFn: async () => (await apiClient.get<Part>("/parts/" + id + "/")).data,
   });
 }

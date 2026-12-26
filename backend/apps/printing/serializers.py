@@ -4,6 +4,8 @@ from rest_framework import serializers
 
 from apps.common.exceptions import BusinessRuleViolation
 from apps.printing.models import LabelTemplate, PrintJob
+from apps.printing.services import printers
+from apps.printing.services.labels import PART_MEDIA
 
 
 class PrintJobSerializer(serializers.ModelSerializer):
@@ -91,6 +93,7 @@ class PrintJobBatchResponseSerializer(serializers.Serializer):
 
 class PrinterCommandResultSerializer(serializers.Serializer):
     ok = serializers.BooleanField()
+    device = serializers.CharField()
     detail = serializers.CharField(required=False)
 
 
@@ -100,3 +103,38 @@ class ScanResultSerializer(serializers.Serializer):
     title = serializers.CharField()
     url = serializers.CharField()
     barcode = serializers.CharField()
+
+
+class LabelOptionsSerializer(serializers.Serializer):
+    mode = serializers.ChoiceField(choices=printers.MODES)
+    speed = serializers.IntegerField(min_value=printers.MIN_SPEED, max_value=printers.MAX_SPEED)
+    density = serializers.IntegerField(
+        min_value=printers.MIN_DENSITY, max_value=printers.MAX_DENSITY
+    )
+
+
+class PrinterSettingsSerializer(serializers.Serializer):
+    device = serializers.CharField(read_only=True, allow_blank=True)
+    options = LabelOptionsSerializer()
+
+
+class PartLabelLineSerializer(serializers.Serializer):
+    text = serializers.CharField(max_length=512)
+    size = serializers.ChoiceField(choices=[22, 26, 28, 30, 34, 40])
+    bold = serializers.BooleanField()
+    align = serializers.ChoiceField(choices=["left", "center", "right"], required=False)
+
+
+class PartLabelPreviewSerializer(serializers.Serializer):
+    media = serializers.ChoiceField(choices=list(PART_MEDIA), default="30x20")
+    lines = PartLabelLineSerializer(many=True, allow_empty=False, max_length=4)
+
+
+class PartLabelPrintSerializer(PartLabelPreviewSerializer):
+    copies = serializers.IntegerField(min_value=1, max_value=100)
+    device = serializers.CharField(max_length=512, trim_whitespace=False)
+
+
+class PartLabelImageSerializer(serializers.Serializer):
+    png = serializers.CharField()
+    device = serializers.CharField(allow_blank=True)

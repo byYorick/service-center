@@ -1,3 +1,4 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import { keys } from "../keys";
@@ -18,10 +19,11 @@ export function useWorkTypes(params?: ListQueryParams, enabled = true) {
 }
 
 export function useCreateWorkType() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: WorkTypeWrite) => {
-      const { data } = await apiClient.post<WorkType>("/work-types/", payload);
+      const { data } = await post<WorkType>("/work-types/", payload);
       return data;
     },
     onSuccess: async () => {

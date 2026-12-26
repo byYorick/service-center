@@ -1,20 +1,14 @@
 from __future__ import annotations
 
-from rest_framework.permissions import SAFE_METHODS, BasePermission
+from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
-from apps.common.permissions import RolePermission
-
-
-class IsAuthenticatedReadOnlyOr(RolePermission):
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        user = request.user
-        if user is None or not user.is_authenticated:
-            return False
-        if request.method in SAFE_METHODS:
-            return True
-        return super().has_permission(request, view)
+from apps.common.permissions import (
+    CanDeactivateCatalogEntry,
+    IsAuthenticatedReadOnlyOr,
+    RolePermission,
+)
 
 
 class CanViewPartCategory(RolePermission):
@@ -42,16 +36,9 @@ class CanAddPartCategory(IsAuthenticatedReadOnlyOr):
     permission_codenames = ("warehouse.add_partcategory",)
 
 
-class CanDeactivatePartCategory(RolePermission):
+class CanDeactivatePartCategory(CanDeactivateCatalogEntry):
     message = "Недостаточно прав для удаления категории."
-
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        user = request.user
-        if user is None or not user.is_authenticated:
-            return False
-        return user.has_perm("warehouse.change_partcategory") or user.has_perm(
-            "warehouse.delete_partcategory",
-        )
+    permission_codenames = ("warehouse.change_partcategory", "warehouse.delete_partcategory")
 
 
 class CanEditPart(IsAuthenticatedReadOnlyOr):
@@ -67,14 +54,9 @@ class CanImportParts(RolePermission):
     permission_codenames = ("warehouse.view_part", "warehouse.add_part", "warehouse.change_part")
 
 
-class CanDeactivatePart(RolePermission):
+class CanDeactivatePart(CanDeactivateCatalogEntry):
     message = "Недостаточно прав для удаления номенклатуры."
-
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        user = request.user
-        if user is None or not user.is_authenticated:
-            return False
-        return user.has_perm("warehouse.change_part") or user.has_perm("warehouse.delete_part")
+    permission_codenames = ("warehouse.change_part", "warehouse.delete_part")
 
 
 class CanOperateStock(RolePermission):

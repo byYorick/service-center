@@ -139,15 +139,19 @@ export function useImportComponents() {
   });
 }
 
+export async function readCatalogFile(path: string, includeInactive = false) {
+  const { data } = await apiClient.get<Blob>(path, {
+    responseType: "blob",
+    params: { include_inactive: includeInactive || undefined },
+  });
+  return data;
+}
 export async function downloadCatalogFile(
   path: string,
   filename: string,
   includeInactive = false,
 ): Promise<void> {
-  const { data } = await apiClient.get<Blob>(path, {
-    responseType: "blob",
-    params: { include_inactive: includeInactive || undefined },
-  });
+  const data = await readCatalogFile(path, includeInactive);
   const url = URL.createObjectURL(data);
   const link = document.createElement("a");
   link.href = url;

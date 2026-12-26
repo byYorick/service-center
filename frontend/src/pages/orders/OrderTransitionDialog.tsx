@@ -40,15 +40,13 @@ export function OrderTransitionDialog({
   const openDocument = useOpenDocument();
   const [transitionComment, setTransitionComment] = useState("");
   const [issuedWithDebt, setIssuedWithDebt] = useState(false);
+  const reasonRequired = transitionTarget === "declined" || transitionTarget === "irreparable";
   return (
     <Modal
-      title={
-        transitionTarget
-          ? `Переход: ${ORDER_STATUS_LABELS[transitionTarget] ?? transitionTarget}`
-          : "Переход статуса"
-      }
+      title={transitionTarget === "issued" ? "Выдать оборудование?" : "Изменить статус заказа?"}
       open={Boolean(transitionTarget)}
       onCancel={() => {
+        if (saving.current) return;
         setTransitionTarget(null);
         setIssuedWithDebt(false);
       }}
@@ -56,10 +54,17 @@ export function OrderTransitionDialog({
       closable={!checking}
       maskClosable={!checking}
       cancelButtonProps={{ disabled: checking }}
-      okText="Выполнить"
+      okText={
+        transitionTarget === "issued"
+          ? issuedWithDebt
+            ? "Выдать с долгом"
+            : "Подтвердить выдачу"
+          : "Выполнить"
+      }
       cancelText="Отмена"
       okButtonProps={{
         disabled:
+          (reasonRequired && !transitionComment.trim()) ||
           (transitionTarget === "issued" && hasPendingLoaner) ||
           (transitionTarget === "issued" &&
             isPositiveMoney(order.debt) &&
@@ -142,6 +147,11 @@ export function OrderTransitionDialog({
         }
       }}
     >
+      <Typography.Paragraph>
+        <strong>Заказ {order.number}</strong> · {order.client_name}
+        <br />
+        {order.device_label}
+      </Typography.Paragraph>
       {transitionTarget === "issued" ? (
         <Space direction="vertical" size="middle" style={{ width: "100%" }}>
           {hasPendingLoaner ? (
@@ -169,6 +179,10 @@ export function OrderTransitionDialog({
             />
           ) : null}
           <Descriptions column={1} size="small">
+            <Descriptions.Item label="Комплектность">
+              {order.completeness || "Не указана"}
+            </Descriptions.Item>
+            <Descriptions.Item label="Итого">{formatMoney(order.total)}</Descriptions.Item>
             <Descriptions.Item label="Долг по заказу">
               <Typography.Text type={isPositiveMoney(order.debt) ? "danger" : undefined} strong>
                 {formatMoney(order.debt)}
@@ -209,21 +223,35 @@ export function OrderTransitionDialog({
               />
             )
           ) : (
-            <Alert type="success" showIcon message="Долг нулевой — выдачу можно выполнить." />
+            !hasPendingLoaner && (
+              <Alert
+                type="success"
+                showIcon
+                message="Долга нет. Подтвердите передачу оборудования клиенту."
+              />
+            )
           )}
         </Space>
       ) : (
         <Typography.Paragraph type="secondary">
-          Проверьте выбранный статус и добавьте комментарий при необходимости.
+          {ORDER_STATUS_LABELS[order.status]} →{" "}
+          <strong>{ORDER_STATUS_LABELS[transitionTarget]}</strong>
         </Typography.Paragraph>
       )}
+      {reasonRequired && (
+        <Typography.Text strong>Укажите причину для истории заказа</Typography.Text>
+      )}
       <Input.TextArea
-        rows={3}
+        aria-required={reasonRequired || issuedWithDebt}
+        rows={2}
+        aria-label="Комментарий к переходу"
         style={{ marginTop: 12 }}
         placeholder={
           transitionTarget === "issued" && issuedWithDebt
             ? "Комментарий обязателен при выдаче с долгом"
-            : "Комментарий (необязательно)"
+            : reasonRequired
+              ? "Причина обязательна"
+              : "Комментарий (необязательно)"
         }
         value={transitionComment}
         onChange={(e) => setTransitionComment(e.target.value)}

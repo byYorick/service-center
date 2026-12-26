@@ -1,3 +1,4 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import { keys } from "../keys";
@@ -40,10 +41,11 @@ export function useOrderPayments(orderId: number | undefined, params?: ListQuery
 }
 
 export function usePayOrder(orderId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: OrderPaymentWrite) => {
-      const { data } = await apiClient.post<OrderPaymentMutationResult>(
+      const { data } = await post<OrderPaymentMutationResult>(
         `/orders/${orderId}/payments/`,
         payload,
       );
@@ -57,10 +59,11 @@ export function usePayOrder(orderId: number) {
 
 /** Оплата произвольного заказа (окно выдачи — несколько готовых). */
 export function usePayAnyOrder() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ orderId, ...payload }: OrderPaymentWrite & { orderId: number }) => {
-      const { data } = await apiClient.post<OrderPaymentMutationResult>(
+      const { data } = await post<OrderPaymentMutationResult>(
         `/orders/${orderId}/payments/`,
         payload,
       );
@@ -73,10 +76,11 @@ export function usePayAnyOrder() {
 }
 
 export function useRefundOrder(orderId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: OrderRefundWrite) => {
-      const { data } = await apiClient.post<OrderPaymentMutationResult>(
+      const { data } = await post<OrderPaymentMutationResult>(
         `/orders/${orderId}/refund/`,
         payload,
       );

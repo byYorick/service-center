@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.utils import get_md5_hash_password
 
 from apps.accounts.models import User
 from apps.common.exceptions import BusinessRuleViolation
@@ -53,9 +54,10 @@ def refresh_access(*, refresh_token: str) -> AuthTokens:
     try:
         refresh = RefreshToken(refresh_token)
         user_id = refresh.get(api_settings.USER_ID_CLAIM)
-        if not User.objects.filter(
-            **{api_settings.USER_ID_FIELD: user_id}, is_active=True
-        ).exists():
+        user = User.objects.filter(**{api_settings.USER_ID_FIELD: user_id}, is_active=True).first()
+        if user is None or refresh.get(api_settings.REVOKE_TOKEN_CLAIM) != get_md5_hash_password(
+            user.password
+        ):
             raise TokenError("Inactive or missing user")
     except TokenError as exc:
         raise BusinessRuleViolation(

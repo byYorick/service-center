@@ -6,22 +6,11 @@ from rest_framework.views import APIView
 
 from apps.accounts.roles import ROLE_ADMIN
 from apps.accounts.services.permissions import user_role
-from apps.common.permissions import RolePermission
-
-
-class IsAuthenticatedReadOnlyOr(RolePermission):
-    """
-    Чтение — любой аутентифицированный; запись — при наличии permission_codenames.
-    Подклассы задают `permission_codenames` для небезопасных методов.
-    """
-
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        user = request.user
-        if user is None or not user.is_authenticated:
-            return False
-        if request.method in SAFE_METHODS:
-            return True
-        return super().has_permission(request, view)
+from apps.common.permissions import (
+    CanDeactivateCatalogEntry,
+    IsAuthenticatedReadOnlyOr,
+    RolePermission,
+)
 
 
 class CanViewClient(RolePermission):
@@ -51,16 +40,11 @@ class CanAddClient(IsAuthenticatedReadOnlyOr):
     permission_codenames = ("clients.add_client",)
 
 
-class CanDeactivateClient(RolePermission):
+class CanDeactivateClient(CanDeactivateCatalogEntry):
     """Деактивация — change; жёсткое удаление — delete (admin)."""
 
     message = "Недостаточно прав для удаления клиента."
-
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        user = request.user
-        if user is None or not user.is_authenticated:
-            return False
-        return user.has_perm("clients.change_client") or user.has_perm("clients.delete_client")
+    permission_codenames = ("clients.change_client", "clients.delete_client")
 
 
 class CanEditClientWarehouse(IsAuthenticatedReadOnlyOr):
@@ -71,16 +55,9 @@ class CanAddClientWarehouse(IsAuthenticatedReadOnlyOr):
     permission_codenames = ("clients.add_warehouse",)
 
 
-class CanDeactivateWarehouse(RolePermission):
+class CanDeactivateWarehouse(CanDeactivateCatalogEntry):
     message = "Недостаточно прав для удаления склада."
-
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        user = request.user
-        if user is None or not user.is_authenticated:
-            return False
-        return user.has_perm("clients.change_warehouse") or user.has_perm(
-            "clients.delete_warehouse",
-        )
+    permission_codenames = ("clients.change_warehouse", "clients.delete_warehouse")
 
 
 class CanEditDevice(IsAuthenticatedReadOnlyOr):
@@ -91,14 +68,9 @@ class CanAddDevice(IsAuthenticatedReadOnlyOr):
     permission_codenames = ("clients.add_device",)
 
 
-class CanDeactivateDevice(RolePermission):
+class CanDeactivateDevice(CanDeactivateCatalogEntry):
     message = "Недостаточно прав для удаления оборудования."
-
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        user = request.user
-        if user is None or not user.is_authenticated:
-            return False
-        return user.has_perm("clients.change_device") or user.has_perm("clients.delete_device")
+    permission_codenames = ("clients.change_device", "clients.delete_device")
 
 
 class CanEditServiceWarehouse(BasePermission):

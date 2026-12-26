@@ -7,9 +7,11 @@ from django.db.models import Exists, OuterRef, Q, QuerySet
 from apps.warehouse.models import (
     ParameterKind,
     Part,
+    PartCategory,
     PartMarking,
     PartParameterDefinition,
     PartParameterValue,
+    PartVendorCode,
 )
 from apps.warehouse.services.component_parameters import (
     NUMERIC_KINDS,
@@ -22,7 +24,14 @@ from apps.warehouse.services.components import identifier_key
 
 def component_detail(part: Part) -> dict[str, Any]:
     scope = category_tree().ancestors(part.category_id)
+    codes = [
+        code
+        for template in PartCategory.objects.filter(pk__in=scope).values_list("template", flat=True)
+        for code in template
+    ]
     return {
+        "storage_locations": part.storage_locations.select_related("parent", "warehouse"),
+        "vendor_codes": part.vendor_codes.select_related("supplier").order_by("pk"),
         "manufacturer_id": part.manufacturer_id,
         "mpn": part.mpn,
         "package": part.package,
@@ -30,7 +39,9 @@ def component_detail(part: Part) -> dict[str, Any]:
         "markings": [marking.text for marking in part.markings.all()],
         "parameters": part.parameters.select_related("definition"),
         "definitions": PartParameterDefinition.objects.filter(
-            Q(category_id__isnull=True) | Q(category_id__in=scope),
+            (Q(category_id__isnull=True) & ~Q(code__startswith="sc_"))
+            | Q(category_id__in=scope)
+            | Q(code__in=codes),
         ),
         "attachments": part.attachments.all(),
     }
@@ -46,6 +57,7 @@ def search_components(queryset: QuerySet, term: str) -> QuerySet:
         | Q(sku__icontains=term)
         | Q(mpn__icontains=term)
         | Q(manufacturer__name__icontains=term)
+        | Exists(PartVendorCode.objects.filter(part_id=OuterRef("pk"), vendor_sku__icontains=term))
         | Exists(markings)
     )
 
@@ -115,4 +127,11 @@ def _filter_scalar(
         values.filter(text=raw)
         if definition.kind == ParameterKind.ENUM
         else values.filter(text__icontains=raw)
+    )
+
+
+def filter_category(queryset: QuerySet, value: int) -> QuerySet:
+    tree = category_tree()
+    return queryset.filter(
+        category_id__in=[pk for pk in tree.parents if value in tree.ancestors(pk)]
     )

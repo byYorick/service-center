@@ -1,6 +1,6 @@
 import { SearchOutlined } from "@ant-design/icons";
 import { Alert, Button, Empty, Input, List, Modal, Space, Spin, Typography } from "antd";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
 import { useGlobalSearch } from "@/api/hooks/useGlobalSearch";
@@ -16,13 +16,34 @@ export function GlobalSearch() {
   const [open, setOpen] = useState(false);
   const [term, setTerm] = useState("");
   const query = useGlobalSearch(term);
+  useEffect(() => {
+    const shortcut = (e: KeyboardEvent) => {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        (e.code === "KeyK" || e.key.toLowerCase() === "k") &&
+        !Array.from(document.querySelectorAll('[role="dialog"]')).some(
+          (dialog) => dialog.getClientRects().length,
+        )
+      ) {
+        e.preventDefault();
+        setOpen(true);
+      }
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
   const close = () => {
     setOpen(false);
     setTerm("");
   };
   return (
     <>
-      <Button icon={<SearchOutlined />} onClick={() => setOpen(true)} aria-label="Поиск по сервису">
+      <Button
+        title="Поиск по сервису (Ctrl+K)"
+        icon={<SearchOutlined />}
+        onClick={() => setOpen(true)}
+        aria-label="Поиск по сервису"
+      >
         Поиск
       </Button>
       <Modal open={open} title="Поиск по сервису" footer={null} onCancel={close} destroyOnHidden>
@@ -32,6 +53,7 @@ export function GlobalSearch() {
           aria-label="Запрос поиска"
           maxLength={100}
           placeholder="Номер, серийный номер, маркировка или ячейка"
+          onChange={() => setTerm("")}
           onSearch={(value) => setTerm(value.trim())}
         />
         {query.isFetching && <Spin />}

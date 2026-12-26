@@ -10,22 +10,6 @@ const SCAN_INTERVAL_MS = 50;
 /** Минимальная длина буфера — отсекает случайный Enter после одного символа. */
 const MIN_CODE_LENGTH = 4;
 
-function isScanTargetElement(el: EventTarget | null): el is HTMLInputElement | HTMLTextAreaElement {
-  if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
-    return false;
-  }
-  return el.dataset.scanTarget !== undefined || el.closest("[data-scan-target]") !== null;
-}
-
-function setNativeInputValue(el: HTMLInputElement | HTMLTextAreaElement, value: string): void {
-  const proto =
-    el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-  const descriptor = Object.getOwnPropertyDescriptor(proto, "value");
-  descriptor?.set?.call(el, value);
-  el.dispatchEvent(new Event("input", { bubbles: true }));
-  el.dispatchEvent(new Event("change", { bubbles: true }));
-}
-
 /**
  * Глобальный слушатель сканера (клавиатура + Enter в конце кода).
  * Быстрый ввод → буфер; при Enter — в поле с data-scan-target или переход по GET /scan/{code}.
@@ -39,7 +23,8 @@ export function ScannerListener() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) {
+        bufferRef.current = "";
         return;
       }
       if (event.isComposing) {
@@ -70,26 +55,20 @@ export function ScannerListener() {
           scoped.dispatchEvent(new CustomEvent(SCAN_FIELD_EVENT, { detail: code }));
           return;
         }
-        if (isScanTargetElement(target)) {
-          event.preventDefault();
-          setNativeInputValue(target, code);
-          target.dispatchEvent(
-            new KeyboardEvent("keydown", {
-              key: "Enter",
-              code: "Enter",
-              bubbles: true,
-              cancelable: true,
-            }),
-          );
-          return;
-        }
-
+        // Поле уже приняло символы и обработает Enter само. При паузе сканера
+        // в глобальном буфере может остаться только конец штрихкода.
         if (
           target instanceof Element &&
           target.closest("input,textarea,select,[contenteditable=true],form,[role=dialog]")
         ) {
           return;
         }
+        if (
+          Array.from(document.querySelectorAll('[role="dialog"]')).some(
+            (dialog) => dialog.getClientRects().length,
+          )
+        )
+          return;
         event.preventDefault();
         busyRef.current = true;
         void lookupScan(code)
@@ -109,7 +88,8 @@ export function ScannerListener() {
         return;
       }
 
-      if (event.key.length !== 1) {
+      if (!/^[0-9]$/.test(event.key)) {
+        bufferRef.current = "";
         return;
       }
 

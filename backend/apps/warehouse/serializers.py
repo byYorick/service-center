@@ -3,6 +3,13 @@ from __future__ import annotations
 from rest_framework import serializers
 
 from apps.warehouse import selectors
+from apps.warehouse.component_serializers import (
+    ComponentUpdateSerializer,
+    ParameterValueSerializer,
+    VendorCodeDetailSerializer,
+    VendorCodeSerializer,
+)
+from apps.warehouse.location_serializers import LOCATION_CODE
 from apps.warehouse.models import (
     ClientReceipt,
     ClientReceiptItem,
@@ -19,6 +26,7 @@ from apps.warehouse.permissions import user_can_view_cost
 
 
 class PartCategorySerializer(serializers.ModelSerializer):
+    template = serializers.ListField(child=serializers.CharField(), read_only=True)
     parent_id = serializers.IntegerField(read_only=True, allow_null=True)
 
     class Meta:
@@ -27,6 +35,8 @@ class PartCategorySerializer(serializers.ModelSerializer):
             "id",
             "name",
             "parent_id",
+            "prefix",
+            "template",
             "is_active",
             "created_at",
             "updated_at",
@@ -35,18 +45,43 @@ class PartCategorySerializer(serializers.ModelSerializer):
 
 
 class PartCategoryWriteSerializer(serializers.Serializer):
+    template = serializers.ListField(
+        child=serializers.SlugField(max_length=64), max_length=200, required=False
+    )
     name = serializers.CharField(max_length=255)
     parent_id = serializers.IntegerField(required=False, allow_null=True, default=None)
     is_active = serializers.BooleanField(required=False, default=True)
 
 
 class PartCategoryUpdateSerializer(serializers.Serializer):
+    template = serializers.ListField(
+        child=serializers.SlugField(max_length=64), max_length=200, required=False
+    )
     name = serializers.CharField(max_length=255, required=False)
     parent_id = serializers.IntegerField(required=False, allow_null=True)
     is_active = serializers.BooleanField(required=False)
 
 
+class PurchaseQuantitiesSerializer(serializers.Serializer):
+    quantity = serializers.DecimalField(max_digits=24, decimal_places=3, coerce_to_string=True)
+    available = serializers.DecimalField(max_digits=24, decimal_places=3, coerce_to_string=True)
+
+
+class PurchaseLocationSerializer(PurchaseQuantitiesSerializer):
+    id = serializers.IntegerField()
+    code = serializers.CharField()
+    warehouse = serializers.CharField()
+    kind = serializers.CharField()
+
+
+class PurchaseStockSerializer(PurchaseQuantitiesSerializer):
+    locations = PurchaseLocationSerializer(many=True)
+
+
 class PartSerializer(serializers.ModelSerializer):
+    stock = PurchaseStockSerializer(
+        read_only=True, source="catalog_stock", allow_null=True, default=None
+    )
     manufacturer_id = serializers.IntegerField(read_only=True, allow_null=True)
     manufacturer_name = serializers.CharField(
         source="manufacturer.name", read_only=True, default=None, allow_null=True
@@ -69,6 +104,7 @@ class PartSerializer(serializers.ModelSerializer):
             "category_name",
             "article",
             "sku",
+            "stock",
             "manufacturer_id",
             "manufacturer_name",
             "mpn",
@@ -84,8 +120,31 @@ class PartSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class PartCardSerializer(serializers.Serializer):
+    component = ComponentUpdateSerializer(required=False)
+    manufacturer_name = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    location_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1, max_value=2**63 - 1),
+        required=False,
+        max_length=100,
+    )
+    vendor_codes = VendorCodeSerializer(many=True, required=False, max_length=100)
+
+
+class CreatedPartSerializer(PartSerializer):
+    cell_codes = serializers.SlugRelatedField(
+        source="storage_locations", many=True, read_only=True, slug_field="code"
+    )
+
+    class Meta(PartSerializer.Meta):
+        fields = (*PartSerializer.Meta.fields, "cell_codes")
+
+
 class PartWriteSerializer(serializers.Serializer):
-    article = serializers.CharField(max_length=64)
+    cell_code = serializers.RegexField(LOCATION_CODE, max_length=40, required=False)
+    generate_cell = serializers.BooleanField(required=False)
+    card = PartCardSerializer(required=False)
+    article = serializers.CharField(max_length=64, required=False, allow_blank=True)
     name = serializers.CharField(max_length=255)
     category_id = serializers.IntegerField(required=False, allow_null=True, default=None)
     unit = serializers.CharField(max_length=16, required=False, allow_blank=True, default="шт")
@@ -107,6 +166,7 @@ class PartWriteSerializer(serializers.Serializer):
 
 
 class PartUpdateSerializer(serializers.Serializer):
+    card = PartCardSerializer(required=False)
     article = serializers.CharField(max_length=64, required=False)
     name = serializers.CharField(max_length=255, required=False)
     category_id = serializers.IntegerField(required=False, allow_null=True)
@@ -458,6 +518,7 @@ class StockOpeningResultSerializer(serializers.Serializer):
 
 
 class InventoryItemSerializer(serializers.ModelSerializer):
+    revision = serializers.DateTimeField(source="inventory.updated_at", read_only=True)
     location_code = serializers.CharField(source="location.code", read_only=True)
     lot_barcode = serializers.CharField(source="lot.barcode", read_only=True)
     part_article = serializers.CharField(source="lot.part.article", read_only=True)
@@ -484,6 +545,7 @@ class InventoryItemSerializer(serializers.ModelSerializer):
             "id",
             "lot",
             "lot_barcode",
+            "revision",
             "part_article",
             "owner",
             "location",
@@ -512,6 +574,7 @@ class InventorySerializer(serializers.ModelSerializer):
             "posted_at",
             "created_at",
             "items",
+            "updated_at",
         )
         read_only_fields = fields
 
@@ -772,3 +835,23 @@ class ClientConsignmentReportSerializer(serializers.Serializer):
         decimal_places=3,
         coerce_to_string=True,
     )
+
+
+class PurchaseOptionFilterSerializer(serializers.Serializer):
+    q = serializers.CharField(required=False, allow_blank=True, max_length=255)
+    supplier = serializers.IntegerField(required=False, min_value=1, max_value=2**63 - 1)
+    category = serializers.IntegerField(required=False, min_value=1, max_value=2**63 - 1)
+    package = serializers.CharField(required=False, max_length=80)
+    parameter = serializers.SlugField(required=False, max_length=64)
+    parameter_min = serializers.CharField(required=False, max_length=65)
+    parameter_max = serializers.CharField(required=False, max_length=65)
+    parameter_unit = serializers.CharField(required=False, max_length=12)
+    parameter_value = serializers.CharField(required=False, max_length=255)
+
+
+class PurchaseOptionSerializer(serializers.Serializer):
+    part = PartSerializer()
+    stock = PurchaseStockSerializer(allow_null=True)
+    markings = serializers.ListField(child=serializers.CharField())
+    vendor_codes = VendorCodeDetailSerializer(many=True)
+    parameters = ParameterValueSerializer(many=True)

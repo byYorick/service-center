@@ -4,6 +4,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.warehouse.location_serializers import StorageLocationSerializer
 from apps.warehouse.models import (
     Attachment,
     Manufacturer,
@@ -146,7 +147,18 @@ class AttachmentUploadSerializer(serializers.Serializer):
     file = CatalogUploadFile(max_length=180)
 
 
+class VendorCodeSerializer(serializers.Serializer):
+    supplier_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    vendor_sku = serializers.CharField(max_length=128)
+
+
+class VendorCodeDetailSerializer(VendorCodeSerializer):
+    supplier_name = serializers.CharField(source="supplier.name", read_only=True)
+
+
 class ComponentDetailSerializer(serializers.Serializer):
+    vendor_codes = VendorCodeDetailSerializer(many=True)
+    storage_locations = StorageLocationSerializer(many=True)
     manufacturer_id = serializers.IntegerField(allow_null=True)
     mpn = serializers.CharField()
     package = serializers.CharField()
@@ -187,6 +199,8 @@ class ComponentUpdateSerializer(serializers.Serializer):
 
 
 class ComponentFilterSerializer(serializers.Serializer):
+    with_stock = serializers.BooleanField(required=False)
+    stock_status = serializers.ChoiceField(choices=["empty", "below_min"], required=False)
     available_only = serializers.BooleanField(required=False)
     stock_location = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False)
 
@@ -225,7 +239,16 @@ class ImportRowErrorSerializer(serializers.Serializer):
     message = serializers.CharField()
 
 
+class ImportPreviewRowSerializer(serializers.Serializer):
+    row = serializers.IntegerField()
+    sku = serializers.CharField()
+    name = serializers.CharField()
+    action = serializers.CharField()
+    fields = serializers.ListField(child=serializers.CharField())
+
+
 class ImportReportSerializer(serializers.Serializer):
+    preview = ImportPreviewRowSerializer(many=True)
     headers = serializers.ListField(child=serializers.CharField())
     available_fields = serializers.ListField(child=serializers.CharField())
     total = serializers.IntegerField()

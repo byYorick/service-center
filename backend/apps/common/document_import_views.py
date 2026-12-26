@@ -22,6 +22,7 @@ class OperationsImportConfigSerializer(OperationsImportKindSerializer):
     mode = serializers.ChoiceField(choices=("inspect", "preview", "apply"))
     mapping = serializers.DictField(child=serializers.CharField(max_length=120), required=False)
     token = serializers.CharField(max_length=800, required=False)
+    update_offers = serializers.BooleanField(default=False)
 
     def validate_mapping(self, value):
         if len(value) > 100 or any(len(key) > 120 for key in value):
@@ -39,10 +40,20 @@ class ImportIssueSerializer(serializers.Serializer):
     message = serializers.CharField()
 
 
+class ImportPreviewLineSerializer(serializers.Serializer):
+    row = serializers.IntegerField()
+    sku = serializers.CharField()
+    name = serializers.CharField()
+    action = serializers.CharField()
+    details = serializers.CharField()
+
+
 class OperationsImportReportSerializer(serializers.Serializer):
     headers = serializers.ListField(child=serializers.CharField())
     fields = serializers.ListField(child=serializers.CharField())
     total = serializers.IntegerField()
+    required_fields = serializers.ListField(child=serializers.CharField())
+    preview = ImportPreviewLineSerializer(many=True, default=list)
     applied = serializers.IntegerField()
     repeated = serializers.BooleanField()
     errors = ImportIssueSerializer(many=True)
@@ -77,7 +88,15 @@ class OperationsImportView(APIView):
             fields=fields,
         )
         return Response(
-            OperationsImportReportSerializer({**result, "fields": list(fields().fields)}).data
+            OperationsImportReportSerializer(
+                {
+                    **result,
+                    "fields": list(fields().fields),
+                    "required_fields": [
+                        key for key, field in fields().fields.items() if field.required
+                    ],
+                }
+            ).data
         )
 
 

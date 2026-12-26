@@ -73,7 +73,7 @@ try {
   await reserveDialog.getByLabel("Количество", { exact: true }).fill("4");
   await reserveDialog.getByRole("button", { name: "Зарезервировать", exact: true }).click();
   await reserveDialog.getByText("Укажите не больше 3").waitFor();
-  await reserveDialog.getByLabel("Количество", { exact: true }).fill("3");
+  await reserveDialog.getByLabel("Количество", { exact: true }).fill("3,000");
   const [reserved] = await Promise.all([
     waitPost(path + "reserve/"),
     page
@@ -104,7 +104,7 @@ try {
   await page
     .getByRole("dialog", { name: "Выдать в ремонт" })
     .getByLabel("Количество", { exact: true })
-    .fill("2");
+    .fill("2,0");
   const [issued] = await Promise.all([
     waitPost(action + "issue/"),
     page

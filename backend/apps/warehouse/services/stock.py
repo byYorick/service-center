@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal, DecimalException
 from typing import TYPE_CHECKING
@@ -597,7 +597,7 @@ def write_off(
         owner=owner,
         comment=reason_clean,
         location=location,
-        available_only=available_only,
+        available_only=available_only or location is None,
         require_single_location=require_single_location,
     )
     return movements[0]
@@ -642,6 +642,8 @@ def receive_opening(
             fields={"document_ref": ["Обязательно"]},
         )
 
+    if location and location.kind == StorageLocationKind.QUARANTINE and not comment.strip():
+        raise invalid_location("Укажите причину помещения в карантин.", "comment")
     lot = create_lot(
         part=part,
         condition=condition,
@@ -676,6 +678,7 @@ def pick_lots_fifo(
     location: StorageLocation | None = None,
     available_only: bool = True,
     consignment: bool | None = None,
+    planned: Mapping[int, Decimal] | None = None,
 ) -> list[LotAllocation]:
     """Подбор партий по FIFO среди нужного состояния (BR-04). Без записи."""
     qty_needed = positive_quantity(quantity)
@@ -687,7 +690,7 @@ def pick_lots_fifo(
             fields={"condition": ["Выберите допустимое состояние"]},
         )
 
-    lots = StockLot.objects.filter(part=part).order_by("received_at", "id")
+    lots = StockLot.objects.select_related("part").filter(part=part).order_by("received_at", "id")
     if condition is not None:
         lots = lots.filter(condition=condition)
 
@@ -717,7 +720,12 @@ def pick_lots_fifo(
     for lot in available_lots:
         if remaining <= Decimal("0"):
             break
+        # AR-07. Строки этого черновика учитываем только внутри подбора.
         balance = lot.slice_balance
+        if planned:
+            balance -= planned.get(lot.pk, Decimal("0"))
+            if balance <= 0:
+                continue
         take = min(balance, remaining)
         allocations.append(LotAllocation(lot=lot, quantity=take))
         remaining -= take

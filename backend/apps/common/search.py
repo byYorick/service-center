@@ -25,7 +25,10 @@ def _matches(queryset, term, *fields, order="pk"):
 
 def search_orders(user, term):
     orders = _matches(
-        orders_visible_to(user=user),
+        orders_visible_to(user=user)
+        .select_related(None)
+        .select_related("device")
+        .only("number", "device__kind", "device__brand", "device__model", "device__serial_number"),
         term,
         "number",
         "barcode",
@@ -49,7 +52,7 @@ def search_orders(user, term):
 
 def search_parts(term):
     queryset = search_components(Part.objects.filter(is_active=True), term)
-    parts = queryset.order_by(
+    parts = queryset.only("sku", "name").order_by(
         Case(
             When(
                 Q(sku__iexact=term) | Q(mpn__iexact=term) | Q(article__iexact=term), then=Value(0)

@@ -10,7 +10,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXE
 const root = "/api/v1";
 
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: "ru-RU" });
   page.setDefaultTimeout(15000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -78,7 +78,11 @@ try {
   });
   const path = `/purchase-requests/${plan.id}/`;
   await page.goto(origin + "/orders/" + order.id);
-  await page.getByRole("button", { name: "Этап Ожидание запчастей", exact: true }).click();
+  await page.getByRole("button", { name: "Все этапы", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Маршрут заказа" })
+    .getByRole("button", { name: /Ожидание запчастей/ })
+    .click();
   await page.getByRole("link", { name: "Заявки и поставки по заказу" }).click();
   await page.waitForURL(origin + "/procurement?tab=requests&order=" + order.id);
   const row = page.getByRole("row").filter({ hasText: supplier.name });
@@ -151,6 +155,87 @@ try {
   assert.equal(applied.status(), 200, await applied.text());
   assert.equal((await applied.json()).applied, 1);
   await importDialog.getByText("Применено строк: 1").waitFor();
+  await page.goto(origin + "/purchases/new");
+  await selectEntity(page, "Поставщик", supplier.name);
+  const addLine = async (quantity) => {
+    const picker = page.locator("form.ant-form-inline").getByRole("combobox").first();
+    await picker.fill(part.article);
+    await page
+      .locator(".ant-select-dropdown:visible .ant-select-item-option-content")
+      .filter({ hasText: part.article })
+      .first()
+      .click();
+    await page.getByPlaceholder("Кол-во", { exact: true }).fill(quantity);
+    await page.getByPlaceholder("Себест.", { exact: true }).fill("10.50");
+    await page.getByRole("button", { name: "Добавить", exact: true }).click();
+    await page.getByRole("row").filter({ hasText: part.article }).waitFor();
+  };
+  await addLine("2");
+  const documentField = page.getByLabel("Номер документа поставщика", { exact: true });
+  const comment = page.getByLabel("Комментарий", { exact: true });
+  const invoice = "INV-" + randomUUID().slice(0, 6);
+  const old = await post("/purchases/", {
+    supplier: supplier.id,
+    document_number: invoice,
+    items: [{ part: part.id, condition: "new", quantity: "1", unit_cost: "10.50" }],
+  });
+  await documentField.fill(invoice.toLowerCase());
+  const link = page.locator(".purchase-invoice-links a");
+  await link.waitFor();
+  assert.equal(await link.getAttribute("href"), "/purchases/" + old.id);
+  assert.equal(await link.getAttribute("target"), "_blank");
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + "/duplicate.png" });
+  const [existing] = await Promise.all([page.waitForEvent("popup"), link.click()]);
+  await existing.getByText("Закупка #" + old.id, { exact: true }).waitFor();
+  await existing.close();
+  assert.equal(await documentField.inputValue(), invoice.toLowerCase());
+  await page.getByRole("button", { name: "Добавить комментарий" }).click();
+  await comment.fill("Доставка в мастерскую");
+  await page.getByRole("button", { name: "Свернуть комментарий" }).click();
+  const [created] = await Promise.all([
+    waitPost("/purchases/"),
+    page.getByRole("button", { name: "Создать черновик", exact: true }).click(),
+  ]);
+  assert.equal(created.status(), 201, await created.text());
+  const draft = await created.json();
+  await page.waitForURL(origin + "/purchases/" + draft.id);
+  const draftPath = "/purchases/" + draft.id + "/";
+  assert.equal(draft.comment, "Доставка в мастерскую");
+  assert.equal(draft.document_number, invoice.toLowerCase());
+  await comment.waitFor();
+  assert.equal(await comment.inputValue(), draft.comment);
+  await link.waitFor();
+  assert.equal(await link.count(), 1);
+  assert.equal(await link.getAttribute("href"), "/purchases/" + old.id);
+  await documentField.fill(invoice + "0");
+  await link.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Свернуть комментарий" }).click();
+  await page
+    .getByRole("row")
+    .filter({ hasText: part.article })
+    .getByRole("button", { name: "Удалить", exact: true })
+    .click();
+  assert.ok(await page.getByRole("button", { name: "Провести", exact: true }).isDisabled());
+  await addLine("3");
+  const [updated] = await Promise.all([
+    page.waitForResponse(
+      (r) => r.request().method() === "PATCH" && new URL(r.url()).pathname === root + draftPath,
+    ),
+    page.getByRole("button", { name: "Сохранить", exact: true }).click(),
+  ]);
+  assert.equal(updated.status(), 200, await updated.text());
+  const revised = await get(draftPath);
+  assert.equal(revised.items.length, 1);
+  assert.equal(revised.comment, draft.comment);
+  assert.equal(revised.document_number, invoice + "0");
+  await page.reload();
+  await comment.waitFor();
+  await page.getByRole("button", { name: "Сохранить", exact: true }).waitFor();
+  await page.waitForFunction(() => !document.body.innerText.includes("Проверяем номер"));
+  assert.equal(await link.count(), 0);
+  assert.equal(revised.items[0].quantity, "3.000");
+  assert.equal(revised.items[0].unit_cost, "10.50");
+  assert.equal(revised.cash_transaction_id, null);
   assert.deepEqual(errors, []);
   console.log("Chromium подтвердил импорт черновика, заявку, приход, кассу и резерв по партии.");
 
@@ -177,6 +262,13 @@ try {
     assert.equal(response.status(), 201, await response.text());
     return response.json();
   }
+} catch (error) {
+  if (process.env.SHOTS)
+    await browser
+      .contexts()[0]
+      ?.pages()[0]
+      ?.screenshot({ path: process.env.SHOTS + "/procurement-error.png" });
+  throw error;
 } finally {
   await browser.close();
 }

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from django.db import IntegrityError, transaction
 
-from apps.clients.models import Warehouse
+from apps.clients.models import Warehouse, WarehouseKind
 from apps.common.exceptions import BusinessRuleViolation
 from apps.printing.services import barcode
 from apps.warehouse.models import StorageLocation
@@ -127,3 +127,36 @@ def repair_location(warehouse: Warehouse, *, reference: str, label: str) -> Stor
     if created:
         barcode.assign_if_empty(result)
     return result
+
+
+@transaction.atomic
+def resolve_main_cell(*, code: str, prefix: str) -> StorageLocation:
+    """Ручной адрес можно использовать повторно, автоматический всегда новый."""
+    warehouse = (
+        Warehouse.objects.select_for_update()
+        .filter(kind=WarehouseKind.SERVICE_MAIN, is_active=True)
+        .first()
+    )
+    if not warehouse:
+        raise invalid_location("Основной склад недоступен.", "cell_code")
+    if prefix:
+        stem = prefix.upper() + "-"
+        used = set(
+            StorageLocation.objects.filter(code__startswith=stem).values_list("code", flat=True)
+        )
+        number = 1
+        while f"{stem}{number:03d}" in used:
+            number += 1
+        code = f"{stem}{number:03d}"
+    else:
+        code = code.strip().upper()
+        existing = StorageLocation.objects.filter(code=code).first()
+        if existing:
+            if existing.warehouse_id == warehouse.pk and existing.kind == Kind.CELL:
+                return existing
+            raise invalid_location(
+                "Код занят другим местом хранения. Укажите другой код.", "cell_code"
+            )
+    return create_location(
+        warehouse=warehouse, code=code, kind=Kind.CELL, name=f"Ячейка {code}", parent=None
+    )

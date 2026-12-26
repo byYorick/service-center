@@ -23,17 +23,28 @@ import {
 function WorkTypeFormFields() {
   return (
     <>
-      <Form.Item name="name" label="Наименование" rules={[{ required: true }]}>
+      <Form.Item name="name" label="Наименование" rules={[{ required: true, whitespace: true }]}>
         <Input />
       </Form.Item>
       <Form.Item name="category" label="Категория">
         <Input />
       </Form.Item>
-      <Form.Item name="price" label="Цена">
-        <Input placeholder="0.00" />
+      <Form.Item
+        name="price"
+        label="Цена"
+        normalize={(value: string) => value.trim().replace(",", ".")}
+        rules={[
+          {
+            required: true,
+            pattern: /^\d{1,10}(\.\d{1,2})?$/,
+            message: "Укажите цену с точностью до копеек",
+          },
+        ]}
+      >
+        <Input inputMode="decimal" placeholder="0,00" />
       </Form.Item>
       <Form.Item name="default_duration" label="Длительность, мин">
-        <InputNumber min={0} style={{ width: "100%" }} />
+        <InputNumber min={0} precision={0} style={{ width: "100%" }} />
       </Form.Item>
       <Form.Item name="is_active" label="Активен" valuePropName="checked">
         <Switch />
@@ -168,7 +179,9 @@ export function WorkTypesPage() {
       <Modal
         title="Новый вид работ"
         open={createOpen}
-        onCancel={() => setCreateOpen(false)}
+        onCancel={() => {
+          if (!createItem.isPending) setCreateOpen(false);
+        }}
         onOk={() => createForm.submit()}
         confirmLoading={createItem.isPending}
         destroyOnHidden
@@ -199,7 +212,9 @@ export function WorkTypesPage() {
       <Modal
         title={editItem ? `Вид работ «${editItem.name}»` : "Вид работ"}
         open={Boolean(editItem)}
-        onCancel={() => setEditItem(null)}
+        onCancel={() => {
+          if (!updateItem.isPending) setEditItem(null);
+        }}
         onOk={() => editForm.submit()}
         confirmLoading={updateItem.isPending}
         destroyOnHidden

@@ -37,8 +37,8 @@ export function CompanySettingsPage() {
         Настройки организации
       </Typography.Title>
       <Typography.Paragraph type="secondary">
-        Реквизиты для печатных форм и тексты обязательств. Создание записи через API не
-        предусмотрено — только изменение.
+        Реквизиты попадут в документы при следующем формировании. Новая гарантия применяется к новым
+        заказам. Срок в уже созданных заказах сохранится.
       </Typography.Paragraph>
 
       <RoleGate
@@ -51,6 +51,12 @@ export function CompanySettingsPage() {
             <Typography.Text>
               Гарантия по умолчанию: {settings.default_warranty_days} дн.
             </Typography.Text>
+            <Typography.Paragraph>
+              Условия хранения — {settings.storage_terms || "—"}
+            </Typography.Paragraph>
+            <Typography.Paragraph>
+              Обязательства по подмене — {settings.loaner_obligations_text || "—"}
+            </Typography.Paragraph>
           </Space>
         }
       >
@@ -69,7 +75,9 @@ export function CompanySettingsPage() {
           }}
           onFinish={async (values) => {
             try {
-              await updateSettings.mutateAsync(values);
+              if (updateSettings.isPending) return;
+              const saved = await updateSettings.mutateAsync(values);
+              form.setFieldsValue(saved);
               notification.success({ message: "Настройки сохранены" });
             } catch (error) {
               applyApiFieldErrors(form, error);
@@ -79,17 +87,33 @@ export function CompanySettingsPage() {
             }
           }}
         >
-          <Form.Item name="name" label="Наименование" rules={[{ required: true }]}>
-            <Input />
+          <Form.Item
+            name="name"
+            label="Наименование"
+            rules={[{ required: true, whitespace: true, message: "Укажите наименование" }]}
+          >
+            <Input maxLength={255} />
           </Form.Item>
           <Form.Item name="phone" label="Телефон">
-            <Input />
+            <Input maxLength={32} />
           </Form.Item>
           <Form.Item name="address" label="Адрес">
-            <Input />
+            <Input maxLength={512} />
           </Form.Item>
-          <Form.Item name="default_warranty_days" label="Гарантия по умолчанию, дней">
-            <InputNumber min={0} style={{ width: "100%" }} />
+          <Form.Item
+            name="default_warranty_days"
+            label="Гарантия по умолчанию, дней"
+            extra="0 — без гарантии"
+            rules={[
+              {
+                required: true,
+                type: "integer",
+                min: 0,
+                message: "Введите целое неотрицательное число дней",
+              },
+            ]}
+          >
+            <InputNumber changeOnBlur={false} min={0} style={{ width: "100%" }} />
           </Form.Item>
           <Form.Item name="storage_terms" label="Условия хранения">
             <Input.TextArea rows={4} />
@@ -97,9 +121,14 @@ export function CompanySettingsPage() {
           <Form.Item name="loaner_obligations_text" label="Обязательства при выдаче подмены">
             <Input.TextArea rows={4} />
           </Form.Item>
-          <Button type="primary" htmlType="submit" loading={updateSettings.isPending}>
-            Сохранить
-          </Button>
+          <Space wrap>
+            <Button type="primary" htmlType="submit" loading={updateSettings.isPending}>
+              Сохранить
+            </Button>
+            <Button disabled={updateSettings.isPending} onClick={() => form.resetFields()}>
+              Отменить изменения
+            </Button>
+          </Space>
         </Form>
       </RoleGate>
     </Space>

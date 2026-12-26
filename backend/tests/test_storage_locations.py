@@ -349,3 +349,77 @@ def test_batch_write_off_is_atomic_and_requires_stock_permissions(api):
     assert response.status_code == 201, response.data
     assert selectors.lot_balance(first, location=location) == 1
     assert selectors.lot_balance(second, location=location) == 0
+
+
+@pytest.mark.django_db
+def test_quarantine_opening_and_defect_reason(api):
+    warehouse = service_main_warehouse()
+    quarantine = system_location(warehouse, StorageLocationKind.QUARANTINE)
+    payload = {
+        "warehouse": warehouse.pk,
+        "location": quarantine.pk,
+        "part": PartFactory().pk,
+        "quantity": "2.5",
+    }
+    url = BASE + "/stock/openings/"
+    rejected = api.post(url, payload, format="json")
+    assert rejected.data["code"] == "invalid_storage_location"
+    assert not StockMovement.objects.filter(location=quarantine).exists()
+    payload["comment"] = "Нужна проверка"
+    created = api.post(url, payload, format="json")
+    assert created.status_code == 201
+    write = {
+        "warehouse": warehouse.pk,
+        "location": quarantine.pk,
+        "allocations": [{"lot": created.data["lot_id"], "quantity": "0.5"}],
+        "reason": "Брак: пробой",
+    }
+    for _ in range(2):
+        response = api.post(
+            BASE + "/stock/write-offs/batch/", write, format="json", HTTP_IDEMPOTENCY_KEY="scrap"
+        )
+        assert response.status_code == 201
+    issue = StockMovement.objects.get(location=quarantine, kind=MovementKind.WRITE_OFF)
+    assert issue.comment == write["reason"]
+    assert selectors.lot_balance(issue.lot, location=quarantine) == Decimal("2")
+    assert selectors.lot_balance(issue.lot, available_only=True) == 0
+
+
+def test_write_off_requires_explicit_quarantine_address(api):
+    warehouse = service_main_warehouse()
+    quarantine = system_location(warehouse, StorageLocationKind.QUARANTINE)
+    lot = StockLotFactory()
+    _receive(lot, warehouse, quarantine, "2")
+    row = {"lot": lot.pk, "quantity": "1"}
+    payload = {"warehouse": warehouse.pk, "reason": "Расход"}
+    for path, entries in [("write-offs", row), ("write-offs/batch", {"allocations": [row]})]:
+        response = api.post(f"{BASE}/stock/{path}/", payload | entries, format="json")
+        assert response.status_code == 400, response.data
+    assert selectors.lot_balance(lot, location=quarantine) == 2
+
+
+def test_inventory_revision_checks_stale_edits_posting_and_retries(api):
+    from urllib.parse import urlencode
+
+    warehouse = service_main_warehouse()
+    address = _cell(warehouse, "REV-1")
+    lot = StockLotFactory()
+    _receive(lot, warehouse, address, "5")
+    response = api.post(BASE + "/inventories/", {"warehouse": warehouse.pk}, format="json")
+    doc = response.data
+    base = f"{BASE}/inventories/{doc['id']}/"
+    old = "?" + urlencode({"revision": doc["updated_at"]})
+    data = [{"lot": lot.pk, "location": address.pk, "actual_quantity": "4"}]
+    for _ in range(2):
+        saved = api.put(base + "lines/" + old, data, format="json", HTTP_IDEMPOTENCY_KEY="count-1")
+        assert saved.status_code == 200, saved.data
+    rev = saved.data[0]["revision"]
+    assert rev != doc["updated_at"]
+    assert rev == api.get(base).data["updated_at"]
+    data[0]["actual_quantity"] = "2"
+    assert api.put(base + "lines/" + old, data, format="json").status_code == 409
+    assert api.post(base + "apply/" + old, {}, format="json").status_code == 409
+    assert selectors.lot_balance(lot, location=address) == 5
+    current = "?" + urlencode({"revision": rev})
+    assert api.post(base + "apply/" + current, {}, format="json").status_code == 200
+    assert selectors.lot_balance(lot, location=address) == 4

@@ -59,6 +59,15 @@ def need_balances(requirements):
     return balances
 
 
+def remaining_needs(rows: list[RepairPartRequirement]) -> list[RepairPartRequirement]:
+    coverage = need_balances(rows)
+    for line in current_deliveries().filter(requirement_id__in=[row.pk for row in rows]):
+        coverage[line.requirement_id] += max(ZERO, line.coverage - line.received)
+    for row in rows:
+        row.remaining = row.quantity - coverage[row.pk]
+    return [row for row in rows if row.remaining > 0]
+
+
 def deficit_rows(parts: list[Part]) -> list[dict]:
     selected = {part.pk for part in parts}
     warehouse = replenishment_warehouse()
@@ -129,6 +138,7 @@ def _deficit(*, part, stock, demand, urgent, expected, expected_for_repair, comm
     return {
         "part": part.pk,
         "article": part.article,
+        "unit": part.unit,
         "name": part.name,
         "target": target,
         "physical": stock.quantity if stock else ZERO,

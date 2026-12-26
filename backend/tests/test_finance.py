@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
+from django.db import IntegrityError, transaction
 
 from apps.common.exceptions import BusinessRuleViolation
 from apps.finance.models import (
@@ -471,6 +472,10 @@ def test_br33_reverse_creates_opposite_keeps_original() -> None:
     with pytest.raises(BusinessRuleViolation) as exc:
         cash_service.reverse(transaction=original, user=user)
     assert exc.value.code == "cash_already_reversed"
+    # BR-33. База отклоняет второе сторно и при записи в обход сервиса.
+    with pytest.raises(IntegrityError), transaction.atomic():
+        opposite.pk = None
+        opposite.save(force_insert=True)
     assert exc.value.rule == "BR-33"
 
 

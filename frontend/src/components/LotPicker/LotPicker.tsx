@@ -43,6 +43,7 @@ export type LotPickerProps = {
   onChange?: (allocations: LotAllocation[]) => void;
   disabled?: boolean;
   /** Стартовый режим. */
+  fixedMode?: boolean;
   defaultMode?: "fifo" | "manual";
 };
 
@@ -80,6 +81,7 @@ export function LotPicker({
   value,
   onChange,
   disabled,
+  fixedMode = false,
   defaultMode = "fifo",
   locationId,
   availableOnly = true,
@@ -90,7 +92,7 @@ export function LotPicker({
   const [manualQty, setManualQty] = useState<Record<number, string>>({});
 
   const lotsQuery = usePartLots(
-    partId ?? undefined,
+    warehouseId ? (partId ?? undefined) : undefined,
     partId && warehouseId
       ? {
           warehouse: warehouseId,
@@ -103,6 +105,7 @@ export function LotPicker({
           ordering: "received_at",
         }
       : undefined,
+    true,
   );
 
   const lots = useMemo(() => lotsQuery.data?.results ?? [], [lotsQuery.data?.results]);
@@ -145,20 +148,24 @@ export function LotPicker({
   const fifoValue = controlled ? value : fifoAllocations;
 
   useEffect(() => {
-    if (mode !== "fifo" || !onChange || !previewQuery.data) {
+    if (mode !== "fifo" || !onChange) {
       return;
     }
-    const next = toAllocations(previewQuery.data.allocations);
+    const next =
+      previewQuery.data && !previewQuery.isError
+        ? toAllocations(previewQuery.data.allocations)
+        : [];
     onChange(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- не зацикливать на onChange identity
-  }, [mode, previewQuery.data]);
+  }, [mode, previewQuery.data, previewQuery.isError]);
 
   const manualAllocations = useMemo(() => {
     const rows: LotAllocation[] = [];
     for (const lot of lots) {
       const qty = manualQty[lot.id];
-      if (!qty || !isPositiveQuantity(qty)) {
-        continue;
+      if (!qty) continue;
+      if (!isPositiveQuantity(qty) || new Decimal(qty).gt(lot.balance)) {
+        return [];
       }
       rows.push({
         lot_id: lot.id,
@@ -238,10 +245,21 @@ export function LotPicker({
       render: (_: unknown, lot: PartLot) => (
         <Input
           disabled={disabled}
+          aria-label={`Взять из партии ${lot.barcode}`}
+          inputMode="decimal"
+          pattern={fixedMode ? "[0-9]{1,9}([.][0-9]{1,3})?" : undefined}
+          title="Укажите количество с точностью до трёх знаков после запятой"
+          status={
+            manualQty[lot.id] &&
+            (!isPositiveQuantity(manualQty[lot.id]) ||
+              new Decimal(manualQty[lot.id]).gt(lot.balance))
+              ? "error"
+              : undefined
+          }
           value={manualQty[lot.id] ?? ""}
           placeholder="0"
           onChange={(e) => {
-            const next = e.target.value;
+            const next = e.target.value.replace(",", ".");
             setManualQty((prev) => ({ ...prev, [lot.id]: next }));
             if (controlled && onChange) {
               const merged = { ...manualQty, [lot.id]: next };
@@ -278,29 +296,40 @@ export function LotPicker({
 
   return (
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <div ref={scanRef} data-scan-target="lookup">
-        <Input.Search
-          aria-label="Штрихкод партии"
-          placeholder="Штрихкод партии"
-          disabled={disabled || !partId || !warehouseId}
-          onSearch={(code) =>
-            scanRef.current?.dispatchEvent(
-              new CustomEvent(SCAN_FIELD_EVENT, { detail: code.trim() }),
-            )
-          }
+      {lotsQuery.isError && (
+        <Alert
+          type="error"
+          message={getApiErrorDetail(lotsQuery.error, "Не удалось загрузить партии")}
         />
-      </div>
-      <Radio.Group
-        disabled={disabled}
-        value={mode}
-        onChange={(e) => setMode(e.target.value as PickerMode)}
-        optionType="button"
-        buttonStyle="solid"
-        options={[
-          { value: "fifo", label: "FIFO" },
-          { value: "manual", label: "Вручную" },
-        ]}
-      />
+      )}
+      {(!fixedMode || mode === "manual") && (
+        <div ref={scanRef} data-scan-target="lookup">
+          <Input.Search
+            aria-label="Штрихкод партии"
+            placeholder="Штрихкод партии"
+            disabled={disabled || !partId || !warehouseId}
+            onPressEnter={(event) => event.preventDefault()}
+            onSearch={(code) =>
+              scanRef.current?.dispatchEvent(
+                new CustomEvent(SCAN_FIELD_EVENT, { detail: code.trim() }),
+              )
+            }
+          />
+        </div>
+      )}
+      {!fixedMode && (
+        <Radio.Group
+          disabled={disabled}
+          value={mode}
+          onChange={(e) => setMode(e.target.value as PickerMode)}
+          optionType="button"
+          buttonStyle="solid"
+          options={[
+            { value: "fifo", label: "FIFO" },
+            { value: "manual", label: "Вручную" },
+          ]}
+        />
+      )}
 
       {mode === "fifo" ? (
         <>
@@ -316,6 +345,7 @@ export function LotPicker({
           ) : (
             <Table<LotAllocation>
               size="small"
+              scroll={{ x: "max-content" }}
               rowKey="lot_id"
               loading={previewQuery.isFetching || lotsQuery.isFetching}
               columns={fifoColumns}
@@ -328,11 +358,12 @@ export function LotPicker({
       ) : (
         <Table<PartLot>
           size="small"
+          scroll={{ x: "max-content" }}
           rowKey="id"
           loading={lotsQuery.isFetching}
           columns={manualColumns}
           dataSource={lots}
-          pagination={false}
+          pagination={{ pageSize: 20, showSizeChanger: false, hideOnSinglePage: true }}
           locale={{ emptyText: "Нет партий с остатком" }}
         />
       )}

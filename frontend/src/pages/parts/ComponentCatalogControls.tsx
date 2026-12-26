@@ -1,4 +1,4 @@
-import { Button, Form, Input, Modal, Select, Space } from "antd";
+import { Table, Alert, Button, Form, Input, Modal, Select, Space } from "antd";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
 import {
@@ -166,9 +166,11 @@ export function ComponentFilter({
 }
 
 export function ComponentRegistries({
+  defaultCategory,
   categories,
   onClose,
 }: {
+  defaultCategory?: number;
   categories: CategoryOption[];
   onClose: () => void;
 }) {
@@ -179,12 +181,37 @@ export function ComponentRegistries({
   const mutation = useRegisterCatalogItem();
   const isParameter = registry === "part-parameter-definitions";
   const units = useCatalogUnits(isParameter);
+  const defs = useCatalogRegistry("part-parameter-definitions");
+  const manufacturers = useCatalogRegistry("manufacturers");
+  const [query, setQuery] = useState("");
+  const names = new Map(categories.map((c) => [c.value, c.label]));
+  const rows = isParameter
+    ? (defs.data ?? []).map((d) => ({
+        key: d.code,
+        name: d.name,
+        code: d.code,
+        details: [PARAMETER_KINDS[d.kind], d.unit, d.options.join(", ")]
+          .filter(Boolean)
+          .join(" · "),
+        scope: d.category_id
+          ? (names.get(d.category_id) ?? "Категория №" + d.category_id)
+          : "Общий",
+      }))
+    : (manufacturers.data ?? []).map((m) => ({
+        key: String(m.id),
+        name: m.name,
+        code: "",
+        details: "",
+        scope: "",
+      }));
+  const result = isParameter ? defs : manufacturers;
   const kind = Form.useWatch("kind", form);
   const numeric = kind === "number" || kind === "range";
 
   return (
     <Modal
       title="Справочники компонентов"
+      width={880}
       open
       onCancel={onClose}
       onOk={() => form.submit()}
@@ -194,6 +221,7 @@ export function ComponentRegistries({
     >
       <Form
         form={form}
+        initialValues={{ category_id: defaultCategory }}
         layout="vertical"
         onFinish={async (entry) => {
           try {
@@ -203,7 +231,8 @@ export function ComponentRegistries({
                 : { registry, payload: { ...entry, unit: numeric ? (entry.unit ?? "") : "" } },
             );
             notification.success({ message: "Справочник обновлён" });
-            onClose();
+            form.resetFields();
+            setQuery(entry.name);
           } catch (error) {
             notification.error({ message: getApiErrorDetail(error, "Не удалось сохранить") });
           }
@@ -216,6 +245,7 @@ export function ComponentRegistries({
             onChange={(value) => {
               form.resetFields();
               setRegistry(value);
+              setQuery("");
             }}
             options={[
               { value: "manufacturers", label: "Производители" },
@@ -223,12 +253,47 @@ export function ComponentRegistries({
             ]}
           />
         </Form.Item>
-        <Form.Item name="name" label="Наименование" rules={[{ required: true }]}>
+        <Input.Search
+          placeholder="Поиск по справочнику"
+          aria-label="Поиск по справочнику"
+          allowClear
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {result.error && <Alert type="error" message={getApiErrorDetail(result.error)} />}
+        <Table
+          size="small"
+          loading={result.isLoading}
+          style={{ marginBlock: 12 }}
+          scroll={{ x: isParameter ? 620 : true }}
+          pagination={{ pageSize: 5, showSizeChanger: false, hideOnSinglePage: true }}
+          dataSource={rows.filter((row) =>
+            Object.values(row).join(" ").toLowerCase().includes(query.trim().toLowerCase()),
+          )}
+          columns={[
+            { title: "Наименование", dataIndex: "name" },
+            { title: "Код", dataIndex: "code", hidden: !isParameter },
+            { title: "Тип и значения", dataIndex: "details", hidden: !isParameter },
+            { title: "Область применения", dataIndex: "scope", hidden: !isParameter },
+          ]}
+        />
+        <h4>{isParameter ? "Новый параметр" : "Новый производитель"}</h4>
+        <Form.Item name="name" label="Наименование" rules={[{ required: true, whitespace: true }]}>
           <Input maxLength={120} />
         </Form.Item>
         {isParameter && (
           <>
-            <Form.Item name="code" label="Код параметра" rules={[{ required: true }]}>
+            <Form.Item
+              name="code"
+              label="Код параметра"
+              rules={[
+                { required: true },
+                {
+                  pattern: /^[a-zA-Z0-9_-]+$/,
+                  message: "Латинские буквы, цифры, дефис или подчёркивание",
+                },
+              ]}
+            >
               <Input maxLength={64} />
             </Form.Item>
             <Form.Item name="kind" label="Тип" rules={[{ required: true }]}>
@@ -258,7 +323,11 @@ export function ComponentRegistries({
                 <Select mode="tags" placeholder="Введите вариант и нажмите Enter" />
               </Form.Item>
             )}
-            <Form.Item name="category_id" label="Категория">
+            <Form.Item
+              name="category_id"
+              label="Категория"
+              extra="Параметр категории доступен во всех её подкатегориях. Оставьте поле пустым, чтобы создать общий параметр для шаблонов."
+            >
               <Select
                 allowClear
                 showSearch

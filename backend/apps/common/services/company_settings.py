@@ -29,7 +29,7 @@ def update_company_settings(
     default_warranty_days: int | None = None,
     loaner_obligations_text: str | None = None,
 ) -> CompanySettings:
-    row = get_company_settings()
+    row = CompanySettings.objects.select_for_update().get(pk=get_company_settings().pk)
     if name is not None:
         row.name = name.strip()
     if phone is not None:

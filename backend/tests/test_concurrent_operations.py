@@ -226,3 +226,36 @@ def test_br02_removing_same_order_part_twice_restores_stock_once() -> None:
     parts.remove_part(order_part=stale, user=user)
 
     assert selectors.lot_balance(lot, warehouse=warehouse, owner=None) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_orders_compete_for_last_part(postgres: None) -> None:
+    user = UserFactory()
+    warehouse = service_main_warehouse()
+    lot = stock.create_lot(
+        part=PartFactory(), condition=LotCondition.NEW, unit_cost="1.00", source=LotSource.PURCHASE
+    )
+    stock.receive(
+        lot=lot,
+        warehouse=warehouse,
+        quantity="1",
+        kind=MovementKind.PURCHASE_IN,
+        document_ref="purchase:last",
+        user=user,
+    )
+    first, second = RepairOrderFactory(), RepairOrderFactory()
+    pids: Queue[int] = Queue()
+
+    def competing_issue():
+        return parts.add_part(order=second, lot=lot, quantity="1", user=user)
+
+    with ThreadPoolExecutor(max_workers=1) as pool, transaction.atomic():
+        parts.add_part(order=first, lot=lot, quantity="1", user=user)
+        future = pool.submit(_run_with_own_connection, competing_issue, pids)
+        _wait_for_lock(pids.get(timeout=8))
+
+    with pytest.raises(stock.InsufficientStock):
+        future.result(timeout=8)
+    assert first.parts.count() == 1
+    assert not second.parts.exists()
+    assert selectors.lot_balance(lot, warehouse=warehouse, owner=None) == 0

@@ -445,6 +445,7 @@ def test_return_via_api(api: APIClient, sale_perms) -> None:
     assert response.data["items"][0]["unit_cost"] is None
 
     admin_return = api.get(f"/api/v1/sales/{draft['id']}/", **_auth(admin))
+    assert admin_return.data["paid"] == admin_return.data["refunded"] == "100.00"
     assert admin_return.data["returns"][0]["items"][0]["unit_cost"] == "40.00"
     assert Payment.objects.filter(sale_id=draft["id"], kind=PaymentKind.REFUND).exists()
 
@@ -521,3 +522,51 @@ def test_list_filters(api: APIClient, sale_perms) -> None:
     search = api.get(f"/api/v1/sales/?search={draft['number']}", **_auth(user))
     assert search.status_code == 200
     assert any(r["id"] == draft["id"] for r in search.data["results"])
+
+
+@pytest.mark.django_db
+def test_br34_manual_lots_replay_and_stale_post(api: APIClient, sale_perms) -> None:
+    user = make_receptionist()
+    first = _receive_lot(quantity=Decimal("1"))
+    second = _receive_lot(part=first.part, quantity=Decimal("1"))
+    draft = _create_draft(api, user)
+    path = f"/api/v1/sales/{draft['id']}/"
+    headers = _auth(user)
+    body = {
+        "part": first.part_id,
+        "quantity": "3",
+        "allocations": [{"lot": first.pk, "quantity": "1"}, {"lot": second.pk, "quantity": "2"}],
+    }
+    invalid = api.post(path + "items/", body, format="json", **headers)
+    assert invalid.data["code"] == "stock_unavailable"
+    assert not Sale.objects.get(pk=draft["id"]).items.exists()
+    body["quantity"] = "2"
+    body["allocations"][1]["quantity"] = "1"
+    for _ in range(2):
+        result = api.post(
+            path + "items/", body, format="json", HTTP_IDEMPOTENCY_KEY="manual-two", **headers
+        )
+        assert result.status_code == 201
+        assert result.data["count"] == 2
+    current = api.get(path, **headers).data
+    assert len(current["items"]) == 2
+    assert current["items_total"] == "400.00"
+    stale = {"expected_updated_at": draft["updated_at"]}
+    for response in [
+        api.patch(path, {**stale, "discount": "100"}, format="json", **headers),
+        api.post(path + "post/", {**stale, "method": "cash"}, format="json", **headers),
+    ]:
+        assert response.status_code == 409
+        assert response.data["code"] == "sale_changed"
+    assert not Payment.objects.exists()
+    assert not StockMovement.objects.filter(kind=MovementKind.SALE_OUT).exists()
+    posted = api.post(
+        path + "post/",
+        {"method": "card", "expected_updated_at": current["updated_at"]},
+        format="json",
+        **headers,
+    )
+    assert posted.data["paid"] == "400.00"
+    assert posted.data["refunded"] == "0.00"
+    voided = api.post(path + "void/", {}, format="json", **_auth(make_admin()))
+    assert voided.data["paid"] == voided.data["refunded"] == "0.00"

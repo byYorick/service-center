@@ -1,3 +1,5 @@
+import { DefectDialog } from "./DefectDialog";
+import { decimalInput, quantityRules } from "./stockInput";
 import { routeId } from "@/shared/routeId";
 import {
   Alert,
@@ -44,6 +46,7 @@ function LocationMove({
   onClose: () => void;
 }) {
   const [form] = Form.useForm<MoveValues>();
+  const target = useStorageLocation(Form.useWatch("to_location", form));
   const transfer = useCreateTransfer();
   const release = useReleaseQuarantine();
   const quarantine = location.kind === "quarantine";
@@ -91,7 +94,7 @@ function LocationMove({
         }}
       >
         <Typography.Paragraph>
-          {row.article} · {row.name}
+          {row.article} · {row.name} · {row.barcode} · {row.owner_name || "Сервис"}
         </Typography.Paragraph>
         <Form.Item name="to_location" label="Адрес назначения" rules={[{ required: true }]}>
           <StorageLocationSelect
@@ -101,13 +104,22 @@ function LocationMove({
             placeholder="Выберите адрес"
           />
         </Form.Item>
-        <Form.Item name="quantity" label="Количество" rules={[{ required: true }]}>
+        <Form.Item
+          name="quantity"
+          label="Количество"
+          normalize={decimalInput}
+          rules={quantityRules}
+        >
           <Input inputMode="decimal" />
         </Form.Item>
         <Form.Item
           name="comment"
           label="Причина"
-          rules={quarantine ? [{ required: true, whitespace: true }] : undefined}
+          rules={
+            quarantine || target.data?.kind === "quarantine"
+              ? [{ required: true, whitespace: true, message: "Укажите причину" }]
+              : undefined
+          }
         >
           <Input.TextArea rows={2} maxLength={1000} />
         </Form.Item>
@@ -156,6 +168,7 @@ export function StorageLocationDetailPage() {
   const id = routeId(useParams().id);
   const { role, permissions } = useAuth();
   const [page, setPage] = useState(1);
+  const [defect, setDefect] = useState<LocationContents>();
   const [moving, setMoving] = useState<LocationContents>();
   const detail = useStorageLocation(id);
   const contents = useLocationContents(id ?? 0, page);
@@ -177,7 +190,7 @@ export function StorageLocationDetailPage() {
       {location && (
         <>
           <Space wrap>
-            <Typography.Title level={3} style={{ margin: 0 }}>
+            <Typography.Title level={3} style={{ margin: 0, overflowWrap: "anywhere" }}>
               {location.code} — {location.name}
             </Typography.Title>
             <PrintLabelButton template="location" objectId={location.id} />
@@ -186,7 +199,7 @@ export function StorageLocationDetailPage() {
             )}
             {renaming && <RenameLocation location={location} onClose={() => setRenaming(false)} />}
           </Space>
-          <Descriptions size="small" column={2}>
+          <Descriptions size="small" column={{ xs: 1, sm: 2 }}>
             <Descriptions.Item label="Склад">{location.warehouse_name}</Descriptions.Item>
             <Descriptions.Item label="Тип">
               <Tag color={location.kind === "quarantine" ? "warning" : undefined}>
@@ -201,6 +214,7 @@ export function StorageLocationDetailPage() {
             )}
           </Descriptions>
           <Table<LocationContents>
+            scroll={{ x: 850 }}
             rowKey={(row) => `${row.lot_id}:${row.owner_id ?? ""}`}
             dataSource={contents.data?.results}
             loading={contents.isFetching}
@@ -225,13 +239,23 @@ export function StorageLocationDetailPage() {
                 title: "",
                 render: (_, row) =>
                   canOperate && location.kind !== "repair" ? (
-                    <Button onClick={() => setMoving(row)}>
-                      {location.kind === "quarantine" ? "Допустить к использованию" : "Переместить"}
-                    </Button>
+                    <Space wrap>
+                      <Button onClick={() => setMoving(row)}>
+                        {location.kind === "quarantine"
+                          ? "Допустить к использованию"
+                          : "Переместить"}
+                      </Button>
+                      <Button danger onClick={() => setDefect(row)}>
+                        Списать брак
+                      </Button>
+                    </Space>
                   ) : null,
               },
             ]}
           />
+          {defect && (
+            <DefectDialog row={defect} location={location} onClose={() => setDefect(undefined)} />
+          )}
           {moving && (
             <LocationMove location={location} row={moving} onClose={() => setMoving(undefined)} />
           )}

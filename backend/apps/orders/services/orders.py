@@ -12,14 +12,16 @@ from apps.accounts.roles import ROLE_TECHNICIAN
 from apps.accounts.services.permissions import user_role
 from apps.common.exceptions import BusinessRuleViolation
 from apps.common.models import CompanySettings
+from apps.common.services.amounts import non_negative_money
+from apps.diagnostics.models import EstimateChange
 from apps.orders.models import (
     ClosureType,
-    OrderNumberCounter,
     OrderStatus,
     OrderUrgency,
     RepairOrder,
     StatusChange,
 )
+from apps.orders.services.numbering import allocate_number
 from apps.orders.workflow import PRECONDITIONS_BY_TARGET, TRANSITIONS
 from apps.printing.services import barcode as barcode_service
 
@@ -54,30 +56,14 @@ class OrderClosed(BusinessRuleViolation):
         super().__init__(detail, code="order_closed", rule="BR-20")
 
 
-def _as_money(value: Decimal | str | None, *, field: str) -> Decimal | None:
+def _optional_money(value: Decimal | str | None, *, field: str) -> Decimal | None:
     if value is None:
         return None
-    amount = value if isinstance(value, Decimal) else Decimal(str(value))
-    if amount < Decimal("0"):
-        raise BusinessRuleViolation(
-            "Сумма не может быть отрицательной",
-            code="negative_amount",
-            rule="",
-            fields={field: ["Значение должно быть ≥ 0"]},
-        )
-    return amount
+    return non_negative_money(value, field=field)
 
 
 def _default_warranty_days() -> int:
     return CompanySettings.get_solo().default_warranty_days
-
-
-def _allocate_number(*, year: int) -> str:
-    # Блокируем строку счётчика, а не max(number)+1: иначе гонка даст дубликат (BR-13).
-    counter, _ = OrderNumberCounter.objects.select_for_update().get_or_create(year=year)
-    counter.last_value += 1
-    counter.save(update_fields=["last_value"])
-    return f"{year}-{counter.last_value:05d}"
 
 
 def _assign_barcode(order: RepairOrder) -> None:
@@ -159,6 +145,12 @@ def _validate_create_inputs(
     urgency: str,
     technician: User | None,
 ) -> str:
+    if not client.is_active or not device.is_active:
+        raise BusinessRuleViolation(
+            "Для приёмки выберите активного клиента и активное оборудование",
+            code="inactive_intake_record",
+            rule="",
+        )
     if device.client_id != client.pk:
         raise BusinessRuleViolation(
             "Оборудование принадлежит другому клиенту",
@@ -208,7 +200,7 @@ def _create_order_row(
     validate_device_location(device_location)
     now = timezone.now()
     order = RepairOrder.objects.create(
-        number=_allocate_number(year=timezone.localdate().year),
+        number=allocate_number(year=timezone.localdate().year),
         client=client,
         device=device,
         equipment_model_id=device.equipment_model_id,
@@ -229,6 +221,10 @@ def _create_order_row(
         warranty_days=warranty_days,
         warranty_of=warranty_of,
     )
+    if estimate_amount is not None:
+        EstimateChange.objects.create(
+            order=order, author=receptionist, previous=None, amount=estimate_amount
+        )
     _assign_barcode(order)
     _record_status_change(
         order=order,
@@ -274,8 +270,8 @@ def create(
         appearance=appearance,
         urgency=urgency,
         promised_at=promised_at,
-        estimate_amount=_as_money(estimate, field="estimate"),
-        discount_amount=_as_money(discount, field="discount") or Decimal("0.00"),
+        estimate_amount=_optional_money(estimate, field="estimate"),
+        discount_amount=_optional_money(discount, field="discount") or Decimal("0.00"),
         warranty_days=_default_warranty_days() if warranty_days is None else warranty_days,
         diagnosis=diagnosis,
         technician=technician,
@@ -315,8 +311,8 @@ def create_many(
             rule="",
             fields={"items": ["Уберите повторяющееся оборудование"]},
         )
-    estimate_amount = _as_money(estimate, field="estimate")
-    discount_amount = _as_money(discount, field="discount") or Decimal("0.00")
+    estimate_amount = _optional_money(estimate, field="estimate")
+    discount_amount = _optional_money(discount, field="discount") or Decimal("0.00")
     warranty = _default_warranty_days() if warranty_days is None else warranty_days
     created: list[RepairOrder] = []
     for item in items:
@@ -416,8 +412,8 @@ def open_warranty_return(
         appearance=appearance,
         urgency=urgency,
         promised_at=promised_at,
-        estimate_amount=_as_money(estimate, field="estimate"),
-        discount_amount=_as_money(discount, field="discount") or Decimal("0.00"),
+        estimate_amount=_optional_money(estimate, field="estimate"),
+        discount_amount=_optional_money(discount, field="discount") or Decimal("0.00"),
         warranty_days=_default_warranty_days() if warranty_days is None else warranty_days,
         diagnosis=diagnosis,
         technician=technician,
@@ -592,11 +588,22 @@ def check_reduced_total(*, order: RepairOrder) -> None:
         )
 
 
+def change_estimate(*, order: RepairOrder, user: User, amount: Decimal | None) -> None:
+    """Вызывается под блокировкой заказа в транзакции сохранения."""
+    if order.estimate != amount:
+        EstimateChange.objects.create(
+            order=order, author=user, previous=order.estimate, amount=amount
+        )
+        order.estimate = amount
+
+
 @transaction.atomic
 def update(*, order: RepairOrder, user: User, **fields: object) -> RepairOrder:
     """Правка незакрытых полей карточки (диагноз, срок, скидка и т.п.)."""
     order = lock_editable_order(order=order, user=user)
 
+    if "defect_declared" in fields:
+        order.defect_declared = str(fields["defect_declared"] or "").strip()
     if "diagnosis" in fields:
         order.diagnosis = str(fields["diagnosis"] or "").strip()
     if "promised_at" in fields:
@@ -613,11 +620,12 @@ def update(*, order: RepairOrder, user: User, **fields: object) -> RepairOrder:
         order.urgency = urgency
     if "discount" in fields:
         previous_discount = order.discount
-        order.discount = _as_money(fields["discount"], field="discount") or Decimal("0.00")  # type: ignore[arg-type]
+        order.discount = _optional_money(fields["discount"], field="discount") or Decimal("0.00")  # type: ignore[arg-type]
         if order.discount > previous_discount:
             check_reduced_total(order=order)
     if "estimate" in fields:
-        order.estimate = _as_money(fields["estimate"], field="estimate")  # type: ignore[arg-type]
+        amount = _optional_money(fields["estimate"], field="estimate")  # type: ignore[arg-type]
+        change_estimate(order=order, user=user, amount=amount)
     if "completeness" in fields:
         order.completeness = str(fields["completeness"] or "").strip()
     if "appearance" in fields:
@@ -643,9 +651,11 @@ def bulk_transition(
 
     succeeded: list[int] = []
     failed: list[dict[str, object]] = []
-    visible = {
-        order.pk: order for order in selectors.orders_visible_to(user=user).filter(pk__in=order_ids)
-    }
+    rows = selectors.orders_visible_to(user=user).filter(pk__in=order_ids)
+    # При защищённом повторе блокировки удерживаются до записи общего результата.
+    if transaction.get_connection().in_atomic_block:
+        rows = rows.select_for_update(of=("self",)).order_by("pk")
+    visible = {order.pk: order for order in rows}
     for order_id in order_ids:
         order = visible.get(order_id)
         if order is None:

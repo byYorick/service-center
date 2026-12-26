@@ -137,14 +137,9 @@ def _base_canvas() -> tuple[Image.Image, ImageDraw.ImageDraw, _Fonts, dict[str, 
     return image, draw, _load_fonts(), layout
 
 
-def _render_order(obj: RepairOrder) -> Image.Image:
-    image, draw, fonts, layout = _base_canvas()
+def _draw_centered_barcode(draw: ImageDraw.ImageDraw, code: str, layout: dict[str, Any]) -> None:
     margin = layout["margin_px"]
     max_w = layout["content_width_px"]
-    code = obj.barcode or barcode_service.encode(obj)
-    number = _fit_text(draw, obj.number, fonts.title, max_w)
-    draw.text((margin, margin), number, font=fonts.title, fill=0)
-
     modules = barcode_service.code128c_modules(code)
     barcode_width = len(modules) * layout["barcode_module_width"]
     if barcode_width > max_w:
@@ -163,6 +158,72 @@ def _render_order(obj: RepairOrder) -> Image.Image:
         module_width=layout["barcode_module_width"],
         height=layout["barcode_height_px"],
     )
+
+
+PART_MEDIA = {"30x20": (30, 20), "20x20": (20, 20), "15x15": (15, 15)}
+
+
+def part_pixels(media: str) -> tuple[int, int]:
+    width, height = PART_MEDIA[media]
+    dpi = LABEL_LAYOUTS["dpi"]
+    return round(width * dpi / 25.4), round(height * dpi / 25.4)
+
+
+def render_part_label(lines: list[dict], media: str = "30x20") -> Image.Image:
+    """Печать и предпросмотр используют одни и те же строки и геометрию."""
+    image = Image.new("1", part_pixels(media), color=1)
+    fonts = _load_fonts()
+    layout = LABEL_LAYOUTS
+    margin = layout["margin_px"]
+    row_height = (image.height - 2 * margin) // len(lines)
+    for i, line in enumerate(lines):
+        source = fonts.title if line["bold"] else fonts.body
+        size = round(line["size"] * layout["dpi"] / 254)
+        font = (
+            source.font_variant(size=size) if isinstance(source, ImageFont.FreeTypeFont) else source
+        )
+        text = line["text"]
+        left, top, right, bottom = font.getbbox(text)
+        glyphs = Image.new("L", (max(1, right - left), max(1, bottom - top)), 255)
+        ImageDraw.Draw(glyphs).text((-left, -top), text, font=font, fill=0)
+        width = min(glyphs.width, image.width - 2 * margin)
+        height = min(glyphs.height, row_height - 2)
+        fitted = glyphs.resize((width, height), Image.Resampling.LANCZOS)
+        image.paste(
+            fitted.convert("1", dither=Image.Dither.NONE),
+            (
+                {"left": margin, "right": image.width - margin - width}.get(
+                    line.get("align"), (image.width - width) // 2
+                ),
+                margin + i * row_height + (row_height - height) // 2,
+            ),
+        )
+    return image
+
+
+def render_test_label() -> Image.Image:
+    """Проба позиционирования и штрихкода без обращения к рабочим данным."""
+    image, draw, fonts, layout = _base_canvas()
+    center = layout["width_px"] // 2
+    margin = layout["margin_px"]
+    draw.rectangle(
+        (margin, margin, image.width - margin - 1, image.height - margin - 1), outline=0, width=2
+    )
+    draw.text((center, 30), "ТЕСТ 30 × 20 мм", font=fonts.title, fill=0, anchor="mm")
+    _draw_centered_barcode(draw, "000000", layout)
+    draw.text((center, 129), "000000", font=fonts.body, fill=0, anchor="mm")
+    return image
+
+
+def _render_order(obj: RepairOrder) -> Image.Image:
+    image, draw, fonts, layout = _base_canvas()
+    margin = layout["margin_px"]
+    max_w = layout["content_width_px"]
+    code = obj.barcode or barcode_service.encode(obj)
+    number = _fit_text(draw, obj.number, fonts.title, max_w)
+    draw.text((margin, margin), number, font=fonts.title, fill=0)
+
+    _draw_centered_barcode(draw, code, layout)
 
     accepted = timezone.localtime(obj.accepted_at).strftime("%d.%m.%Y")
     client_name = (obj.client.name if obj.client_id else "").strip()
@@ -191,24 +252,7 @@ def _render_lot(obj: StockLot) -> Image.Image:
     article = _fit_text(draw, obj.part.article, fonts.title, max_w)
     draw.text((margin, margin), article, font=fonts.title, fill=0)
 
-    modules = barcode_service.code128c_modules(code)
-    barcode_width = len(modules) * layout["barcode_module_width"]
-    if barcode_width > max_w:
-        raise BusinessRuleViolation(
-            "Штрихкод не умещается в ширину этикетки",
-            code="barcode_too_wide",
-            rule="",
-            fields={},
-        )
-    barcode_x = margin + (max_w - barcode_width) // 2
-    _draw_barcode(
-        draw,
-        modules=modules,
-        x=barcode_x,
-        y=layout["barcode_y"],
-        module_width=layout["barcode_module_width"],
-        height=layout["barcode_height_px"],
-    )
+    _draw_centered_barcode(draw, code, layout)
 
     name = _fit_text(draw, obj.part.name, fonts.body, max_w)
     bottom_y = layout["barcode_y"] + layout["barcode_height_px"] + layout["text_line_gap"]
@@ -234,24 +278,7 @@ def _render_loaner_item(obj: LoanerItem) -> Image.Image:
     inventory = _fit_text(draw, obj.inventory_no, fonts.title, max_w)
     draw.text((margin, margin), inventory, font=fonts.title, fill=0)
 
-    modules = barcode_service.code128c_modules(code)
-    barcode_width = len(modules) * layout["barcode_module_width"]
-    if barcode_width > max_w:
-        raise BusinessRuleViolation(
-            "Штрихкод не умещается в ширину этикетки",
-            code="barcode_too_wide",
-            rule="",
-            fields={},
-        )
-    barcode_x = margin + (max_w - barcode_width) // 2
-    _draw_barcode(
-        draw,
-        modules=modules,
-        x=barcode_x,
-        y=layout["barcode_y"],
-        module_width=layout["barcode_module_width"],
-        height=layout["barcode_height_px"],
-    )
+    _draw_centered_barcode(draw, code, layout)
 
     bottom_y = layout["barcode_y"] + layout["barcode_height_px"] + layout["text_line_gap"]
     draw.text(
@@ -271,24 +298,7 @@ def _render_warehouse(obj: Warehouse | StorageLocation) -> Image.Image:
     title = _fit_text(draw, obj.code or obj.name, fonts.title, max_w)
     draw.text((margin, margin), title, font=fonts.title, fill=0)
 
-    modules = barcode_service.code128c_modules(code)
-    barcode_width = len(modules) * layout["barcode_module_width"]
-    if barcode_width > max_w:
-        raise BusinessRuleViolation(
-            "Штрихкод не умещается в ширину этикетки",
-            code="barcode_too_wide",
-            rule="",
-            fields={},
-        )
-    barcode_x = margin + (max_w - barcode_width) // 2
-    _draw_barcode(
-        draw,
-        modules=modules,
-        x=barcode_x,
-        y=layout["barcode_y"],
-        module_width=layout["barcode_module_width"],
-        height=layout["barcode_height_px"],
-    )
+    _draw_centered_barcode(draw, code, layout)
 
     bottom_y = layout["barcode_y"] + layout["barcode_height_px"] + layout["text_line_gap"]
     caption = f"{obj.warehouse.code} / {obj.name}" if isinstance(obj, StorageLocation) else obj.name

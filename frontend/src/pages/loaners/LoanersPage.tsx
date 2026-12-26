@@ -6,6 +6,8 @@ import dayjs from "dayjs";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
+import { useLots } from "@/api/hooks/useLots";
+import { formatQuantity } from "@/shared/quantity";
 import { useCreateLoanerItem, useLoanerItems } from "@/api/hooks/useLoaners";
 import type { LoanerItemList, LoanerItemState, LoanerOrigin, LotCondition } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
@@ -67,6 +69,13 @@ export function LoanersPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm] = Form.useForm<CreateFormValues>();
   const origin = Form.useWatch("origin", createForm) as LoanerOrigin | undefined;
+
+  const part = Form.useWatch("part_id", createForm);
+  const [lotSearch, setLotSearch] = useState("");
+  const lots = useLots(
+    { part, owner: "service", available_only: true, search: lotSearch || undefined, page_size: 50 },
+    createOpen && origin === "own_stock" && !!part,
+  );
 
   const columns: ColumnsType<LoanerItemList> = [
     {
@@ -261,9 +270,11 @@ export function LoanersPage() {
                 inventory_no: values.inventory_no,
                 serial_number: values.serial_number ?? "",
                 condition: values.condition,
-                exchange_price: values.exchange_price,
+                exchange_price: values.exchange_price.trim().replace(",", "."),
                 acquired_cost:
-                  values.origin === "own_stock" ? undefined : values.acquired_cost || undefined,
+                  values.origin === "own_stock"
+                    ? undefined
+                    : values.acquired_cost?.trim().replace(",", ".") || undefined,
                 origin: values.origin,
                 origin_order_id: values.origin_order_id || undefined,
                 source_lot_id: values.origin === "own_stock" ? values.source_lot_id : undefined,
@@ -285,7 +296,13 @@ export function LoanersPage() {
             label="Номенклатура"
             rules={[{ required: true, message: "Укажите номенклатуру" }]}
           >
-            <EntitySelect entity="part" />
+            <EntitySelect
+              entity="part"
+              onChange={() => {
+                createForm.setFieldValue("source_lot_id", undefined);
+                setLotSearch("");
+              }}
+            />
           </Form.Item>
           <Form.Item
             name="inventory_no"
@@ -326,7 +343,20 @@ export function LoanersPage() {
               label="Партия-источник"
               rules={[{ required: true, message: "Укажите партию" }]}
             >
-              <Input type="number" placeholder="ID партии" />
+              <Select
+                disabled={!part}
+                showSearch
+                filterOption={false}
+                loading={lots.isFetching}
+                onSearch={setLotSearch}
+                placeholder={part ? "Штрихкод партии" : "Сначала выберите деталь"}
+                options={lots.data?.results
+                  .filter((lot) => lot.source !== "client" && lot.part === part)
+                  .map((lot) => ({
+                    value: lot.id,
+                    label: `${lot.barcode || "#" + lot.id} · ${lot.part_article} · остаток ${formatQuantity(lot.balance)}`,
+                  }))}
+              />
             </Form.Item>
           ) : (
             <Form.Item
@@ -334,7 +364,7 @@ export function LoanersPage() {
               label="Стоимость поступления"
               rules={[{ required: true, message: "Укажите стоимость" }]}
             >
-              <Input />
+              <Input inputMode="decimal" />
             </Form.Item>
           )}
           <Form.Item
@@ -342,7 +372,7 @@ export function LoanersPage() {
             label="Цена при обмене"
             rules={[{ required: true, message: "Укажите цену обмена" }]}
           >
-            <Input />
+            <Input inputMode="decimal" />
           </Form.Item>
           <Form.Item name="origin_order_id" label="Заказ-источник (необязательно)">
             <Input type="number" placeholder="ID заказа" />

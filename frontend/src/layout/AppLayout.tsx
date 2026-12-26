@@ -494,7 +494,7 @@ export function AppLayout() {
               </Dropdown>
             </Flex>
           ) : (
-            <Flex align="center" justify="space-between">
+            <Flex align="center" justify="space-between" style={{ height: "100%" }}>
               <Breadcrumb items={breadcrumbsFor(location.pathname)} />
               <Flex align="center" gap="middle">
                 <GlobalSearch />
@@ -521,9 +521,17 @@ export function AppLayout() {
         <Content style={{ margin: mobile ? 8 : 24 }}>
           <div
             style={{
-              padding: mobile ? 12 : 24,
+              padding: location.pathname.startsWith("/orders")
+                ? mobile
+                  ? 6
+                  : 0
+                : mobile
+                  ? 12
+                  : 24,
               minHeight: 360,
-              background: colorBgContainer,
+              background: location.pathname.startsWith("/orders")
+                ? "transparent"
+                : colorBgContainer,
               borderRadius: borderRadiusLG,
             }}
           >

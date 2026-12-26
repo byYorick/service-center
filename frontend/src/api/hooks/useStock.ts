@@ -32,14 +32,30 @@ export function useStock(params?: ListQueryParams) {
   });
 }
 
-export function usePartLots(partId: number | undefined, params?: ListQueryParams) {
+export function usePartLots(
+  partId: number | undefined,
+  params?: ListQueryParams,
+  allPages = false,
+) {
   return useQuery({
-    queryKey: keys.partLots.list(partId ?? 0, params),
+    queryKey: keys.partLots.list(partId ?? 0, allPages ? { ...params, allPages } : params),
     enabled: Boolean(partId),
-    queryFn: async (): Promise<PaginatedPartLotList> => {
-      const { data } = await apiClient.get<PaginatedPartLotList>(`/parts/${partId}/lots/`, {
-        params: toStockSearchParams(params),
-      });
+    queryFn: async ({ signal }): Promise<PaginatedPartLotList> => {
+      const readPage = async (page: number) =>
+        (
+          await apiClient.get<PaginatedPartLotList>(`/parts/${partId}/lots/`, {
+            params: toStockSearchParams({ ...params, page }),
+            signal,
+          })
+        ).data;
+      let page = params?.page ?? 1;
+      const data = await readPage(page);
+      if (!allPages) return data;
+      while (data.next) {
+        const more = await readPage(++page);
+        data.results.push(...more.results);
+        data.next = more.next;
+      }
       return data;
     },
   });

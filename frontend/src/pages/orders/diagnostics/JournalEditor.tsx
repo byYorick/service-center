@@ -63,7 +63,7 @@ export function JournalEditor({
                 ...fields,
                 measurements: fields.measurements?.map((row) => ({
                   ...row,
-                  actual: row.actual || null,
+                  actual: row.actual?.trim().replace(",", ".") || null,
                 })),
               };
               if (entry) {

@@ -11,6 +11,7 @@ export type DocumentImportConfig = {
   mode: "inspect" | "preview" | "apply";
   mapping?: Record<string, string>;
   token?: string;
+  update_offers?: boolean;
 };
 type Report = components["schemas"]["OperationsImportReport"];
 
@@ -35,6 +36,7 @@ export function useDocumentImport() {
       if (config.mode === "apply") {
         await Promise.all([
           client.invalidateQueries({ queryKey: keys.stock.all }),
+          client.invalidateQueries({ queryKey: keys.purchases.all }),
           client.invalidateQueries({ queryKey: keys.procurement.all }),
           client.invalidateQueries({ queryKey: keys.parts.all }),
           client.invalidateQueries({ queryKey: keys.repairCatalog.all }),

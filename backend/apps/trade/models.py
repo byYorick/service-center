@@ -29,6 +29,7 @@ class Supplier(TimeStampedModel):
     name = models.CharField("Наименование", max_length=255)
     phone = models.CharField("Телефон", max_length=32, blank=True, default="")
     contact_person = models.CharField("Контактное лицо", max_length=255, blank=True, default="")
+    website = models.URLField("Сайт", max_length=500, blank=True, default="")
     note = models.TextField("Комментарий", blank=True, default="")
     is_active = models.BooleanField("Активен", default=True)
 
@@ -179,6 +180,7 @@ class Purchase(DocumentModel):
     )
     posted_at = models.DateTimeField("Проведена", null=True, blank=True)
     voided_at = models.DateTimeField("Отменена", null=True, blank=True)
+    void_reason = models.CharField("Причина отмены", max_length=500, blank=True, default="")
 
     class Meta:
         verbose_name = "Закупка"
@@ -219,6 +221,9 @@ class PurchaseItem(TimeStampedModel):
         "Количество",
         max_digits=12,
         decimal_places=3,
+    )
+    pack_size = models.DecimalField(
+        "Количество в упаковке", max_digits=12, decimal_places=3, null=True, blank=True
     )
     unit_cost = models.DecimalField(
         "Себестоимость единицы",
@@ -317,7 +322,6 @@ class Sale(DocumentModel):
         indexes = [
             models.Index(fields=["status", "date"], name="trade_sale_status_date_idx"),
             models.Index(fields=["client", "date"], name="trade_sale_client_date_idx"),
-            models.Index(fields=["number"], name="trade_sale_number_idx"),
         ]
         constraints = [
             models.CheckConstraint(

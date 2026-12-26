@@ -1,13 +1,18 @@
-# Пример crontab для полного бэкапа Service Center в согласованное окно обслуживания.
-# Подставьте каталог репозитория и существующий каталог на отдельном защищённом носителе.
-# При HTTPS укажите действительный адрес проверки и настройки Compose из docs/13-operations.md.
-
+# Фрагмент пользовательского crontab. Настройте почтовый транспорт и адрес дежурного.
+# Текущий пользователь должен иметь доступ к Docker и обоим каталогам.
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MAILTO=root
+COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml
+TLS_CERT_DIR=/opt/service-center-tls
+BACKUP_DIR=/opt/service-center/backups
 BACKUP_COPY_DIR=/mnt/service-center-backup/bundles
+BACKUP_REQUIRE_MOUNT=1
 BACKUP_KEEP_DAYS=30
 BACKUP_MIN_FREE_MIB=1024
-BACKUP_HEALTH_URL=http://localhost/api/v1/health/
+BACKUP_HEALTH_URL=https://service-center.example/api/v1/health/
 
-# Ежедневный комплект PostgreSQL и медиа, проверка SHA-256 и возврат API в работу.
-15 3 * * * cd /opt/service-center && make backup-scheduled >> /var/log/service-center-backup.log 2>&1
+# Отправлять почту при ошибке. Успешные проверки не пишут в stdout.
+15 3 * * * cd /opt/service-center && make --silent backup-scheduled >/dev/null
+2-59/5 * * * * cd /opt/service-center && make --silent monitor
+45 4 * * * cd /opt/service-center && make --silent check-prod

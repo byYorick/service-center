@@ -1,4 +1,4 @@
-.PHONY: up up-dev down build migrate makemigrations superuser shell lint test api-types backup restore backup-smoke backup-full backup-scheduled restore-full install-dev upgrade-smoke load-smoke
+.PHONY: init-env first-start up up-dev down build migrate makemigrations superuser shell lint test api-types backup restore backup-smoke backup-full backup-scheduled restore-full install-dev upgrade-smoke load-smoke
 
 COMPOSE = docker compose
 COMPOSE_DEV = docker compose -f docker-compose.dev.yml
@@ -8,6 +8,14 @@ BACKEND_VENV = backend/.venv
 BACKEND_PIP = $(BACKEND_VENV)/bin/pip
 BACKEND_RUFF = $(BACKEND_VENV)/bin/ruff
 BACKEND_PYTEST = $(BACKEND_VENV)/bin/pytest
+
+init-env:
+	python3 scripts/init_env.py
+
+first-start: init-env
+	$(COMPOSE) up --build -d --wait
+	$(COMPOSE) exec api python manage.py migrate --noinput
+	$(COMPOSE) exec api python manage.py create_admin --username admin --new-only
 
 up:
 	$(COMPOSE) up --build -d
@@ -58,7 +66,10 @@ load-smoke:
 	$(BACKEND_VENV)/bin/python scripts/check_load.py
 
 api-types:
-	cd frontend && npm run api-types
+	@set -eu; schema=$$(mktemp ./backend/schema.XXXXXXXX.yaml); \
+	trap 'rm -f -- "$$schema"' EXIT; \
+	$(BACKEND_VENV)/bin/python backend/manage.py spectacular --validate --fail-on-warn --file "$$schema"; \
+	frontend/node_modules/.bin/openapi-typescript "$$schema" -o frontend/src/api/generated/schema.ts
 
 backup:
 	@set -eu; umask 077; \
@@ -95,3 +106,14 @@ restore:
 	  exec psql -X -U "$$POSTGRES_USER" --dbname="$$1" --single-transaction --set=ON_ERROR_STOP=1 --file=- \
 	' sh "$$RESTORE_DB" < "$$FILE"
 	@printf 'Дамп восстановлен в базу %s\n' "$$RESTORE_DB"
+
+.PHONY: monitor check-prod
+monitor:
+	@python3 scripts/monitor.py
+
+check-prod:
+	@python3 scripts/monitor.py --deep
+
+.PHONY: install-ops
+install-ops: check-prod
+	@python3 scripts/install_cron.py

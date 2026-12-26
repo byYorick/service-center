@@ -4,23 +4,8 @@ from decimal import Decimal
 
 from django.db import transaction
 
-from apps.common.exceptions import BusinessRuleViolation
+from apps.common.services.amounts import catalog_price
 from apps.orders.models import WorkType
-
-
-def _as_money(value: Decimal | str) -> Decimal:
-    if isinstance(value, Decimal):
-        amount = value
-    else:
-        amount = Decimal(str(value))
-    if amount < Decimal("0"):
-        raise BusinessRuleViolation(
-            "Цена не может быть отрицательной",
-            code="negative_price",
-            rule="",
-            fields={"price": ["Цена должна быть ≥ 0"]},
-        )
-    return amount
 
 
 @transaction.atomic
@@ -34,7 +19,7 @@ def create_work_type(
 ) -> WorkType:
     return WorkType.objects.create(
         name=name.strip(),
-        price=_as_money(price),
+        price=catalog_price(price, field="price"),
         default_duration=default_duration,
         category=category.strip(),
         is_active=is_active,
@@ -54,7 +39,7 @@ def update_work_type(
     if name is not None:
         work_type.name = name.strip()
     if price is not None:
-        work_type.price = _as_money(price)
+        work_type.price = catalog_price(price, field="price")
     if default_duration is not None:
         work_type.default_duration = default_duration
     if category is not None:

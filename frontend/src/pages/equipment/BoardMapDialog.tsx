@@ -270,7 +270,7 @@ export function BoardMapDialog({
   const photo = photos.data?.find((row) => row.id === selected) ?? photos.data?.[0];
   return (
     <Modal title="Карта платы" open width={900} onCancel={close} footer={null}>
-      <Space direction="vertical" size="middle">
+      <Space direction="vertical" size="middle" style={{ width: "100%" }}>
         {photos.isError && <Alert type="error" message={getApiErrorDetail(photos.error)} />}
         {editable && <PhotoForm board={board} done={(row) => setSelected(row.id)} />}
         <Select
@@ -284,6 +284,12 @@ export function BoardMapDialog({
             label: `Версия ${row.version} · ${row.filename}`,
           }))}
         />
+        {photos.isSuccess && !photo && (
+          <Alert
+            type="info"
+            message="У этой платы ещё нет фотографий. Для разметки нужна версия фото."
+          />
+        )}
         {photo && <PhotoPositions key={photo.id} photo={photo} editable={editable} order={order} />}
       </Space>
     </Modal>

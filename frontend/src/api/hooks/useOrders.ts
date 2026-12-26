@@ -1,3 +1,4 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import { keys } from "../keys";
@@ -8,7 +9,6 @@ import type {
   BulkTransitionWrite,
   OrderBulkCreateResult,
   OrderBulkCreateWrite,
-  OrderCreateWrite,
   OrderPart,
   OrderPartWrite,
   OrderPartsBulkResult,
@@ -16,7 +16,6 @@ import type {
   OrderTransitionResult,
   OrderTransitionWrite,
   OrderUpdateWrite,
-  OrderWork,
   OrderWorkWrite,
   OrderWorksBulkResult,
   OpenWarrantyReturnWrite,
@@ -109,28 +108,12 @@ export function useOrderHistory(id: number | undefined) {
   });
 }
 
-export function useCreateOrder() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (payload: OrderCreateWrite) => {
-      const { data } = await apiClient.post<RepairOrder>("/orders/", payload);
-      return data;
-    },
-    onSuccess: async () => {
-      await Promise.all(
-        [keys.orders.all, keys.reports.all].map((queryKey) =>
-          queryClient.invalidateQueries({ queryKey }),
-        ),
-      );
-    },
-  });
-}
-
 export function useCreateOrdersBulk() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: OrderBulkCreateWrite) => {
-      const { data } = await apiClient.post<OrderBulkCreateResult>("/orders/", payload);
+      const { data } = await post<OrderBulkCreateResult>("/orders/", payload);
       return data;
     },
     onSuccess: async () => {
@@ -151,19 +134,20 @@ export function useUpdateOrder() {
       return data;
     },
     onSuccess: async (_data, variables) => {
-      await invalidateOrder(queryClient, variables.id);
+      await Promise.all([
+        invalidateOrder(queryClient, variables.id),
+        queryClient.invalidateQueries({ queryKey: keys.diagnostics.order(variables.id) }),
+      ]);
     },
   });
 }
 
 export function useTransitionOrder() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...payload }: OrderTransitionWrite & { id: number }) => {
-      const { data } = await apiClient.post<OrderTransitionResult>(
-        `/orders/${id}/transition/`,
-        payload,
-      );
+      const { data } = await post<OrderTransitionResult>(`/orders/${id}/transition/`, payload);
       return data;
     },
     onSuccess: async (_data, variables) => {
@@ -173,13 +157,11 @@ export function useTransitionOrder() {
 }
 
 export function useOpenWarrantyReturn() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...payload }: OpenWarrantyReturnWrite & { id: number }) => {
-      const { data } = await apiClient.post<RepairOrder>(
-        `/orders/${id}/open-warranty-return/`,
-        payload,
-      );
+      const { data } = await post<RepairOrder>(`/orders/${id}/open-warranty-return/`, payload);
       return data;
     },
     onSuccess: async (data, variables) => {
@@ -204,24 +186,12 @@ export function useAssignTechnician() {
   });
 }
 
-export function useAddOrderWork(orderId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (payload: OrderWorkWrite) => {
-      const { data } = await apiClient.post<OrderWork>(`/orders/${orderId}/works/`, payload);
-      return data;
-    },
-    onSuccess: async () => {
-      await invalidateOrder(queryClient, orderId);
-    },
-  });
-}
-
 export function useAddOrderWorks(orderId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (items: OrderWorkWrite[]) => {
-      const { data } = await apiClient.post<OrderWorksBulkResult>(`/orders/${orderId}/works/`, {
+      const { data } = await post<OrderWorksBulkResult>(`/orders/${orderId}/works/`, {
         items,
       });
       return data;
@@ -244,27 +214,12 @@ export function useRemoveOrderWork(orderId: number) {
   });
 }
 
-export function useAddOrderPart(orderId: number) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (payload: OrderPartWrite) => {
-      const { data } = await apiClient.post<OrderPart | OrderPart[]>(
-        `/orders/${orderId}/parts/`,
-        payload,
-      );
-      return data;
-    },
-    onSuccess: async () => {
-      await invalidateOrder(queryClient, orderId, true);
-    },
-  });
-}
-
 export function useAddOrderParts(orderId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (items: OrderPartWrite[]) => {
-      const { data } = await apiClient.post<OrderPartsBulkResult>(`/orders/${orderId}/parts/`, {
+      const { data } = await post<OrderPartsBulkResult>(`/orders/${orderId}/parts/`, {
         items,
       });
       return data;
@@ -299,13 +254,11 @@ export function useSetOrderPartAlternative(orderId: number, lineId: number) {
 }
 
 export function useBulkTransitionOrders() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: BulkTransitionWrite) => {
-      const { data } = await apiClient.post<BulkTransitionResult>(
-        "/orders/bulk-transition/",
-        payload,
-      );
+      const { data } = await post<BulkTransitionResult>("/orders/bulk-transition/", payload);
       return data;
     },
     onSuccess: async () => {

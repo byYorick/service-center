@@ -772,12 +772,18 @@ def test_bulk_transition_ready_to_issued(api: APIClient, order_perms) -> None:
     user = make_receptionist(username="rec-bulk-issue")
     a = RepairOrderFactory(status=OrderStatus.READY, closed_at=None)
     b = RepairOrderFactory(status=OrderStatus.READY, closed_at=None)
-    response = api.post(
-        "/api/v1/orders/bulk-transition/",
-        {"order_ids": [a.pk, b.pk], "to_status": OrderStatus.ISSUED, "comment": "Выдача"},
-        format="json",
-        **_auth(user),
-    )
+
+    def submit():
+        return api.post(
+            "/api/v1/orders/bulk-transition/",
+            {"order_ids": [a.pk, b.pk], "to_status": OrderStatus.ISSUED, "comment": "Выдача"},
+            format="json",
+            HTTP_IDEMPOTENCY_KEY="repeat-issue",
+            **_auth(user),
+        )
+
+    response = submit()
+    assert submit().data == response.data
     assert response.status_code == 200
     assert set(response.data["succeeded"]) == {a.pk, b.pk}
     assert response.data["failed"] == []
@@ -941,3 +947,31 @@ def test_order_list_and_board_load_only_required_fields(django_assert_num_querie
             assert order.client.name
             if order.technician_id:
                 assert order.technician.full_name == technician.full_name
+
+
+@pytest.mark.django_db
+def test_intake_correction_preserves_diagnosis_and_rejects_closed(api, order_perms):
+    client = ClientFactory()
+    device = DeviceFactory(client=client)
+    api.force_authenticate(make_receptionist())
+    payload = {
+        "client": client.pk,
+        "device": device.pk,
+        "defect_declared": "Шум",
+        "diagnosis": "Проверка",
+    }
+    created = api.post("/api/v1/orders/", payload, format="json")
+    assert created.status_code == 201
+    url = f"/api/v1/orders/{created.data['id']}/"
+    changes = {"defect_declared": "  Сильный шум  ", "appearance": "Скол"}
+    result = api.patch(url, changes, format="json")
+    assert result.status_code == 200, result.data
+    assert result.data["defect_declared"] == "Сильный шум"
+    assert result.data["diagnosis"] == "Проверка"
+    from apps.orders.models import RepairOrder
+
+    RepairOrder.objects.filter(pk=result.data["id"]).update(closed_at=timezone.now())
+    assert api.patch(url, changes, format="json").data["code"] == "order_closed"
+    device.is_active = False
+    device.save(update_fields=["is_active"])
+    assert api.post("/api/v1/orders/", payload, format="json").status_code >= 400

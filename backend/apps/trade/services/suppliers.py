@@ -12,6 +12,7 @@ def create_supplier(
     name: str,
     phone: str = "",
     contact_person: str = "",
+    website: str = "",
     note: str = "",
     is_active: bool = True,
 ) -> Supplier:
@@ -19,6 +20,7 @@ def create_supplier(
         name=name.strip(),
         phone=normalize_phone(phone),
         contact_person=contact_person.strip(),
+        website=website.strip(),
         note=note,
         is_active=is_active,
     )
@@ -31,6 +33,7 @@ def update_supplier(
     name: str | None = None,
     phone: str | None = None,
     contact_person: str | None = None,
+    website: str | None = None,
     note: str | None = None,
     is_active: bool | None = None,
 ) -> Supplier:
@@ -40,6 +43,8 @@ def update_supplier(
         supplier.phone = normalize_phone(phone)
     if contact_person is not None:
         supplier.contact_person = contact_person.strip()
+    if website is not None:
+        supplier.website = website.strip()
     if note is not None:
         supplier.note = note
     if is_active is not None:

@@ -1,22 +1,15 @@
 from __future__ import annotations
 
-from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 from rest_framework.views import APIView
 
 from apps.accounts.roles import ROLE_ADMIN, ROLE_RECEPTIONIST, ROLE_STOREKEEPER, ROLE_TECHNICIAN
 from apps.accounts.services.permissions import user_role
-from apps.common.permissions import RolePermission
-
-
-class IsAuthenticatedReadOnlyOr(RolePermission):
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        user = request.user
-        if user is None or not user.is_authenticated:
-            return False
-        if request.method in SAFE_METHODS:
-            return True
-        return super().has_permission(request, view)
+from apps.common.permissions import (
+    CanDeactivateCatalogEntry,
+    IsAuthenticatedReadOnlyOr,
+    RolePermission,
+)
 
 
 class CanViewWorkType(RolePermission):
@@ -39,14 +32,9 @@ class CanEditWorkType(IsAuthenticatedReadOnlyOr):
     permission_codenames = ("orders.change_worktype",)
 
 
-class CanDeactivateWorkType(RolePermission):
+class CanDeactivateWorkType(CanDeactivateCatalogEntry):
     message = "Недостаточно прав для удаления вида работ."
-
-    def has_permission(self, request: Request, view: APIView) -> bool:
-        user = request.user
-        if user is None or not user.is_authenticated:
-            return False
-        return user.has_perm("orders.change_worktype") or user.has_perm("orders.delete_worktype")
+    permission_codenames = ("orders.change_worktype", "orders.delete_worktype")
 
 
 class CanCreateOrder(RolePermission):

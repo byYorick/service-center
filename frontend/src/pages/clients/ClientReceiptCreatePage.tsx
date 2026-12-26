@@ -1,3 +1,7 @@
+import { useRef } from "react";
+import { useBeforeUnload, useBlocker } from "react-router-dom";
+import { Grid, Modal } from "antd";
+import { decimalInput, quantityRules } from "../stock/stockInput";
 import { routeId } from "@/shared/routeId";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import { Alert, Button, Card, Form, Input, Select, Space, Spin, Typography } from "antd";
@@ -40,6 +44,16 @@ export function ClientReceiptCreatePage() {
   const createReceipt = useCreateClientReceipt();
   const [form] = Form.useForm<ReceiptFormValues>();
 
+  const posted = useRef(false);
+  const narrow = !Grid.useBreakpoint().lg;
+  const dirty = () => !posted.current && form.isFieldsTouched();
+  const blocker = useBlocker(({ nextLocation }) => nextLocation.pathname !== "/login" && dirty());
+  useBeforeUnload((event) => {
+    if (dirty()) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
   if (!validId) {
     return <Alert type="error" showIcon message="Некорректный идентификатор клиента" />;
   }
@@ -75,9 +89,20 @@ export function ClientReceiptCreatePage() {
         <Link to={`/clients/${validId}?tab=stock`}>К складу клиента</Link>
       </Space>
 
+      <Modal
+        open={blocker.state === "blocked"}
+        title="Выйти без проведения прихода?"
+        onCancel={() => blocker.reset?.()}
+        onOk={() => blocker.proceed?.()}
+        okText="Уйти без сохранения"
+        cancelText="Остаться"
+      >
+        Введённые строки будут потеряны.
+      </Modal>
       <Card>
         <Form<ReceiptFormValues>
           form={form}
+          disabled={createReceipt.isPending}
           layout="vertical"
           initialValues={{
             items: [
@@ -97,10 +122,11 @@ export function ClientReceiptCreatePage() {
                 client: validId,
                 warehouse: values.warehouse,
                 document_number: values.document_number || "",
-                date: values.date,
+                date: values.date || undefined,
                 comment: values.comment || "",
                 items,
               });
+              posted.current = true;
               notification.success({ message: "Приход проведён" });
               void navigate(`/clients/${validId}/receipts/${created.id}`);
             } catch (error) {
@@ -159,7 +185,7 @@ export function ClientReceiptCreatePage() {
               <Space direction="vertical" style={{ width: "100%" }} size="small">
                 <div
                   style={{
-                    display: "grid",
+                    display: narrow ? "none" : "grid",
                     gridTemplateColumns: TABLE_COLUMNS,
                     gap: 8,
                     padding: "4px 0",
@@ -179,7 +205,9 @@ export function ClientReceiptCreatePage() {
                     key={field.key}
                     style={{
                       display: "grid",
-                      gridTemplateColumns: TABLE_COLUMNS,
+                      gridTemplateColumns: narrow ? "minmax(0,1fr)" : TABLE_COLUMNS,
+                      borderBottom: narrow ? "1px solid #ddd" : undefined,
+                      paddingBottom: narrow ? 12 : 0,
                       gap: 8,
                       alignItems: "start",
                     }}
@@ -187,6 +215,7 @@ export function ClientReceiptCreatePage() {
                     <Form.Item
                       {...field}
                       name={[field.name, "part"]}
+                      label={narrow ? "Номенклатура" : undefined}
                       rules={[{ required: true, message: "Укажите" }]}
                       style={{ marginBottom: 0 }}
                     >
@@ -195,7 +224,9 @@ export function ClientReceiptCreatePage() {
                     <Form.Item
                       {...field}
                       name={[field.name, "quantity"]}
-                      rules={[{ required: true, message: "Кол-во" }]}
+                      label={narrow ? "Количество" : undefined}
+                      normalize={decimalInput}
+                      rules={quantityRules}
                       style={{ marginBottom: 0 }}
                     >
                       <Input />
@@ -203,18 +234,27 @@ export function ClientReceiptCreatePage() {
                     <Form.Item
                       {...field}
                       name={[field.name, "client_unit_price"]}
+                      label={narrow ? "Цена клиента" : undefined}
+                      normalize={decimalInput}
+                      rules={[{ pattern: /^\d{1,10}(?:\.\d{1,2})?$/, message: "Цена до копеек" }]}
                       style={{ marginBottom: 0 }}
                     >
-                      <Input placeholder="0.00" />
+                      <Input inputMode="decimal" placeholder="0.00" />
                     </Form.Item>
                     <Form.Item
                       {...field}
                       name={[field.name, "condition"]}
+                      label={narrow ? "Состояние" : undefined}
                       style={{ marginBottom: 0 }}
                     >
                       <Select options={LOT_CONDITION_OPTIONS} />
                     </Form.Item>
-                    <Form.Item {...field} name={[field.name, "note"]} style={{ marginBottom: 0 }}>
+                    <Form.Item
+                      {...field}
+                      name={[field.name, "note"]}
+                      label={narrow ? "Заметка" : undefined}
+                      style={{ marginBottom: 0 }}
+                    >
                       <Input placeholder="—" />
                     </Form.Item>
                     <Button

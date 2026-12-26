@@ -1,11 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useReplayablePost } from "./useReplayablePost";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import { keys } from "../keys";
 import { toSearchParams, type ListQueryParams } from "../listParams";
 import type {
   PaginatedSaleList,
   Sale,
-  SaleItem,
   SaleItemAddResult,
   SaleItemWrite,
   SalePostWrite,
@@ -40,10 +40,11 @@ export function useSale(id: number | undefined) {
 }
 
 export function useCreateSale() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: SaleWrite = {}) => {
-      const { data } = await apiClient.post<Sale>("/sales/", payload);
+      const { data } = await post<Sale>("/sales/", payload);
       return data;
     },
     onSuccess: async () => {
@@ -61,7 +62,6 @@ export function useUpdateSale(saleId: number) {
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: keys.sales.all });
-      await queryClient.invalidateQueries({ queryKey: keys.sales.detail(saleId) });
     },
   });
 }
@@ -79,14 +79,14 @@ export function useDeleteSale() {
 }
 
 export function useAddSaleItem(saleId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: SaleItemWrite) => {
-      const { data } = await apiClient.post<SaleItemAddResult>(`/sales/${saleId}/items/`, payload);
+      const { data } = await post<SaleItemAddResult>(`/sales/${saleId}/items/`, payload);
       return data;
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.sales.detail(saleId) });
       await queryClient.invalidateQueries({ queryKey: keys.sales.all });
     },
   });
@@ -99,66 +99,57 @@ export function useDeleteSaleItem(saleId: number) {
       await apiClient.delete(`/sales/${saleId}/items/${itemId}/`);
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.sales.detail(saleId) });
       await queryClient.invalidateQueries({ queryKey: keys.sales.all });
     },
   });
 }
 
+async function invalidateSaleDocuments(client: QueryClient) {
+  await Promise.all(
+    [
+      keys.sales.all,
+      keys.stock.all,
+      keys.lots.all,
+      keys.parts.all,
+      keys.cash.all,
+      keys.reports.all,
+    ].map((queryKey) => client.invalidateQueries({ queryKey })),
+  );
+}
+
 export function usePostSale() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...payload }: SalePostWrite & { id: number }) => {
-      const { data } = await apiClient.post<Sale>(`/sales/${id}/post/`, payload);
+      const { data } = await post<Sale>(`/sales/${id}/post/`, payload);
       return data;
     },
-    onSuccess: async (_data, { id }) => {
-      await queryClient.invalidateQueries({ queryKey: keys.sales.all });
-      await queryClient.invalidateQueries({ queryKey: keys.sales.detail(id) });
-      await queryClient.invalidateQueries({ queryKey: keys.stock.all });
-      await queryClient.invalidateQueries({ queryKey: keys.lots.all });
-      await queryClient.invalidateQueries({ queryKey: keys.cash.all });
-    },
+    onSuccess: () => invalidateSaleDocuments(queryClient),
   });
 }
 
 export function useVoidSale() {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, reason }: { id: number; reason?: string }) => {
       const body: SaleVoidWrite = { reason: reason ?? "" };
-      const { data } = await apiClient.post<Sale>(`/sales/${id}/void/`, body);
+      const { data } = await post<Sale>(`/sales/${id}/void/`, body);
       return data;
     },
-    onSuccess: async (_data, { id }) => {
-      await queryClient.invalidateQueries({ queryKey: keys.sales.all });
-      await queryClient.invalidateQueries({ queryKey: keys.sales.detail(id) });
-      await queryClient.invalidateQueries({ queryKey: keys.stock.all });
-      await queryClient.invalidateQueries({ queryKey: keys.lots.all });
-      await queryClient.invalidateQueries({ queryKey: keys.cash.all });
-    },
+    onSuccess: () => invalidateSaleDocuments(queryClient),
   });
 }
 
 export function useCreateSaleReturn(saleId: number) {
+  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (payload: SaleReturnWrite) => {
-      const { data } = await apiClient.post<SaleReturn>(`/sales/${saleId}/returns/`, payload);
+      const { data } = await post<SaleReturn>(`/sales/${saleId}/returns/`, payload);
       return data;
     },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.sales.detail(saleId) });
-      await queryClient.invalidateQueries({ queryKey: keys.sales.all });
-      await queryClient.invalidateQueries({ queryKey: keys.stock.all });
-      await queryClient.invalidateQueries({ queryKey: keys.lots.all });
-      await queryClient.invalidateQueries({ queryKey: keys.cash.all });
-    },
+    onSuccess: () => invalidateSaleDocuments(queryClient),
   });
-}
-
-export function isSaleItemList(
-  result: SaleItemAddResult,
-): result is { count: number; results: SaleItem[] } {
-  return typeof result === "object" && result !== null && "results" in result;
 }

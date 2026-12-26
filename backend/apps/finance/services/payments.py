@@ -10,14 +10,15 @@ from django.db import transaction
 
 from apps.common.exceptions import BusinessRuleViolation
 from apps.finance.models import (
-    ZERO_MONEY,
     CashDirection,
     CashKind,
     Payment,
     PaymentKind,
     PaymentMethod,
 )
+from apps.finance.selectors import sale_settlement
 from apps.finance.services import cash as cash_service
+from apps.finance.services.validation import positive_amount, validate_payment_method
 from apps.orders import selectors as order_selectors
 
 if TYPE_CHECKING:
@@ -33,33 +34,6 @@ class DepositIssue(Protocol):
 
     pk: int
     deposit_amount: Decimal
-
-
-def _as_positive_money(
-    amount: Decimal | str,
-    *,
-    field: str = "amount",
-    rule: str = "BR-31",
-) -> Decimal:
-    value = amount if isinstance(amount, Decimal) else Decimal(str(amount))
-    if value <= ZERO_MONEY:
-        raise BusinessRuleViolation(
-            "Сумма должна быть больше нуля",
-            code="non_positive_amount",
-            rule=rule,
-            fields={field: ["Укажите сумму больше нуля"]},
-        )
-    return value
-
-
-def _validate_method(method: str) -> None:
-    if method not in PaymentMethod.values:
-        raise BusinessRuleViolation(
-            "Неизвестный способ оплаты",
-            code="invalid_payment_method",
-            rule="",
-            fields={"method": ["Выберите cash, card или transfer"]},
-        )
 
 
 def _ensure_not_overpay(
@@ -147,8 +121,8 @@ def pay_order(
             rule="",
             fields={"kind": ["Выберите advance или final"]},
         )
-    amount_dec = _as_positive_money(amount)
-    _validate_method(method)
+    amount_dec = positive_amount(amount)
+    validate_payment_method(method)
     order = _lock_order_payments(order=order, kind=kind)
     _ensure_not_overpay(order=order, extra=amount_dec)
 
@@ -182,8 +156,8 @@ def refund_order(
     reason: str = "",
 ) -> Payment:
     """Возврат клиенту: Payment kind=refund + расход repair_revenue (BR-31)."""
-    amount_dec = _as_positive_money(amount)
-    _validate_method(method)
+    amount_dec = positive_amount(amount)
+    validate_payment_method(method)
     order = _lock_order_payments(order=order, kind=PaymentKind.REFUND)
     paid = order_selectors.order_paid(order=order)
     if amount_dec > paid:
@@ -221,20 +195,8 @@ def _lock_sale_payments(*, sale: Sale) -> Sale:
     return locked
 
 
-def _sale_payment_sum(*, sale: Sale, kinds: tuple[str, ...]) -> Decimal:
-    from django.db.models import Sum
-    from django.db.models.functions import Coalesce
-
-    total = Payment.objects.filter(sale=sale, kind__in=kinds).aggregate(
-        total=Coalesce(Sum("amount"), ZERO_MONEY),
-    )["total"]
-    return total if isinstance(total, Decimal) else Decimal(str(total))
-
-
 def _sale_paid(*, sale: Sale) -> Decimal:
-    incoming = _sale_payment_sum(sale=sale, kinds=(PaymentKind.ADVANCE, PaymentKind.FINAL))
-    refunds = _sale_payment_sum(sale=sale, kinds=(PaymentKind.REFUND,))
-    return incoming - refunds
+    return sale_settlement(sale).paid
 
 
 @transaction.atomic
@@ -255,8 +217,8 @@ def pay_sale(
             rule="",
             fields={"kind": ["Выберите advance или final"]},
         )
-    amount_dec = _as_positive_money(amount, rule="BR-49")
-    _validate_method(method)
+    amount_dec = positive_amount(amount, rule="BR-49")
+    validate_payment_method(method)
     sale = _lock_sale_payments(sale=sale)
     _ensure_sale_not_overpay(sale=sale, extra=amount_dec)
 
@@ -293,8 +255,8 @@ def refund_sale(
 
     Положительная сумма уменьшает paid = Σ(advance, final) − Σ(refund).
     """
-    amount_dec = _as_positive_money(amount, rule="BR-49")
-    _validate_method(method)
+    amount_dec = positive_amount(amount, rule="BR-49")
+    validate_payment_method(method)
     sale = _lock_sale_payments(sale=sale)
     paid = _sale_paid(sale=sale)
     if amount_dec > paid:
@@ -337,7 +299,7 @@ def apply_deposit(
 
     При обмене можно зачесть часть залога.
     """
-    amount_dec = _as_positive_money(
+    amount_dec = positive_amount(
         issue.deposit_amount if amount is None else amount, field="deposit_amount"
     )
     if amount_dec > issue.deposit_amount:

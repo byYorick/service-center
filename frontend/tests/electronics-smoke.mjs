@@ -56,7 +56,7 @@ try {
   await page.getByRole("button", { name: "Комплекты ремонта", exact: true }).click();
   const kits = page.getByRole("dialog", { name: "Комплекты ремонта" });
   await kits.getByRole("combobox").click();
-  await page.getByText(`Комплект ${suffix} · версия 1`, { exact: true }).click();
+  await page.getByText(`${kit.code} · Комплект ${suffix} · версия 1`, { exact: true }).click();
   await kits.getByRole("columnheader", { name: "Свободно на основном складе" }).waitFor();
   const availability = await call("GET", `/repair-kits/${kit.id}/availability/`, 200);
   assert.equal(availability[0].available, "0.000");

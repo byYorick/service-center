@@ -12,7 +12,9 @@ from pathlib import Path
 from django.conf import settings
 from PIL import Image
 
-from apps.printing.services.labels import LABEL_LAYOUTS
+from apps.printing.services.labels import LABEL_LAYOUTS, PART_MEDIA, part_pixels
+from apps.printing.services.printers import DEFAULT_OPTIONS, label_options
+from apps.printing.services.printers import configured_device as configured_device
 
 logger = logging.getLogger(__name__)
 
@@ -42,18 +44,31 @@ def image_to_bitmap(image: Image.Image) -> tuple[int, int, bytes]:
     return width_bytes, height, bytes(data)
 
 
-def build(image: Image.Image, copies: int) -> bytes:
+def build_job(image: Image.Image, copies: int) -> bytes:
+    return build(image, copies, options=label_options())
+
+
+def build(image: Image.Image, copies: int, *, options: dict | None = None) -> bytes:
     """Последовательность TSPL: SIZE…BITMAP…PRINT."""
     if copies < 1:
         copies = 1
-    layout = LABEL_LAYOUTS
+    width_mm, height_mm = next(
+        (dims for key, dims in PART_MEDIA.items() if part_pixels(key) == image.size),
+        (LABEL_LAYOUTS["width_mm"], LABEL_LAYOUTS["height_mm"]),
+    )
     width_bytes, height, bitmap = image_to_bitmap(image)
+    if options is None:
+        options = DEFAULT_OPTIONS
+    ribbon = {"printer": "", "direct": "SET RIBBON OFF\r\n", "transfer": "SET RIBBON ON\r\n"}[
+        options["mode"]
+    ]
     header = (
-        f"SIZE {layout['width_mm']} mm, {layout['height_mm']} mm\r\n"
+        f"SIZE {width_mm} mm, {height_mm} mm\r\n"
         f"GAP 2 mm, 0 mm\r\n"
         f"DIRECTION 1\r\n"
-        f"DENSITY 8\r\n"
-        f"SPEED 3\r\n"
+        f"{ribbon}"
+        f"DENSITY {options['density']}\r\n"
+        f"SPEED {options['speed']}\r\n"
         f"CLS\r\n"
         f"BITMAP 0,0,{width_bytes},{height},0,"
     ).encode("ascii")
@@ -76,11 +91,18 @@ def device_available(path: str | None = None) -> bool:
     return Path(device).exists()
 
 
+def printer_name() -> str:
+    return configured_device() or "Не настроен"
+
+
 def send(payload: bytes) -> str | None:
     """
     Запись в LABEL_PRINTER_DEVICE с таймаутом.
     Возвращает текст ошибки или None при успехе. Наружу не бросает (BR-42).
     """
+    timeout = _timeout_sec()
+    if timeout <= 0 or not math.isfinite(timeout):
+        return "Некорректный таймаут записи на принтер этикеток"
     device = _device_path()
     if not device_available(device):
         reason = (
@@ -91,9 +113,6 @@ def send(payload: bytes) -> str | None:
         logger.info("label_printer_unavailable device=%s", device)
         return reason
 
-    timeout = _timeout_sec()
-    if timeout <= 0 or not math.isfinite(timeout):
-        return "Некорректный таймаут записи на принтер этикеток"
     deadline = time.monotonic() + timeout
     try:
         fd = os.open(device, os.O_WRONLY | os.O_NONBLOCK)

@@ -1,17 +1,4 @@
-import {
-  Alert,
-  Button,
-  Col,
-  Form,
-  Input,
-  InputNumber,
-  Modal,
-  Row,
-  Select,
-  Space,
-  Table,
-  Tag,
-} from "antd";
+import { Alert, Button, Flex, Form, Input, Modal, Select, Space, Table, Tag } from "antd";
 import dayjs from "dayjs";
 import { useState } from "react";
 import type { OfferFeedCandidate } from "@/api/hooks/useIntegrationPreview";
@@ -20,10 +7,11 @@ import {
   type SupplierOffer,
   useOfferComparison,
   useProcurementList,
-  useSaveOffer,
 } from "@/api/hooks/useProcurement";
 import { EntitySelect } from "@/components/EntitySelect";
-import { notification } from "@/shared/feedback";
+import { OfferForm } from "./OfferForm";
+import { type RequestSeed, quantityRule, normalize } from "./supply";
+import { formatQuantity } from "@/shared/quantity";
 
 import { BasketComparison } from "./BasketComparison";
 import { OfferFeedDialog } from "./OfferFeedDialog";
@@ -31,144 +19,21 @@ import { OfferFeedDialog } from "./OfferFeedDialog";
 const CURRENCIES = ["RUB", "USD", "EUR", "CNY"];
 const AVAILABILITY = { enough: "Достаточно", shortfall: "Не хватает", unknown: "Неизвестно" };
 
-function OfferForm({
-  offer,
-  draft,
+function Comparison({
   onClose,
+  order,
 }: {
-  offer?: SupplierOffer;
-  draft?: OfferFeedCandidate;
   onClose: () => void;
+  order?: (seed: RequestSeed) => void;
 }) {
-  const [form] = Form.useForm<SupplierOffer>();
-  const save = useSaveOffer();
-  return (
-    <Modal
-      title={offer ? "Предложение поставщика" : "Новое предложение"}
-      width={720}
-      open
-      onCancel={onClose}
-      onOk={() => form.submit()}
-      okText="Сохранить"
-      cancelText="Отмена"
-      confirmLoading={save.isPending}
-    >
-      <Form
-        form={form}
-        layout="vertical"
-        initialValues={
-          offer ??
-          draft ?? { currency: "RUB", pack_size: "1", minimum_quantity: "1", order_multiple: "1" }
-        }
-        onFinish={async (data) => {
-          try {
-            await save.mutateAsync({
-              id: offer?.id,
-              data: {
-                ...data,
-                delivery_cost: data.delivery_cost || null,
-                available_quantity: data.available_quantity || null,
-                lead_days: data.lead_days ?? null,
-              },
-            });
-            onClose();
-          } catch (error) {
-            notification.error({
-              message: getApiErrorDetail(error, "Не удалось сохранить предложение"),
-            });
-          }
-        }}
-      >
-        {(offer?.observed_at || draft?.observed_at) && (
-          <Form.Item name="observed_at" hidden>
-            <Input />
-          </Form.Item>
-        )}
-        <Row gutter={12}>
-          <Col xs={24} sm={12}>
-            <Form.Item name="supplier" label="Поставщик" rules={[{ required: true }]}>
-              <EntitySelect entity="supplier" />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12}>
-            <Form.Item name="part" label="Номенклатура" rules={[{ required: true }]}>
-              <EntitySelect entity="part" />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12}>
-            <Form.Item name="vendor_sku" label="Артикул поставщика" rules={[{ required: true }]}>
-              <Input maxLength={128} />
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12}>
-            <Form.Item name="url" label="Страница товара">
-              <Input type="url" maxLength={500} />
-            </Form.Item>
-          </Col>
-          <Col xs={12} sm={8}>
-            <Form.Item name="unit_price" label="Цена за единицу" rules={[{ required: true }]}>
-              <Input inputMode="decimal" />
-            </Form.Item>
-          </Col>
-          <Col xs={12} sm={8}>
-            <Form.Item name="currency" label="Валюта" rules={[{ required: true }]}>
-              <Select options={CURRENCIES.map((value) => ({ value }))} />
-            </Form.Item>
-          </Col>
-          <Col xs={12} sm={8}>
-            <Form.Item name="delivery_cost" label="Доставка">
-              <Input inputMode="decimal" placeholder="Неизвестно" />
-            </Form.Item>
-          </Col>
-          <Col xs={12} sm={8}>
-            <Form.Item name="pack_size" label="Упаковка">
-              <Input inputMode="decimal" />
-            </Form.Item>
-          </Col>
-          <Col xs={12} sm={8}>
-            <Form.Item name="minimum_quantity" label="Мин. заказ">
-              <Input inputMode="decimal" />
-            </Form.Item>
-          </Col>
-          <Col xs={12} sm={8}>
-            <Form.Item name="order_multiple" label="Кратность">
-              <Input inputMode="decimal" />
-            </Form.Item>
-          </Col>
-          <Col xs={12} sm={8}>
-            <Form.Item name="available_quantity" label="Наличие">
-              <Input inputMode="decimal" placeholder="Неизвестно" />
-            </Form.Item>
-          </Col>
-          <Col xs={12} sm={8}>
-            <Form.Item name="lead_days" label="Срок, дней">
-              <InputNumber min={0} precision={0} style={{ width: "100%" }} />
-            </Form.Item>
-          </Col>
-          <Col xs={12} sm={8}>
-            <Form.Item name="valid_until" label="Действует по" rules={[{ required: true }]}>
-              <Input type="date" />
-            </Form.Item>
-          </Col>
-          <Col span={24}>
-            <Form.Item name="source" label="Источник данных" rules={[{ required: true }]}>
-              <Input maxLength={255} />
-            </Form.Item>
-          </Col>
-        </Row>
-      </Form>
-    </Modal>
-  );
-}
-
-function Comparison({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState<{ part: number; quantity: string }>();
   const quotes = useOfferComparison(query?.part, query?.quantity);
   return (
-    <Modal title="Сравнить предложения" open width={880} footer={null} onCancel={onClose}>
+    <Modal title="Сравнить предложения" open width={1000} footer={null} onCancel={onClose}>
       <Form
         layout="inline"
         initialValues={{ quantity: "1" }}
+        onValuesChange={() => setQuery(undefined)}
         onFinish={setQuery}
         style={{ marginBottom: 16 }}
       >
@@ -180,7 +45,12 @@ function Comparison({ onClose }: { onClose: () => void }) {
         >
           <EntitySelect entity="part" />
         </Form.Item>
-        <Form.Item name="quantity" label="Количество" rules={[{ required: true }]}>
+        <Form.Item
+          name="quantity"
+          label="Количество"
+          normalize={normalize}
+          rules={[{ required: true }, quantityRule]}
+        >
           <Input inputMode="decimal" />
         </Form.Item>
         <Button type="primary" htmlType="submit">
@@ -193,9 +63,17 @@ function Comparison({ onClose }: { onClose: () => void }) {
         dataSource={quotes.data}
         loading={quotes.isFetching}
         pagination={false}
-        scroll={{ x: 750 }}
+        scroll={{ x: 890 }}
         columns={[
-          { title: "Поставщик", render: (_, row) => row.offer.supplier_name },
+          {
+            title: "Поставщик",
+            render: (_, row) => (
+              <Flex vertical>
+                {row.offer.supplier_name}
+                <strong>{row.offer.vendor_sku}</strong>
+              </Flex>
+            ),
+          },
           { title: "К заказу", dataIndex: "quantity" },
           { title: "Товар", render: (_, row) => `${row.goods_total} ${row.offer.currency}` },
           {
@@ -213,16 +91,49 @@ function Comparison({ onClose }: { onClose: () => void }) {
             render: (_, row) =>
               row.fresh ? AVAILABILITY[row.availability] : <Tag color="warning">Устарели</Tag>,
           },
+          {
+            title: "",
+            render: (_, row) =>
+              order && (
+                <Button
+                  disabled={!row.fresh}
+                  onClick={() => {
+                    const o = row.offer;
+                    order({
+                      supplier: { value: o.supplier, label: o.supplier_name },
+                      parts: [{ value: o.part, label: o.part_article + " · " + o.part_name }],
+                      items: [{ part: o.part, quantity: row.quantity, offer: o.id }],
+                      expected:
+                        o.lead_days == null
+                          ? undefined
+                          : dayjs().add(o.lead_days, "day").format("YYYY-MM-DD"),
+                    });
+                    onClose();
+                  }}
+                >
+                  В заявку
+                </Button>
+              ),
+          },
         ]}
       />
     </Modal>
   );
 }
 
-export function OffersPanel({ editable }: { editable: boolean }) {
+export function OffersPanel({
+  editable,
+  order,
+  importOffers,
+}: {
+  editable: boolean;
+  order?: (s: RequestSeed) => void;
+  importOffers?: () => void;
+}) {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
-  const list = useProcurementList("/supplier-offers/", { search, page });
+  const [currency, setCurrency] = useState<string>();
+  const list = useProcurementList("/supplier-offers/", { search, page, currency });
   const [editing, setEditing] = useState<SupplierOffer | "new">();
   const [feed, setFeed] = useState(false);
   const [draft, setDraft] = useState<OfferFeedCandidate>();
@@ -239,7 +150,22 @@ export function OffersPanel({ editable }: { editable: boolean }) {
             setPage(1);
           }}
         />
-        {editable && <Button onClick={() => setEditing("new")}>Добавить предложение</Button>}
+        <Select
+          allowClear
+          aria-label="Валюта предложений"
+          placeholder="Все валюты"
+          options={CURRENCIES.map((value) => ({ value }))}
+          onChange={(v: string) => {
+            setCurrency(v);
+            setPage(1);
+          }}
+        />
+        {importOffers && <Button onClick={importOffers}>Загрузить прайс XLSX / CSV</Button>}
+        {editable && (
+          <Button type="primary" onClick={() => setEditing("new")}>
+            Добавить предложение
+          </Button>
+        )}
         {editable && <Button onClick={() => setFeed(true)}>Проверить выгрузку API</Button>}
         <Button onClick={() => setBasket(true)}>Сравнить корзину</Button>
         <Button onClick={() => setComparing(true)}>Сравнить предложения</Button>
@@ -249,7 +175,18 @@ export function OffersPanel({ editable }: { editable: boolean }) {
         rowKey="id"
         dataSource={list.data?.results}
         loading={list.isFetching}
-        scroll={{ x: 960 }}
+        scroll={{ x: 980 }}
+        expandable={{
+          expandedRowRender: (r) => (
+            <Space wrap>
+              <span>Упаковка {formatQuantity(r.pack_size ?? "1")}</span>
+              <span>Минимум {formatQuantity(r.minimum_quantity ?? "1")}</span>
+              <span>Кратность {formatQuantity(r.order_multiple ?? "1")}</span>
+              <span>Проверено {dayjs(r.observed_at).format("DD.MM.YYYY HH:mm")}</span>
+              <span>Источник {r.source}</span>
+            </Space>
+          ),
+        }}
         pagination={{
           current: page,
           pageSize: 25,
@@ -282,7 +219,12 @@ export function OffersPanel({ editable }: { editable: boolean }) {
               ),
           },
           { title: "Действует по", dataIndex: "valid_until" },
-          { title: "Источник", dataIndex: "source" },
+          {
+            title: "Доставка",
+            render: (_, r) =>
+              r.delivery_cost == null ? "Уточнить" : r.delivery_cost + " " + r.currency,
+          },
+          { title: "Срок", render: (_, r) => (r.lead_days == null ? "—" : r.lead_days + " дн.") },
           {
             title: "",
             render: (_, row) =>
@@ -310,8 +252,8 @@ export function OffersPanel({ editable }: { editable: boolean }) {
         />
       )}
       {draft && <OfferForm draft={draft} onClose={() => setDraft(undefined)} />}
-      {basket && <BasketComparison close={() => setBasket(false)} />}
-      {comparing && <Comparison onClose={() => setComparing(false)} />}
+      {basket && <BasketComparison order={order} close={() => setBasket(false)} />}
+      {comparing && <Comparison order={order} onClose={() => setComparing(false)} />}
     </Space>
   );
 }

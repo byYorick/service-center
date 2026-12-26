@@ -107,6 +107,7 @@ json.dump(
         "counts": counts,
         "users": [user.username for user in users],
         "work": work.pk,
+        "lots": [lot.pk for lot in lots[: len(users)]],
         "orders": [row.pk for row in orders[: len(users)]],
         "password": PASSWORD,
     },

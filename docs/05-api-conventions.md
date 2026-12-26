@@ -2,20 +2,25 @@
 
 ## Общее
 
-- Базовый префикс `/api/v1/`. Ресурсы в множественном числе, kebab-case: `/api/v1/loaner-items`.
+- Базовый префикс `/api/v1/`. Ресурсы в множественном числе, kebab-case: `/api/v1/loaner-items/`.
 - Списки и CRUD — на `ModelViewSet`. Действия, меняющие состояние, — отдельные `@action`
   с говорящим именем в повелительной форме: `orders/{id}/transition`, `sales/{id}/void`.
 - Тело запроса и ответа — `snake_case`, как в моделях. Фронтенд не переименовывает поля.
 - Схема OpenAPI генерируется `drf-spectacular` и доступна на `/api/schema/`,
   Swagger UI — на `/api/docs/` только при `DEBUG`.
 
+Актуальные пути и схемы полей смотрите в `/api/schema/`.
+Команда `make api-types` проверяет схему и обновляет
+[типы клиента](../frontend/src/api/generated/schema.ts). При изменении API проверьте
+эту разницу в Git и запустите клиентские сценарии.
+
 ## Аутентификация
 
 - JWT через `djangorestframework-simplejwt`.
-- `POST /api/v1/auth/login` возвращает `access` в теле и ставит `refresh` в httpOnly cookie.
-- `POST /api/v1/auth/refresh` обновляет `access` по cookie.
-- `POST /api/v1/auth/logout` удаляет cookie и заносит refresh в чёрный список.
-- `GET /api/v1/auth/me` возвращает пользователя, роли и набор разрешений для фронтенда.
+- `POST /api/v1/auth/login/` возвращает `access` в теле и ставит `refresh` в httpOnly cookie.
+- `POST /api/v1/auth/refresh/` обновляет `access` по cookie.
+- `POST /api/v1/auth/logout/` удаляет cookie и заносит refresh в чёрный список.
+- `GET /api/v1/auth/me/` возвращает пользователя, роли и набор разрешений для фронтенда.
 - Время жизни `access` — 30 минут, `refresh` — 12 часов, чтобы смена сотрудника требовала входа.
 
 ### Хранение токенов на клиенте
@@ -102,19 +107,19 @@ cookie-сессией: классический CSRF на них слабый. �
 
 ## Сканирование
 
-`GET /api/v1/scan/{code}` разбирает штрихкод и возвращает тип объекта и минимум данных
+`GET /api/v1/scan/{code}/` разбирает штрихкод и возвращает тип объекта и минимум данных
 для перехода: `{"type": "order", "id": 147, "title": "2026-00147", "url": "/orders/147"}`.
 Неизвестный код — 404 с `code: "unknown_barcode"`.
 
 ## Печать
 
-- `POST /api/v1/labels/print` — тело `{"template": "lot", "object_id": 12, "copies": 2}`,
+- `POST /api/v1/labels/print/` — тело `{"template": "lot", "object_id": 12, "copies": 2}`,
   ответ — созданный `PrintJob`.
-- `POST /api/v1/print-jobs/{id}/retry` — повтор неудачного задания.
+- `POST /api/v1/print-jobs/{id}/retry/` — повтор неудачного задания.
 - `GET /api/v1/documents/{type}/{id}.pdf` — PDF-документ, `Content-Disposition: inline`.
 
 ## Отчёты
 
-- `GET /api/v1/reports/<name>` с параметрами периода `date_from`, `date_to`.
+- `GET /api/v1/reports/<name>/` с параметрами периода `date_from`, `date_to`.
 - Параметр `format=xlsx` отдаёт файл Excel вместо JSON.
 - Отчёты только читают данные и никогда не меняют состояние.

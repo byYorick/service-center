@@ -4,9 +4,21 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
-from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, QuerySet, Sum, Value
+from django.db.models import (
+    Count,
+    DecimalField,
+    ExpressionWrapper,
+    F,
+    Prefetch,
+    Q,
+    QuerySet,
+    Sum,
+    Value,
+)
 from django.db.models.functions import Coalesce, Round
 
+from apps.common.phone import normalize_phone
+from apps.finance.models import Payment
 from apps.trade.models import (
     Purchase,
     PurchaseItem,
@@ -36,6 +48,20 @@ class SaleTotals:
     margin: Decimal
 
 
+def matching_suppliers(
+    *, name: str, phone: str = "", exclude_id: int | None = None
+) -> QuerySet[Supplier]:
+    """Поиск совпадений ничего не изменяет и не запрещает одинаковые названия."""
+    matches = Q(name__iexact=name.strip())
+    normalized = normalize_phone(phone)
+    if normalized:
+        matches |= Q(phone=normalized)
+    suppliers = Supplier.objects.filter(matches, is_active=True)
+    if exclude_id is not None:
+        suppliers = suppliers.exclude(pk=exclude_id)
+    return suppliers.order_by("name", "pk")
+
+
 def search_suppliers(
     *,
     query: str = "",
@@ -58,7 +84,7 @@ def purchase_total(*, purchase: Purchase) -> Decimal:
     total = purchase.items.annotate(line_total=line).aggregate(
         total=Coalesce(Sum("line_total"), _ZERO)
     )["total"]
-    return total if isinstance(total, Decimal) else Decimal(str(total))
+    return total.quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
 
 
 def annotate_purchase_totals(qs: QuerySet[Purchase]) -> QuerySet[Purchase]:
@@ -109,6 +135,25 @@ def pending_for_order(*, order: RepairOrder) -> QuerySet[PurchaseItem]:
         .exclude(purchase__status=PurchaseStatus.VOIDED)
         .select_related("purchase", "part", "lot", "reserved_for_order")
         .order_by("purchase__date", "id")
+    )
+
+
+def returned_quantities(sale: Sale) -> dict[int, Decimal]:
+    return dict(
+        SaleReturnItem.objects.filter(sale_return__sale=sale)
+        .order_by()
+        .values("sale_item_id")
+        .annotate(returned=Sum("quantity"))
+        .values_list("sale_item_id", "returned")
+    )
+
+
+def planned_quantities(sale: Sale) -> dict[int, Decimal]:
+    return dict(
+        sale.items.order_by()
+        .values("lot_id")
+        .annotate(planned=Sum("quantity"))
+        .values_list("lot_id", "planned")
     )
 
 
@@ -176,6 +221,14 @@ def sale_totals(*, sale: Sale) -> SaleTotals:
         total=total,
         cost_total=cost,
         margin=(total - cost).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP),
+    )
+
+
+def sale_details() -> QuerySet[Sale]:
+    return Sale.objects.select_related("client", "created_by").prefetch_related(
+        "items__lot__part",
+        Prefetch("payments", queryset=Payment.objects.select_related("user")),
+        "returns__items",
     )
 
 

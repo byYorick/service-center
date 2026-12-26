@@ -1,3 +1,4 @@
+import { useReplayablePost, useReplayableWrite } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import { keys } from "../keys";
@@ -53,9 +54,10 @@ export function useInventoryLines(id: number | undefined) {
 
 export function useCreateInventory() {
   const queryClient = useQueryClient();
+  const post = useReplayablePost();
   return useMutation({
     mutationFn: async (payload: InventoryWrite) => {
-      const { data } = await apiClient.post<InventoryDetail>("/inventories/", payload);
+      const { data } = await post<InventoryDetail>("/inventories/", payload);
       return data;
     },
     onSuccess: async () => {
@@ -66,10 +68,11 @@ export function useCreateInventory() {
 
 export function useUpdateInventoryLines(inventoryId: number) {
   const queryClient = useQueryClient();
+  const put = useReplayableWrite("put");
   return useMutation({
-    mutationFn: async (lines: InventoryLineWrite[]) => {
-      const { data } = await apiClient.put<InventoryItem[]>(
-        `/inventories/${inventoryId}/lines/`,
+    mutationFn: async ({ lines, revision }: { lines: InventoryLineWrite[]; revision: string }) => {
+      const { data } = await put<InventoryItem[]>(
+        `/inventories/${inventoryId}/lines/?revision=${encodeURIComponent(revision)}`,
         lines,
       );
       return data;
@@ -87,15 +90,27 @@ export function useUpdateInventoryLines(inventoryId: number) {
 
 export function useApplyInventory() {
   const queryClient = useQueryClient();
+  const post = useReplayablePost();
   return useMutation({
-    mutationFn: async (id: number) => {
-      const { data } = await apiClient.post<InventoryApplyResult>(`/inventories/${id}/apply/`, {});
+    mutationFn: async ({ id, revision }: { id: number; revision: string }) => {
+      const { data } = await post<InventoryApplyResult>(
+        `/inventories/${id}/apply/?revision=${encodeURIComponent(revision)}`,
+        {},
+      );
       return data;
     },
-    onSuccess: async (_data, id) => {
+    onSuccess: async (_data, { id }) => {
       await queryClient.invalidateQueries({ queryKey: keys.inventories.all });
       await queryClient.invalidateQueries({ queryKey: keys.inventories.detail(id) });
-      await queryClient.invalidateQueries({ queryKey: keys.stock.all });
+      await Promise.all(
+        [
+          keys.storageLocations.all,
+          keys.parts.all,
+          keys.procurement.all,
+          keys.reports.all,
+          keys.stock.all,
+        ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      );
       await queryClient.invalidateQueries({ queryKey: keys.lots.all });
     },
   });

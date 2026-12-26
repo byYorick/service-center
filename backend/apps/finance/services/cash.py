@@ -20,6 +20,7 @@ from apps.finance.models import (
     CashTransaction,
     PaymentMethod,
 )
+from apps.finance.services.validation import positive_amount, validate_payment_method
 
 if TYPE_CHECKING:
     from apps.accounts.models import User
@@ -70,18 +71,6 @@ class CashShiftReport:
     expenses: Decimal
     other_in: Decimal
     balance: Decimal
-
-
-def _as_positive_money(amount: Decimal | str) -> Decimal:
-    value = amount if isinstance(amount, Decimal) else Decimal(str(amount))
-    if value <= ZERO_MONEY:
-        raise BusinessRuleViolation(
-            "Сумма кассовой операции должна быть больше нуля",
-            code="non_positive_amount",
-            rule="BR-31",
-            fields={"amount": ["Укажите сумму больше нуля"]},
-        )
-    return value
 
 
 def _filter_period(qs: QuerySet[CashTransaction], period: CashPeriod | None) -> QuerySet:
@@ -143,16 +132,6 @@ def _validate_direction_kind(*, direction: str, kind: str) -> None:
         )
 
 
-def _validate_method(method: str) -> None:
-    if method not in PaymentMethod.values:
-        raise BusinessRuleViolation(
-            "Неизвестный способ оплаты",
-            code="invalid_payment_method",
-            rule="",
-            fields={"method": ["Выберите cash, card или transfer"]},
-        )
-
-
 @transaction.atomic
 def register(
     *,
@@ -166,11 +145,11 @@ def register(
     reverses: CashTransaction | None = None,
 ) -> CashTransaction:
     """Единственная точка создания кассовой операции."""
-    amount_dec = _as_positive_money(amount)
+    amount_dec = positive_amount(amount, message="Сумма кассовой операции должна быть больше нуля")
     # Обратная проводка сохраняет kind и меняет direction — пару не валидируем (BR-33).
     if reverses is None:
         _validate_direction_kind(direction=direction, kind=kind)
-    _validate_method(method)
+    validate_payment_method(method)
     ref = document_ref.strip()
     if not ref:
         raise BusinessRuleViolation(

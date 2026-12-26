@@ -1,3 +1,4 @@
+import { useReplayablePost } from "./useReplayablePost";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "../client";
 import type { components } from "../generated/schema";
@@ -26,16 +27,18 @@ export function useCaseHistory(id: number, page: number) {
 }
 
 export function useCaseEditor(id: number) {
+  const create = useReplayablePost();
+  const action = useReplayablePost();
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: keys.quality.cases });
   return {
     create: useMutation({
-      mutationFn: (data: CaseDraft) => apiClient.post(base(id), data),
+      mutationFn: (data: CaseDraft) => create(base(id), data),
       onSuccess: refresh,
     }),
     action: useMutation({
       mutationFn: ({ revision, ...data }: Action & { revision: number }) =>
-        apiClient.post(`${base(id)}${revision}/state/`, data),
+        action(`${base(id)}${revision}/state/`, data),
       onSuccess: refresh,
     }),
     upload: useMutation({

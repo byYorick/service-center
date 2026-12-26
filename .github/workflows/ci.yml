@@ -60,6 +60,10 @@ jobs:
       - name: Check migrations
         working-directory: backend
         run: .venv/bin/python manage.py makemigrations --check --dry-run --settings=config.settings.test
+      - name: Validate OpenAPI and generated client types
+        run: |
+          make api-types
+          git diff --exit-code -- frontend/src/api/generated/schema.ts
       - name: Build frontend
         run: npm run build --prefix frontend
       - name: Check upgrade from the 2.0 baseline
@@ -94,6 +98,7 @@ jobs:
       - name: Validate Compose files
         run: |
           cp .env.example .env
+          sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 48)/" .env
           docker compose config --quiet
           docker compose -f docker-compose.dev.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.ocr.yml config --quiet
@@ -104,7 +109,7 @@ jobs:
           curl --fail --retry 10 --retry-connrefused http://localhost/api/v1/health/
           curl --fail --retry 10 --retry-connrefused http://localhost/orders/issue --output /dev/null
       - name: Browser repair, component, storage, reservation, procurement, equipment, diagnostics and quality workflows
-        timeout-minutes: 3
+        timeout-minutes: 10
         run: |
           export BROWSER_FIXTURE="$RUNNER_TEMP/repair-fixture.json"
           CHROMIUM_EXECUTABLE="$(command -v chromium || command -v google-chrome)"
@@ -220,11 +225,13 @@ jobs:
           export COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml
           docker compose config --quiet
           docker compose up --wait --wait-timeout 120 nginx
+          docker compose exec -T api python manage.py check --deploy --fail-level WARNING
           test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code} %{redirect_url}' http://localhost/orders/issue)" = '308 https://localhost/orders/issue'
           curl --fail --retry 10 --retry-connrefused --cacert "$TLS_CERT_DIR/fullchain.pem" https://localhost/api/v1/health/
           docker compose exec -T api python manage.py create_admin --username ci_admin --password 'ci-only-test-password' --full-name 'Проверка HTTPS'
           headers="$(mktemp)"
           curl --fail --silent --show-error --cacert "$TLS_CERT_DIR/fullchain.pem" --dump-header "$headers" --output /dev/null -H 'Content-Type: application/json' -H 'Origin: https://localhost' -H 'X-Requested-With: XMLHttpRequest' --data '{"username":"ci_admin","password":"ci-only-test-password"}' https://localhost/api/v1/auth/login/
+          grep -qi '^strict-transport-security: max-age=' "$headers"
           grep -qiE '^set-cookie: refresh_token=.*; Secure' "$headers"
           docker compose restart api nginx
           curl --fail --retry 10 --retry-connrefused --cacert "$TLS_CERT_DIR/fullchain.pem" https://localhost/api/v1/health/

@@ -482,3 +482,34 @@ def test_opening_stock_api(api: APIClient, warehouse_perms) -> None:
     lot = StockLot.objects.get(pk=response.data["lot_id"])
     assert lot.source == LotSource.OPENING
     assert CashTransaction.objects.count() == before
+
+
+@pytest.mark.django_db
+def test_inventory_replay_does_not_duplicate_or_overwrite_later_count(api, warehouse_perms):
+    lot = _receive_lot()
+    headers = _auth(make_storekeeper())
+    payload = {"warehouse": service_main_warehouse().pk}
+    url = "/api/v1/inventories/"
+    created = api.post(url, payload, format="json", HTTP_IDEMPOTENCY_KEY="draft", **headers)
+    assert created.status_code == 201
+    again = api.post(url, payload, format="json", HTTP_IDEMPOTENCY_KEY="draft", **headers)
+    assert again.data["id"] == created.data["id"]
+    detail = f"{url}{created.data['id']}/"
+    assert api.patch(detail, {"status": "posted"}, format="json", **headers).status_code == 405
+
+    def count(value, key):
+        return api.put(
+            detail + "lines/",
+            [{"lot": lot.pk, "actual_quantity": value}],
+            format="json",
+            HTTP_IDEMPOTENCY_KEY=key,
+            **headers,
+        )
+
+    assert count("8.5", "first").status_code == 200
+    assert count("9", "second").status_code == 200
+    assert count("8.5", "first").status_code == 200
+    assert api.get(detail, **headers).data["items"][0]["actual_quantity"] == "9.000"
+    applied = api.post(detail + "apply/", {}, format="json", **headers)
+    assert applied.status_code == 200
+    assert applied.data["movements"][0]["quantity"] == "-1.000"

@@ -35,6 +35,11 @@ try {
   assert.equal(transaction.amount, "25.35");
   const original = page.locator("tr[data-row-key='" + transaction.id + "']");
   await original.getByRole("button", { name: "Сторно", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByText(/Основание исходной операции/)
+    .waitFor();
+  await page.getByLabel("Причина сторно").fill("Ошибочная операция");
   const [reversed] = await Promise.all([
     page.waitForResponse((response) =>
       response.url().endsWith("/cash/" + transaction.id + "/reverse/"),
@@ -43,6 +48,7 @@ try {
   ]);
   assert.equal(reversed.status(), 201);
   const reversal = await reversed.json();
+  assert.equal(reversal.comment, "Ошибочная операция");
   await original.getByText("Отменено операцией №" + reversal.id, { exact: true }).waitFor();
   assert.equal(await original.getByRole("button", { name: "Сторно" }).count(), 0);
   const orders = [1, 2, 3].map((id) => ({

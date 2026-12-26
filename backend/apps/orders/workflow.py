@@ -131,9 +131,10 @@ def check_order_parts_returned(order: RepairOrder, user: User, **context: object
 
 def check_recorded_approval(order: RepairOrder, user: User, **context: object) -> None:
     from apps.diagnostics.models import ApprovalDecision
+    from apps.diagnostics.selectors import approval_history
 
-    latest = order.approvals.first()
-    if latest and latest.amount != order.estimate:
+    latest = approval_history(order).first()
+    if latest and (latest.outdated or latest.amount != order.estimate):
         raise BusinessRuleViolation(
             "Сумма сметы изменилась. Передайте новую смету клиенту и запишите его решение.",
             code="approval_quote_stale",

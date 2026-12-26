@@ -696,12 +696,12 @@ export interface paths {
             cookie?: never;
         };
         get: operations["v1_inventories_retrieve"];
-        put: operations["v1_inventories_update"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        patch: operations["v1_inventories_partial_update"];
+        patch?: never;
         trace?: never;
     };
     "/api/v1/inventories/{id}/apply/": {
@@ -734,6 +734,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["v1_inventories_lines_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/labels/parts/{part_id}/preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_labels_parts_preview_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/labels/parts/{part_id}/print/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_labels_parts_print_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/labels/preview/": {
@@ -1244,6 +1276,22 @@ export interface paths {
         get: operations["v1_orders_diagnostics_templates_list"];
         put?: never;
         post: operations["v1_orders_diagnostics_templates_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/estimate-changes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_orders_estimate_changes_list"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1891,6 +1939,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/parts/{id}/vendor-codes/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_parts_vendor_codes_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/purchase-options/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_parts_purchase_options_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/print-jobs/": {
         parameters: {
             query?: never;
@@ -1965,6 +2045,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["v1_printer_self_test_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printer/settings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_printer_settings_retrieve"];
+        put: operations["v1_printer_settings_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/printer/test-label/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_printer_test_label_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2077,6 +2189,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["v1_purchase_requests_receipts_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchase-requests/{id}/revise/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_purchase_requests_revise_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2807,6 +2935,22 @@ export interface paths {
         patch: operations["v1_suppliers_partial_update"];
         trace?: never;
     };
+    "/api/v1/suppliers/matches/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_suppliers_matches_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/teardowns/": {
         parameters: {
             query?: never;
@@ -3029,6 +3173,13 @@ export interface components {
         AccessToken: {
             access: string;
         };
+        /**
+         * @description * `left` - left
+         *     * `center` - center
+         *     * `right` - right
+         * @enum {string}
+         */
+        AlignEnum: "left" | "center" | "right";
         Alternative: {
             readonly id: number;
             part: number;
@@ -3037,6 +3188,7 @@ export interface components {
             readonly replacement_name: string;
             board?: number | null;
             readonly board_code: string | null;
+            readonly board_version: string | null;
             status: components["schemas"]["AlternativeStatusEnum"];
             source: string;
             conditions?: string;
@@ -3073,6 +3225,8 @@ export interface components {
         };
         Approval: {
             readonly id: number;
+            /** @default false */
+            readonly outdated: boolean;
             readonly quote_id: number | null;
             readonly decision: components["schemas"]["DecisionEnum"];
             /** Format: decimal */
@@ -3156,6 +3310,10 @@ export interface components {
         BasketQuoteLine: {
             part: number;
             part_article: string;
+            part_name: string;
+            /** Format: decimal */
+            required: string;
+            unit: string;
             offer: number;
             vendor_sku: string;
             /** Format: decimal */
@@ -3738,10 +3896,7 @@ export interface components {
             address?: string;
             /** Условия хранения оборудования */
             storage_terms?: string;
-            /**
-             * Срок гарантии по умолчанию, дней
-             * Format: int64
-             */
+            /** Срок гарантии по умолчанию, дней */
             default_warranty_days?: number;
             /** Обязательства при выдаче подмены */
             loaner_obligations_text?: string;
@@ -3757,6 +3912,8 @@ export interface components {
             readonly updated_at: string;
         };
         ComponentDetail: {
+            vendor_codes: components["schemas"]["VendorCodeDetail"][];
+            storage_locations: components["schemas"]["StorageLocation"][];
             manufacturer_id: number | null;
             mpn: string;
             package: string;
@@ -3776,9 +3933,54 @@ export interface components {
          * @enum {string}
          */
         ComponentParameterKindEnum: "number" | "range" | "enum" | "boolean" | "text";
+        ComponentUpdate: {
+            /** Format: int64 */
+            manufacturer_id?: number | null;
+            mpn?: string;
+            package?: string;
+            /** Format: decimal */
+            target_stock?: string | null;
+            markings?: string[];
+            parameters?: components["schemas"]["ParameterValueWrite"][];
+        };
         ConsignmentTransferResponse: {
             document_ref: string;
             movements: components["schemas"]["StockMovement"][];
+        };
+        CreatedPart: {
+            readonly id: number;
+            readonly category_id: number | null;
+            readonly category_name: string | null;
+            /** Артикул */
+            readonly article: string;
+            readonly sku: string;
+            readonly stock: components["schemas"]["PurchaseStock"] | null;
+            readonly manufacturer_id: number | null;
+            readonly manufacturer_name: string | null;
+            readonly mpn: string;
+            /** Корпус */
+            readonly package: string;
+            /** Наименование */
+            readonly name: string;
+            /** Ед. изм. */
+            readonly unit: string;
+            /** Format: decimal */
+            sale_price: string;
+            /** Format: decimal */
+            min_stock: string;
+            /** Активна */
+            readonly is_active: boolean;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
+            readonly cell_codes: string[];
         };
         DashboardReport: {
             tiles: components["schemas"]["DashboardTile"][];
@@ -3806,6 +4008,7 @@ export interface components {
             part: number;
             article: string;
             name: string;
+            unit: string;
             /** Format: decimal */
             target: string;
             /** Format: decimal */
@@ -4102,6 +4305,16 @@ export interface components {
             firmware_revision?: string;
             source?: string;
         };
+        EstimateChange: {
+            readonly id: number;
+            /** Format: decimal */
+            readonly previous: string | null;
+            /** Format: decimal */
+            readonly amount: string | null;
+            readonly author_name: string;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
         FaultCode: {
             readonly id: number;
             equipment_model: number;
@@ -4130,7 +4343,22 @@ export interface components {
             row: number;
             message: string;
         };
+        ImportPreviewLine: {
+            row: number;
+            sku: string;
+            name: string;
+            action: string;
+            details: string;
+        };
+        ImportPreviewRow: {
+            row: number;
+            sku: string;
+            name: string;
+            action: string;
+            fields: string[];
+        };
         ImportReport: {
+            preview: components["schemas"]["ImportPreviewRow"][];
             headers: string[];
             available_fields: string[];
             total: number;
@@ -4178,6 +4406,11 @@ export interface components {
              */
             readonly created_at: string;
             readonly items: components["schemas"]["InventoryItem"][];
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
         };
         InventoryApplyResponse: {
             inventory: components["schemas"]["Inventory"];
@@ -4195,6 +4428,8 @@ export interface components {
             /** Партия */
             readonly lot: number;
             readonly lot_barcode: string;
+            /** Format: date-time */
+            readonly revision: string;
             readonly part_article: string;
             /** Владелец */
             readonly owner: number | null;
@@ -4252,10 +4487,11 @@ export interface components {
         Kit: {
             readonly id: number;
             code: string;
-            /** Format: int64 */
             version: number;
             name: string;
             board?: number | null;
+            readonly board_code: string | null;
+            readonly board_version: string | null;
             /** Format: date-time */
             readonly created_at: string;
             readonly items: components["schemas"]["KitItem"][];
@@ -4272,6 +4508,8 @@ export interface components {
             available: string;
         };
         KitItem: {
+            part_name: string;
+            unit: string;
             part: number;
             part_article: string;
             /** Format: decimal */
@@ -4283,10 +4521,16 @@ export interface components {
             quantity: string;
         };
         KitWrite: {
+            base_version?: number;
             code: string;
             name: string;
             board?: number | null;
             items: components["schemas"]["KitItemWrite"][];
+        };
+        LabelOptions: {
+            mode: components["schemas"]["ModeEnum"];
+            speed: number;
+            density: number;
         };
         LabelPrint: {
             template: string;
@@ -4774,12 +5018,26 @@ export interface components {
             expected?: string;
         };
         /**
+         * @description * `30x20` - 30x20
+         *     * `20x20` - 20x20
+         *     * `15x15` - 15x15
+         * @enum {string}
+         */
+        MediaEnum: "30x20" | "20x20" | "15x15";
+        /**
          * @description * `cash` - Наличные
          *     * `card` - Карта
          *     * `transfer` - Перевод
          * @enum {string}
          */
         MethodEnum: "cash" | "card" | "transfer";
+        /**
+         * @description * `printer` - printer
+         *     * `direct` - direct
+         *     * `transfer` - transfer
+         * @enum {string}
+         */
+        ModeEnum: "printer" | "direct" | "transfer";
         /**
          * @description * `purchase_in` - Приход от поставщика
          *     * `transfer_out` - Перемещение: расход
@@ -4841,7 +5099,6 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
-            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -4895,6 +5152,8 @@ export interface components {
             headers: string[];
             fields: string[];
             total: number;
+            required_fields: string[];
+            preview?: components["schemas"]["ImportPreviewLine"][];
             applied: number;
             repeated: boolean;
             errors: components["schemas"]["ImportIssue"][];
@@ -5306,6 +5565,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["EquipmentRevision"][];
         };
+        PaginatedEstimateChangeList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["EstimateChange"][];
+        };
         PaginatedFaultCodeList: {
             /** @example 123 */
             count: number;
@@ -5670,6 +5944,21 @@ export interface components {
             /** Format: decimal */
             period_total?: string | null;
         };
+        PaginatedPurchaseOptionList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["PurchaseOption"][];
+        };
         PaginatedPurchaseRequestList: {
             /** @example 123 */
             count: number;
@@ -5951,6 +6240,7 @@ export interface components {
             /** Артикул */
             readonly article: string;
             readonly sku: string;
+            readonly stock: components["schemas"]["PurchaseStock"] | null;
             readonly manufacturer_id: number | null;
             readonly manufacturer_name: string | null;
             readonly mpn: string;
@@ -5977,11 +6267,19 @@ export interface components {
              */
             readonly updated_at: string;
         };
+        PartCard: {
+            component?: components["schemas"]["ComponentUpdate"];
+            manufacturer_name?: string;
+            location_ids?: number[];
+            vendor_codes?: components["schemas"]["VendorCode"][];
+        };
         PartCategory: {
             readonly id: number;
             /** Наименование */
             name: string;
             readonly parent_id: number | null;
+            prefix?: string;
+            readonly template: string[];
             /** Активна */
             is_active?: boolean;
             /**
@@ -5996,10 +6294,33 @@ export interface components {
             readonly updated_at: string;
         };
         PartCategoryWrite: {
+            template?: string[];
             name: string;
             parent_id?: number | null;
             /** @default true */
             is_active: boolean;
+        };
+        PartLabelImage: {
+            png: string;
+            device: string;
+        };
+        PartLabelLine: {
+            text: string;
+            size: components["schemas"]["SizeEnum"];
+            bold: boolean;
+            align?: components["schemas"]["AlignEnum"];
+        };
+        PartLabelPreview: {
+            /** @default 30x20 */
+            media: components["schemas"]["MediaEnum"];
+            lines: components["schemas"]["PartLabelLine"][];
+        };
+        PartLabelPrint: {
+            /** @default 30x20 */
+            media: components["schemas"]["MediaEnum"];
+            lines: components["schemas"]["PartLabelLine"][];
+            copies: number;
+            device: string;
         };
         /** @description Партии позиции: без part_article/part_name. */
         PartLot: {
@@ -6032,7 +6353,10 @@ export interface components {
             readonly placements: components["schemas"]["LotPlacement"][];
         };
         PartWrite: {
-            article: string;
+            cell_code?: string;
+            generate_cell?: boolean;
+            card?: components["schemas"]["PartCard"];
+            article?: string;
             name: string;
             category_id?: number | null;
             /** @default шт */
@@ -6147,34 +6471,6 @@ export interface components {
             /** Format: date */
             source_date?: string | null;
         };
-        PatchedInventory: {
-            readonly id?: number;
-            /** Склад */
-            readonly warehouse?: number;
-            readonly warehouse_name?: string;
-            /**
-             * Дата
-             * Format: date
-             */
-            readonly date?: string;
-            /** Статус */
-            readonly status?: components["schemas"]["InventoryStatusEnum"];
-            /** Комментарий */
-            readonly comment?: string;
-            /** Автор */
-            readonly created_by?: number;
-            /**
-             * Проведена
-             * Format: date-time
-             */
-            readonly posted_at?: string | null;
-            /**
-             * Создано
-             * Format: date-time
-             */
-            readonly created_at?: string;
-            readonly items?: components["schemas"]["InventoryItem"][];
-        };
         PatchedLoanerRepairNote: {
             /** @default  */
             note: string;
@@ -6191,11 +6487,13 @@ export interface components {
             alternative?: number | null;
         };
         PatchedPartCategoryUpdate: {
+            template?: string[];
             name?: string;
             parent_id?: number | null;
             is_active?: boolean;
         };
         PatchedPartUpdate: {
+            card?: components["schemas"]["PartCard"];
             article?: string;
             name?: string;
             category_id?: number | null;
@@ -6215,6 +6513,7 @@ export interface components {
             items?: components["schemas"]["PurchaseItemWrite"][];
         };
         PatchedRepairOrderUpdate: {
+            defect_declared?: string;
             diagnosis?: string;
             /** Format: date-time */
             promised_at?: string | null;
@@ -6228,6 +6527,8 @@ export interface components {
             warranty_days?: number;
         };
         PatchedSaleUpdate: {
+            /** Format: date-time */
+            expected_updated_at?: string;
             client?: number | null;
             /** Format: date */
             date?: string;
@@ -6265,7 +6566,6 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
-            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -6274,6 +6574,7 @@ export interface components {
             source?: string;
         };
         PatchedSupplierUpdate: {
+            website?: string;
             name?: string;
             phone?: string;
             contact_person?: string;
@@ -6315,6 +6616,7 @@ export interface components {
             /** Вид */
             readonly kind: components["schemas"]["PaymentKindEnum"];
             readonly cash_transaction_id: number;
+            readonly comment: string;
             readonly user: number;
             readonly user_name: string;
             /**
@@ -6332,6 +6634,7 @@ export interface components {
             /** Вид */
             readonly kind: components["schemas"]["PaymentKindEnum"];
             readonly cash_transaction_id: number;
+            readonly comment: string;
             readonly user: number;
             readonly user_name: string;
             /**
@@ -6392,7 +6695,7 @@ export interface components {
         PrintJob: {
             readonly id: number;
             /** Шаблон */
-            readonly template: components["schemas"]["LabelTemplateEnum"];
+            readonly template: components["schemas"]["TemplateEnum"];
             /**
              * Объект
              * @description шаблон:id, например lot:12
@@ -6431,7 +6734,12 @@ export interface components {
         PrintJobStatusEnum: "queued" | "printed" | "failed";
         PrinterCommandResult: {
             ok: boolean;
+            device: string;
             detail?: string;
+        };
+        PrinterSettings: {
+            readonly device: string;
+            options: components["schemas"]["LabelOptions"];
         };
         ProcurementNeed: {
             id: number;
@@ -6473,6 +6781,8 @@ export interface components {
             readonly comment: string;
             /** Кассовая операция */
             readonly cash_transaction_id: number | null;
+            /** Причина отмены */
+            readonly void_reason: string;
             readonly created_by: number;
             readonly created_by_name: string;
             /**
@@ -6510,6 +6820,12 @@ export interface components {
             readonly id: number;
             readonly part: number;
             readonly part_article: string;
+            readonly part_unit: string;
+            /**
+             * Количество в упаковке
+             * Format: decimal
+             */
+            readonly pack_size: string | null;
             readonly part_name: string;
             /** Состояние */
             readonly condition: components["schemas"]["LotConditionEnum"];
@@ -6526,6 +6842,8 @@ export interface components {
             readonly lot: number | null;
         };
         PurchaseItemWrite: {
+            /** Format: decimal */
+            pack_size?: string | null;
             part: number;
             condition: components["schemas"]["LotConditionEnum"];
             /** Format: decimal */
@@ -6566,6 +6884,23 @@ export interface components {
             readonly voided_at: string | null;
             readonly items_count: number;
         };
+        PurchaseLocation: {
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            available: string;
+            id: number;
+            code: string;
+            warehouse: string;
+            kind: string;
+        };
+        PurchaseOption: {
+            part: components["schemas"]["Part"];
+            stock: components["schemas"]["PurchaseStock"] | null;
+            markings: string[];
+            vendor_codes: components["schemas"]["VendorCodeDetail"][];
+            parameters: components["schemas"]["ParameterValue"][];
+        };
         PurchaseRequest: {
             readonly id: number;
             /**
@@ -6573,6 +6908,11 @@ export interface components {
              * Format: date
              */
             readonly date: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
             readonly supplier: number;
             readonly supplier_name: string;
             readonly status: components["schemas"]["PurchaseRequestStatusEnum"];
@@ -6608,6 +6948,8 @@ export interface components {
             /** Format: decimal */
             readonly quoted_price: string | null;
             readonly quoted_currency: components["schemas"]["OfferCurrencyEnum"];
+            readonly unit: string;
+            readonly receipts: components["schemas"]["SupplyReceipt"][];
             /** Format: decimal */
             readonly received: string;
             /** Format: decimal */
@@ -6634,6 +6976,13 @@ export interface components {
             /** @default  */
             comment: string;
             items: components["schemas"]["PurchaseRequestLineWrite"][];
+        };
+        PurchaseStock: {
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            available: string;
+            locations: components["schemas"]["PurchaseLocation"][];
         };
         PurchaseVoid: {
             /** @default  */
@@ -6696,6 +7045,8 @@ export interface components {
             price?: string | null;
         };
         ReceiptCreate: {
+            /** Format: date */
+            date?: string;
             items: components["schemas"]["ReceiptItemWrite"][];
             /** @default  */
             document_number: string;
@@ -6913,6 +7264,20 @@ export interface components {
             readonly paid: string;
             readonly debt: string;
         };
+        RequestConfirm: {
+            /** Format: date-time */
+            revision?: string;
+        };
+        RequestRevision: {
+            supplier: number;
+            /** Format: date */
+            expected_on: string;
+            /** @default  */
+            comment: string;
+            items: components["schemas"]["PurchaseRequestLineWrite"][];
+            /** Format: date-time */
+            revision: string;
+        };
         Requirement: {
             readonly id: number;
             readonly part: number;
@@ -7005,6 +7370,11 @@ export interface components {
          * @enum {string}
          */
         RoleEnum: "admin" | "receptionist" | "technician" | "storekeeper";
+        SaleAllocation: {
+            lot: number;
+            /** Format: decimal */
+            quantity: string;
+        };
         SaleCreate: {
             client?: number | null;
             /** Format: date */
@@ -7050,7 +7420,15 @@ export interface components {
             readonly items_count: number;
             readonly comment: string;
             readonly items: components["schemas"]["SaleItem"][];
-            readonly payments: unknown[];
+            readonly payments: components["schemas"]["Payment"][];
+            readonly items_total: string;
+            readonly paid: string;
+            readonly refunded: string;
+            /**
+             * Обновлено
+             * Format: date-time
+             */
+            readonly updated_at: string;
             readonly returns: components["schemas"]["SaleReturnBrief"][];
         };
         SaleItem: {
@@ -7070,7 +7448,13 @@ export interface components {
             readonly line_cost: string | null;
             readonly line_margin: string | null;
         };
+        SaleItemAddResult: components["schemas"]["SaleItem"] | components["schemas"]["SaleItemBatch"];
+        SaleItemBatch: {
+            readonly count: number;
+            readonly results: components["schemas"]["SaleItem"][];
+        };
         SaleItemWrite: {
+            allocations?: components["schemas"]["SaleAllocation"][];
             lot?: number | null;
             part?: number | null;
             /** Format: decimal */
@@ -7111,6 +7495,8 @@ export interface components {
             readonly items_count: number;
         };
         SalePost: {
+            /** Format: date-time */
+            expected_updated_at?: string;
             method: components["schemas"]["MethodEnum"];
         };
         SaleReturnBrief: {
@@ -7177,6 +7563,16 @@ export interface components {
             detail: string;
             url: string;
         };
+        /**
+         * @description * `22` - 22
+         *     * `26` - 26
+         *     * `28` - 28
+         *     * `30` - 30
+         *     * `34` - 34
+         *     * `40` - 40
+         * @enum {integer}
+         */
+        SizeEnum: 22 | 26 | 28 | 30 | 34 | 40;
         /**
          * @description * `purchase` - Закупка
          *     * `teardown` - Разборка
@@ -7426,6 +7822,8 @@ export interface components {
             phone?: string;
             /** Контактное лицо */
             contact_person?: string;
+            /** Сайт */
+            website?: string;
             /** Комментарий */
             note?: string;
             /** Активен */
@@ -7440,6 +7838,11 @@ export interface components {
              * Format: date-time
              */
             readonly updated_at: string;
+        };
+        SupplierMatch: {
+            name: string;
+            phone?: string;
+            exclude_id?: number;
         };
         SupplierOffer: {
             readonly id: number;
@@ -7463,7 +7866,6 @@ export interface components {
             order_multiple?: string;
             /** Format: decimal */
             available_quantity?: string | null;
-            /** Format: int64 */
             lead_days?: number | null;
             /** Format: date-time */
             observed_at?: string;
@@ -7472,6 +7874,7 @@ export interface components {
             source: string;
         };
         SupplierWrite: {
+            website?: string;
             name: string;
             /** @default  */
             phone: string;
@@ -7481,6 +7884,17 @@ export interface components {
             note: string;
             /** @default true */
             is_active: boolean;
+        };
+        SupplyReceipt: {
+            purchase_id: number;
+            status: string;
+            document_number: string;
+            /** Format: date */
+            date: string;
+            /** Format: decimal */
+            quantity: string;
+            /** Format: decimal */
+            reserved: string;
         };
         TakeForRepair: {
             lot: number;
@@ -7613,6 +8027,17 @@ export interface components {
             works_total: string;
             revenue_share: string;
         };
+        /**
+         * @description * `order` - Заказ-наряд
+         *     * `lot` - Партия
+         *     * `loaner_item` - Подменная единица
+         *     * `warehouse` - Склад
+         *     * `location` - Место хранения
+         *     * `test` - Тестовая этикетка
+         *     * `part` - Номенклатура
+         * @enum {string}
+         */
+        TemplateEnum: "order" | "lot" | "loaner_item" | "warehouse" | "location" | "test" | "part";
         TemplateItem: {
             code: string;
             label: string;
@@ -7739,6 +8164,17 @@ export interface components {
             role: components["schemas"]["RoleEnum"];
             /** @default true */
             is_active: boolean;
+        };
+        VendorCode: {
+            /** Format: int64 */
+            supplier_id: number;
+            vendor_sku: string;
+        };
+        VendorCodeDetail: {
+            /** Format: int64 */
+            supplier_id: number;
+            vendor_sku: string;
+            readonly supplier_name: string;
         };
         Warehouse: {
             readonly id: number;
@@ -8330,6 +8766,10 @@ export interface operations {
             query?: {
                 is_active?: boolean;
                 kind?: string;
+                match_email?: string;
+                match_inn?: string;
+                match_name?: string;
+                match_phone?: string;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /** @description A page number within the paginated result set. */
@@ -8393,6 +8833,7 @@ export interface operations {
                 page_size?: number;
                 /** @description A search term. */
                 search?: string;
+                serial_number?: string;
                 site?: number;
             };
             header?: never;
@@ -8860,6 +9301,7 @@ export interface operations {
                 page_size?: number;
                 /** @description A search term. */
                 search?: string;
+                serial_number?: string;
                 site?: number;
             };
             header?: never;
@@ -9478,65 +9920,11 @@ export interface operations {
             };
         };
     };
-    v1_inventories_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A unique integer value identifying this Инвентаризация. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["Inventory"];
-                "application/x-www-form-urlencoded": components["schemas"]["Inventory"];
-                "multipart/form-data": components["schemas"]["Inventory"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Inventory"];
-                };
-            };
-        };
-    };
-    v1_inventories_partial_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A unique integer value identifying this Инвентаризация. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["PatchedInventory"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedInventory"];
-                "multipart/form-data": components["schemas"]["PatchedInventory"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Inventory"];
-                };
-            };
-        };
-    };
     v1_inventories_apply_create: {
         parameters: {
-            query?: never;
+            query?: {
+                revision?: string;
+            };
             header?: never;
             path: {
                 /** @description A unique integer value identifying this Инвентаризация. */
@@ -9598,6 +9986,7 @@ export interface operations {
                 page?: number;
                 /** @description Number of results to return per page. */
                 page_size?: number;
+                revision?: string;
                 /** @description A search term. */
                 search?: string;
                 status?: string;
@@ -9637,6 +10026,7 @@ export interface operations {
                 page?: number;
                 /** @description Number of results to return per page. */
                 page_size?: number;
+                revision?: string;
                 /** @description A search term. */
                 search?: string;
                 status?: string;
@@ -9663,6 +10053,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedInventoryItemList"];
+                };
+            };
+        };
+    };
+    v1_labels_parts_preview_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                part_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartLabelPreview"];
+                "application/x-www-form-urlencoded": components["schemas"]["PartLabelPreview"];
+                "multipart/form-data": components["schemas"]["PartLabelPreview"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartLabelImage"];
+                };
+            };
+        };
+    };
+    v1_labels_parts_print_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                part_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartLabelPrint"];
+                "application/x-www-form-urlencoded": components["schemas"]["PartLabelPrint"];
+                "multipart/form-data": components["schemas"]["PartLabelPrint"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrintJob"];
                 };
             };
         };
@@ -10754,6 +11198,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiagnosticTemplate"];
+                };
+            };
+        };
+    };
+    v1_orders_estimate_changes_list: {
+        parameters: {
+            query?: {
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedEstimateChangeList"];
                 };
             };
         };
@@ -12152,6 +12622,12 @@ export interface operations {
                 /** @description A search term. */
                 search?: string;
                 stock_location?: number;
+                /**
+                 * @description * `empty` - empty
+                 *     * `below_min` - below_min
+                 */
+                stock_status?: "empty" | "below_min";
+                with_stock?: boolean;
             };
             header?: never;
             path?: never;
@@ -12189,7 +12665,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Part"];
+                    "application/json": components["schemas"]["CreatedPart"];
                 };
             };
         };
@@ -12402,6 +12878,67 @@ export interface operations {
             };
         };
     };
+    v1_parts_vendor_codes_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Номенклатура. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendorCode"];
+                "application/x-www-form-urlencoded": components["schemas"]["VendorCode"];
+                "multipart/form-data": components["schemas"]["VendorCode"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorCode"];
+                };
+            };
+        };
+    };
+    v1_parts_purchase_options_list: {
+        parameters: {
+            query?: {
+                category?: number;
+                package?: string;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                parameter?: string;
+                parameter_max?: string;
+                parameter_min?: string;
+                parameter_unit?: string;
+                parameter_value?: string;
+                q?: string;
+                supplier?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedPurchaseOptionList"];
+                };
+            };
+        };
+    };
     v1_print_jobs_list: {
         parameters: {
             query?: {
@@ -12516,6 +13053,69 @@ export interface operations {
             };
         };
     };
+    v1_printer_settings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterSettings"];
+                };
+            };
+        };
+    };
+    v1_printer_settings_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrinterSettings"];
+                "application/x-www-form-urlencoded": components["schemas"]["PrinterSettings"];
+                "multipart/form-data": components["schemas"]["PrinterSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterSettings"];
+                };
+            };
+        };
+    };
+    v1_printer_test_label_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrinterCommandResult"];
+                };
+            };
+        };
+    };
     v1_procurement_deficit_list: {
         parameters: {
             query?: {
@@ -12564,6 +13164,7 @@ export interface operations {
         parameters: {
             query?: {
                 expected_on?: string;
+                id?: number;
                 order?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12682,7 +13283,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestConfirm"];
+                "application/x-www-form-urlencoded": components["schemas"]["RequestConfirm"];
+                "multipart/form-data": components["schemas"]["RequestConfirm"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -12722,11 +13329,41 @@ export interface operations {
             };
         };
     };
+    v1_purchase_requests_revise_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this purchase request. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestRevision"];
+                "application/x-www-form-urlencoded": components["schemas"]["RequestRevision"];
+                "multipart/form-data": components["schemas"]["RequestRevision"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseRequest"];
+                };
+            };
+        };
+    };
     v1_purchases_list: {
         parameters: {
             query?: {
                 date_from?: string;
                 date_to?: string;
+                document_number?: string;
+                exclude_id?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /** @description A page number within the paginated result set. */
@@ -12936,6 +13573,8 @@ export interface operations {
             query?: {
                 date_from?: string;
                 date_to?: string;
+                document_number?: string;
+                exclude_id?: number;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /** @description A page number within the paginated result set. */
@@ -13567,7 +14206,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SaleItem"];
+                    "application/json": components["schemas"]["SaleItemAddResult"];
                 };
             };
         };
@@ -14351,6 +14990,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Supplier"];
+                };
+            };
+        };
+    };
+    v1_suppliers_matches_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierMatch"];
+                "application/x-www-form-urlencoded": components["schemas"]["SupplierMatch"];
+                "multipart/form-data": components["schemas"]["SupplierMatch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Supplier"][];
                 };
             };
         };

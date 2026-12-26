@@ -79,6 +79,15 @@ class OfferComparisonSerializer(serializers.Serializer):
     fresh = serializers.BooleanField()
 
 
+class SupplyReceiptSerializer(serializers.Serializer):
+    purchase_id = serializers.IntegerField()
+    status = serializers.CharField(source="purchase.status")
+    document_number = serializers.CharField(source="purchase.document_number")
+    date = serializers.DateField(source="purchase.date")
+    quantity = QuantityField()
+    reserved = QuantityField()
+
+
 class PurchaseRequestItemSerializer(serializers.ModelSerializer):
     part_article = serializers.CharField(source="part.article", read_only=True)
     part_name = serializers.CharField(source="part.name", read_only=True)
@@ -88,6 +97,8 @@ class PurchaseRequestItemSerializer(serializers.ModelSerializer):
     order_number = serializers.CharField(
         source="requirement.order.number", read_only=True, allow_null=True
     )
+    unit = serializers.CharField(source="part.unit", read_only=True)
+    receipts = SupplyReceiptSerializer(source="receipt_items", many=True, read_only=True)
     received = QuantityField(read_only=True)
     drafted = QuantityField(read_only=True)
 
@@ -106,6 +117,8 @@ class PurchaseRequestItemSerializer(serializers.ModelSerializer):
             "coverage",
             "quoted_price",
             "quoted_currency",
+            "unit",
+            "receipts",
             "received",
             "drafted",
         )
@@ -123,6 +136,7 @@ class PurchaseRequestSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "date",
+            "updated_at",
             "supplier",
             "supplier_name",
             "status",
@@ -156,6 +170,14 @@ class PurchaseRequestWriteSerializer(serializers.Serializer):
     items = PurchaseRequestLineWriteSerializer(many=True, allow_empty=False, max_length=100)
 
 
+class RequestRevisionSerializer(PurchaseRequestWriteSerializer):
+    revision = serializers.DateTimeField()
+
+
+class RequestConfirmSerializer(serializers.Serializer):
+    revision = serializers.DateTimeField(required=False)
+
+
 class PurchaseRequestCancelSerializer(serializers.Serializer):
     reason = serializers.CharField(max_length=500)
 
@@ -169,6 +191,7 @@ class ReceiptItemWriteSerializer(serializers.Serializer):
 
 
 class ReceiptCreateSerializer(serializers.Serializer):
+    date = serializers.DateField(required=False)
     items = ReceiptItemWriteSerializer(many=True, allow_empty=False, max_length=100)
     document_number = serializers.CharField(
         required=False, allow_blank=True, max_length=64, default=""
@@ -188,6 +211,7 @@ class DeficitSerializer(serializers.Serializer):
     part = serializers.IntegerField()
     article = serializers.CharField()
     name = serializers.CharField()
+    unit = serializers.CharField()
     target = QuantityField()
     issued = serializers.DecimalField(max_digits=12, decimal_places=3)
     quarantine = serializers.DecimalField(max_digits=12, decimal_places=3)

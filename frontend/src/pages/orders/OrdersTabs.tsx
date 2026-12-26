@@ -1,4 +1,5 @@
 import { Tabs } from "antd";
+import "./Repair.css";
 import { useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/useAuth";
@@ -52,7 +53,7 @@ export function OrdersTabs() {
       activeKey={items.some((item) => item.key === active) ? active : items[0].key}
       onChange={(key) => navigate(TAB_PATH[key as OrdersTabKey])}
       items={items.map((item) => ({ key: item.key, label: item.label }))}
-      style={{ marginBottom: 8 }}
+      className="repair-tabs"
     />
   );
 }

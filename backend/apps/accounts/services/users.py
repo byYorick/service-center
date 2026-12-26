@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Group
 from django.db import transaction
 
 from apps.accounts.models import User
-from apps.accounts.roles import ROLE_NAMES
+from apps.accounts.roles import ROLE_ADMIN, ROLE_NAMES
 from apps.common.exceptions import BusinessRuleViolation
 
 
@@ -44,21 +45,22 @@ def create_user(
     role: str,
     is_active: bool = True,
 ) -> User:
-    if User.objects.filter(username=username).exists():
+    user, created = User.objects.get_or_create(
+        username=username,
+        defaults={
+            "password": lambda: make_password(password),
+            "full_name": full_name,
+            "phone": phone,
+            "is_active": is_active,
+        },
+    )
+    if not created:
         raise BusinessRuleViolation(
             "Пользователь с таким логином уже существует",
             code="username_taken",
             rule="",
             fields={"username": ["Логин уже занят"]},
         )
-    user = User(
-        username=username,
-        full_name=full_name,
-        phone=phone,
-        is_active=is_active,
-    )
-    user.set_password(password)
-    user.save()
     _assign_role(user=user, role=role)
     return user
 
@@ -73,6 +75,19 @@ def update_user(
     is_active: bool | None = None,
     password: str | None = None,
 ) -> User:
+    # Сериализуем смену ролей, чтобы два администратора не отключили друг друга.
+    if role is not None or is_active is False:
+        Group.objects.select_for_update().get(name=ROLE_ADMIN)
+    user = User.objects.select_for_update().get(pk=user.pk)
+    if is_active is False or (role is not None and role != ROLE_ADMIN):
+        admins = User.objects.filter(is_active=True, groups__name=ROLE_ADMIN)
+        if admins.filter(pk=user.pk).exists() and not admins.exclude(pk=user.pk).exists():
+            raise BusinessRuleViolation(
+                "Сначала назначьте другого активного администратора.",
+                code="last_admin",
+                rule="",
+                status_code=409,
+            )
     if full_name is not None:
         user.full_name = full_name
     if phone is not None:

@@ -193,5 +193,11 @@ export function useDataTableParams(options: Options = {}) {
     setSearch,
     setFilter,
     patchParams,
+    resetFilters: () =>
+      patchParams({
+        page: 1,
+        search: null,
+        filters: Object.fromEntries(filterKeys.map((key) => [key, null])),
+      }),
   };
 }
