@@ -401,7 +401,7 @@ function InventoryEditor({ validId }: { validId?: number }) {
               await saveLines(values);
             }}
           >
-            <div ref={scanRef} data-scan-target="lookup">
+            <div ref={scanRef} data-scan-target="lookup" data-scan-kind="lot">
               <Form.Item label="Партия" name="lot" rules={[{ required: true, message: "Партия" }]}>
                 <Select
                   showSearch

@@ -303,7 +303,7 @@ export function LotPicker({
         />
       )}
       {(!fixedMode || mode === "manual") && (
-        <div ref={scanRef} data-scan-target="lookup">
+        <div ref={scanRef} data-scan-target="lookup" data-scan-kind="lot">
           <Input.Search
             aria-label="Штрихкод партии"
             placeholder="Штрихкод партии"

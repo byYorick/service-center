@@ -173,8 +173,9 @@ def test_reserved_stock_and_repair_zone_are_protected_from_other_operations():
         )
     count = inventory.create_draft(warehouse=warehouse, user=user)
     inventory.set_item(inventory=count, lot=lot, actual_quantity="1", location=source)
-    with pytest.raises(stock.InsufficientStock):
+    with pytest.raises(BusinessRuleViolation) as inventory_error:
         inventory.apply(inventory=count, user=user)
+    assert inventory_error.value.code == "inventory_below_reserved"
     assert selectors.lot_balance(lot, location=source) == 2
     issued = requirements.give_out(
         requirement=need, reservation=reservation, quantity="1", user=user

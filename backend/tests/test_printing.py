@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -329,3 +330,37 @@ def test_print_batch_creates_jobs_in_order(tmp_path: Path, settings) -> None:
     assert [j.status for j in jobs] == [PrintJobStatus.PRINTED, PrintJobStatus.PRINTED]
     assert jobs[0].object_ref == f"lot:{lot_a.pk}"
     assert jobs[1].object_ref == f"lot:{lot_b.pk}"
+
+
+@pytest.mark.django_db
+def test_br42_part_label_stub_records_failed_job(settings) -> None:
+    settings.LABEL_PRINTER_DEVICE = "/dev/null"
+    part = PartFactory()
+    job = jobs_service.print_part_label(
+        part_id=part.pk,
+        lines=[{"text": "А-01", "size": 30, "bold": True}],
+        copies=1,
+        device="",
+        user=make_receptionist(),
+    )
+    assert job.status == PrintJobStatus.FAILED
+    assert job.error
+    assert PrintJob.objects.filter(pk=job.pk, status=PrintJobStatus.FAILED).exists()
+
+
+@pytest.mark.django_db
+def test_br42_stale_queued_job_can_be_retried(tmp_path: Path, settings) -> None:
+    device = tmp_path / "queued-printer"
+    device.write_bytes(b"")
+    settings.LABEL_PRINTER_DEVICE = str(device)
+    settings.LABEL_PRINTER_TIMEOUT = 1.0
+    lot = _create_lot()
+    job = jobs_service.print_label(template=LabelTemplate.LOT, obj=lot, copies=1)
+    PrintJob.objects.filter(pk=job.pk).update(
+        status=PrintJobStatus.QUEUED,
+        updated_at=timezone.now() - timedelta(seconds=10),
+    )
+    job.refresh_from_db()
+    retried = jobs_service.retry_job(job=job)
+    assert retried.status == PrintJobStatus.PRINTED
+    assert device.read_bytes().startswith(b"SIZE ")

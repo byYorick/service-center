@@ -7,8 +7,24 @@ import { SCAN_FIELD_EVENT } from "./useScanField";
 
 /** Макс. интервал между символами сканера, мс (docs/06-frontend-conventions.md). */
 const SCAN_INTERVAL_MS = 50;
+/** Пауза после последнего символа до Enter: сканер может слать суффикс с задержкой. */
+const SCAN_ENTER_GRACE_MS = 150;
 /** Минимальная длина буфера — отсекает случайный Enter после одного символа. */
 const MIN_CODE_LENGTH = 4;
+
+function visibleDialogs(): Element[] {
+  return Array.from(document.querySelectorAll('[role="dialog"]')).filter(
+    (dialog) => dialog.getClientRects().length,
+  );
+}
+
+function scanConsumer(target: EventTarget | null): Element | null {
+  return target instanceof Element ? target.closest("[data-scan-target]") : null;
+}
+
+function dispatchScan(target: Element, code: string) {
+  target.dispatchEvent(new CustomEvent(SCAN_FIELD_EVENT, { detail: code }));
+}
 
 /**
  * Глобальный слушатель сканера (клавиатура + Enter в конце кода).
@@ -40,7 +56,7 @@ export function ScannerListener() {
         lastKeyAtRef.current = 0;
         if (
           code.length < MIN_CODE_LENGTH ||
-          now - completedAt > SCAN_INTERVAL_MS * 2 ||
+          now - completedAt > SCAN_ENTER_GRACE_MS ||
           busyRef.current
         ) {
           return;
@@ -52,23 +68,52 @@ export function ScannerListener() {
         if (scoped) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          scoped.dispatchEvent(new CustomEvent(SCAN_FIELD_EVENT, { detail: code }));
+          dispatchScan(scoped, code);
           return;
         }
-        // Поле уже приняло символы и обработает Enter само. При паузе сканера
-        // в глобальном буфере может остаться только конец штрихкода.
+        // Поля вроде подбора продажи принимают символы сами и обрабатывают Enter.
         if (
-          target instanceof Element &&
-          target.closest("input,textarea,select,[contenteditable=true],form,[role=dialog]")
+          scanConsumer(target) &&
+          !(target instanceof Element && target.closest('[data-scan-target="lookup"]'))
         ) {
           return;
         }
-        if (
-          Array.from(document.querySelectorAll('[role="dialog"]')).some(
-            (dialog) => dialog.getClientRects().length,
-          )
-        )
+
+        const dialogs = visibleDialogs();
+        if (dialogs.length) {
+          event.preventDefault();
+          busyRef.current = true;
+          void lookupScan(code)
+            .then((result) => {
+              const dialog = dialogs[dialogs.length - 1];
+              const match = dialog.querySelector(
+                `[data-scan-target="lookup"][data-scan-kind="${result.type}"]`,
+              );
+              if (match) {
+                dispatchScan(match, code);
+                return;
+              }
+              notification.warning({
+                message: "Штрихкод не подходит к открытому окну. Закройте его или выберите поле.",
+              });
+            })
+            .catch((error: unknown) => {
+              notification.error({
+                message: getApiErrorDetail(error, "Неизвестный штрихкод"),
+              });
+            })
+            .finally(() => {
+              busyRef.current = false;
+            });
           return;
+        }
+
+        if (
+          target instanceof Element &&
+          target.closest("input,textarea,select,[contenteditable=true],form")
+        ) {
+          return;
+        }
         event.preventDefault();
         busyRef.current = true;
         void lookupScan(code)
@@ -91,6 +136,12 @@ export function ScannerListener() {
       if (!/^[0-9]$/.test(event.key)) {
         bufferRef.current = "";
         return;
+      }
+
+      const rapid = bufferRef.current.length > 0 && now - lastKeyAtRef.current <= SCAN_INTERVAL_MS;
+      if (rapid && !scanConsumer(event.target)) {
+        event.preventDefault();
+        event.stopPropagation();
       }
 
       if (bufferRef.current.length > 0 && now - lastKeyAtRef.current > SCAN_INTERVAL_MS) {
