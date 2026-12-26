@@ -41,12 +41,22 @@ class StockReservationSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class LinkedRequestSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    status = serializers.CharField()
+    draft = serializers.BooleanField()
+
+
 class RequirementSerializer(serializers.ModelSerializer):
     part_name = serializers.CharField(source="part.name", read_only=True)
     part_article = serializers.CharField(source="part.article", read_only=True)
     reservations = StockReservationSerializer(
         source="stock_reservations", many=True, read_only=True
     )
+    requests = LinkedRequestSerializer(many=True, read_only=True)
+    free_stock = serializers.DecimalField(max_digits=18, decimal_places=3, read_only=True)
+    expected = serializers.DecimalField(max_digits=18, decimal_places=3, read_only=True)
+    shortage = serializers.DecimalField(max_digits=18, decimal_places=3, read_only=True)
     outstanding = serializers.DecimalField(
         max_digits=12,
         decimal_places=3,
@@ -65,6 +75,10 @@ class RequirementSerializer(serializers.ModelSerializer):
             "comment",
             "reservations",
             "outstanding",
+            "requests",
+            "free_stock",
+            "expected",
+            "shortage",
             "created_by",
             "created_at",
             "cancelled_at",

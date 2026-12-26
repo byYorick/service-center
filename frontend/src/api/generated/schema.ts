@@ -4742,6 +4742,11 @@ export interface components {
             bold: boolean;
             align?: components["schemas"]["AlignEnum"];
         };
+        LinkedRequest: {
+            id: number;
+            status: string;
+            draft: boolean;
+        };
         LoanerExchange: {
             /** @default  */
             comment: string;
@@ -7191,6 +7196,8 @@ export interface components {
             readonly drafted: string;
         };
         PurchaseRequestLineWrite: {
+            /** Format: decimal */
+            expected_shortage?: string;
             part: number;
             requirement?: number | null;
             offer?: number | null;
@@ -7584,6 +7591,13 @@ export interface components {
             readonly reservations: components["schemas"]["StockReservation"][];
             /** Format: decimal */
             readonly outstanding: string;
+            readonly requests: components["schemas"]["LinkedRequest"][];
+            /** Format: decimal */
+            readonly free_stock: string;
+            /** Format: decimal */
+            readonly expected: string;
+            /** Format: decimal */
+            readonly shortage: string;
             readonly created_by: number;
             /**
              * Создано

@@ -389,3 +389,37 @@ def test_sale_and_reservation_cannot_spend_the_same_free_stock():
     assert StockMovement.objects.filter(kind=MovementKind.SALE_OUT).count() == int(sold)
     assert selectors.lot_balance(lot, warehouse=warehouse) == int(reserved)
     assert selectors.lot_balance(lot, warehouse=warehouse, available_only=True) == 0
+
+
+def test_repair_shortage_after_reservation_and_consumption():
+    from django.utils import timezone
+
+    from apps.orders.requirement_selectors import with_reservations
+    from apps.trade.services import supply
+    from tests.factories import SupplierFactory
+
+    user = make_admin()
+    lot, _, _ = _supply(quantity="2")
+    order = RepairOrderFactory(status=OrderStatus.IN_REPAIR)
+    need = _need(order, lot, user, "3")
+    reserved = _reserve(need, lot, user, "1")
+    with_reservations([need])
+    assert (need.outstanding, need.free_stock, need.shortage) == (2, 1, 1)
+    issued = requirements.give_out(requirement=need, reservation=reserved, quantity="1", user=user)
+    requirements.use(requirement=need, reservation=issued, quantity="1", user=user)
+    requirements.reserve_and_use(requirement=need, lot=lot, quantity="1", price=None, user=user)
+    with_reservations([need])
+    assert (need.outstanding, need.free_stock, need.shortage) == (1, 0, 1)
+    args = dict(
+        supplier=SupplierFactory(),
+        user=user,
+        comment="",
+        expected_on=timezone.localdate(),
+        items=[dict(part=lot.part, requirement=need, quantity="1", expected_shortage=Decimal("1"))],
+    )
+    request = supply.create_request(**args)
+    with pytest.raises(BusinessRuleViolation):
+        supply.create_request(**args)
+    supply.confirm_request(request)
+    with_reservations([need])
+    assert (need.outstanding, need.expected, need.shortage) == (1, 1, 0)

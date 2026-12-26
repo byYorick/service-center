@@ -13,7 +13,7 @@ import {
   Typography,
 } from "antd";
 import Decimal from "decimal.js";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/auth/useAuth";
 import { getApiErrorDetail } from "@/api/errors";
@@ -35,7 +35,13 @@ import { RepairKitsDialog } from "@/pages/parts/RepairKitsDialog";
 import { StorageLocationSelect } from "@/pages/stock/StorageLocationSelect";
 import { notification } from "@/shared/feedback";
 import { LOT_CONDITION_OPTIONS } from "@/shared/labels";
-import { canOperateWarehouse } from "@/shared/permissions";
+import { RequestForm } from "../procurement/RequestForms";
+import {
+  canOperateWarehouse,
+  PERM_VIEW_COST,
+  PERM_VIEW_PURCHASE,
+  PERM_ADD_PURCHASE,
+} from "@/shared/permissions";
 import { formatQuantity } from "@/shared/quantity";
 
 import { hasActivePartsWorkflow } from "./orderPartsWorkflow";
@@ -143,17 +149,26 @@ function ReserveForm({
   const warehouse = Form.useWatch("warehouse", form);
   const condition = Form.useWatch("condition", form);
   const location = Form.useWatch("location", form);
-  const lots = usePartLots(requirement.part, {
-    warehouse,
-    location,
-    condition,
-    available_only: true,
-    only_positive: true,
-    page_size: 100,
-  });
+  const lots = usePartLots(
+    requirement.part,
+    {
+      warehouse,
+      location,
+      condition,
+      owner: "service",
+      available_only: true,
+      only_positive: true,
+      page_size: 100,
+    },
+    true,
+  );
+  const [failedScan, setFailedScan] = useState(false);
   const scanLot = useScanField("lot", ({ id }) => {
     const lot = lots.data?.results.find((row) => row.id === id);
-    if (!lot) {
+    setFailedScan(!lot || lots.isFetching || lots.isError);
+    if (!lot || lots.isFetching || lots.isError) {
+      form.setFieldValue("lot", undefined);
+      form.setFields([{ name: "lot", errors: ["Проверьте партию перед подтверждением"] }]);
       notification.warning({ message: "Партия не подходит для выбранного среза" });
       return;
     }
@@ -174,11 +189,15 @@ function ReserveForm({
       <Form
         form={form}
         layout="vertical"
-        initialValues={{ quantity: requirement.outstanding }}
+        initialValues={{
+          quantity: positive(requirement.free_stock)
+            ? Decimal.min(requirement.outstanding, requirement.free_stock).toFixed()
+            : requirement.outstanding,
+        }}
         onFinish={onSave}
       >
         <Typography.Paragraph>
-          {requirement.part_article} · {requirement.part_name}
+          Собственные партии · {requirement.part_article} · {requirement.part_name}
         </Typography.Paragraph>
         <Form.Item name="warehouse" label="Склад">
           <EntitySelect
@@ -204,7 +223,11 @@ function ReserveForm({
           />
         </Form.Item>
         <div ref={scanLot} data-scan-target="lookup" data-scan-kind="lot">
-          <Form.Item name="lot" label="Партия">
+          <Form.Item
+            name="lot"
+            label="Партия"
+            rules={[{ required: failedScan, message: "Выберите доступную партию" }]}
+          >
             <Select
               showSearch
               optionFilterProp="label"
@@ -306,17 +329,28 @@ export function OrderRequirementsPanel({ order }: { order: RepairOrder }) {
     operation: ReservationOperation;
   }>();
   const active = hasActivePartsWorkflow(order);
+  const saving = useRef(false);
+  const [purchase, setPurchase] = useState<Requirement>();
+  const supply = hasPermission(PERM_VIEW_COST) && hasPermission(PERM_VIEW_PURCHASE);
   const canEdit = active && hasPermission("orders.add_orderpart");
   const canReserve =
     canEdit && (role === "technician" || role === "storekeeper" || role === "admin");
   const canDepot = active && canOperateWarehouse(role, permissions);
 
   async function save(request: Parameters<typeof mutation.mutateAsync>[0], onSaved: () => void) {
+    if (saving.current) return;
     try {
+      saving.current = true;
       await mutation.mutateAsync(request);
       onSaved();
     } catch (error) {
-      notification.error({ message: getApiErrorDetail(error, "Не удалось изменить потребность") });
+      notification.error({
+        message: getApiErrorDetail(error, "Не удалось изменить потребность"),
+        description: "Остатки запрошены заново. Сверьте партию и количество.",
+      });
+      await query.refetch();
+    } finally {
+      saving.current = false;
     }
   }
 
@@ -381,6 +415,31 @@ export function OrderRequirementsPanel({ order }: { order: RepairOrder }) {
         )
       }
     >
+      {purchase && (
+        <RequestForm
+          seed={{
+            parts: [
+              { value: purchase.part, label: purchase.part_article + " · " + purchase.part_name },
+            ],
+            items: [
+              {
+                part: purchase.part,
+                requirement: purchase.id,
+                quantity: purchase.shortage,
+                expected_shortage: purchase.shortage,
+              },
+            ],
+          }}
+          onClose={() => {
+            setPurchase(undefined);
+            void query.refetch();
+          }}
+          onCreated={() => {
+            setPurchase(undefined);
+            void query.refetch();
+          }}
+        />
+      )}
       {showKits && <RepairKitsDialog close={() => setShowKits(false)} order={order} />}
       {query.isError && (
         <Alert
@@ -413,8 +472,53 @@ export function OrderRequirementsPanel({ order }: { order: RepairOrder }) {
                 </Space>
               ),
             },
-            { title: "Требуется", render: (_, need) => formatQuantity(need.quantity) },
-            { title: "Не обеспечено", render: (_, need) => formatQuantity(need.outstanding) },
+            {
+              title: "Обеспечение",
+              render: (_, need) => (
+                <div>
+                  Требуется {formatQuantity(need.quantity)} · не обеспечено{" "}
+                  {formatQuantity(need.outstanding)}
+                  <div>
+                    {(["reserved", "issued", "used"] as const)
+                      .map(
+                        (field, index) =>
+                          ["В резерве всего", "Выдано всего", "Списано всего"][index] +
+                          " " +
+                          formatQuantity(
+                            need.reservations
+                              .reduce((sum, r) => sum.plus(r[field]), new Decimal(0))
+                              .toFixed(),
+                          ),
+                      )
+                      .join(" · ")}
+                  </div>
+                  <div>
+                    Свободно на основном складе {formatQuantity(need.free_stock)} · ожидается{" "}
+                    {formatQuantity(need.expected)}
+                  </div>
+                  {positive(need.shortage) && (
+                    <strong>Не хватает {formatQuantity(need.shortage)}</strong>
+                  )}
+                  {supply &&
+                    need.requests.map((req, i) => (
+                      <div key={i}>
+                        <Link to={"/procurement?tab=requests&request=" + req.id}>
+                          Заявка №{req.id} · {req.status}
+                        </Link>
+                      </div>
+                    ))}
+                  {active &&
+                    supply &&
+                    hasPermission(PERM_ADD_PURCHASE) &&
+                    positive(need.shortage) &&
+                    !need.requests.some((r) => r.draft) && (
+                      <Button size="small" onClick={() => setPurchase(need)}>
+                        Заявка под заказ
+                      </Button>
+                    )}
+                </div>
+              ),
+            },
             {
               title: "Распределение",
               render: (_, need) => (need.reservations.length ? renderReservations(need) : "—"),

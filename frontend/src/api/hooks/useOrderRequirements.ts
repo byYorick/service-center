@@ -53,7 +53,7 @@ export function useRequirementMutation(orderId: number) {
         await post(`${root}${request.requirement}/${request.action}/`, request.payload);
       }
     },
-    onSuccess: async () => {
+    onSettled: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: keys.orders.all }),
         client.invalidateQueries({ queryKey: keys.stock.all }),

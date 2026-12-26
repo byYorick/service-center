@@ -300,7 +300,11 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
       key: "order",
       render: (_, row) => {
         if (row.reserved_for_order_number) {
-          return row.reserved_for_order_number;
+          return (
+            <Link to={"/orders/" + row.reserved_for_order + "?tab=work"}>
+              {row.reserved_for_order_number}
+            </Link>
+          );
         }
         if (row.reserved_for_order != null) {
           return `#${row.reserved_for_order}`;
