@@ -293,6 +293,42 @@ class PurchaseItem(TimeStampedModel):
         return self.quantity * self.unit_cost
 
 
+class PurchaseItemPlacement(TimeStampedModel):
+    """Плановое размещение позиции черновика закупки по адресу склада."""
+
+    purchase_item = models.ForeignKey(
+        PurchaseItem,
+        on_delete=models.CASCADE,
+        related_name="placements",
+        verbose_name="Позиция закупки",
+    )
+    location = models.ForeignKey(
+        "warehouse.StorageLocation",
+        on_delete=models.PROTECT,
+        related_name="purchase_placements",
+        verbose_name="Место хранения",
+    )
+    quantity = models.DecimalField("Количество", max_digits=12, decimal_places=3)
+
+    class Meta:
+        verbose_name = "Размещение позиции закупки"
+        verbose_name_plural = "Размещения позиций закупки"
+        ordering = ("id",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("purchase_item", "location"),
+                name="trade_purchaseitemplacement_item_location",
+            ),
+            models.CheckConstraint(
+                condition=Q(quantity__gt=0),
+                name="trade_purchaseitemplacement_quantity_positive",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.purchase_item_id}: {self.location_id} × {self.quantity}"
+
+
 class Sale(DocumentModel):
     """Розничная продажа запчастей. Черновик не влияет на учёт (AR-07)."""
 

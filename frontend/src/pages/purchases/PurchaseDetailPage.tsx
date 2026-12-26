@@ -54,7 +54,9 @@ import { useInvoiceCheck } from "./useInvoiceCheck";
 import { PurchaseDraftLines } from "./PurchaseDraftFields";
 import { PurchaseLabels } from "./PurchaseLabels";
 import { PurchaseLeaveGuard } from "./PurchaseLeaveGuard";
+import { PurchasePlacementPanel } from "./PurchasePlacementPanel";
 import { NewPurchasePage } from "./NewPurchasePage";
+import "./PurchasePlacement.css";
 function statusColor(status: Purchase["status"]): string {
   switch (status) {
     case "posted":
@@ -120,6 +122,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
   const isDraft = purchase?.status === "draft";
   const linkedRequest = purchase?.items.find((item) => item.request_id != null)?.request_id;
   const canEditDraft = isDraft && canChange && linkedRequest == null;
+  const canPlace = isDraft && canChange;
   const isPosted = purchase?.status === "posted";
 
   const [pendingLine, setPendingLine] = useState(false);
@@ -130,7 +133,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
 
-  const dirty = canEditDraft && (pendingLine || changed);
+  const dirty = canPlace && (pendingLine || changed);
   const busy =
     updatePurchase.isPending ||
     postPurchase.isPending ||
@@ -142,7 +145,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
   const amount = canViewCost ? (dirty ? purchaseEstimate(draftItems) : purchase?.total) : null;
   const count = canEditDraft ? draftItems.length : purchase?.items.length;
   useEffect(() => {
-    if (!purchase || !canEditDraft || dirty) {
+    if (!purchase || !canPlace || dirty) {
       return;
     }
     headerForm.setFieldsValue({
@@ -160,21 +163,33 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
         unit_cost: item.unit_cost ?? "0",
         sale_price: item.sale_price,
         reserved_for_order: item.reserved_for_order,
+        placements: (item.placements ?? []).map((row) => ({
+          location: row.location,
+          quantity: row.quantity,
+        })),
       })),
     );
-  }, [purchase, canEditDraft, headerForm, dirty]);
+  }, [purchase, canPlace, headerForm, dirty]);
 
   const saveDraft = async () => {
     if (pendingLine) {
       notification.warning({ message: "Сначала добавьте позицию или завершите её редактирование" });
       return false;
     }
+    if (!canPlace) return false;
     if (draftItems.length === 0) {
       notification.error({ message: "В документе должна быть хотя бы одна позиция" });
       return false;
     }
-    const header = await headerForm.validateFields().catch(() => null);
-    if (!header) return false;
+    const header = canEditDraft
+      ? await headerForm.validateFields().catch(() => null)
+      : {
+          supplier: purchase?.supplier ?? 0,
+          date: purchase?.date,
+          document_number: purchase?.document_number,
+          comment: purchase?.comment,
+        };
+    if (!header || !header.supplier) return false;
     try {
       await updatePurchase.mutateAsync(purchasePayload(header, draftItems));
       setChanged(false);
@@ -191,7 +206,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
   };
 
   const onPost = async () => {
-    if (busy || (canEditDraft && dirty && !(await saveDraft()))) return;
+    if (busy || (canPlace && dirty && !(await saveDraft()))) return;
     try {
       await postPurchase.mutateAsync(purchaseId);
       notification.success({ message: "Закупка проведена" });
@@ -292,6 +307,16 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
         }
         return "—";
       },
+    },
+    {
+      title: "Размещение",
+      key: "placements",
+      render: (_, row) =>
+        row.placements?.length
+          ? row.placements
+              .map((item) => `${item.location_code}: ${formatQuantity(item.quantity)}`)
+              .join(", ")
+          : "Без размещения",
     },
     {
       title: "Партия",
@@ -398,7 +423,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
               Заявка №{linkedRequest}
             </Link>
           )}
-          {canEditDraft ? (
+          {canPlace ? (
             <Button
               disabled={busy || invoice.checking || pendingLine || !draftItems.length}
               loading={updatePurchase.isPending}
@@ -432,7 +457,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
                 disabled={
                   mustReview ||
                   busy ||
-                  (canEditDraft && (!draftItems.length || invoice.checking || pendingLine))
+                  (canPlace && (!draftItems.length || invoice.checking || pendingLine))
                 }
               >
                 Провести
@@ -503,7 +528,27 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
               ]),
             )}
           />
-        ) : (
+        ) : null}
+        {canPlace ? (
+          <PurchasePlacementPanel
+            items={draftItems}
+            labels={Object.fromEntries(
+              (purchase?.items ?? []).map((item) => [
+                item.part,
+                [item.part_article, item.part_name].filter(Boolean).join(" — "),
+              ]),
+            )}
+            units={Object.fromEntries(
+              (purchase?.items ?? []).map((item) => [item.part, item.part_unit]),
+            )}
+            disabled={busy}
+            onChange={(next) => {
+              setChanged(true);
+              setDraftItems(next);
+            }}
+          />
+        ) : null}
+        {!canEditDraft ? (
           <Table
             rowKey="id"
             size="middle"
@@ -513,7 +558,7 @@ function ExistingPurchasePage({ purchaseId }: { purchaseId: number }) {
             dataSource={purchase?.items ?? []}
             locale={{ emptyText: "Нет позиций" }}
           />
-        )}
+        ) : null}
 
         {labels && purchase && isPosted && (
           <PurchaseLabels

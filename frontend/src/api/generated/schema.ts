@@ -7038,6 +7038,9 @@ export interface components {
             readonly request_id: number | null;
             readonly reserved_for_order_number: string | null;
             readonly lot: number | null;
+            readonly placements: components["schemas"]["PurchasePlacement"][];
+            readonly suggested_locations: components["schemas"]["PurchaseSuggestedLocation"][];
+            readonly unplaced_quantity: string;
         };
         PurchaseItemWrite: {
             /** Format: decimal */
@@ -7051,6 +7054,7 @@ export interface components {
             /** Format: decimal */
             sale_price?: string | null;
             reserved_for_order?: number | null;
+            placements?: components["schemas"]["PurchasePlacementWrite"][];
         };
         PurchaseList: {
             readonly id: number;
@@ -7098,6 +7102,17 @@ export interface components {
             markings: string[];
             vendor_codes: components["schemas"]["VendorCodeDetail"][];
             parameters: components["schemas"]["ParameterValue"][];
+        };
+        PurchasePlacement: {
+            location: number;
+            location_code: string;
+            location_name: string;
+            quantity: string;
+        };
+        PurchasePlacementWrite: {
+            location: number;
+            /** Format: decimal */
+            quantity: string;
         };
         PurchaseRequest: {
             readonly id: number;
@@ -7181,6 +7196,11 @@ export interface components {
             /** Format: decimal */
             available: string;
             locations: components["schemas"]["PurchaseLocation"][];
+        };
+        PurchaseSuggestedLocation: {
+            id: number;
+            code: string;
+            name: string;
         };
         PurchaseVoid: {
             /** @default  */
