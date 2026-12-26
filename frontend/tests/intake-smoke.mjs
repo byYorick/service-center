@@ -161,6 +161,160 @@ try {
   assert.equal(draft.items.length, 1);
   assert.equal(draft.items[0].owner, client.id);
   assert.equal(draft.items[0].expected_quantity, "1.500");
+  // Одинаковая модель, выбор по серийному номеру, отдельные условия и потеря ответа.
+  await page.setViewportSize({ width: 1366, height: 900 });
+  const returning = await post("/clients/", {
+    kind: "person",
+    name: "Иван Петров " + suffix,
+    phone: "8" + "901" + phone.slice(3),
+  });
+  const devices = [];
+  for (const serial of ["UPS-A", "UPS-B"]) {
+    devices.push(
+      await post(`/clients/${returning.id}/devices/`, {
+        kind: "ИБП",
+        model: "Smart 500",
+        serial_number: serial,
+      }),
+    );
+  }
+  async function countOrders() {
+    const response = await page.request.get(origin + root + "/orders/?client=" + returning.id, {
+      headers,
+    });
+    assert.ok(response.ok());
+    return (await response.json()).count;
+  }
+  await page.goto(origin + "/orders/intake");
+  await page.locator("#client").fill(returning.phone);
+  await page.locator(".ant-select-item-option:visible").filter({ hasText: returning.name }).click();
+  const quick = page.getByRole("group", { name: "Оборудование клиента" });
+  const pick = (serial) => quick.getByRole("button", { name: new RegExp(serial) }).press("Enter");
+  await pick("UPS-A");
+  await page.locator("#items_0_defect_declared:focus").waitFor();
+  await pick("UPS-B");
+  await page.locator("#items_1_defect_declared:focus").waitFor();
+  await button("Удалить аппарат 1").click();
+  await page
+    .locator(".intake-device .ant-select-selection-item")
+    .filter({ hasText: "UPS-B" })
+    .waitFor();
+  await pick("UPS-A");
+  async function setDate(input, date) {
+    await input.click();
+    await input.fill(date);
+    await input.press("Enter");
+    await input.blur();
+    assert.equal(await input.inputValue(), date);
+  }
+  await setDate(field("Обещанный срок"), "11.05.2030 12:00");
+  await field("Оценка за каждый аппарат").fill("150,50");
+  await field("Свои условия для аппарата 2").check();
+  const customDate = field("Обещанный срок").first();
+  assert.equal(await customDate.inputValue(), "11.05.2030 12:00");
+  await customDate.hover();
+  await page.locator(".terms-fields .ant-picker-clear").click();
+  assert.equal(await customDate.inputValue(), "");
+  await setDate(customDate, "12.05.2030 12:00");
+  await field("Оценка аппарата").fill("275,25");
+  await field("Мастер").first().press("ArrowDown");
+  await page
+    .locator(".ant-select-item-option:visible:not(.ant-select-item-option-selected)")
+    .first()
+    .click();
+  await field("Оценка аппарата").press("Enter");
+  assert.equal(await countOrders(), 0);
+  for (const mode of ["light", "dark"]) {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    if (mode === "dark") await button("Тёмная тема").click();
+    assert.equal(await page.locator("html").getAttribute("data-mode"), mode);
+    for (const width of [1366, 1024, 992, 768, 390, 360, 320]) {
+      await page.setViewportSize({ width, height: width === 320 ? 640 : 844 });
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      const overflow = await page.evaluate(() =>
+        [
+          document.documentElement,
+          ...document.querySelectorAll(
+            ".intake-layout, .intake-main, .intake-choices, .intake-choices button, .repair-box, .ant-space-compact, .intake-device, .terms-fields",
+          ),
+        ]
+          .filter((node) => node.clientWidth && node.scrollWidth > node.clientWidth + 1)
+          .map((node) => [node.className, node.clientWidth, node.scrollWidth]),
+      );
+      assert.deepEqual(overflow, [], mode + " " + width + " " + JSON.stringify(overflow));
+      if (process.env.INTAKE_SCREENSHOTS && [1366, 390].includes(width)) {
+        await page.evaluate(() => {
+          document.activeElement.blur();
+          window.scrollTo(0, 0);
+        });
+        await page.screenshot({
+          path: process.env.INTAKE_SCREENSHOTS + "/intake-" + width + "-" + mode + ".png",
+          fullPage: true,
+          animations: "disabled",
+        });
+      }
+    }
+  }
+  await page.setViewportSize({ width: 1366, height: 900 });
+  const keys = [];
+  const orderRoute = "**/api/v1/orders/";
+  // Между выбором и приёмкой второй аппарат оказался у другого клиента.
+  await page.route(
+    orderRoute,
+    async (route) => {
+      const payload = route.request().postDataJSON();
+      payload.items[1].device = first.id;
+      await route.continue({ postData: JSON.stringify(payload) });
+    },
+    { times: 1 },
+  );
+  const [rejected] = await Promise.all([
+    page.waitForResponse(
+      (r) => new URL(r.url()).pathname === root + "/orders/" && r.request().method() === "POST",
+    ),
+    button("Принять (2)").click(),
+  ]);
+  assert.equal(rejected.status(), 400);
+  assert.equal((await rejected.json()).code, "device_client_mismatch");
+  assert.equal(await countOrders(), 0);
+  assert.equal(await field("Оценка аппарата").inputValue(), "275,25");
+  assert.equal(await page.getByText("Сверить заказы клиента").count(), 0);
+  await page.route(orderRoute, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    keys.push(route.request().headers()["idempotency-key"]);
+    const response = await route.fetch();
+    assert.equal(response.status(), 201, await response.text());
+    const { items } = await response.json();
+    assert.deepEqual(
+      items.map((row) => row.device),
+      [devices[1].id, devices[0].id],
+    );
+    assert.deepEqual(
+      items.map((row) => row.estimate),
+      ["150.50", "275.25"],
+    );
+    assert.notEqual(items[0].technician, items[1].technician);
+    assert.ok(items[1].technician);
+    assert.equal(Date.parse(items[1].promised_at) - Date.parse(items[0].promised_at), 86400000);
+    await route.fulfill({ status: 503, body: "lost" });
+  });
+  await button("Принять (2)").dblclick();
+  await page.getByText("Результат приёмки неизвестен").waitFor();
+  assert.equal(keys.length, 2);
+  assert.ok(keys[0] && keys[0] === keys[1]);
+  await page.unroute(orderRoute);
+  await page.reload();
+  await page.getByText("Сверить заказы клиента").waitFor();
+  assert.equal(await countOrders(), 2);
+  await button("Сверил, завершить попытку").click();
+  await page.reload();
+  await button("Новый клиент").waitFor();
+  assert.equal(await page.getByText("Сверить заказы клиента").count(), 0);
   assert.deepEqual(errors, []);
   console.log(
     "Проверены групповая и повторная приёмка, совпадения, исправление, выход, приход, передача, возврат и сверка.",

@@ -642,3 +642,33 @@
     display: none;
   }
 }
+.intake-heading b[aria-current="step"] {
+  background: var(--accent);
+  color: var(--surface);
+}
+.intake-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.intake-choices .ant-btn {
+  height: auto;
+  min-height: 36px;
+  text-align: left;
+  white-space: normal;
+  justify-content: flex-start;
+  overflow-wrap: anywhere;
+}
+.intake-choices .ant-btn > span {
+  min-width: 0;
+}
+.intake-details summary {
+  color: var(--accent);
+  cursor: pointer;
+  margin-bottom: 10px;
+}
+.intake-option {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

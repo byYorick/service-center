@@ -1,3 +1,5 @@
+import { newReplayKey } from "@/api/client";
+import { readAttempt, storeAttempt } from "@/shared/intakeAttempt";
 import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { PrintLabelButton } from "@/components/PrintLabelButton";
 import { useAuth } from "@/auth/useAuth";
@@ -21,7 +23,7 @@ import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import type { Dayjs } from "dayjs";
 import { useMemo, useState, useRef } from "react";
 import { Link, useSearchParams, useNavigate, useBeforeUnload, useBlocker } from "react-router-dom";
-import { getApiErrorDetail } from "@/api/errors";
+import { getApiErrorDetail, isRequestRejected, isApiConflict } from "@/api/errors";
 import { useCreateClient } from "@/api/hooks/useClients";
 import { useClientDevices, useCreateClientDevice } from "@/api/hooks/useDevices";
 import { useCreateOrdersBulk, useTechnicians } from "@/api/hooks/useOrders";
@@ -84,6 +86,13 @@ export function OrderCreatePage() {
   const presetDevice = presetClient ? routeId(params.get("device") ?? undefined) : undefined;
   const [accepted, setAccepted] = useState<RepairOrder[]>([]);
 
+  const [attempt, setAttempt] = useState(() => readAttempt(me?.id));
+  function clearAttempt() {
+    storeAttempt(null);
+    setAttempt(null);
+  }
+  const sending = useRef(false);
+  const focusAfterDialog = useRef<number | null>(null);
   const submitted = useRef(false);
   const [form] = Form.useForm<OrderFormValues>();
   const [clientForm] = Form.useForm<ClientWrite>();
@@ -94,13 +103,16 @@ export function OrderCreatePage() {
   const [selectedClientOption, setSelectedClientOption] = useState<EntityOption | null>(null);
 
   const clientId = Form.useWatch("client", form) as number | undefined;
-  const client = useClient(clientId).data;
+  const clientQuery = useClient(clientId);
+  const client = clientQuery.data;
   const intakeItems = Form.useWatch("items", form) ?? [];
   const clientKind = Form.useWatch("kind", clientForm) as ClientKind | undefined;
 
   const dirty = () =>
     !submitted.current &&
     (form.isFieldsTouched() ||
+      intakeItems.length > 1 ||
+      Boolean(intakeItems[0]?.device && intakeItems[0].device !== presetDevice) ||
       (Boolean(clientId) && clientId !== presetClient) ||
       (clientModalOpen && clientForm.isFieldsTouched()) ||
       (deviceModalOpen && deviceForm.isFieldsTouched()));
@@ -210,7 +222,7 @@ export function OrderCreatePage() {
           device.brand,
           device.equipment_model_name ?? device.model,
           device.equipment_revision_code,
-          device.serial_number,
+          device.serial_number || "Без номера · №" + device.id,
         ]
           .filter(Boolean)
           .join(" · "),
@@ -218,9 +230,16 @@ export function OrderCreatePage() {
     [devicesQuery.data?.results],
   );
 
+  function focusRow(index: number, field = "defect_declared") {
+    requestAnimationFrame(() => document.getElementById(`items_${index}_${field}`)?.focus());
+  }
+
+  const step = !clientId ? 1 : intakeItems.some((item) => !item.device) ? 2 : 3;
+
   function pickDevice(id: number) {
     const target = deviceTargetIndex ?? 0;
     form.setFieldValue(["items", target, "device"], id);
+    focusAfterDialog.current = target;
     setDeviceModalOpen(false);
     setDeviceTargetIndex(null);
     deviceForm.resetFields();
@@ -273,6 +292,27 @@ export function OrderCreatePage() {
         <Typography.Title level={3}>Приём оборудования</Typography.Title>
         <span>На каждый аппарат будет создан отдельный заказ.</span>
       </header>
+      {attempt && (
+        <Alert
+          type="warning"
+          showIcon
+          message="Результат приёмки неизвестен"
+          description={
+            <Space direction="vertical">
+              <Link target="_blank" rel="noopener" to={`/orders?client=${attempt.client}`}>
+                Сверить заказы клиента
+              </Link>
+              <span>
+                Если заказы уже есть, не оформляйте их снова. Для повтора с теми же данными нажмите
+                «Принять». Изменённый запрос может быть отклонён.
+              </span>
+              <Button disabled={createOrders.isPending} onClick={clearAttempt}>
+                Сверил, завершить попытку
+              </Button>
+            </Space>
+          }
+        />
+      )}
       <Form<OrderFormValues>
         form={form}
         layout="vertical"
@@ -287,6 +327,19 @@ export function OrderCreatePage() {
         }}
         onFinish={async (values) => {
           if (
+            !me ||
+            sending.current ||
+            submitted.current ||
+            (attempt && attempt.client !== values.client)
+          )
+            return;
+          if (!client?.is_active || clientQuery.isError || client.id !== values.client) {
+            notification.error({ message: "Проверьте выбранного клиента" });
+            return;
+          }
+          if (
+            devicesQuery.isFetching ||
+            devicesQuery.isError ||
             values.items.some((row) => !deviceOptions.some((option) => option.value === row.device))
           ) {
             notification.error({
@@ -309,8 +362,16 @@ export function OrderCreatePage() {
               appearance: item.appearance ?? "",
             })),
           };
+          const key = attempt?.key ?? newReplayKey();
           try {
-            const result = await createOrders.mutateAsync(payload);
+            sending.current = true;
+            if (!storeAttempt({ user: me.id, client: values.client, key })) {
+              notification.warning({
+                message: "Хранилище недоступно. После обновления сверьте заказы клиента.",
+              });
+            }
+            const result = await createOrders.mutateAsync({ payload, key });
+            clearAttempt();
             submitted.current = true;
             const created = result.items;
             if (created.length === 1) {
@@ -328,6 +389,9 @@ export function OrderCreatePage() {
             });
             setAccepted(created);
           } catch (error) {
+            sending.current = false;
+            if (isRequestRejected(error) && !isApiConflict(error) && !attempt) clearAttempt();
+            else setAttempt({ user: me.id, client: values.client, key });
             applyApiFieldErrors(form, error);
             notification.error({
               key: "intake-result",
@@ -339,7 +403,7 @@ export function OrderCreatePage() {
         <div className="intake-main">
           <section className="repair-box">
             <h4 className="intake-heading">
-              <b>1</b>
+              <b aria-current={step === 1 ? "step" : undefined}>1</b>
               <label htmlFor="client">Клиент</label>
             </h4>
             {/* Смена клиента может требовать подтверждения. Проверяем выбранное значение при отправке. */}
@@ -368,7 +432,7 @@ export function OrderCreatePage() {
                           ? [selectedClientOption]
                           : undefined
                     }
-                    onChange={(value) => changeClient(value)}
+                    onChange={changeClient}
                   />
                 </Form.Item>
                 <RoleGate permission={PERM_ADD_CLIENT}>
@@ -394,6 +458,9 @@ export function OrderCreatePage() {
                 </RoleGate>
               </Space.Compact>
             </Form.Item>
+            {clientId && (clientQuery.isError || client?.is_active === false) && (
+              <Alert type="error" message="Клиент недоступен. Выберите активную карточку." />
+            )}
             {client && (
               <Space wrap style={{ marginTop: 8, overflowWrap: "anywhere" }}>
                 {client.phone && <a href={`tel:${client.phone}`}>{client.phone}</a>}
@@ -409,8 +476,14 @@ export function OrderCreatePage() {
           </section>
           <section className="repair-box">
             <h4 className="intake-heading">
-              <b>2</b>Оборудование
+              <b aria-current={step === 2 ? "step" : undefined}>2</b>Оборудование
             </h4>
+            {clientId && devicesQuery.isFetching && (
+              <span role="status">Загружаем оборудование…</span>
+            )}
+            {devicesQuery.isSuccess && !devicesQuery.isFetching && !deviceOptions.length && (
+              <p role="status">У клиента пока нет активного оборудования. Нажмите «Новое».</p>
+            )}
             {devicesQuery.isError && (
               <Alert
                 type="error"
@@ -437,6 +510,34 @@ export function OrderCreatePage() {
             >
               {(fields, { add, remove }, { errors }) => (
                 <Space direction="vertical" style={{ width: "100%" }} size="small">
+                  {devicesQuery.isSuccess &&
+                    !devicesQuery.isFetching &&
+                    deviceOptions.length > 0 && (
+                      <div
+                        className="intake-choices"
+                        role="group"
+                        aria-label="Оборудование клиента"
+                      >
+                        {deviceOptions.slice(0, 6).map(({ value, label }) => (
+                          <Button
+                            key={value}
+                            icon={<PlusOutlined />}
+                            disabled={intakeItems.some((row) => row.device === value)}
+                            onClick={() => {
+                              const index = intakeItems.findIndex((row) => !row.device);
+                              if (index < 0) add({ device: value });
+                              else form.setFieldValue(["items", index, "device"], value);
+                              focusRow(index < 0 ? fields.length : index);
+                            }}
+                          >
+                            {label}
+                          </Button>
+                        ))}
+                        {deviceOptions.length > 6 && (
+                          <span>Все аппараты доступны в поле «Аппарат».</span>
+                        )}
+                      </div>
+                    )}
                   {fields.map((field, index) => (
                     <div key={field.key} className="intake-device">
                       {fields.length > 1 && (
@@ -464,9 +565,12 @@ export function OrderCreatePage() {
                               showSearch
                               optionFilterProp="label"
                               allowClear
-                              disabled={!clientId}
+                              disabled={!clientId || createOrders.isPending || devicesQuery.isError}
                               loading={devicesQuery.isFetching}
                               placeholder={clientId ? "Оборудование" : "Сначала выберите клиента"}
+                              optionRender={({ label }) => (
+                                <span className="intake-option">{label}</span>
+                              )}
                               options={deviceOptions.map((option) => ({
                                 ...option,
                                 disabled: intakeItems.some(
@@ -519,24 +623,30 @@ export function OrderCreatePage() {
                           placeholder="Например, не включается после зарядки"
                         />
                       </Form.Item>
-                      <div className="intake-pair">
-                        <Form.Item label="Комплектность" name={[field.name, "completeness"]}>
-                          <Input placeholder="БП, сумка…" />
-                        </Form.Item>
-                        <Form.Item label="Внешний вид" name={[field.name, "appearance"]}>
-                          <Input placeholder="Царапины, сколы…" />
-                        </Form.Item>
-                      </div>
-                      <Form.Item
-                        label="Место хранения"
-                        name={[field.name, "device_location"]}
-                        style={{ marginBottom: 0 }}
+                      <details
+                        className="intake-details"
+                        open={window.matchMedia("(min-width: 768px)").matches}
                       >
-                        <EquipmentSelect
-                          path="orders/device-locations"
-                          placeholder="Выберите место хранения"
-                        />
-                      </Form.Item>
+                        <summary>Комплект, внешний вид и хранение</summary>
+                        <div className="intake-pair">
+                          <Form.Item label="Комплектность" name={[field.name, "completeness"]}>
+                            <Input placeholder="БП, сумка…" />
+                          </Form.Item>
+                          <Form.Item label="Внешний вид" name={[field.name, "appearance"]}>
+                            <Input placeholder="Царапины, сколы…" />
+                          </Form.Item>
+                        </div>
+                        <Form.Item
+                          label="Место хранения"
+                          name={[field.name, "device_location"]}
+                          style={{ marginBottom: 0 }}
+                        >
+                          <EquipmentSelect
+                            path="orders/device-locations"
+                            placeholder="Выберите место хранения"
+                          />
+                        </Form.Item>
+                      </details>
                       {(fields.length > 1 || intakeItems[index]?.custom) && (
                         <div className="device-terms">
                           <Form.Item name={[field.name, "custom"]} valuePropName="checked" noStyle>
@@ -566,14 +676,15 @@ export function OrderCreatePage() {
                     className="intake-add"
                     icon={<PlusOutlined />}
                     disabled={!clientId}
-                    onClick={() =>
+                    onClick={() => {
                       add({
                         device: undefined,
                         defect_declared: "",
                         completeness: "",
                         appearance: "",
-                      })
-                    }
+                      });
+                      focusRow(fields.length, "device");
+                    }}
                   >
                     Ещё аппарат
                   </Button>
@@ -584,7 +695,7 @@ export function OrderCreatePage() {
         </div>
         <aside className="repair-box intake-options">
           <h4 className="intake-heading">
-            <b>3</b>
+            <b aria-current={step === 3 ? "step" : undefined}>3</b>
             {intakeItems.length > 1 ? "Общие условия" : "Условия ремонта"}
           </h4>
           {renderTerms()}
@@ -596,8 +707,12 @@ export function OrderCreatePage() {
               <Button
                 type="primary"
                 block
-                htmlType="submit"
-                disabled={devicesQuery.isFetching || devicesQuery.isError}
+                onClick={() => form.submit()}
+                disabled={
+                  devicesQuery.isFetching ||
+                  devicesQuery.isError ||
+                  Boolean(attempt && attempt.client !== clientId)
+                }
                 loading={createOrders.isPending}
               >
                 {intakeItems.length > 1 ? "Принять (" + intakeItems.length + ")" : "Принять"}
@@ -657,6 +772,10 @@ export function OrderCreatePage() {
       <Modal
         title="Новое оборудование"
         open={deviceModalOpen}
+        afterClose={() => {
+          if (focusAfterDialog.current !== null) focusRow(focusAfterDialog.current);
+          focusAfterDialog.current = null;
+        }}
         onCancel={() => {
           if (createDevice.isPending) return;
           setDeviceModalOpen(false);

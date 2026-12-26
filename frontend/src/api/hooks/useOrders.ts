@@ -109,11 +109,12 @@ export function useOrderHistory(id: number | undefined) {
 }
 
 export function useCreateOrdersBulk() {
-  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: OrderBulkCreateWrite) => {
-      const { data } = await post<OrderBulkCreateResult>("/orders/", payload);
+    mutationFn: async ({ payload, key }: { payload: OrderBulkCreateWrite; key: string }) => {
+      const { data } = await apiClient.post<OrderBulkCreateResult>("/orders/", payload, {
+        headers: { "Idempotency-Key": key },
+      });
       return data;
     },
     onSuccess: async () => {
