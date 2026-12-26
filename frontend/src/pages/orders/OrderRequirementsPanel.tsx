@@ -203,8 +203,8 @@ function ReserveForm({
             onChange={() => form.setFieldValue("lot", undefined)}
           />
         </Form.Item>
-        <Form.Item name="lot" label="Партия">
-          <div ref={scanLot} data-scan-target="lookup" data-scan-kind="lot">
+        <div ref={scanLot} data-scan-target="lookup" data-scan-kind="lot">
+          <Form.Item name="lot" label="Партия">
             <Select
               showSearch
               optionFilterProp="label"
@@ -216,8 +216,8 @@ function ReserveForm({
                 label: `${lot.barcode} · ${formatQuantity(lot.balance)}`,
               }))}
             />
-          </div>
-        </Form.Item>
+          </Form.Item>
+        </div>
         <Form.Item
           name="quantity"
           normalize={decimalInput}
