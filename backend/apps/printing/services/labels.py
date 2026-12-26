@@ -225,10 +225,13 @@ def _render_order(obj: RepairOrder) -> Image.Image:
 
     _draw_centered_barcode(draw, code, layout)
 
+    code_y = layout["barcode_y"] + layout["barcode_height_px"] + layout["text_line_gap"]
+    draw.text((image.width // 2, code_y), code, font=fonts.body, fill=0, anchor="mt")
+
     accepted = timezone.localtime(obj.accepted_at).strftime("%d.%m.%Y")
     client_name = (obj.client.name if obj.client_id else "").strip()
     surname = client_name.split()[0] if client_name else ""
-    bottom_y = layout["barcode_y"] + layout["barcode_height_px"] + layout["text_line_gap"]
+    bottom_y = code_y + layout["fonts"]["body"] + layout["text_line_gap"]
     draw.text(
         (margin, bottom_y),
         _fit_text(draw, accepted, fonts.small, max_w // 2),

@@ -185,7 +185,15 @@ def test_render_truncates_long_russian_names_by_width() -> None:
 
 
 @pytest.mark.django_db
-def test_render_image_size_and_barcode_within_content_width() -> None:
+def test_render_image_size_and_barcode_within_content_width(monkeypatch) -> None:
+    texts = []
+    original = ImageDraw.ImageDraw.text
+
+    def record_text(draw, xy, text, *args, **kwargs):
+        texts.append((xy, text))
+        return original(draw, xy, text, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", record_text)
     order = _create_order()
     image = label_service.render(template=LabelTemplate.ORDER, obj=order)
     assert image.size == (
@@ -193,6 +201,8 @@ def test_render_image_size_and_barcode_within_content_width() -> None:
         LABEL_LAYOUTS["height_px"],
     )
     assert image.size == (240, 160)
+    bottom = LABEL_LAYOUTS["barcode_y"] + LABEL_LAYOUTS["barcode_height_px"]
+    assert any(y > bottom and text == order.barcode for (_, y), text in texts)
 
     modules = barcode_service.code128c_modules(order.barcode)
     barcode_width = len(modules) * LABEL_LAYOUTS["barcode_module_width"]

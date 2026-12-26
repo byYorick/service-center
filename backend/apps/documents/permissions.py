@@ -14,6 +14,7 @@ from apps.documents.models import DocumentType
 # Тип документа → Django-права на объект-основание (контракт 13).
 DOCUMENT_TYPE_PERMS: dict[str, tuple[str, ...]] = {
     DocumentType.ACCEPTANCE_RECEIPT: ("orders.view_repairorder",),
+    DocumentType.ACCEPTANCE_ACT: ("orders.view_repairorder",),
     DocumentType.WORK_ACT: ("orders.view_repairorder",),
     DocumentType.TECHNICAL_CONCLUSION: ("orders.view_repairorder",),
     DocumentType.LOANER_ISSUE_ACT: ("loaners.view_loanerissue",),

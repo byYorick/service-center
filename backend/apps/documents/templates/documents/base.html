@@ -108,10 +108,12 @@
     .barcode img { height: 36pt; }
     .muted { color: #666; }
     .nowrap { white-space: nowrap; }
+    {% block extra_styles %}{% endblock %}
   </style>
 </head>
 <body>
   <header class="company">
+    {% block company_code %}{% endblock %}
     <div class="name">{{ company.name }}</div>
     {% if company.address %}<div>{{ company.address }}</div>{% endif %}
     {% if company.phone %}<div>тел. {{ company.phone }}</div>{% endif %}

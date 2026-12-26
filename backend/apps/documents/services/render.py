@@ -20,6 +20,7 @@ from apps.warehouse.models import Inventory
 
 _TEMPLATE_BY_TYPE: dict[str, str] = {
     DocumentType.ACCEPTANCE_RECEIPT: "documents/acceptance_receipt.html",
+    DocumentType.ACCEPTANCE_ACT: "documents/acceptance_act.html",
     DocumentType.WORK_ACT: "documents/work_act.html",
     DocumentType.LOANER_ISSUE_ACT: "documents/loaner_issue_act.html",
     DocumentType.LOANER_RETURN_ACT: "documents/loaner_return_act.html",
@@ -84,6 +85,7 @@ def _resolve_object(
 ) -> tuple[Any, dict[str, Any]]:
     if document_type in (
         DocumentType.ACCEPTANCE_RECEIPT,
+        DocumentType.ACCEPTANCE_ACT,
         DocumentType.WORK_ACT,
     ):
         return RepairOrder.objects.get(pk=object_id), {}

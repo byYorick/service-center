@@ -202,7 +202,8 @@ export function OrdersPage() {
           key={params.search}
           allowClear
           aria-label="Поиск заказов"
-          placeholder="Номер, S/N или симптом"
+          data-scan-target="search"
+          placeholder="Номер, код этикетки, S/N или симптом"
           defaultValue={params.search}
           onSearch={setSearch}
           style={{ width: "min(330px,100%)" }}

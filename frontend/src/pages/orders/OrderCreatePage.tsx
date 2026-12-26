@@ -4,6 +4,7 @@ import { PrintDocumentButton } from "@/components/PrintDocumentButton";
 import { PrintLabelButton } from "@/components/PrintLabelButton";
 import { useAuth } from "@/auth/useAuth";
 import { routeId } from "@/shared/routeId";
+import { usePrintIntakeLabels } from "@/api/hooks/usePrinting";
 import { useClient } from "@/api/hooks/useClients";
 import type { RepairOrder } from "@/api/types";
 import {
@@ -65,7 +66,10 @@ export function OrderCreatePage() {
 
 function IntakeForm({ user, initial, warning, reset }: IntakeSession) {
   const navigate = useNavigate();
-  const { me, role } = useAuth();
+  const { me, role, hasPermission } = useAuth();
+  const [printLabels, setPrintLabels] = useState(false);
+  const printing = usePrintIntakeLabels();
+  const canPrint = hasPermission("printing.add_printjob");
   const [params] = useSearchParams();
   const presetClient = routeId(params.get("client") ?? undefined);
   const presetDevice = presetClient ? routeId(params.get("device") ?? undefined) : undefined;
@@ -242,22 +246,52 @@ function IntakeForm({ user, initial, warning, reset }: IntakeSession) {
     return (
       <div className="repair-page">
         <Typography.Title level={3}>Принято аппаратов · {accepted.length}</Typography.Title>
-        {accepted.map((order) => (
-          <section className="repair-box" key={order.id}>
-            <Space wrap>
-              <Link to={`/orders/${order.id}`}>{order.number}</Link>
-              <span style={{ overflowWrap: "anywhere" }}>
-                {order.device_label} · {order.device_serial_number || "Без серийного номера"}
-              </span>
-              <PrintDocumentButton
-                documentType="acceptance_receipt"
-                objectId={order.id}
-                label="Квитанция"
-              />
-              <PrintLabelButton template="order" objectId={order.id} />
-            </Space>
-          </section>
-        ))}
+        {printing.isPending && <p role="status">Отправляем этикетки на печать…</p>}
+        {printing.isError && (
+          <Alert
+            type="warning"
+            showIcon
+            message="Заказы сохранены. Проверьте журнал печати перед повторной отправкой этикеток."
+          />
+        )}
+        {accepted.map((order) => {
+          const job = printing.data?.find((item) => item.object_ref === `order:${order.id}`);
+          return (
+            <section className="repair-box" key={order.id}>
+              <Space wrap>
+                <Link to={`/orders/${order.id}`}>{order.number}</Link>
+                <span style={{ overflowWrap: "anywhere" }}>
+                  {order.device_label} · {order.device_serial_number || "Без серийного номера"}
+                </span>
+                <PrintDocumentButton documentType="acceptance_act" objectId={order.id} />
+                <PrintDocumentButton
+                  documentType="acceptance_receipt"
+                  objectId={order.id}
+                  label="Квитанция"
+                />
+                <Typography.Text copyable={{ text: order.barcode }}>
+                  Код {order.barcode}
+                </Typography.Text>
+                {job && (
+                  <Typography.Text type={job.status === "failed" ? "danger" : "secondary"}>
+                    {job.status === "failed"
+                      ? `Ошибка печати. ${job.error}`
+                      : job.status === "printed"
+                        ? "Этикетка отправлена"
+                        : "Этикетка в очереди"}
+                  </Typography.Text>
+                )}
+                {canPrint && (
+                  <PrintLabelButton
+                    template="order"
+                    objectId={order.id}
+                    disabled={printing.isPending}
+                  />
+                )}
+              </Space>
+            </section>
+          );
+        })}
         <Link to={`/orders?client=${accepted[0].client}`}>Все заказы клиента</Link>
         <Button
           onClick={() => {
@@ -386,7 +420,9 @@ function IntakeForm({ user, initial, warning, reset }: IntakeSession) {
             draft.finish();
             clearAttempt();
             const created = result.items;
-            if (created.length === 1) {
+            if (printLabels && canPrint) {
+              printing.mutate({ ids: created.map((order) => order.id), key });
+            } else if (created.length === 1) {
               notification.success({
                 key: "intake-result",
                 message: `Заказ ${created[0].number} принят`,
@@ -717,6 +753,16 @@ function IntakeForm({ user, initial, warning, reset }: IntakeSession) {
           <Form.Item name="urgency" label="Срочность" rules={[{ required: true }]}>
             <Select options={ORDER_URGENCY_OPTIONS} />
           </Form.Item>
+          {canPrint && (
+            <Checkbox
+              checked={printLabels}
+              onChange={(event) => setPrintLabels(event.target.checked)}
+            >
+              {intakeItems.length > 1
+                ? "Печатать этикетку для каждого аппарата"
+                : "Печатать этикетку с кодом и штрихкодом"}
+            </Checkbox>
+          )}
           <div className="intake-submit">
             <RoleGate permission={PERM_ADD_REPAIR_ORDER}>
               <Button

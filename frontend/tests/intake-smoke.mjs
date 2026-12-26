@@ -72,7 +72,22 @@ try {
   };
   await resume();
   assert.equal(await field("Неисправность со слов клиента").nth(1).inputValue(), "Шум");
+  await field("Печатать этикетку для каждого аппарата").check();
+  const labels = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === root + "/labels/print-batch/",
+  );
   const result = await save("/orders/", button("Принять (2)"));
+  const batch = await labels;
+  assert.equal(batch.status(), 201, await batch.text());
+  assert.deepEqual(
+    batch.request().postDataJSON().items,
+    result.items.map(({ id }) => ({ template: "order", object_id: id, copies: 1 })),
+  );
+  assert.equal((await batch.json()).count, 2);
+  assert.equal(new Set(result.items.map((item) => item.barcode)).size, 2);
+  for (const item of result.items) {
+    await page.getByText("Код " + item.barcode, { exact: true }).waitFor();
+  }
   assert.deepEqual(
     result.items.map((o) => o.device),
     [first.id, second.id],
@@ -98,7 +113,23 @@ try {
   assert.equal(result.items[1].technician, order.technician);
   await page.getByText("Принято аппаратов · 2").waitFor();
   assert.equal(await page.getByRole("button", { name: /Квитанция/ }).count(), 2);
+  assert.equal(await page.getByRole("button", { name: /Акт приёмки/ }).count(), 2);
   assert.equal(await snapshot(), null);
+  await page.goto(origin + "/orders");
+  const searchCode = field("Поиск заказов");
+  await searchCode.pressSequentially(order.barcode);
+  assert.equal(await searchCode.inputValue(), order.barcode);
+  const [found] = await Promise.all([
+    page.waitForResponse((response) => {
+      const url = new URL(response.url());
+      return url.pathname === root + "/orders/" && url.searchParams.get("search") === order.barcode;
+    }),
+    searchCode.press("Enter"),
+  ]);
+  assert.deepEqual(
+    (await found.json()).results.map((row) => row.id),
+    [order.id],
+  );
   await page.getByRole("link", { name: order.number, exact: true }).click();
   await button("Изменить").first().click();
   await field("Неисправность со слов клиента").fill("Не включается");

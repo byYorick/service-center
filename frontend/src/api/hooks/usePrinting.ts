@@ -4,6 +4,7 @@ import { apiClient } from "../client";
 import { keys } from "../keys";
 import { toSearchParams, type ListQueryParams } from "../listParams";
 import type {
+  LabelPrintBatchResult,
   LabelPrintWrite,
   PartLabelImage,
   PartLabelLine,
@@ -24,6 +25,22 @@ export function usePrintJobs(params?: ListQueryParams) {
       });
       return data;
     },
+  });
+}
+
+export function usePrintIntakeLabels() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ ids, key }: { ids: number[]; key: string }) => {
+      const items = ids.map((id) => ({ template: "order", object_id: id, copies: 1 }));
+      const { data } = await apiClient.post<LabelPrintBatchResult>(
+        "/labels/print-batch/",
+        { items },
+        { headers: { "Idempotency-Key": `intake-labels-${key}` } },
+      );
+      return data.results;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.printing.jobsAll }),
   });
 }
 

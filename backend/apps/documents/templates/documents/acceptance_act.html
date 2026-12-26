@@ -1,0 +1,33 @@
+{% extends "documents/base.html" %}
+
+{% block extra_styles %}
+  .company { display: flow-root; overflow-wrap: anywhere; min-height: 24mm; }
+  .order-code { float: right; margin-left: 6mm; text-align: center; font-weight: bold; }
+  .order-code img { display: block; width: 42mm; margin-bottom: 1mm; }
+  .meta { width: 100%; }
+  .meta td { padding-bottom: 5pt; overflow-wrap: anywhere; white-space: pre-line; }
+  .meta .label { width: 50mm; }
+  .signatures { break-inside: avoid; }
+  .signatures td { overflow-wrap: anywhere; }
+  .signatures td:first-child { padding-right: 8mm; }
+  .signatures td:last-child { padding-left: 8mm; }
+  .sign-line { margin-bottom: 4pt; }
+{% endblock %}
+
+{% block company_code %}
+  <div class="order-code">
+    <img src="{{ barcode_image }}" alt="Штрихкод заказа">
+    {{ barcode }}
+  </div>
+{% endblock %}
+
+{% block content %}
+<p>Клиент передал, а сервисный центр принял указанное ниже оборудование.</p>
+{% include "documents/acceptance_details.html" %}
+<table class="signatures">
+  <tr>
+    <td>Передал (клиент)<div class="sign-line"></div>{{ client.name }}</td>
+    <td>Принял (сотрудник)<div class="sign-line"></div>{{ order.receptionist.full_name }}</td>
+  </tr>
+</table>
+{% endblock %}

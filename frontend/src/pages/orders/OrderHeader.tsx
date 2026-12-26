@@ -91,6 +91,7 @@ export function OrderHeader({
               <Space direction="vertical">
                 <Typography.Text type="secondary">Штрихкод {order.barcode}</Typography.Text>
                 <PrintLabelButton template="order" objectId={order.id} />
+                <PrintDocumentButton documentType="acceptance_act" objectId={order.id} />
                 <PrintDocumentButton
                   documentType="acceptance_receipt"
                   objectId={order.id}

@@ -187,12 +187,25 @@ def test_acceptance_receipt_accepts_pdf_header(api: APIClient, documents_perms) 
 
 
 @pytest.mark.django_db
-def test_foreign_order_404_for_technician(api: APIClient, documents_perms) -> None:
+def test_acceptance_act_matches_label(api: APIClient, documents_perms) -> None:
+    user = make_receptionist()
+    order = _create_order(receptionist=user)
+    response = api.get(f"/api/v1/documents/acceptance_act/{order.pk}.pdf", **_auth(user))
+    assert response.status_code == 200
+    text = _pdf_text(response.content)
+    assert "Акт приёмки оборудования" in text
+    assert order.number in text
+    assert order.barcode and order.barcode in text
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("kind", [DocumentType.ACCEPTANCE_RECEIPT, DocumentType.ACCEPTANCE_ACT])
+def test_foreign_order_404_for_technician(api: APIClient, documents_perms, kind) -> None:
     tech_a = make_technician(username="tech-a-docs")
     tech_b = make_technician(username="tech-b-docs")
     order = _create_order(technician=tech_b)
     response = api.get(
-        f"/api/v1/documents/{DocumentType.ACCEPTANCE_RECEIPT}/{order.pk}.pdf",
+        f"/api/v1/documents/{kind}/{order.pk}.pdf",
         **_auth(tech_a),
     )
     assert response.status_code == 404

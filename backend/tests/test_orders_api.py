@@ -202,6 +202,9 @@ def test_create_order_returns_card(api: APIClient, order_perms) -> None:
     assert response.data["status"] == OrderStatus.ACCEPTED
     assert response.data["number"]
     assert response.data["barcode"].startswith("1")
+    found = api.get("/api/v1/orders/", {"search": response.data["barcode"]}, **_auth(user))
+    assert found.status_code == 200
+    assert [row["id"] for row in found.data["results"]] == [response.data["id"]]
     assert response.data["defect_declared"] == "Греется"
     assert response.data["available_transitions"]
     assert response.data["is_readonly"] is False
