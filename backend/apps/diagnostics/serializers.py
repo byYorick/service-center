@@ -6,6 +6,7 @@ from apps.diagnostics.models import (
     ApprovalChannel,
     ApprovalDecision,
     AttachmentKind,
+    CaptureSource,
     DiagnosticResult,
     DiagnosticRevision,
     DiagnosticTemplate,
@@ -172,16 +173,23 @@ class ApprovalSerializer(serializers.ModelSerializer):
 
 class AttachmentQuerySerializer(serializers.Serializer):
     revision = serializers.IntegerField(required=False, min_value=1)
+    kind = serializers.ChoiceField(choices=AttachmentKind.choices, required=False)
+    protocol = serializers.IntegerField(required=False, min_value=1)
 
 
 class AttachmentWriteSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=AttachmentKind.choices)
     revision = serializers.IntegerField(required=False, min_value=1)
+    item_code = serializers.SlugField(max_length=48, required=False, allow_blank=True)
+    source = serializers.ChoiceField(
+        choices=CaptureSource.choices, required=False, allow_blank=True
+    )
     file = serializers.FileField()
 
 
 class OrderAttachmentSerializer(serializers.ModelSerializer):
     revision_id = serializers.IntegerField(read_only=True, allow_null=True)
+    protocol_id = serializers.IntegerField(read_only=True, allow_null=True)
     uploaded_by_name = serializers.CharField(source="uploaded_by.full_name", read_only=True)
 
     class Meta:
@@ -189,7 +197,10 @@ class OrderAttachmentSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "revision_id",
+            "protocol_id",
             "kind",
+            "source",
+            "item_code",
             "filename",
             "mime_type",
             "size",

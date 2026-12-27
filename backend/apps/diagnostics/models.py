@@ -141,7 +141,15 @@ class RepairApproval(models.Model):
 class AttachmentKind(models.TextChoices):
     INTAKE = "intake", "Фото приёмки"
     DIAGNOSTIC = "diagnostic", "Материал диагностики"
+    REPAIR = "repair", "Материал ремонта"
+    QUALITY = "quality", "Материал испытаний"
     DOCUMENT = "document", "Документ заказа"
+
+
+class CaptureSource(models.TextChoices):
+    WEBCAM = "webcam", "Веб-камера"
+    MICROSCOPE = "microscope", "USB-микроскоп"
+    THERMAL = "thermal", "Тепловизор"
 
 
 class OrderAttachment(models.Model):
@@ -155,7 +163,23 @@ class OrderAttachment(models.Model):
         blank=True,
         related_name="attachments",
     )
+    protocol = models.ForeignKey(
+        "quality.TestProtocol",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="attachments",
+    )
+    cycle = models.ForeignKey(
+        "orders.StatusChange",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="quality_attachments",
+    )
     kind = models.CharField(max_length=16, choices=AttachmentKind.choices)
+    source = models.CharField(max_length=16, choices=CaptureSource.choices, blank=True, default="")
+    item_code = models.SlugField(max_length=48, blank=True, default="")
     filename = models.CharField(max_length=180)
     storage_key = models.UUIDField(unique=True, editable=False)
     mime_type = models.CharField(max_length=32)

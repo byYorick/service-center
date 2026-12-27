@@ -3374,10 +3374,12 @@ export interface components {
         /**
          * @description * `intake` - Фото приёмки
          *     * `diagnostic` - Материал диагностики
+         *     * `repair` - Материал ремонта
+         *     * `quality` - Материал испытаний
          *     * `document` - Документ заказа
          * @enum {string}
          */
-        AttachmentKindEnum: "intake" | "diagnostic" | "document";
+        AttachmentKindEnum: "intake" | "diagnostic" | "repair" | "quality" | "document";
         AttachmentUpload: {
             /** Format: binary */
             file: string;
@@ -3385,6 +3387,8 @@ export interface components {
         AttachmentWrite: {
             kind: components["schemas"]["AttachmentKindEnum"];
             revision?: number;
+            item_code?: string;
+            source?: components["schemas"]["CaptureSourceEnum"] | components["schemas"]["BlankEnum"];
             /** Format: uri */
             file: string;
         };
@@ -3549,6 +3553,13 @@ export interface components {
             succeeded: number[];
             failed: components["schemas"]["BulkTransitionFailure"][];
         };
+        /**
+         * @description * `webcam` - Веб-камера
+         *     * `microscope` - USB-микроскоп
+         *     * `thermal` - Тепловизор
+         * @enum {string}
+         */
+        CaptureSourceEnum: "webcam" | "microscope" | "thermal";
         CaseDraft: {
             symptom: string;
             cause: string;
@@ -5069,7 +5080,7 @@ export interface components {
             /** Format: decimal */
             sale_price: string | null;
             /** Источник */
-            readonly source: components["schemas"]["SourceEnum"];
+            readonly source: components["schemas"]["LotSourceEnum"];
             /**
              * Документ-основание
              * @description имя_модели:id
@@ -5112,7 +5123,7 @@ export interface components {
             /** Format: decimal */
             sale_price: string | null;
             /** Источник */
-            readonly source: components["schemas"]["SourceEnum"];
+            readonly source: components["schemas"]["LotSourceEnum"];
             /**
              * Документ-основание
              * @description имя_модели:id
@@ -5152,6 +5163,16 @@ export interface components {
             /** Format: decimal */
             quantity: string;
         };
+        /**
+         * @description * `purchase` - Закупка
+         *     * `teardown` - Разборка
+         *     * `exchange` - Обмен
+         *     * `loaner` - Подменный фонд
+         *     * `client` - Клиент
+         *     * `opening` - Ввод остатков
+         * @enum {string}
+         */
+        LotSourceEnum: "purchase" | "teardown" | "exchange" | "loaner" | "client" | "opening";
         Manufacturer: {
             readonly id: number;
             /** Наименование */
@@ -5368,7 +5389,10 @@ export interface components {
         OrderAttachment: {
             readonly id: number;
             readonly revision_id: number | null;
+            readonly protocol_id: number | null;
             readonly kind: components["schemas"]["AttachmentKindEnum"];
+            readonly source: components["schemas"]["CaptureSourceEnum"];
+            readonly item_code: string;
             readonly filename: string;
             readonly mime_type: string;
             readonly size: number;
@@ -6546,7 +6570,7 @@ export interface components {
             /** Format: decimal */
             sale_price: string | null;
             /** Источник */
-            readonly source: components["schemas"]["SourceEnum"];
+            readonly source: components["schemas"]["LotSourceEnum"];
             /**
              * Документ-основание
              * @description имя_модели:id
@@ -7905,16 +7929,6 @@ export interface components {
          * @enum {integer}
          */
         SizeEnum: 22 | 26 | 28 | 30 | 34 | 40;
-        /**
-         * @description * `purchase` - Закупка
-         *     * `teardown` - Разборка
-         *     * `exchange` - Обмен
-         *     * `loaner` - Подменный фонд
-         *     * `client` - Клиент
-         *     * `opening` - Ввод остатков
-         * @enum {string}
-         */
-        SourceEnum: "purchase" | "teardown" | "exchange" | "loaner" | "client" | "opening";
         StaleLotRow: {
             lot_id: number;
             part_id: number;
@@ -8375,6 +8389,14 @@ export interface components {
             label: string;
             /** @default true */
             required: boolean;
+            /** @default false */
+            needs_measurement: boolean;
+            /** @default false */
+            needs_mode: boolean;
+            /** @default false */
+            needs_load: boolean;
+            /** @default false */
+            needs_duration: boolean;
         };
         TemplateSnapshot: {
             code: string;

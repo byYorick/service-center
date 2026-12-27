@@ -50,6 +50,11 @@ const CompanySettingsPage = lazy(() =>
     default: module.CompanySettingsPage,
   })),
 );
+const CameraSettingsPage = lazy(() =>
+  import("@/pages/settings/CameraSettingsPage").then((module) => ({
+    default: module.CameraSettingsPage,
+  })),
+);
 const InventoriesPage = lazy(() =>
   import("@/pages/stock/InventoriesPage").then((module) => ({ default: module.InventoriesPage })),
 );
@@ -240,6 +245,7 @@ const router = createBrowserRouter(
         <Route path="work-types" element={<WorkTypesPage />} />
         <Route path="suppliers" element={<SuppliersPage />} />
         <Route path="settings/company" element={<CompanySettingsPage />} />
+        <Route path="settings/cameras" element={<CameraSettingsPage />} />
         {/* Заказ-наряды (контракт 06): мастер — только свои на сервере (BR-40). */}
         <Route path="orders" element={<OrdersPage />} />
         <Route

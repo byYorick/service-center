@@ -78,6 +78,18 @@ export function TemplateForm({ close }: { close: () => void }) {
                     <Form.Item name={[row.name, "required"]} valuePropName="checked">
                       <Checkbox>Обязательное</Checkbox>
                     </Form.Item>
+                    <Form.Item name={[row.name, "needs_measurement"]} valuePropName="checked">
+                      <Checkbox>Измерение</Checkbox>
+                    </Form.Item>
+                    <Form.Item name={[row.name, "needs_mode"]} valuePropName="checked">
+                      <Checkbox>Режим</Checkbox>
+                    </Form.Item>
+                    <Form.Item name={[row.name, "needs_load"]} valuePropName="checked">
+                      <Checkbox>Нагрузка</Checkbox>
+                    </Form.Item>
+                    <Form.Item name={[row.name, "needs_duration"]} valuePropName="checked">
+                      <Checkbox>Длительность</Checkbox>
+                    </Form.Item>
                   </Col>
                   <Col xs={8} sm={4}>
                     <Button

@@ -5,10 +5,15 @@ import { Link } from "react-router-dom";
 import { AttachmentPanel } from "./AttachmentPanel";
 import { getApiErrorDetail } from "@/api/errors";
 import {
+  uploadOrderAttachment,
   useDiagnosticVersions,
   useTechnicalList,
   type Diagnostic,
 } from "@/api/hooks/useDiagnostics";
+import { CaptureBar } from "@/components/MediaCapture/CaptureBar";
+import { notification } from "@/shared/feedback";
+import { useQueryClient } from "@tanstack/react-query";
+import { keys } from "@/api/keys";
 import { JournalEditor } from "./JournalEditor";
 import { DiagnosticTemplateForm } from "./DiagnosticTemplateForm";
 import { ENTRY_KINDS, RESULTS } from "./labels";
@@ -160,6 +165,7 @@ export function JournalPanel({
       {canAddendum && (
         <Button onClick={() => setEditor("addendum")}>Дополнить закрытый заказ</Button>
       )}
+      {canWrite && <DiagnosticCapture order={order} />}
       {journal.error && <Alert type="error" message={getApiErrorDetail(journal.error)} />}
       {journal.isFetching && <Typography.Text>Загрузка…</Typography.Text>}
       {journal.data?.count === 0 && (
@@ -228,5 +234,27 @@ export function JournalPanel({
         </Modal>
       )}
     </Space>
+  );
+}
+
+function DiagnosticCapture({ order }: { order: number }) {
+  const client = useQueryClient();
+  return (
+    <CaptureBar
+      items={[]}
+      onAdd={(media) => {
+        const data = new FormData();
+        data.set("file", media.file);
+        data.set("kind", "diagnostic");
+        if (media.source) data.set("source", media.source);
+        void uploadOrderAttachment(order, data)
+          .then(() => client.invalidateQueries({ queryKey: keys.diagnostics.order(order) }))
+          .catch((error: unknown) =>
+            notification.error({
+              message: getApiErrorDetail(error, "Не удалось сохранить файл"),
+            }),
+          );
+      }}
+    />
   );
 }

@@ -9,21 +9,37 @@ import {
   type OrderAttachment,
 } from "@/api/hooks/useDiagnostics";
 import { notification } from "@/shared/feedback";
+import { CaptureBar } from "@/components/MediaCapture/CaptureBar";
+import { uploadOrderAttachment } from "@/api/hooks/useDiagnostics";
+import { useQueryClient } from "@tanstack/react-query";
+import { keys } from "@/api/keys";
+import { useAuth } from "@/auth/useAuth";
 import { ATTACHMENT_KINDS, ENTRY_KINDS } from "./labels";
 
 export function AttachmentPanel({
   order,
   editable,
   revision,
+  captureKind,
 }: {
   order: number;
   editable: boolean;
   revision?: number;
+  captureKind?: OrderAttachment["kind"];
 }) {
   const [page, setPage] = useState(1);
   const [upload, setUpload] = useState(false);
-  const [preview, setPreview] = useState<{ url: string; name: string }>();
+  const [preview, setPreview] = useState<{ url: string; name: string; video: boolean }>();
   const attachments = useTechnicalList(order, "attachments", page, revision);
+  const queryClient = useQueryClient();
+  const { role } = useAuth();
+  const workshop = role === "admin" || role === "technician";
+  const allowedCapture =
+    captureKind === "repair" || captureKind === "quality" || captureKind === "diagnostic"
+      ? workshop
+        ? captureKind
+        : undefined
+      : captureKind;
   useEffect(
     () => () => {
       if (preview) URL.revokeObjectURL(preview.url);
@@ -34,10 +50,11 @@ export function AttachmentPanel({
   async function open(file: OrderAttachment, asPreview = false) {
     try {
       const blob = await readOrderAttachment(order, file.id);
-      if (asPreview && !["image/png", "image/jpeg"].includes(blob.type))
+      if (asPreview && !blob.type.startsWith("image/") && !blob.type.startsWith("video/"))
         throw new Error("Формат просмотра недоступен");
       const url = URL.createObjectURL(blob);
-      if (asPreview) setPreview({ url, name: file.filename });
+      if (asPreview)
+        setPreview({ url, name: file.filename, video: blob.type.startsWith("video/") });
       else {
         const link = document.createElement("a");
         link.href = url;
@@ -52,9 +69,33 @@ export function AttachmentPanel({
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
       {editable && (
-        <Button type="primary" onClick={() => setUpload(true)}>
-          Прикрепить файл
-        </Button>
+        <Space wrap>
+          <Button type="primary" onClick={() => setUpload(true)}>
+            Прикрепить файл
+          </Button>
+        </Space>
+      )}
+      {editable && allowedCapture && (
+        <CaptureBar
+          items={[]}
+          onAdd={(media) => {
+            const data = new FormData();
+            data.set("file", media.file);
+            data.set("kind", allowedCapture);
+            if (media.source) data.set("source", media.source);
+            if (revision && allowedCapture === "diagnostic") data.set("revision", String(revision));
+            void uploadOrderAttachment(order, data)
+              .then(() => {
+                setPage(1);
+                return queryClient.invalidateQueries({ queryKey: keys.diagnostics.order(order) });
+              })
+              .catch((error: unknown) =>
+                notification.error({
+                  message: getApiErrorDetail(error, "Не удалось сохранить файл"),
+                }),
+              );
+          }}
+        />
       )}
       {attachments.error && <Alert type="error" message={getApiErrorDetail(attachments.error)} />}
       <Table<OrderAttachment>
@@ -82,7 +123,7 @@ export function AttachmentPanel({
             title: "",
             render: (_, file) => (
               <Space wrap>
-                {file.mime_type.startsWith("image/") && (
+                {(file.mime_type.startsWith("image/") || file.mime_type.startsWith("video/")) && (
                   <Button type="link" onClick={() => void open(file, true)}>
                     Просмотр
                   </Button>
@@ -110,13 +151,16 @@ export function AttachmentPanel({
         onCancel={() => setPreview(undefined)}
         width={780}
       >
-        {preview && (
-          <img
-            src={preview.url}
-            alt={preview.name}
-            style={{ maxWidth: "100%", maxHeight: "75vh" }}
-          />
-        )}
+        {preview &&
+          (preview.video ? (
+            <video src={preview.url} controls style={{ width: "100%", maxHeight: "75vh" }} />
+          ) : (
+            <img
+              src={preview.url}
+              alt={preview.name}
+              style={{ maxWidth: "100%", maxHeight: "75vh" }}
+            />
+          ))}
       </Modal>
     </Space>
   );
@@ -138,6 +182,10 @@ function UploadForm({
   const kind = Form.useWatch("kind", form);
   const recent = useTechnicalList(order, "diagnostics", 1);
   const save = useWriteTechnical(order);
+  const { role } = useAuth();
+  const kinds = Object.entries(ATTACHMENT_KINDS).filter(([value]) =>
+    role === "receptionist" ? value === "intake" || value === "document" : true,
+  );
   return (
     <Modal
       title="Прикрепить файл"
@@ -175,7 +223,7 @@ function UploadForm({
         <Form.Item name="kind" label="Тип вложения" rules={[{ required: true }]}>
           <Select
             disabled={Boolean(revision)}
-            options={Object.entries(ATTACHMENT_KINDS).map(([value, label]) => ({ value, label }))}
+            options={kinds.map(([value, label]) => ({ value, label }))}
           />
         </Form.Item>
         {kind === "diagnostic" && !revision && (
@@ -193,13 +241,23 @@ function UploadForm({
           label="Файл"
           htmlFor="order-attachment-file"
           required
-          extra={kind === "intake" ? "JPEG или PNG, до 10 МиБ" : "JPEG, PNG или PDF, до 10 МиБ"}
+          extra={
+            kind === "intake"
+              ? "JPEG, PNG, WebM или MP4"
+              : kind === "document"
+                ? "JPEG, PNG или PDF, до 10 МиБ"
+                : "JPEG, PNG, WebM или MP4"
+          }
         >
           <input
             id="order-attachment-file"
             type="file"
             accept={
-              kind === "intake" ? "image/jpeg,image/png" : "image/jpeg,image/png,application/pdf"
+              kind === "intake"
+                ? "image/jpeg,image/png,video/webm,video/mp4"
+                : kind === "document"
+                  ? "image/jpeg,image/png,application/pdf"
+                  : "image/jpeg,image/png,video/webm,video/mp4,application/pdf"
             }
             onChange={(event) => setFile(event.currentTarget.files?.[0])}
           />

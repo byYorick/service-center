@@ -15,8 +15,10 @@ export const RESULTS = {
 };
 
 export const ATTACHMENT_KINDS = {
-  intake: "Фото приёмки",
+  intake: "Материал приёмки",
   diagnostic: "Материал диагностики",
+  repair: "Материал ремонта",
+  quality: "Материал испытаний",
   document: "Документ заказа",
 };
 

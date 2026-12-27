@@ -226,6 +226,12 @@ function buildMenuGroups(
           path: "/settings/company",
         },
         {
+          key: "camera-settings",
+          label: "Камеры",
+          icon: <SettingOutlined />,
+          path: "/settings/cameras",
+        },
+        {
           key: "users",
           label: "Сотрудники",
           icon: <TeamOutlined />,
@@ -322,6 +328,9 @@ function breadcrumbsFor(pathname: string): { title: string }[] {
   }
   if (pathname.startsWith("/settings/company")) {
     return [{ title: "Главная" }, { title: "Организация" }];
+  }
+  if (pathname.startsWith("/settings/cameras")) {
+    return [{ title: "Главная" }, { title: "Камеры" }];
   }
   if (pathname.startsWith("/users")) {
     return [{ title: "Главная" }, { title: "Сотрудники" }];

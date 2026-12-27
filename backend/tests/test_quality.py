@@ -1,13 +1,17 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from threading import Barrier
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection
+from PIL import Image
 from rest_framework.test import APIClient
 
 from apps.common.exceptions import BusinessRuleViolation
+from apps.diagnostics.models import OrderAttachment
 from apps.documents.services.context import technical_conclusion_context
 from apps.loaners.models import LoanerResolution
 from apps.orders.models import OrderStatus
@@ -57,7 +61,11 @@ def test_equipment_template_only_lists_and_accepts_matching_orders(api_client):
     template = publication.data["id"]
     ups = RepairOrderFactory(device__kind="ИБП", status=OrderStatus.IN_REPAIR)
     other = RepairOrderFactory(device__kind="Инвертор", status=OrderStatus.IN_REPAIR)
-    for order, expected in ((ups, {template, _basic().pk}), (other, {_basic().pk})):
+    inverter = QualityTemplate.objects.get(code="inverter", version=1)
+    for order, expected in (
+        (ups, {template, _basic().pk}),
+        (other, {_basic().pk, inverter.pk}),
+    ):
         listed = api_client.get(template_url, {"order": order.pk})
         assert {row["id"] for row in listed.data["results"]} == expected
 
@@ -77,6 +85,37 @@ def test_equipment_template_only_lists_and_accepts_matching_orders(api_client):
 
     api_client.force_authenticate(make_technician())
     assert api_client.get(template_url, {"order": ups.pk}).status_code == 404
+
+
+def test_quality_attachment_binds_to_current_protocol(settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    api = APIClient()
+    tech = make_technician()
+    order = RepairOrderFactory(technician=tech, status=OrderStatus.IN_REPAIR)
+    api.force_authenticate(tech)
+    url = BASE + f"/orders/{order.pk}/"
+    assert _send(api, url, "quality_check").status_code == 200
+    buffer = BytesIO()
+    Image.new("RGB", (6, 6), color="blue").save(buffer, format="PNG")
+    uploaded = api.post(
+        url + "attachments/",
+        {
+            "kind": "quality",
+            "item_code": "visual",
+            "source": "microscope",
+            "file": SimpleUploadedFile("scope.png", buffer.getvalue()),
+        },
+    )
+    assert uploaded.status_code == 201, uploaded.data
+    protocol = api.post(
+        url + "quality/",
+        {"template": _basic().pk, "results": _checks()},
+        format="json",
+    )
+    assert protocol.status_code == 201, protocol.data
+    attachment = OrderAttachment.objects.get(pk=uploaded.data["id"])
+    assert attachment.protocol_id == protocol.data["id"]
+    assert attachment.item_code == "visual"
 
 
 def test_failed_protocol_returns_order_and_current_pass_required_for_ready_and_issue():

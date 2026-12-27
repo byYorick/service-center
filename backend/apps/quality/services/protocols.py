@@ -7,6 +7,7 @@ from django.db.models import Max
 
 from apps.common.exceptions import BusinessRuleViolation
 from apps.diagnostics.permissions import is_diagnostics_admin
+from apps.diagnostics.services.files import bind_quality_attachments
 from apps.orders.models import OrderStatus
 from apps.orders.services import orders
 from apps.quality import selectors
@@ -27,6 +28,18 @@ def quality_error(code: str, message: str, status: int = 409) -> BusinessRuleVio
     return BusinessRuleViolation(message, code=code, rule="D04", status_code=status)
 
 
+def _normalize_item(item: dict) -> dict:
+    return {
+        "code": item["code"],
+        "label": item["label"],
+        "required": item["required"],
+        "needs_measurement": bool(item.get("needs_measurement")),
+        "needs_mode": bool(item.get("needs_mode")),
+        "needs_load": bool(item.get("needs_load")),
+        "needs_duration": bool(item.get("needs_duration")),
+    }
+
+
 @transaction.atomic
 def publish_template(
     *, user: User, code: str, name: str, items: list[dict], equipment_kind: str = ""
@@ -38,6 +51,7 @@ def publish_template(
             "Укажите уникальные коды и хотя бы один обязательный пункт.",
             400,
         )
+    items = [_normalize_item(item) for item in items]
     current = (
         TestTemplate.objects.filter(code=code).aggregate(version=Max("version"))["version"] or 0
     )
@@ -145,6 +159,7 @@ def record_protocol(
         repair_digest=selectors.repair_digest(order),
     )
     TestResult.objects.bulk_create([TestResult(protocol=protocol, **row) for row in results])
+    bind_quality_attachments(order=order, protocol=protocol)
     if outcome == ProtocolOutcome.FAIL:
         reasons = [
             row["note"].strip()

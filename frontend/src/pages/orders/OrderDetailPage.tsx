@@ -70,6 +70,7 @@ function OrderDetail({ order }: { order: RepairOrder }) {
   const { hasPermission, role, me } = useAuth();
   const canViewCost = hasPermission(PERM_VIEW_COST);
   const canAssignTechnician = role === "admin" || role === "receptionist";
+  const workshop = role === "admin" || role === "technician";
 
   const [params, setParams] = useSearchParams();
   const location = useLocation();
@@ -155,6 +156,13 @@ function OrderDetail({ order }: { order: RepairOrder }) {
           <OrderWorksPanel order={order} />
           <OrderPartsPanel order={order} />
           <OrderRequirementsPanel order={order} />
+          {workshop && (
+            <AttachmentPanel
+              order={order.id}
+              editable={!readonly && hasPermission(PERM_CHANGE_REPAIR_ORDER)}
+              captureKind="repair"
+            />
+          )}
         </Space>
       ),
     },
@@ -165,6 +173,7 @@ function OrderDetail({ order }: { order: RepairOrder }) {
         <AttachmentPanel
           order={order.id}
           editable={!readonly && hasPermission(PERM_CHANGE_REPAIR_ORDER)}
+          captureKind={order.status === "in_repair" ? "repair" : "intake"}
         />
       ),
     },

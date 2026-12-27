@@ -41,6 +41,9 @@ import { ClientFormFields } from "@/pages/clients/ClientFormFields";
 import { DeviceFormFields } from "@/pages/clients/DeviceFormFields";
 import { EquipmentSelect } from "@/pages/equipment/EquipmentSelect";
 import { OrdersTabs } from "./OrdersTabs";
+import { CaptureBar } from "@/components/MediaCapture/CaptureBar";
+import type { CapturedMedia } from "@/components/MediaCapture/MediaCapture";
+import { uploadOrderAttachment } from "@/api/hooks/useDiagnostics";
 
 function termsPayload(values: Terms) {
   return {
@@ -96,6 +99,8 @@ function IntakeForm({ user, initial, warning, reset }: IntakeSession) {
   const [deviceModalOpen, setDeviceModalOpen] = useState(false);
   const [deviceTargetIndex, setDeviceTargetIndex] = useState<number | null>(null);
   const [selectedClientOption, setSelectedClientOption] = useState<EntityOption | null>(null);
+  const [intakeMedia, setIntakeMedia] = useState<Record<number, CapturedMedia[]>>({});
+  const fieldKeys = useRef<number[]>([]);
 
   const clientId = Form.useWatch("client", form) as number | undefined;
   const clientQuery = useClient(clientId);
@@ -112,7 +117,8 @@ function IntakeForm({ user, initial, warning, reset }: IntakeSession) {
       Boolean(intakeItems[0]?.device && intakeItems[0].device !== presetDevice) ||
       (Boolean(clientId) && clientId !== presetClient) ||
       (clientModalOpen && clientForm.isFieldsTouched()) ||
-      (deviceModalOpen && deviceForm.isFieldsTouched()));
+      (deviceModalOpen && deviceForm.isFieldsTouched()) ||
+      Object.values(intakeMedia).some((rows) => rows.length > 0));
   const blocker = useBlocker(({ nextLocation }) => nextLocation.pathname !== "/login" && dirty());
   useBeforeUnload((event) => {
     if (dirty()) {
@@ -419,6 +425,26 @@ function IntakeForm({ user, initial, warning, reset }: IntakeSession) {
             draft.finish();
             clearAttempt();
             const created = result.items;
+            const failed: string[] = [];
+            for (const [index, order] of created.entries()) {
+              for (const media of intakeMedia[fieldKeys.current[index]] ?? []) {
+                const data = new FormData();
+                data.set("file", media.file);
+                data.set("kind", "intake");
+                if (media.source) data.set("source", media.source);
+                try {
+                  await uploadOrderAttachment(order.id, data);
+                } catch {
+                  failed.push(order.number);
+                }
+              }
+            }
+            if (failed.length) {
+              notification.warning({
+                message: "Заказ принят, но часть снимков не загрузилась. Добавьте их в карточке.",
+                description: [...new Set(failed)].join(", "),
+              });
+            }
             if (values.printLabels && canPrint) {
               printing.mutate({ ids: created.map((order) => order.id), key });
             } else if (created.length === 1) {
@@ -588,138 +614,177 @@ function IntakeForm({ user, initial, warning, reset }: IntakeSession) {
                         )}
                       </div>
                     )}
-                  {fields.map((field, index) => (
-                    <div key={field.key} className="intake-device">
-                      {fields.length > 1 && (
-                        <div className="repair-between">
-                          <strong>Аппарат {index + 1}</strong>
-                          <Button
-                            type="text"
-                            danger
-                            icon={<DeleteOutlined />}
-                            onClick={() => remove(field.name)}
-                            aria-label={"Удалить аппарат " + (index + 1)}
-                          >
-                            Удалить
-                          </Button>
-                        </div>
-                      )}
-                      <Form.Item label="Аппарат" required htmlFor={"items_" + index + "_device"}>
-                        <Space.Compact style={{ width: "100%" }}>
-                          <Form.Item
-                            name={[field.name, "device"]}
-                            rules={[{ required: true, message: "Выберите оборудование" }]}
-                            noStyle
-                          >
-                            <Select
-                              showSearch
-                              optionFilterProp="label"
-                              allowClear
-                              disabled={!clientId || createOrders.isPending || devicesQuery.isError}
-                              loading={devicesQuery.isFetching}
-                              placeholder={clientId ? "Оборудование" : "Сначала выберите клиента"}
-                              optionRender={({ label }) => (
-                                <span className="intake-option">{label}</span>
-                              )}
-                              options={deviceOptions.map((option) => ({
-                                ...option,
-                                disabled: intakeItems.some(
-                                  (row, i) => i !== index && row?.device === option.value,
-                                ),
-                              }))}
-                              style={{ width: "100%" }}
-                              notFoundContent={
-                                clientId ? "Нет оборудования — создайте новое" : "Выберите клиента"
-                              }
-                            />
-                          </Form.Item>
-                          <RoleGate permission={PERM_ADD_DEVICE}>
+                  {fields.map((field, index) => {
+                    fieldKeys.current = fields.map((row) => row.key);
+                    return (
+                      <div key={field.key} className="intake-device">
+                        {fields.length > 1 && (
+                          <div className="repair-between">
+                            <strong>Аппарат {index + 1}</strong>
                             <Button
-                              icon={<PlusOutlined />}
-                              aria-label="Новое оборудование"
-                              disabled={!clientId}
+                              type="text"
+                              danger
+                              icon={<DeleteOutlined />}
                               onClick={() => {
-                                setDeviceTargetIndex(index);
-                                deviceForm.setFieldsValue({
-                                  kind: "",
-                                  brand: "",
-                                  model: "",
-                                  serial_number: "",
-                                  equipment_model: null,
-                                  equipment_revision: null,
-                                  site_id: null,
-                                  note: "",
-                                  is_active: true,
+                                setIntakeMedia((current) => {
+                                  const next = { ...current };
+                                  delete next[field.key];
+                                  return next;
                                 });
-                                setDeviceModalOpen(true);
+                                remove(field.name);
                               }}
+                              aria-label={"Удалить аппарат " + (index + 1)}
                             >
-                              Новое
+                              Удалить
                             </Button>
-                          </RoleGate>
-                        </Space.Compact>
-                      </Form.Item>
-                      {intakeItems[index]?.device && (
-                        <Link target="_blank" to={`/orders?device=${intakeItems[index].device}`}>
-                          История ремонтов аппарата
-                        </Link>
-                      )}
-                      <Form.Item
-                        label="Неисправность со слов клиента"
-                        name={[field.name, "defect_declared"]}
-                      >
-                        <Input.TextArea
-                          autoSize={{ minRows: 2, maxRows: 5 }}
-                          placeholder="Например, не включается после зарядки"
-                        />
-                      </Form.Item>
-                      <details
-                        className="intake-details"
-                        open={window.matchMedia("(min-width: 768px)").matches}
-                      >
-                        <summary>Комплект, внешний вид и хранение</summary>
-                        <div className="intake-pair">
-                          <Form.Item label="Комплектность" name={[field.name, "completeness"]}>
-                            <Input placeholder="БП, сумка…" />
-                          </Form.Item>
-                          <Form.Item label="Внешний вид" name={[field.name, "appearance"]}>
-                            <Input placeholder="Царапины, сколы…" />
-                          </Form.Item>
-                        </div>
+                          </div>
+                        )}
+                        <Form.Item label="Аппарат" required htmlFor={"items_" + index + "_device"}>
+                          <Space.Compact style={{ width: "100%" }}>
+                            <Form.Item
+                              name={[field.name, "device"]}
+                              rules={[{ required: true, message: "Выберите оборудование" }]}
+                              noStyle
+                            >
+                              <Select
+                                showSearch
+                                optionFilterProp="label"
+                                allowClear
+                                disabled={
+                                  !clientId || createOrders.isPending || devicesQuery.isError
+                                }
+                                loading={devicesQuery.isFetching}
+                                placeholder={clientId ? "Оборудование" : "Сначала выберите клиента"}
+                                optionRender={({ label }) => (
+                                  <span className="intake-option">{label}</span>
+                                )}
+                                options={deviceOptions.map((option) => ({
+                                  ...option,
+                                  disabled: intakeItems.some(
+                                    (row, i) => i !== index && row?.device === option.value,
+                                  ),
+                                }))}
+                                style={{ width: "100%" }}
+                                notFoundContent={
+                                  clientId
+                                    ? "Нет оборудования — создайте новое"
+                                    : "Выберите клиента"
+                                }
+                              />
+                            </Form.Item>
+                            <RoleGate permission={PERM_ADD_DEVICE}>
+                              <Button
+                                icon={<PlusOutlined />}
+                                aria-label="Новое оборудование"
+                                disabled={!clientId}
+                                onClick={() => {
+                                  setDeviceTargetIndex(index);
+                                  deviceForm.setFieldsValue({
+                                    kind: "",
+                                    brand: "",
+                                    model: "",
+                                    serial_number: "",
+                                    equipment_model: null,
+                                    equipment_revision: null,
+                                    site_id: null,
+                                    note: "",
+                                    is_active: true,
+                                  });
+                                  setDeviceModalOpen(true);
+                                }}
+                              >
+                                Новое
+                              </Button>
+                            </RoleGate>
+                          </Space.Compact>
+                        </Form.Item>
+                        {intakeItems[index]?.device && (
+                          <Link target="_blank" to={`/orders?device=${intakeItems[index].device}`}>
+                            История ремонтов аппарата
+                          </Link>
+                        )}
                         <Form.Item
-                          label="Место хранения"
-                          name={[field.name, "device_location"]}
-                          style={{ marginBottom: 0 }}
+                          label="Неисправность со слов клиента"
+                          name={[field.name, "defect_declared"]}
                         >
-                          <EquipmentSelect
-                            path="orders/device-locations"
-                            placeholder="Выберите место хранения"
+                          <Input.TextArea
+                            autoSize={{ minRows: 2, maxRows: 5 }}
+                            placeholder="Например, не включается после зарядки"
                           />
                         </Form.Item>
-                      </details>
-                      {(fields.length > 1 || intakeItems[index]?.custom) && (
-                        <div className="device-terms">
-                          <Form.Item name={[field.name, "custom"]} valuePropName="checked" noStyle>
-                            <Checkbox
-                              onChange={(event) => {
-                                if (event.target.checked) {
-                                  form.setFieldValue(
-                                    ["items", field.name, "terms"],
-                                    form.getFieldsValue(["technician", "promised_at", "estimate"]),
-                                  );
-                                }
-                              }}
-                            >
-                              Свои условия для аппарата {index + 1}
-                            </Checkbox>
+                        <details
+                          className="intake-details"
+                          open={window.matchMedia("(min-width: 768px)").matches}
+                        >
+                          <summary>Комплект, внешний вид и хранение</summary>
+                          <div className="intake-pair">
+                            <Form.Item label="Комплектность" name={[field.name, "completeness"]}>
+                              <Input placeholder="БП, сумка…" />
+                            </Form.Item>
+                            <Form.Item label="Внешний вид" name={[field.name, "appearance"]}>
+                              <Input placeholder="Царапины, сколы…" />
+                            </Form.Item>
+                          </div>
+                          <Form.Item
+                            label="Место хранения"
+                            name={[field.name, "device_location"]}
+                            style={{ marginBottom: 0 }}
+                          >
+                            <EquipmentSelect
+                              path="orders/device-locations"
+                              placeholder="Выберите место хранения"
+                            />
                           </Form.Item>
-                          {intakeItems[index]?.custom && (
-                            <div className="terms-fields">{renderTerms(field.name)}</div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  ))}
+                        </details>
+                        <CaptureBar
+                          items={intakeMedia[field.key] ?? []}
+                          onAdd={(media) =>
+                            setIntakeMedia((current) => ({
+                              ...current,
+                              [field.key]: [...(current[field.key] ?? []), media],
+                            }))
+                          }
+                          onRemove={(mediaIndex) =>
+                            setIntakeMedia((current) => ({
+                              ...current,
+                              [field.key]: (current[field.key] ?? []).filter(
+                                (_, i) => i !== mediaIndex,
+                              ),
+                            }))
+                          }
+                        />
+                        {(fields.length > 1 || intakeItems[index]?.custom) && (
+                          <div className="device-terms">
+                            <Form.Item
+                              name={[field.name, "custom"]}
+                              valuePropName="checked"
+                              noStyle
+                            >
+                              <Checkbox
+                                onChange={(event) => {
+                                  if (event.target.checked) {
+                                    form.setFieldValue(
+                                      ["items", field.name, "terms"],
+                                      form.getFieldsValue([
+                                        "technician",
+                                        "promised_at",
+                                        "estimate",
+                                      ]),
+                                    );
+                                  }
+                                }}
+                              >
+                                Свои условия для аппарата {index + 1}
+                              </Checkbox>
+                            </Form.Item>
+                            {intakeItems[index]?.custom && (
+                              <div className="terms-fields">{renderTerms(field.name)}</div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                   <Form.ErrorList errors={errors} />
                   <Button
                     type="link"

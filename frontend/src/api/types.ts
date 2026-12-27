@@ -72,7 +72,7 @@ export type CompanySettingsUpdate = components["schemas"]["PatchedCompanySetting
 /* ——— Склад (слой 04) ——— */
 
 export type LotCondition = components["schemas"]["LotConditionEnum"];
-export type LotSource = components["schemas"]["SourceEnum"];
+export type LotSource = components["schemas"]["LotSourceEnum"];
 export type MovementKind = StockMovement["kind"];
 export type InventoryStatus = components["schemas"]["InventoryStatusEnum"];
 

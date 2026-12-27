@@ -11,7 +11,8 @@
 | `POST /orders/{id}/repair-case/` | Публикация подтверждённого случая | Администратор |
 | `GET /repair-cases/` | Поиск опубликованных случаев | Право просмотра заказов |
 
-Шаблон принимает `code`, `name` и `items` с `code`, `label`, `required`.
+Шаблон принимает `code`, `name` и `items` с `code`, `label`, `required` и
+необязательными `needs_measurement`, `needs_mode`, `needs_load`, `needs_duration`.
 Повторная публикация того же кода добавляет версию. Протоколу передаются `template`
 и `results`. Результат содержит `item_code`, `status`, опциональные `mode`,
 `duration_seconds`, `load`, `measured`, `unit`, `note`, `exception_reason`.

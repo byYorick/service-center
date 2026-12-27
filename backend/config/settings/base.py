@@ -191,6 +191,8 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "AlternativeStatusEnum": "apps.warehouse.repair_catalog_models.AlternativeStatus",
         "AttachmentKindEnum": "apps.diagnostics.models.AttachmentKind",
+        "CaptureSourceEnum": "apps.diagnostics.models.CaptureSource",
+        "LotSourceEnum": "apps.warehouse.models.LotSource",
         "CaseFileKindEnum": "apps.knowledge.models.CaseFileKind",
         "ClientKindEnum": "apps.clients.models.ClientKind",
         "ClientReceiptStatusEnum": "apps.warehouse.models.ClientReceiptStatus",

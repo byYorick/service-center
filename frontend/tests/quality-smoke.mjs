@@ -165,47 +165,40 @@ try {
 
   async function fillProtocol(success) {
     await page.getByRole("button", { name: "Новый протокол" }).click();
-    const modal = page.getByRole("dialog", { name: "Новый протокол испытаний" });
-    await modal.getByLabel("Шаблон испытаний").press("ArrowDown");
-    await page
-      .locator(
-        ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content",
-      )
-      .getByText(/Базовая проверка ремонта/)
-      .click();
-    const choose = async (label, result) => {
-      const card = modal.locator(".ant-card").filter({ hasText: label });
-      const control = card.getByLabel("Результат", { exact: true });
-      await control.scrollIntoViewIfNeeded();
-      await control.click();
-      const list = await control.getAttribute("aria-controls");
-      const dropdown = page
-        .locator(".ant-select-dropdown")
-        .filter({ has: page.locator(`[id="${list}"]`) });
-      await dropdown
-        .locator(".ant-select-item-option-content")
-        .getByText(result, { exact: true })
+    const template = page.getByLabel("Шаблон испытаний");
+    if (await template.count()) {
+      await template.click();
+      await page
+        .locator(
+          ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content",
+        )
+        .getByText(/Базовая проверка ремонта/)
         .click();
-    };
-    await choose("Осмотр после ремонта", success ? "Пройдено" : "Не пройдено");
-    await modal.getByLabel("Измерено", { exact: true }).first().fill("12,05");
-    await modal.getByLabel("Единица", { exact: true }).first().fill("В");
-    if (success) await choose("Функциональная проверка", "Пройдено");
-    else {
-      await modal.getByRole("button", { name: "Зафиксировать испытания", exact: true }).click();
-      await modal.getByText("Укажите причину возврата в ремонт").waitFor();
-      await modal
+    }
+    const visual = page.locator(".ant-card").filter({ hasText: "Осмотр после ремонта" });
+    await visual.getByRole("button", { name: success ? "Пройдено" : "Не пройдено" }).click();
+    if (success) {
+      await page
+        .locator(".ant-card")
+        .filter({ hasText: "Функциональная проверка" })
+        .getByRole("button", { name: "Пройдено" })
+        .click();
+    } else {
+      await page.getByRole("button", { name: "Зафиксировать испытания", exact: true }).click();
+      await page.getByText("Укажите причину возврата в ремонт").waitFor();
+      await page
         .getByLabel("Причина возврата в ремонт", { exact: true })
         .fill("Сбой под нагрузкой");
     }
     const [saved] = await Promise.all([
       waitPost(order + "/quality/"),
-      modal.getByRole("button", { name: "Зафиксировать испытания", exact: true }).click(),
+      page.getByRole("button", { name: "Зафиксировать испытания", exact: true }).click(),
     ]);
     assert.equal(saved.status(), 201, await saved.text());
-    assert.equal(saved.request().postDataJSON().results[0].measured, "12.05");
     assert.ok(saved.request().headers()["idempotency-key"]);
-    await modal.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Зафиксировать испытания", exact: true }).waitFor({
+      state: "hidden",
+    });
     return saved.json();
   }
 

@@ -222,6 +222,54 @@ def test_order_attachment_validates_owner_type_metadata_and_private_storage(sett
     assert files.attachment_path(attachment.storage_key).is_file()
 
 
+def _mp4() -> bytes:
+    return b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + b"mdat" + b"\x00" * 16
+
+
+def test_order_attachment_accepts_video_repair_and_enforces_quality_stage(settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    tech = make_technician()
+    order = RepairOrderFactory(technician=tech, status=OrderStatus.IN_REPAIR)
+    api = APIClient()
+    api.force_authenticate(tech)
+    base = BASE + f"/orders/{order.pk}/attachments/"
+    video = api.post(
+        base,
+        {
+            "kind": "repair",
+            "source": "webcam",
+            "file": SimpleUploadedFile("clip.mp4", _mp4(), content_type="video/mp4"),
+        },
+    )
+    assert video.status_code == 201, video.data
+    assert video.data["mime_type"] == "video/mp4"
+    assert video.data["source"] == "webcam"
+    denied = api.post(
+        base,
+        {
+            "kind": "quality",
+            "file": SimpleUploadedFile("photo.png", _image()),
+        },
+    )
+    assert denied.status_code == 400, denied.data
+    other = make_technician()
+    api.force_authenticate(other)
+    assert (
+        api.post(
+            base,
+            {"kind": "repair", "file": SimpleUploadedFile("clip.mp4", _mp4())},
+        ).status_code
+        == 404
+    )
+    api.force_authenticate(make_receptionist())
+    forbidden = api.post(
+        base,
+        {"kind": "repair", "file": SimpleUploadedFile("clip.mp4", _mp4())},
+    )
+    assert forbidden.status_code == 403
+    assert forbidden.data["code"] == "attachment_kind_forbidden"
+
+
 def test_approval_snapshots_and_blocks_work_until_current_consent():
     api = APIClient()
     user, tech = make_receptionist(), make_technician()
