@@ -21,10 +21,14 @@ try {
   await page.goto(origin + "/settings/cameras");
   await page.getByRole("heading", { name: "Камеры", exact: true }).waitFor();
   await page.getByRole("button", { name: "Найти камеры", exact: true }).click();
-  await page.getByText("Веб-камера", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Проверить камеры", exact: true }).click();
-  await page.getByText("Защищённое соединение", { exact: true }).waitFor();
-  await page.getByText("Пройдено", { exact: true }).first().waitFor();
+  await page.getByRole("cell", { name: "Веб-камера", exact: true }).waitFor();
+  for (const name of ["Защищённое соединение", "Разрешение"]) {
+    const row = page
+      .getByRole("row")
+      .filter({ has: page.getByRole("cell", { name, exact: true }) });
+    await row.getByText("Пройдено", { exact: true }).waitFor();
+  }
   assert.deepEqual(errors, []);
   console.log("Страница камер открылась, список и проверка выполнены.");
 } finally {
