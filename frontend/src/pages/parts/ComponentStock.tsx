@@ -34,8 +34,10 @@ export function ComponentStock({ part }: { part: number }) {
   });
   return (
     <>
-      <Typography.Title level={5}>Свободные партии</Typography.Title>
-      <Link to={`/stock?part=${part}&owner=service`}>Складской остаток</Link>
+      <Space wrap>
+        <Typography.Text strong>Свободные партии</Typography.Text>
+        <Link to={`/stock?part=${part}&owner=service`}>Складской остаток</Link>
+      </Space>
       {lots.error && <Alert type="error" message={getApiErrorDetail(lots.error)} />}
       <Table
         rowKey="id"
@@ -43,7 +45,13 @@ export function ComponentStock({ part }: { part: number }) {
         loading={lots.isFetching}
         dataSource={lots.data?.results}
         locale={{ emptyText: "Свободных собственных партий нет" }}
-        pagination={{ current: page, total: lots.data?.count, pageSize: 25, onChange: setPage }}
+        pagination={{
+          current: page,
+          total: lots.data?.count,
+          pageSize: 25,
+          hideOnSinglePage: true,
+          onChange: setPage,
+        }}
         expandable={{ expandedRowRender: (row) => <AvailableAddresses lot={row.id} /> }}
         columns={[
           {

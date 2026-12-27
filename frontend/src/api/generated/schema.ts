@@ -4188,6 +4188,7 @@ export interface components {
             sale_price: string;
             /** Format: decimal */
             min_stock: string;
+            readonly specs: string[];
             /** Активна */
             readonly is_active: boolean;
             /**
@@ -6581,6 +6582,7 @@ export interface components {
             sale_price: string;
             /** Format: decimal */
             min_stock: string;
+            readonly specs: string[];
             /** Активна */
             readonly is_active: boolean;
             /**
@@ -8576,9 +8578,10 @@ export interface components {
          *     * `°C` - °C
          *     * `%` - %
          *     * `°C/W` - °C/W
+         *     * `rpm` - rpm
          * @enum {string}
          */
-        UnitsEnum: "V" | "mV" | "kV" | "A" | "mA" | "µA" | "Ω" | "mΩ" | "kΩ" | "MΩ" | "F" | "mF" | "µF" | "nF" | "pF" | "H" | "mH" | "µH" | "nH" | "Hz" | "kHz" | "MHz" | "GHz" | "W" | "mW" | "kW" | "s" | "ms" | "µs" | "ns" | "C" | "mC" | "µC" | "nC" | "mm" | "cm" | "m" | "°C" | "%" | "°C/W";
+        UnitsEnum: "V" | "mV" | "kV" | "A" | "mA" | "µA" | "Ω" | "mΩ" | "kΩ" | "MΩ" | "F" | "mF" | "µF" | "nF" | "pF" | "H" | "mH" | "µH" | "nH" | "Hz" | "kHz" | "MHz" | "GHz" | "W" | "mW" | "kW" | "s" | "ms" | "µs" | "ns" | "C" | "mC" | "µC" | "nC" | "mm" | "cm" | "m" | "°C" | "%" | "°C/W" | "rpm";
         /**
          * @description * `normal` - Обычная
          *     * `urgent` - Срочная

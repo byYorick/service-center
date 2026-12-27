@@ -5,7 +5,7 @@
   background-size: 12px 12px;
 }
 .label-preview {
-  padding: 22px;
+  padding: 16px;
   border-radius: 10px;
   margin-bottom: 12px;
 }
@@ -15,6 +15,11 @@
   height: auto;
   display: block;
   image-rendering: pixelated;
+}
+.label-preview[data-media="20x20"] img,
+.label-preview[data-media="15x15"] img {
+  width: min(100%, 320px);
+  margin-inline: auto;
 }
 .label-preview img,
 .paper-sheet {

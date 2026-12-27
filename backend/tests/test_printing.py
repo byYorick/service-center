@@ -342,6 +342,35 @@ def test_print_batch_creates_jobs_in_order(tmp_path: Path, settings) -> None:
     assert jobs[1].object_ref == f"lot:{lot_b.pk}"
 
 
+def _ink_bands(image: Image.Image) -> int:
+    pixels = image.load()
+    bands = 0
+    in_band = False
+    for y in range(image.height):
+        ink = any(pixels[x, y] == 0 for x in range(image.width))
+        if ink and not in_band:
+            bands += 1
+        in_band = ink
+    return bands
+
+
+@pytest.mark.parametrize(
+    "media, size",
+    [("30x20", (240, 160)), ("20x20", (160, 160)), ("15x15", (120, 120))],
+)
+def test_part_label_wraps_long_name_on_every_media(media: str, size: tuple[int, int]) -> None:
+    image = label_service.render_part_label(
+        [
+            {"text": "прокладка поршня УЗК 29.74X3.53 mm", "size": 30, "bold": True},
+            {"text": "1402003", "size": 26, "bold": False},
+        ],
+        media,
+    )
+    assert image.size == size
+    assert image.getextrema()[0] == 0
+    assert _ink_bands(image) >= (2 if media == "30x20" else 3)
+
+
 @pytest.mark.django_db
 def test_br42_part_label_stub_records_failed_job(settings) -> None:
     settings.LABEL_PRINTER_DEVICE = "/dev/null"

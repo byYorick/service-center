@@ -48,6 +48,11 @@ export function PartSpecs({
   }
   return (
     <>
+      {fields.length === 0 && (
+        <Typography.Text type="secondary">
+          У категории нет шаблона характеристик. Добавьте поле или настройте шаблон категории.
+        </Typography.Text>
+      )}
       <div className="spec-grid">
         {fields.map((d) => {
           const item = specs[d.code] ?? { raw: "", unit: d.unit };

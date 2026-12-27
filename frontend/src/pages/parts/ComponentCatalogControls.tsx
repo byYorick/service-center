@@ -119,7 +119,7 @@ export function ComponentFilter({
             }
             options={definitions.data?.map((entry) => ({
               value: entry.code,
-              label: `${entry.name} (${entry.code})`,
+              label: [entry.name, entry.unit].filter(Boolean).join(" · "),
             }))}
           />
         </Form.Item>

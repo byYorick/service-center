@@ -340,6 +340,12 @@ class PartViewSet(viewsets.ModelViewSet):
             return [CanDeactivatePart()]
         return [CanViewPart()]
 
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action in {"list", "retrieve"}:
+            return queryset.prefetch_related("parameters__definition")
+        return queryset
+
     def list(self, request: Request, *args, **kwargs) -> Response:
         items = self.filter_queryset(self.get_queryset())
         page = self.paginate_queryset(items)

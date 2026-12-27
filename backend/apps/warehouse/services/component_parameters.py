@@ -8,7 +8,12 @@ from typing import Any
 from django.db import transaction
 
 from apps.common.exceptions import BusinessRuleViolation
-from apps.warehouse.models import ParameterKind, PartCategory, PartParameterDefinition
+from apps.warehouse.models import (
+    ParameterKind,
+    PartCategory,
+    PartParameterDefinition,
+    PartParameterValue,
+)
 
 # Все множители заданы относительно первой единицы в группе.
 UNIT_GROUPS = (
@@ -26,6 +31,7 @@ UNIT_GROUPS = (
     {"°C": "1"},
     {"%": "1"},
     {"°C/W": "1"},
+    {"rpm": "1"},
 )
 UNITS = {unit: group for group in UNIT_GROUPS for unit in group}
 NUMERIC_KINDS = {ParameterKind.NUMBER, ParameterKind.RANGE}
@@ -187,3 +193,22 @@ def parameter_data(
         ):
             raise invalid("text", "Выберите значение из допустимых вариантов.")
     return ParameterData(number, end, text, boolean, source, conditions, confidence)
+
+
+def _plain_number(value: Decimal) -> str:
+    text = format(value, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def format_parameter_value(value: PartParameterValue) -> str:
+    definition = value.definition
+    if value.number is not None:
+        number = _plain_number(value.number)
+        if value.range_end is not None:
+            number = f"{number}–{_plain_number(value.range_end)}"
+        return " ".join(part for part in (number, definition.unit) if part)
+    if value.boolean is not None:
+        return "Да" if value.boolean else "Нет"
+    return value.text

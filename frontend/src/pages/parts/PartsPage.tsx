@@ -452,6 +452,7 @@ export function PartsPage() {
                       {[record.manufacturer_name, record.mpn, record.category_name]
                         .filter(Boolean)
                         .join(" · ")}
+                      {record.specs?.length ? " · " + record.specs.join(" · ") : ""}
                     </div>
                     {!screens.md && (
                       <div>

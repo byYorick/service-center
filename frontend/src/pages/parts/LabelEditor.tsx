@@ -98,14 +98,29 @@ function Paper({ partId, lines, media }: { partId: number; lines: PartLabelLine[
     </section>
   );
 }
-const defaults: Line[] = [
-  { field: "cell", size: 40, bold: true },
-  { field: "name", size: 30, bold: true },
-  { field: "specs", size: 28, bold: false },
-  { field: "article", size: 26, bold: false },
-];
+const defaultsByMedia: Record<Media, Line[]> = {
+  "30x20": [
+    { field: "cell", size: 40, bold: true },
+    { field: "name", size: 30, bold: true },
+    { field: "specs", size: 28, bold: false },
+    { field: "article", size: 26, bold: false },
+  ],
+  "20x20": [
+    { field: "cell", size: 34, bold: true },
+    { field: "name", size: 26, bold: true },
+    { field: "specs", size: 22, bold: false },
+    { field: "article", size: 22, bold: false },
+  ],
+  "15x15": [
+    { field: "cell", size: 28, bold: true },
+    { field: "name", size: 22, bold: true },
+    { field: "specs", size: 22, bold: false },
+    { field: "article", size: 22, bold: false },
+  ],
+};
+const defaults = defaultsByMedia["30x20"];
 const sizes: PartLabelLine["size"][] = [22, 26, 28, 30, 34, 40];
-function loadLayout(key: string): Line[] {
+function loadLayout(key: string, media: Media): Line[] {
   try {
     const rows = JSON.parse(localStorage.getItem(key) ?? "null");
     if (
@@ -121,9 +136,9 @@ function loadLayout(key: string): Line[] {
     )
       return rows;
   } catch {
-    return defaults;
+    return defaultsByMedia[media];
   }
-  return defaults;
+  return defaultsByMedia[media];
 }
 
 function widthOf(text: string, line: Line) {
@@ -152,7 +167,7 @@ export function LabelEditor({
   const { find, categories, query } = useLayouts();
   const published = find(part.category_id, media, "part");
   const [layouts, setLayouts] = useState<Partial<Record<Media, Line[]>>>({});
-  const lines: Line[] = layouts[media] ?? published?.lines ?? loadLayout(layoutKey(media));
+  const lines: Line[] = layouts[media] ?? published?.lines ?? loadLayout(layoutKey(media), media);
   async function publish(purpose: "part" | "address") {
     const cell = lines.find((l) => l.field === "cell");
     const source =
@@ -294,9 +309,9 @@ export function LabelEditor({
       styles={{ body: { maxHeight: "calc(100dvh - 180px)", overflowY: "auto" } }}
       footer={
         <Space wrap>
-          <Button onClick={() => setLines(defaults)}>Сбросить</Button>
+          <Button onClick={() => setLines(defaultsByMedia[media])}>Сбросить</Button>
           <Button onClick={save}>Сохранить шаблон</Button>
-          <Button onClick={() => setLines(loadLayout(layoutKey(media)))}>Мой шаблон</Button>
+          <Button onClick={() => setLines(loadLayout(layoutKey(media), media))}>Мой шаблон</Button>
           {published && <Button onClick={() => setLines(published.lines)}>Общий шаблон</Button>}
           {role === "admin" && part.category_id && (
             <>
@@ -326,11 +341,11 @@ export function LabelEditor({
               {addressField}
             </div>
           )}
-          {visible.some((l) => l.width > (Number(media.split("x")[0]) - 2) * 10 * 1.35) && (
+          {visible.some((l) => l.width > (Number(media.split("x")[0]) - 2) * 8) && (
             <Alert
-              type="warning"
+              type="info"
               showIcon
-              message="Длинная строка сжата. Сократите текст или уменьшите шрифт."
+              message="Длинный текст переносится на следующую строку, чтобы остаться читаемым."
             />
           )}
           <Typography.Text type="secondary">

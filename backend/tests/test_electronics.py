@@ -1,10 +1,19 @@
 from decimal import Decimal
+from importlib import import_module
 
 import pytest
+from django.apps import apps
+from django.db import connection
 from rest_framework.test import APIClient
 
 from apps.common.exceptions import BusinessRuleViolation
-from apps.warehouse.models import Part, PartCategory, PartParameterDefinition, StorageLocation
+from apps.warehouse.models import (
+    Part,
+    PartCategory,
+    PartParameterDefinition,
+    PartParameterValue,
+    StorageLocation,
+)
 from apps.warehouse.services.catalog import create_part, update_part
 from apps.warehouse.services.component_parameters import UNITS
 from tests.factories import make_storekeeper
@@ -15,12 +24,15 @@ pytestmark = pytest.mark.django_db
 
 def test_templates_and_numbering():
     definitions = PartParameterDefinition.objects.in_bulk(field_name="code")
-    templates = PartCategory.objects.exclude(template=[])
+    templates = PartCategory.objects.exclude(template=[]).exclude(prefix="")
     assert definitions["sc_temp"].kind == "range"
+    assert definitions["sc_idiam"].unit == "mm"
     assert templates.count() == 43
     for category in templates:
         assert category.prefix
         assert all(definitions[code].unit in UNITS for code in category.template)
+    assert definitions["sc_material"].kind == "text"
+    assert definitions["sc_rpm"].unit == "rpm"
     create_part(name="Архив", article="R-000001")
     resistor = create_part(name="Резистор", category=PartCategory.objects.get(name="SMD-резисторы"))
     assert resistor.sku == "R-000002"
@@ -139,3 +151,48 @@ def test_create_part_with_cell():
     assert Part.objects.count() == count
     assert not StorageLocation.objects.filter(code="BAD").exists()
     assert not StockMovement.objects.exists()
+
+
+def test_spare_part_card_shows_template_specs():
+    seed = import_module("apps.warehouse.migrations.0013_spare_part_specs").seed
+
+    class Editor:
+        connection = connection
+
+    category = PartCategory.objects.create(name="Общие")
+    seed(apps, Editor())
+    category.refresh_from_db()
+    assert category.template[:3] == ["sc_idiam", "sc_section", "sc_od"]
+    api = APIClient()
+    api.force_authenticate(make_storekeeper())
+    created = api.post(
+        "/api/v1/parts/",
+        {"name": "Прокладка", "category_id": category.pk},
+        format="json",
+    )
+    assert created.status_code == 201, created.data
+    detail = api.get(f"/api/v1/parts/{created.data['id']}/component/").data
+    assert [item["code"] for item in detail["definitions"][:3]] == [
+        "sc_idiam",
+        "sc_section",
+        "sc_od",
+    ]
+    saved = api.patch(
+        f"/api/v1/parts/{created.data['id']}/component/",
+        {
+            "parameters": [
+                {"code": "sc_idiam", "number": "29.74", "unit": "mm"},
+                {"code": "sc_section", "number": "3.53", "unit": "mm"},
+            ]
+        },
+        format="json",
+    )
+    assert saved.status_code == 200, saved.data
+    listed = api.get("/api/v1/parts/", {"search": created.data["article"]}).data["results"][0]
+    assert listed["specs"] == ["29.74 mm", "3.53 mm"]
+    assert PartParameterValue.objects.filter(part_id=created.data["id"]).count() == 2
+    category.template = ["sc_size"]
+    category.save(update_fields=["template"])
+    seed(apps, Editor())
+    category.refresh_from_db()
+    assert category.template == ["sc_size"]
