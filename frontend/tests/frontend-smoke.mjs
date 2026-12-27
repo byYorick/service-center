@@ -4,7 +4,8 @@ const origin = new URL(process.env.BROWSER_BASE_URL ?? "http://localhost").origi
 assert.ok(["localhost", "127.0.0.1"].includes(new URL(origin).hostname));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
 try {
-  const page = await browser.newPage();
+  const context = await browser.newContext();
+  const page = await context.newPage();
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -279,6 +280,19 @@ try {
     await page.goto(origin + path);
     await page.getByText(/Некорректный идентификатор/).waitFor();
   }
+  // Выход на общем рабочем месте завершает сеанс и во второй вкладке.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(origin + "/");
+  const second = await context.newPage();
+  second.on("pageerror", (error) => errors.push(error.message));
+  await second.goto(origin + "/users");
+  await second.getByText("Добавить", { exact: true }).waitFor();
+  await second.evaluate(() => sessionStorage.setItem("intake-draft", "test"));
+  await page.getByRole("button", { name: /Выйти/ }).click();
+  for (const tab of [page, second]) {
+    await tab.getByLabel("Логин", { exact: true }).waitFor();
+  }
+  assert.equal(await second.evaluate(() => sessionStorage.getItem("intake-draft")), null);
   assert.deepEqual(errors, []);
   console.log(
     "Проверены касса, сторно, очередь, подтверждение долга, частичная оплата и шесть размеров экрана.",

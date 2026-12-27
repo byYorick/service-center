@@ -134,7 +134,7 @@ def test_monitor_warns_before_rpo_and_checks_secondary_snapshot_age(scheduler, t
     import time
 
     monitor = import_module("monitor")
-    bundle = tmp_path / "full_20261213_065000_00000000000000000000000001"
+    bundle = tmp_path / ("full_20261213_065000_" + "a" * 32)
     bundle.mkdir()
     (bundle / scheduler.DUMP).write_text("SQL")
     (bundle / scheduler.MEDIA).write_bytes(b"Media")
