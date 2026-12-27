@@ -76,6 +76,7 @@ services:
       DATABASE_URL: postgres://sc_runtime:${SC_RUNTIME_PASSWORD:?Выполните make role-env}@db:5432/${POSTGRES_DB:-service_center}
     volumes:
       - media_data:/app/media
+      - ./storage/knowledge/import:/app/library-import:ro
     devices:
       - "${LABEL_PRINTER_DEVICE:-/dev/null}:${LABEL_PRINTER_DEVICE:-/dev/null}"
     group_add:

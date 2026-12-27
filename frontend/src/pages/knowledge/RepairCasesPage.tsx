@@ -1,3 +1,5 @@
+import { TechnicalLibrary } from "./TechnicalLibrary";
+import { Tabs } from "antd";
 import {
   Alert,
   Button,
@@ -243,7 +245,12 @@ export function RepairCasesPage() {
   return (
     <>
       <Typography.Title level={3}>База знаний</Typography.Title>
-      <CasesList />
+      <Tabs
+        items={[
+          { key: "cases", label: "Случаи ремонта", children: <CasesList /> },
+          { key: "library", label: "Техническая библиотека", children: <TechnicalLibrary /> },
+        ]}
+      />
     </>
   );
 }

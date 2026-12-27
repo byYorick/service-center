@@ -132,6 +132,24 @@ try {
   await publish.waitFor({ state: "hidden" });
   await page.getByRole("link", { name: "База знаний", exact: true }).click();
   await page.getByText(symptom, { exact: true }).waitFor();
+  await page.getByRole("tab", { name: "Техническая библиотека" }).click();
+  await page.getByRole("button", { name: "Загрузить документы" }).click();
+  const libraryDialog = page.getByRole("dialog", { name: "Импорт документации" });
+  const docName = "MUST-" + randomUUID();
+  await libraryDialog.locator('input[type="file"]').setInputFiles({
+    name: docName + ".txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(docName),
+  });
+  await libraryDialog.getByRole("checkbox").check();
+  const [uploaded] = await Promise.all([
+    waitPost("/library/import/"),
+    libraryDialog.getByRole("button", { name: "Импортировать" }).click(),
+  ]);
+  assert.equal(uploaded.status(), 200, await uploaded.text());
+  await libraryDialog.waitFor({ state: "hidden" });
+  await page.getByPlaceholder("Модель, компонент или код ошибки").fill(docName);
+  await page.getByText(docName, { exact: true }).waitFor();
   await page.goto(origin + "/orders");
   const search = page.getByLabel("Поиск заказов");
   await search.fill(repair.number);

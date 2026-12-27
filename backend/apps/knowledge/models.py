@@ -118,3 +118,23 @@ class RepairCaseFile(models.Model):
 
     def __str__(self):
         return self.filename
+
+
+class LibraryDocument(models.Model):
+    title = models.CharField(max_length=300)
+    category = models.CharField(max_length=120, blank=True)
+    kind = models.CharField(max_length=120)
+    source = models.CharField(max_length=1500, blank=True)
+    codes = models.TextField(blank=True)
+    page_hints = models.TextField(blank=True)
+    equipment_models = models.ManyToManyField("equipment.EquipmentModel", blank=True)
+    filename = models.CharField(max_length=255, blank=True)
+    digest = models.CharField(max_length=64, unique=True)
+    storage_key = models.UUIDField(null=True, unique=True)
+    size = models.PositiveIntegerField(default=0)
+    search_text = models.TextField()
+    imported_at = models.DateTimeField(auto_now_add=True)
+    imported_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+
+    class Meta:
+        ordering = ("title", "id")

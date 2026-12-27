@@ -26,6 +26,7 @@ services:
     volumes:
       - ./backend:/app
       - media_data_dev:/app/media
+      - ./storage/knowledge/import:/app/library-import:ro
     working_dir: /app
     command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
     ports:

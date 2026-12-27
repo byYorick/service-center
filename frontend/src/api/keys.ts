@@ -1,4 +1,8 @@
 export const keys = {
+  library: {
+    all: ["library"] as const,
+    list: (params: Record<string, unknown>) => ["library", params] as const,
+  },
   globalSearch: (term: string) => ["global-search", term] as const,
   boardMap: {
     photos: (board: number) => ["board-map", board, "photos"] as const,

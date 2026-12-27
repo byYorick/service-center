@@ -1,3 +1,4 @@
+import { TechnicalLibrary } from "@/pages/knowledge/TechnicalLibrary";
 import { rememberRepair } from "@/shared/lastRepair";
 import { useEffect } from "react";
 import { OrderTimeline } from "./OrderTimeline";
@@ -224,6 +225,13 @@ function OrderDetail({ order }: { order: RepairOrder }) {
       children: tab === "history" ? <OrderTimeline order={order} navigate={changeTab} /> : null,
     },
   ];
+  sections.push({
+    key: "library",
+    label: "Документация",
+    children: (
+      <TechnicalLibrary key={order.equipment_model} initialModel={order.equipment_model} inOrder />
+    ),
+  });
   const activeTab = sections.some((section) => section.key === tab) ? tab : "overview";
   const activeSection = sections.find((section) => section.key === activeTab);
   useEffect(() => {

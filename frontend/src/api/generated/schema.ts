@@ -832,6 +832,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_library_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/{id}/file/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_library_file_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_library_import_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/loaner-issues/{id}/exchange/": {
         parameters: {
             query?: never;
@@ -4753,6 +4801,32 @@ export interface components {
             bold: boolean;
             align?: components["schemas"]["AlignEnum"];
         };
+        Library: {
+            readonly id: number;
+            readonly title: string;
+            readonly category: string;
+            readonly kind: string;
+            readonly codes: string;
+            readonly page_hints: string;
+            readonly filename: string;
+            readonly size: number;
+            readonly source: string;
+            readonly equipment_models: number[];
+        };
+        LibraryResult: {
+            created: number;
+            duplicates: number;
+            skipped: number;
+        };
+        LibraryUpload: {
+            /** Format: uri */
+            file: string;
+            model?: number;
+            kind?: string;
+            /** Format: uri */
+            source?: string;
+            rights_confirmed: boolean;
+        };
         LinkedRequest: {
             id: number;
             status: string;
@@ -5891,6 +5965,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Kit"][];
+        };
+        PaginatedLibraryList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Library"][];
         };
         PaginatedLoanerIssueList: {
             /** @example 123 */
@@ -10586,6 +10675,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrintJobBatchResponse"];
+                };
+            };
+        };
+    };
+    v1_library_list: {
+        parameters: {
+            query?: {
+                kind?: string;
+                local?: boolean;
+                model?: number;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedLibraryList"];
+                };
+            };
+        };
+    };
+    v1_library_file_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+        };
+    };
+    v1_library_import_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["LibraryUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryResult"];
                 };
             };
         };

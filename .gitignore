@@ -62,3 +62,5 @@ staticfiles/
 # Случайные выгрузки/отчёты со склада (не коммитить)
 report-*.xls
 report-*.xlsx
+/storage/knowledge/import/
+/backend/media/
