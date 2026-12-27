@@ -4,7 +4,7 @@ import csv
 import json
 import re
 import zlib
-from hashlib import sha256
+from hashlib import file_digest, sha256
 from io import StringIO
 from pathlib import Path, PurePosixPath
 from uuid import uuid4
@@ -42,6 +42,7 @@ def metadata(row, name):
         value = row.get(key, "")
         if not isinstance(value, str) or len(value) > limit or "\x00" in value:
             fail(f"Проверьте поле {key} в каталоге.")
+        value.encode("utf-8")
         return value.strip()
 
     source = field("url", 1500) or field("source", 1500)
@@ -66,7 +67,8 @@ def entries(archive, limit):
         name = item.filename
         path = PurePosixPath(name)
         if (
-            path.is_absolute()
+            item.orig_filename != name
+            or path.is_absolute()
             or ".." in path.parts
             or "\\" in name
             or ":" in name
@@ -125,6 +127,8 @@ def manifest(archive, names):
                     )
                 for photo in (row.get("Файлы") or "").split(" | "):
                     if photo:
+                        if len(result) >= 5000:
+                            fail("Слишком много строк каталога.")
                         result.append(
                             {
                                 "path": photo,
@@ -201,6 +205,32 @@ def checked_bytes(name, raw):
     return raw
 
 
+def _intact(path: Path, digest: str) -> bool:
+    try:
+        with path.open("rb") as stream:
+            return file_digest(stream, "sha256").hexdigest() == digest
+    except FileNotFoundError:
+        return False
+
+
+def _write_document(*, doc: LibraryDocument, raw: bytes, written: list[Path], created: bool) -> str:
+    if not created:
+        old = path_for(doc.storage_key)
+        if _intact(old, doc.digest):
+            return "duplicates"
+        # Новый ключ сохраняет старую запись при откате любого файла в архиве.
+        doc.storage_key = uuid4()
+        doc.size = len(raw)
+        doc.save(update_fields=["storage_key", "size"])
+        transaction.on_commit(lambda: old.unlink(missing_ok=True), robust=True)
+    dest = path_for(doc.storage_key)
+    dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with open(dest, "xb", opener=private_open) as out:
+        written.append(dest)
+        out.write(raw)
+    return "created" if created else "restored"
+
+
 def store_document(user, row, name, raw, written, model):
     filename = PurePosixPath(name).name
     values = metadata(row, filename)
@@ -218,7 +248,7 @@ def store_document(user, row, name, raw, written, model):
     )
     if name.lower().endswith(".txt"):
         text += " " + raw[:64000].decode("utf-8-sig", errors="ignore")
-    doc, created = LibraryDocument.objects.get_or_create(
+    doc, created = LibraryDocument.objects.select_for_update().get_or_create(
         digest=digest,
         defaults={
             **values,
@@ -231,18 +261,16 @@ def store_document(user, row, name, raw, written, model):
     )
     if model:
         doc.equipment_models.add(model)
-    if created and name:
-        dest = path_for(doc.storage_key)
-        dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with open(dest, "xb", opener=private_open) as out:
-            written.append(dest)
-            out.write(raw)
-    return created
+    if bool(doc.storage_key) != bool(name):
+        fail("Совпали идентификаторы ссылки и документа. Проверьте содержимое файла.")
+    if name:
+        return _write_document(doc=doc, raw=raw, written=written, created=created)
+    return "created" if created else "duplicates"
 
 
 def import_documents(*, user, file, model=None, kind="", source="", limit=100):
     written = []
-    stats = {"created": 0, "duplicates": 0, "skipped": 0}
+    stats = {"created": 0, "restored": 0, "duplicates": 0, "skipped": 0}
 
     def save(row, name, archive):
         if name.lower().endswith(".html") and row.get("url"):
@@ -261,8 +289,8 @@ def import_documents(*, user, file, model=None, kind="", source="", limit=100):
             raw = archive.read(name)
         else:
             raw = file.read(50 * MIB + 1) if name else b""
-        created = store_document(user, row, name, raw, written, model)
-        stats["created" if created else "duplicates"] += 1
+        status = store_document(user, row, name, raw, written, model)
+        stats[status] += 1
 
     try:
         with transaction.atomic():
@@ -272,7 +300,7 @@ def import_documents(*, user, file, model=None, kind="", source="", limit=100):
                         save(row, name, container)
             else:
                 save({}, Path(file.name).name, None)
-            if not stats["created"] and not stats["duplicates"]:
+            if not (stats["created"] or stats["restored"] or stats["duplicates"]):
                 fail("Нет поддерживаемых документов или ссылок.")
     except Exception as exc:
         for path in written:

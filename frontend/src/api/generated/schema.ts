@@ -4815,6 +4815,7 @@ export interface components {
         };
         LibraryResult: {
             created: number;
+            restored: number;
             duplicates: number;
             skipped: number;
         };

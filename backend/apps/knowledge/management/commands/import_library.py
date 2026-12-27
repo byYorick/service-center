@@ -41,6 +41,7 @@ class Command(BaseCommand):
                 raise CommandError(f"{path.name} — {exc}") from exc
             self.stdout.write(
                 f"{path.name} — добавлено {stats['created']}, "
+                f"восстановлено {stats['restored']}, "
                 f"дублей {stats['duplicates']}, пропущено {stats['skipped']}"
             )
             count += 1

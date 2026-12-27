@@ -54,9 +54,9 @@ function ImportDialog({ close }: { close: () => void }) {
     if (kind) body.set("kind", kind);
     if (source.trim()) body.set("source", source.trim());
     upload.mutate(body, {
-      onSuccess: ({ created, duplicates, skipped }) => {
+      onSuccess: ({ created, restored, duplicates, skipped }) => {
         notification.success({
-          message: `Добавлено ${created}, дублей ${duplicates}, пропущено ${skipped}`,
+          message: `Добавлено ${created}, восстановлено ${restored}, дублей ${duplicates}, пропущено ${skipped}`,
         });
         close();
       },

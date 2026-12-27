@@ -94,6 +94,7 @@ class LibraryUploadSerializer(serializers.Serializer):
 
 class LibraryResultSerializer(serializers.Serializer):
     created = serializers.IntegerField()
+    restored = serializers.IntegerField()
     duplicates = serializers.IntegerField()
     skipped = serializers.IntegerField()
 
@@ -119,10 +120,11 @@ class LibraryDownload(generics.GenericAPIView):
     def get(self, request, pk):
         row = get_object_or_404(self.get_queryset(), pk=pk)
         try:
-            raw = library.path_for(row.storage_key).read_bytes()
+            with library.path_for(row.storage_key).open("rb") as stream:
+                raw = stream.read(row.size + 1)
         except FileNotFoundError as exc:
             raise Http404 from exc
-        if sha256(raw).hexdigest() != row.digest:
+        if len(raw) != row.size or sha256(raw).hexdigest() != row.digest:
             raise Http404("Файл повреждён.")
         ext = "." + row.filename.rsplit(".", 1)[-1].lower()
         response = FileResponse(

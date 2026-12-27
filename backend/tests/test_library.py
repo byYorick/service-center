@@ -56,7 +56,7 @@ def test_library_access_search_and_integrity(admin_client):
     files = {"catalog.json": json.dumps(rows), "folder/a.pdf": PDF, "index.html": "skip"}
     response = upload(client, bundle(**files))
     assert response.status_code == 200, response.data
-    assert response.data == {"created": 2, "duplicates": 0, "skipped": 1}
+    assert response.data == {"created": 2, "restored": 0, "duplicates": 0, "skipped": 1}
     assert upload(client, bundle(**files), model=model.pk).data["duplicates"] == 2
     assert client.get(BASE, {"model": model.pk}).data["count"] == 2
     client.force_authenticate(make_technician())
@@ -123,3 +123,44 @@ def test_single_file_and_rights(admin_client):
     assert upload(admin_client, SimpleUploadedFile("test.pdf", PDF)).data["created"] == 1
     assert upload(admin_client, SimpleUploadedFile("copy.pdf", PDF)).data["duplicates"] == 1
     assert upload(admin_client, SimpleUploadedFile("bad.zip", b"bad zip")).status_code == 400
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_reimport_restores_file_and_preserves_links(
+    admin_client, django_capture_on_commit_callbacks, missing
+):
+    model = EquipmentModel.objects.create(name="PV18", manufacturer="MUST", kind="Инвертор")
+    assert upload(admin_client, bundle(**{"PV18.pdf": PDF}), model=model.pk).status_code == 200
+    doc = LibraryDocument.objects.get()
+    original = path_for(doc.storage_key)
+    if missing:
+        original.unlink()
+    else:
+        original.write_bytes(b"X" * len(PDF))
+    with django_capture_on_commit_callbacks(execute=True):
+        result = upload(admin_client, bundle(**{"copy.pdf": PDF}))
+    assert result.data == {"created": 0, "restored": 1, "duplicates": 0, "skipped": 0}
+    assert not original.exists()
+    doc.refresh_from_db()
+    assert doc.filename == "PV18.pdf"
+    assert doc.equipment_models.get() == model
+    assert b"".join(admin_client.get(f"{BASE}{doc.pk}/file/").streaming_content) == PDF
+    assert upload(admin_client, bundle(**{"another.pdf": PDF})).data["duplicates"] == 1
+
+
+def test_restore_rollback_on_invalid_archive(admin_client, tmp_path):
+    upload(admin_client, bundle(**{"a.pdf": PDF}))
+    doc = LibraryDocument.objects.get()
+    old = path_for(doc.storage_key)
+    old.write_bytes(b"bad")
+    assert upload(admin_client, bundle(**{"a.pdf": PDF, "b.pdf": b"invalid"})).status_code == 400
+    doc.refresh_from_db()
+    assert path_for(doc.storage_key) == old
+    assert old.read_bytes() == b"bad"
+    assert [p for p in tmp_path.rglob("*") if p.is_file()] == [old]
+
+
+def test_catalog_rejects_invalid_unicode(admin_client):
+    rows = [{"title": chr(0xD800), "url": "https://example.com/doc"}]
+    assert upload(admin_client, bundle(**{"catalog.json": json.dumps(rows)})).status_code == 400
+    assert not LibraryDocument.objects.exists()
