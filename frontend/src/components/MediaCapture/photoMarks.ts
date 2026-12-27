@@ -36,44 +36,19 @@ export function paintMarks(
   }
 }
 
-export function canvasPoint(canvas: HTMLCanvasElement, clientX: number, clientY: number): Point {
+export function canvasPoint(
+  canvas: HTMLCanvasElement,
+  clientX: number,
+  clientY: number,
+): Point | null {
   const box = canvas.getBoundingClientRect();
-  return {
-    x: ((clientX - box.left) / box.width) * canvas.width,
-    y: ((clientY - box.top) / box.height) * canvas.height,
-  };
+  const scale = Math.min(box.width / canvas.width, box.height / canvas.height);
+  if (!scale) return null;
+  const x = (clientX - box.left - box.width / 2) / scale + canvas.width / 2;
+  const y = (clientY - box.top - box.height / 2) / scale + canvas.height / 2;
+  return x < 0 || y < 0 || x >= canvas.width || y >= canvas.height ? null : { x, y };
 }
 
-export function imageToJpegUrl(image: CanvasImageSource, width: number, height: number) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  canvas.getContext("2d")?.drawImage(image, 0, 0);
+export function imageToJpegUrl(canvas: HTMLCanvasElement) {
   return canvas.toDataURL("image/jpeg", 0.92);
-}
-
-export async function flattenCrop(
-  cropped: HTMLCanvasElement | null,
-  original: HTMLImageElement | null,
-  fallback: string,
-) {
-  const usable =
-    cropped &&
-    cropped.width >= 120 &&
-    cropped.height >= 120 &&
-    (!original || cropped.width * cropped.height >= original.width * original.height * 0.05);
-  if (usable && cropped) return imageToJpegUrl(cropped, cropped.width, cropped.height);
-  if (original) return imageToJpegUrl(original, original.width, original.height);
-  return fallback;
-}
-
-export async function canvasFromUrl(url: string) {
-  const image = new Image();
-  image.src = url;
-  await image.decode();
-  const canvas = document.createElement("canvas");
-  canvas.width = image.width;
-  canvas.height = image.height;
-  canvas.getContext("2d")?.drawImage(image, 0, 0);
-  return canvas;
 }

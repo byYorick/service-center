@@ -2,7 +2,8 @@ import { Button, Input, Space } from "antd";
 import Cropper from "cropperjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { canvasFromUrl, flattenCrop, type Label, type Stroke } from "./photoMarks";
+import { notification } from "@/shared/feedback";
+import { imageToJpegUrl, type Label, type Stroke } from "./photoMarks";
 import { PhotoStage } from "./PhotoStage";
 import { fitFrame, useMediaView } from "./useMediaView";
 
@@ -22,7 +23,7 @@ export function PhotoEditor({
   const imageRef = useRef<HTMLImageElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cropper = useRef<Cropper | null>(null);
-  const bitmap = useRef<HTMLImageElement | null>(null);
+
   const frameHandler = useRef(onFrame);
   const view = useMediaView();
   const [url, setUrl] = useState("");
@@ -43,7 +44,6 @@ export function PhotoEditor({
     setUrl(objectUrl);
     const image = new Image();
     image.onload = () => {
-      bitmap.current = image;
       const next = fitFrame(image.width, image.height);
       setFrame(next);
       frameHandler.current?.(next);
@@ -53,12 +53,26 @@ export function PhotoEditor({
   }, [blob]);
 
   async function currentFrame() {
+    const selection = cropper.current?.getCropperSelection();
+    const image = cropper.current?.getCropperImage();
+    if (!selection || !image || !selection.width || !selection.height) throw new Error();
+    await image.$ready();
+    // Масштаб экрана не должен определять разрешение снимка.
+    const [a, b] = image.$getTransform();
+    const scale = Math.min(
+      1 / Math.hypot(a, b),
+      Math.sqrt(16000000 / (selection.width * selection.height)),
+    );
+    const canvas = await selection.$toCanvas({ width: selection.width * scale });
+    if (!canvas.width || !canvas.height) throw new Error();
+    return canvas;
+  }
+
+  async function edit(action: () => Promise<void>) {
     try {
-      const selection = cropper.current?.getCropperSelection();
-      const cropped = selection ? await selection.$toCanvas() : null;
-      return flattenCrop(cropped, bitmap.current, url);
+      await action();
     } catch {
-      return flattenCrop(null, bitmap.current, url);
+      notification.error({ message: "Не удалось обработать фото. Проверьте область обрезки." });
     }
   }
 
@@ -66,7 +80,7 @@ export function PhotoEditor({
     const image = new Image();
     image.src = next;
     await image.decode();
-    bitmap.current = image;
+
     const fitted = fitFrame(image.width, image.height);
     setFrame(fitted);
     frameHandler.current?.(fitted);
@@ -80,25 +94,25 @@ export function PhotoEditor({
       setStrokes([]);
       setLabels([]);
     } else {
-      await showWorkingImage(await currentFrame());
+      await showWorkingImage(imageToJpegUrl(await currentFrame()));
     }
     view.reset();
     setTool("crop");
   }
 
   async function startMarking(next: Tool) {
-    if (tool === "crop") setSource(await currentFrame());
+    if (tool === "crop") setSource(imageToJpegUrl(await currentFrame()));
     view.reset();
     setTool(next);
   }
 
   async function save() {
-    const canvas =
-      marking && canvasRef.current ? canvasRef.current : await canvasFromUrl(await currentFrame());
+    const canvas = marking && canvasRef.current ? canvasRef.current : await currentFrame();
     const file = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, "image/jpeg", 0.92),
     );
-    if (file) onSave(file);
+    if (!file) throw new Error();
+    onSave(file);
   }
 
   function zoom(delta: number) {
@@ -120,7 +134,6 @@ export function PhotoEditor({
         strokes={strokes}
         labels={labels}
         frame={frame}
-        bitmap={bitmap}
         imageRef={imageRef}
         canvasRef={canvasRef}
         view={view}
@@ -129,7 +142,7 @@ export function PhotoEditor({
         onLabel={(label) => setLabels((current) => [...current, label])}
       />
       <Space wrap>
-        <Button type={tool === "crop" ? "primary" : "default"} onClick={() => void applyCrop()}>
+        <Button type={tool === "crop" ? "primary" : "default"} onClick={() => void edit(applyCrop)}>
           Обрезка
         </Button>
         <Button
@@ -142,13 +155,13 @@ export function PhotoEditor({
         <Button onClick={() => zoom(-0.1)}>Уменьшить</Button>
         <Button
           type={tool === "pencil" ? "primary" : "default"}
-          onClick={() => void startMarking("pencil")}
+          onClick={() => void edit(() => startMarking("pencil"))}
         >
           Карандаш
         </Button>
         <Button
           type={tool === "text" ? "primary" : "default"}
-          onClick={() => void startMarking("text")}
+          onClick={() => void edit(() => startMarking("text"))}
         >
           Текст
         </Button>
@@ -171,7 +184,7 @@ export function PhotoEditor({
       />
       <Space>
         <Button onClick={onCancel}>Переснять</Button>
-        <Button type="primary" onClick={() => void save()}>
+        <Button type="primary" onClick={() => void edit(save)}>
           Сохранить
         </Button>
       </Space>

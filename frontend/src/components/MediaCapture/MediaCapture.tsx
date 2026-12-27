@@ -68,7 +68,7 @@ export function MediaCapture({
   }, []);
 
   useEffect(() => {
-    if (!deviceId || !camera) return;
+    if (!deviceId || !camera || draft) return;
     let active = true;
     openCamera(deviceId, camera.source)
       .then((stream) => {
@@ -89,7 +89,7 @@ export function MediaCapture({
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     };
-  }, [camera, deviceId]);
+  }, [camera, deviceId, draft]);
 
   useEffect(() => {
     if (camera?.source !== "thermal") return;
@@ -113,24 +113,29 @@ export function MediaCapture({
   }
 
   async function toggleRecord() {
-    if (recording && recorder.current) {
-      recorder.current.recorder.stop();
-      const blob = await recorder.current.done;
-      recorder.current = null;
-      setRecording(false);
-      if (blob.size > VIDEO_LIMIT) {
-        setError("Видео больше 40 МиБ.");
-        return;
-      }
-      setDraft(blob);
+    if (recorder.current) {
+      if (recorder.current.recorder.state === "recording") recorder.current.recorder.stop();
       return;
     }
     if (!streamRef.current) return;
-    recorder.current = startRecording(streamRef.current);
-    setRecording(true);
-    window.setTimeout(() => {
-      if (recorder.current?.recorder.state === "recording") void toggleRecord();
-    }, VIDEO_LIMIT_MS);
+    setError(undefined);
+    try {
+      const session = startRecording(streamRef.current);
+      recorder.current = session;
+      setRecording(true);
+      const timer = window.setTimeout(() => {
+        if (session.recorder.state === "recording") session.recorder.stop();
+      }, VIDEO_LIMIT_MS);
+      const blob = await session.done.finally(() => window.clearTimeout(timer));
+      if (!blob.size) setError("Камера не записала видео.");
+      else if (blob.size > VIDEO_LIMIT) setError("Видео больше 40 МиБ.");
+      else setDraft(blob);
+    } catch {
+      setError("Не удалось записать видео. Проверьте камеру.");
+    } finally {
+      recorder.current = null;
+      setRecording(false);
+    }
   }
 
   function finish(blob: Blob) {
@@ -175,6 +180,7 @@ export function MediaCapture({
       ) : (
         <Space direction="vertical" style={{ width: "100%" }}>
           <Select
+            disabled={recording}
             value={deviceId}
             options={cameras.map((row) => ({
               value: row.deviceId,
@@ -236,7 +242,9 @@ export function MediaCapture({
                 })();
               }}
             />
-            <Button onClick={() => fileRef.current?.click()}>Выбрать файл</Button>
+            <Button disabled={recording} onClick={() => fileRef.current?.click()}>
+              Выбрать файл
+            </Button>
           </Space>
         </Space>
       )}

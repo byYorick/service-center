@@ -21,7 +21,6 @@ export function PhotoStage({
   strokes,
   labels,
   frame,
-  bitmap,
   imageRef,
   canvasRef,
   view,
@@ -36,7 +35,6 @@ export function PhotoStage({
   strokes: Stroke[];
   labels: Label[];
   frame: { width: number; height: number };
-  bitmap: RefObject<HTMLImageElement | null>;
   imageRef: RefObject<HTMLImageElement>;
   canvasRef: RefObject<HTMLCanvasElement>;
   view: ReturnType<typeof useMediaView>;
@@ -75,15 +73,14 @@ export function PhotoStage({
     if (!canvas || !marking) return;
     const paint = (image: CanvasImageSource, width: number, height: number) =>
       paintMarks(canvas, image, width, height, strokes, labels);
-    if (bitmap.current && !source) {
-      paint(bitmap.current, bitmap.current.width, bitmap.current.height);
-      return;
-    }
     const image = new Image();
     image.onload = () => paint(image, image.width, image.height);
     image.src = source ?? url;
     if (image.complete && image.width > 0) paint(image, image.width, image.height);
-  }, [bitmap, canvasRef, labels, marking, source, strokes, url]);
+    return () => {
+      image.onload = null;
+    };
+  }, [canvasRef, labels, marking, source, strokes, url]);
 
   function pointFrom(event: PointerEvent<HTMLCanvasElement>) {
     return canvasRef.current ? canvasPoint(canvasRef.current, event.clientX, event.clientY) : null;
