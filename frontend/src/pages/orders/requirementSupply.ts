@@ -24,9 +24,9 @@ export function supplyStatus(need: Requirement) {
   return `Не обеспечено ${formatQuantity(need.outstanding)}`;
 }
 
-export function supplyTone(need: Requirement): "danger" | "warning" | "success" | "default" {
+export function supplyTone(need: Requirement): "error" | "warning" | "success" | "default" {
   if (need.cancelled_at) return "default";
-  if (positive(need.shortage)) return "danger";
+  if (positive(need.shortage)) return "error";
   if (positive(need.outstanding) || reservationTotal(need, "issued").greaterThan(0))
     return "warning";
   return "success";

@@ -86,7 +86,15 @@ try {
   const [reservation] = await reserved.json();
   assert.equal(reservation.lot, opening.lot_id);
   assert.equal(reservation.reserved, "3.000");
-  await page.getByText("В резерве 3", { exact: true }).waitFor();
+  const distribution = (screen) =>
+    screen.getByRole("cell").filter({
+      has: screen.getByRole("link", { name: opening.lot_barcode, exact: true }),
+    });
+  const supply = page
+    .getByRole("cell")
+    .filter({ has: page.getByText("В резерве", { exact: true }) });
+  await supply.getByText("В резерве 3", { exact: true }).waitFor();
+  await distribution(page).getByText("В резерве 3", { exact: true }).waitFor();
 
   const tech = await browser.newPage();
   await tech.goto(origin + "/login");
@@ -96,7 +104,7 @@ try {
   await tech.waitForURL(origin + "/");
   await tech.goto(origin + `/orders/${order.id}`);
   await tech.getByRole("tab", { name: "Работы и детали" }).click();
-  await tech.getByText("В резерве 3", { exact: true }).waitFor();
+  await distribution(tech).getByText("В резерве 3", { exact: true }).waitFor();
   assert.equal(await tech.getByRole("button", { name: "Выдать в ремонт", exact: true }).count(), 0);
   await tech.close();
   const action = path + `reservations/${reservation.id}/`;
@@ -137,7 +145,9 @@ try {
   assert.equal(result.part.reservation, reservation.id);
   assert.equal(result.part.price, "50.00");
   assert.equal(result.reservation.issued, "1.000");
-  await page.getByText("Списано 1", { exact: false }).waitFor();
+  await distribution(page)
+    .getByText("В резерве 1 · Выдано 1 · Списано 1", { exact: true })
+    .waitFor();
   await page.getByRole("button", { name: "Вернуть на склад", exact: true }).click();
   const [returned] = await Promise.all([
     waitPost(action + "return/"),

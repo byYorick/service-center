@@ -9,7 +9,6 @@ import {
   Popconfirm,
   Select,
   Space,
-  Tag,
   Typography,
 } from "antd";
 import Decimal from "decimal.js";
@@ -486,7 +485,6 @@ export function OrderRequirementsPanel({ order }: { order: RepairOrder }) {
                   {need.comment && (
                     <Typography.Text type="secondary">{need.comment}</Typography.Text>
                   )}
-                  {need.cancelled_at && <Tag>Отменена</Tag>}
                 </Space>
               ),
             },
