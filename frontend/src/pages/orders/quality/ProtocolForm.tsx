@@ -123,6 +123,7 @@ export function ProtocolForm({
       )}
       {template?.items.map((item) => {
         const row = results[item.code] ?? {};
+        const reasonId = `quality-reason-${order}-${item.code}`;
         return (
           <Card key={item.code} size="small" title={item.label}>
             <Space wrap>
@@ -238,8 +239,9 @@ export function ProtocolForm({
               </Space>
             )}
             {row.status === "fail" && (
-              <Form.Item label="Причина возврата в ремонт">
+              <Form.Item label="Причина возврата в ремонт" htmlFor={reasonId}>
                 <Input.TextArea
+                  id={reasonId}
                   rows={2}
                   maxLength={500}
                   value={row.note}

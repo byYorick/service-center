@@ -56,6 +56,17 @@ docker compose up --build -d --wait
 docker compose exec api python manage.py create_admin --username admin --new-only
 ```
 
+## Резервные копии
+
+- `make backup-db` создаёт SQL-дамп PostgreSQL в `backups/`. API может работать.
+- `make backup-db-files` сохраняет базу и все файлы из `/app/media` в одном каталоге
+  с контрольными суммами. Остановите запись и выполните `docker compose stop api`.
+  После копирования запустите `docker compose start api`, в том числе при ошибке.
+
+Обе команды выводят путь к копии. Другой каталог можно указать через `BACKUP_DIR`.
+Прежние команды `make backup` и `make backup-full` сохранены. Файл `.env` храните отдельно.
+Порядок [восстановления в отдельную базу и каталог](docs/13-operations.md#комплект-postgresql-и-медиа).
+
 ## Разработка
 
 Для локальной разработки с горячей перезагрузкой используйте `make up-dev`

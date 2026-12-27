@@ -97,10 +97,11 @@ def check_upgrade(old: Path, db_url: str) -> None:
             raise SystemExit("Миграция присвоила историческому оборудованию ревизию или адрес.")
     if after.get("diagnostic_records") != 0:
         raise SystemExit("Миграция создала записи диагностики для исторических заказов.")
-    if after.get("quality_records") != 0 or after.get("quality_templates") != [["basic", 1]]:
-        raise SystemExit(
-            "После обновления ожидался базовый шаблон без протоколов исторических ремонтов."
-        )
+    if after.get("quality_records") != 0:
+        raise SystemExit("Миграция создала результаты испытаний для исторических ремонтов.")
+    codes = ("basic", "inverter", "power-station", "power-supply", "ups")
+    if sorted(after.get("quality_templates", [])) != [[code, 1] for code in codes]:
+        raise SystemExit("После обновления изменился набор шаблонов испытаний или их версии.")
     changed = [section for section in before if before[section] != after.get(section)]
     if changed:
         raise SystemExit(f"После обновления изменились данные: {', '.join(changed)}")

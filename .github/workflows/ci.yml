@@ -164,7 +164,7 @@ jobs:
       - name: Check backup and isolated restore
         run: |
           make backup-smoke
-          dump="$(make --no-print-directory backup)"
+          dump="$(make --no-print-directory backup-db)"
           make restore FILE="$dump" RESTORE_DB=ci_restore
           docker compose exec -T db sh -ec 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d ci_restore -c "SELECT app FROM django_migrations LIMIT 1"'
       - name: Check database and media backup
@@ -190,7 +190,7 @@ jobs:
           docker compose stop api
           docker compose run --rm --no-deps -T -e SC_PILOT_SNAPSHOT=restore api python manage.py shell --verbosity 0 < scripts/upgrade_snapshot.py > "$RUNNER_TEMP/before-restore.json"
           started="$(date +%s)"
-          bundle="$(make --no-print-directory backup-full)"
+          bundle="$(make --no-print-directory backup-db-files)"
           echo "Бэкап на стенде занял $(($(date +%s) - started)) с."
           test -d "$bundle"
           printf '%s\n' "$bundle" > "$RUNNER_TEMP/sc-verified-bundle"
