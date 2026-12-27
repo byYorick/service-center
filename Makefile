@@ -1,4 +1,4 @@
-.PHONY: init-env first-start up up-dev up-dev-demo down build migrate makemigrations superuser shell lint test api-types backup restore backup-smoke backup-full backup-scheduled restore-full install-dev upgrade-smoke load-smoke
+.PHONY: init-env first-start up up-dev up-dev-demo down build migrate makemigrations superuser shell lint test api-types backup backup-db backup-db-files restore backup-smoke backup-full backup-scheduled restore-full install-dev upgrade-smoke load-smoke
 
 COMPOSE = docker compose
 COMPOSE_DEV = docker compose -f docker-compose.dev.yml
@@ -90,7 +90,7 @@ api-types:
 	$(BACKEND_VENV)/bin/python backend/manage.py spectacular --validate --fail-on-warn --file "$$schema"; \
 	frontend/node_modules/.bin/openapi-typescript "$$schema" -o frontend/src/api/generated/schema.ts
 
-backup:
+backup backup-db:
 	@set -eu; umask 077; \
 	mkdir -p "$$BACKUP_DIR"; \
 	temp=$$(mktemp "$$BACKUP_DIR/.backup.XXXXXXXX"); \
@@ -104,7 +104,7 @@ backup:
 backup-smoke:
 	./scripts/smoke_backup_restore.sh
 
-backup-full:
+backup-full backup-db-files:
 	@python3 scripts/full_backup.py backup
 
 backup-scheduled:
