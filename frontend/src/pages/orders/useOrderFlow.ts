@@ -12,6 +12,7 @@ import { ORDER_STATUS_LABELS } from "@/shared/labels";
 import { formatMoney, isPositiveMoney } from "@/shared/money";
 import { PERM_VIEW_PURCHASE, PERM_VIEW_COST } from "@/shared/permissions";
 import { DECISIONS } from "./diagnostics/labels";
+import { stockStageLabel } from "./requirementSupply";
 
 export const stages = {
   accepted: ["Приёмка", "overview", "Проверьте комплектацию, неисправность и назначьте мастера."],
@@ -119,13 +120,7 @@ export function useOrderFlow(order: RepairOrder, history: OrderStatusChange[]) {
   });
   const extra: Partial<Record<Stage, string>> = {
     estimate: order.estimate != null ? formatMoney(order.estimate) : "Сумма не указана",
-    stock: needs
-      ? needs.length
-        ? `Без обеспечения · ${outstanding} из ${needs.length}`
-        : "Нет потребностей"
-      : parts.isError
-        ? "Ошибка загрузки"
-        : "Загрузка…",
+    stock: needs ? stockStageLabel(needs) : parts.isError ? "Ошибка загрузки" : "Загрузка…",
     payment: new Decimal(order.debt).lt(0)
       ? "Проверьте расчёты · " + formatMoney(order.debt)
       : isPositiveMoney(order.debt)

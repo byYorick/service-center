@@ -45,6 +45,7 @@ import {
 import { formatQuantity } from "@/shared/quantity";
 
 import { hasActivePartsWorkflow } from "./orderPartsWorkflow";
+import { RequirementSupply } from "./RequirementSupply";
 const OPERATION_LABELS: Record<ReservationOperation, string> = {
   issue: "Выдать в ремонт",
   use: "Списать в заказ",
@@ -492,38 +493,8 @@ export function OrderRequirementsPanel({ order }: { order: RepairOrder }) {
             {
               title: "Обеспечение",
               render: (_, need) => (
-                <div>
-                  Требуется {formatQuantity(need.quantity)} · не обеспечено{" "}
-                  {formatQuantity(need.outstanding)}
-                  <div>
-                    {(["reserved", "issued", "used"] as const)
-                      .map(
-                        (field, index) =>
-                          ["В резерве всего", "Выдано всего", "Списано всего"][index] +
-                          " " +
-                          formatQuantity(
-                            need.reservations
-                              .reduce((sum, r) => sum.plus(r[field]), new Decimal(0))
-                              .toFixed(),
-                          ),
-                      )
-                      .join(" · ")}
-                  </div>
-                  <div>
-                    Свободно на основном складе {formatQuantity(need.free_stock)} · ожидается{" "}
-                    {formatQuantity(need.expected)}
-                  </div>
-                  {positive(need.shortage) && (
-                    <strong>Не хватает {formatQuantity(need.shortage)}</strong>
-                  )}
-                  {supply &&
-                    need.requests.map((req, i) => (
-                      <div key={i}>
-                        <Link to={"/procurement?tab=requests&request=" + req.id}>
-                          Заявка №{req.id} · {req.status}
-                        </Link>
-                      </div>
-                    ))}
+                <Space direction="vertical" size={4}>
+                  <RequirementSupply need={need} showRequests={supply} />
                   {active &&
                     supply &&
                     hasPermission(PERM_ADD_PURCHASE) &&
@@ -533,7 +504,7 @@ export function OrderRequirementsPanel({ order }: { order: RepairOrder }) {
                         Заявка под заказ
                       </Button>
                     )}
-                </div>
+                </Space>
               ),
             },
             {
@@ -549,6 +520,7 @@ export function OrderRequirementsPanel({ order }: { order: RepairOrder }) {
                       <>
                         <Button
                           size="small"
+                          type={positive(need.free_stock) ? "primary" : "default"}
                           onClick={() => setReserving({ requirement: need, quick: false })}
                         >
                           Резерв

@@ -1,5 +1,5 @@
 import { Button, Space, Typography } from "antd";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { MediaCapture, type CapturedMedia } from "./MediaCapture";
 
 export function CaptureBar({
@@ -7,16 +7,19 @@ export function CaptureBar({
   items,
   onAdd,
   onRemove,
+  leading,
 }: {
   disabled?: boolean;
   items: CapturedMedia[];
   onAdd: (media: CapturedMedia) => void;
   onRemove?: (index: number) => void;
+  leading?: ReactNode;
 }) {
   const [mode, setMode] = useState<"photo" | "video">();
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
       <Space wrap>
+        {leading}
         <Button disabled={disabled} onClick={() => setMode("photo")}>
           Снять фото
         </Button>

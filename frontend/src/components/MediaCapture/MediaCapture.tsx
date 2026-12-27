@@ -48,6 +48,7 @@ export function MediaCapture({
   const [error, setError] = useState<string>();
   const [recording, setRecording] = useState(false);
   const [draft, setDraft] = useState<Blob>();
+  const [frame, setFrame] = useState<{ width: number; height: number }>();
   const [thermal, setThermal] = useState<ThermalReading>();
   const [cursor, setCursor] = useState<{ x: number; y: number }>();
   const camera = cameras.find((row) => row.deviceId === deviceId);
@@ -150,12 +151,24 @@ export function MediaCapture({
       open
       footer={null}
       onCancel={close}
-      width={720}
+      width={
+        draft && mode === "photo" && frame
+          ? Math.min(Math.max(frame.width + 48, 560), window.innerWidth - 24)
+          : 720
+      }
     >
       {error && <Alert type="error" message={error} style={{ marginBottom: 12 }} />}
       {draft ? (
         mode === "photo" ? (
-          <PhotoEditor blob={draft} onCancel={() => setDraft(undefined)} onSave={finish} />
+          <PhotoEditor
+            blob={draft}
+            onCancel={() => {
+              setDraft(undefined);
+              setFrame(undefined);
+            }}
+            onSave={finish}
+            onFrame={setFrame}
+          />
         ) : (
           <VideoEditor blob={draft} onCancel={() => setDraft(undefined)} onSave={finish} />
         )

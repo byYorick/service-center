@@ -10,6 +10,7 @@ import {
 } from "@/api/hooks/useDiagnostics";
 import { notification } from "@/shared/feedback";
 import { CaptureBar } from "@/components/MediaCapture/CaptureBar";
+import { MediaPreview } from "@/components/MediaCapture/MediaPreview";
 import { uploadOrderAttachment } from "@/api/hooks/useDiagnostics";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys } from "@/api/keys";
@@ -68,15 +69,18 @@ export function AttachmentPanel({
   }
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
-      {editable && (
-        <Space wrap>
-          <Button type="primary" onClick={() => setUpload(true)}>
-            Прикрепить файл
-          </Button>
-        </Space>
+      {editable && !allowedCapture && (
+        <Button type="primary" onClick={() => setUpload(true)}>
+          Прикрепить файл
+        </Button>
       )}
       {editable && allowedCapture && (
         <CaptureBar
+          leading={
+            <Button type="primary" onClick={() => setUpload(true)}>
+              Прикрепить файл
+            </Button>
+          }
           items={[]}
           onAdd={(media) => {
             const data = new FormData();
@@ -144,24 +148,14 @@ export function AttachmentPanel({
           saved={() => setPage(1)}
         />
       )}
-      <Modal
-        title={preview?.name}
-        open={Boolean(preview)}
-        footer={null}
-        onCancel={() => setPreview(undefined)}
-        width={780}
-      >
-        {preview &&
-          (preview.video ? (
-            <video src={preview.url} controls style={{ width: "100%", maxHeight: "75vh" }} />
-          ) : (
-            <img
-              src={preview.url}
-              alt={preview.name}
-              style={{ maxWidth: "100%", maxHeight: "75vh" }}
-            />
-          ))}
-      </Modal>
+      {preview && (
+        <MediaPreview
+          url={preview.url}
+          name={preview.name}
+          video={preview.video}
+          onClose={() => setPreview(undefined)}
+        />
+      )}
     </Space>
   );
 }
