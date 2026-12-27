@@ -10,10 +10,31 @@ import { setAccessToken } from "@/api/token";
 import { hasPermission as checkPermission } from "@/shared/permissions";
 import { AuthContext, type AuthContextValue } from "./authContext";
 
+function clearWorkplace() {
+  storeAttempt(null);
+  rememberRepair(null);
+  removeDraft();
+}
+
+const sessionChannel =
+  typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("service-center-session");
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [hasSession, setHasSession] = useState(false);
   const [bootstrapped, setBootstrapped] = useState(false);
+
+  useEffect(() => {
+    if (!sessionChannel) return;
+    const onChange = () => {
+      clearWorkplace();
+      setAccessToken(null);
+      queryClient.clear();
+      window.location.replace("/login");
+    };
+    sessionChannel.addEventListener("message", onChange);
+    return () => sessionChannel.removeEventListener("message", onChange);
+  }, [queryClient]);
 
   const bootstrap = useBootstrapAuth();
 
@@ -34,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (username: string, password: string) => {
       await loginMutation.mutateAsync({ username, password });
+      sessionChannel?.postMessage("changed");
       rememberRepair(null);
       setHasSession(true);
       await queryClient.fetchQuery({ queryKey: keys.auth.me, queryFn: fetchMe });
@@ -42,12 +64,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    storeAttempt(null);
-    rememberRepair(null);
-    removeDraft();
-    await logoutMutation.mutateAsync();
-    setAccessToken(null);
-    setHasSession(false);
+    clearWorkplace();
+    try {
+      await logoutMutation.mutateAsync();
+      sessionChannel?.postMessage("changed");
+    } finally {
+      setAccessToken(null);
+      setHasSession(false);
+    }
   }, [logoutMutation]);
 
   const value = useMemo<AuthContextValue>(

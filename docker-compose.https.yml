@@ -3,8 +3,9 @@ services:
     environment:
       HTTPS_ENABLED: "true"
   nginx:
-    ports:
-      - "443:443"
+    ports: !override
+      - "${SC_BIND_IP:?Укажите рабочий адрес сервера}:80:80"
+      - "${SC_BIND_IP:?Укажите рабочий адрес сервера}:443:443"
     volumes:
       - ./nginx/https.conf:/etc/nginx/conf.d/default.conf:ro
       - type: bind

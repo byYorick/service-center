@@ -9,8 +9,8 @@ import pytest
 from django.contrib.auth.models import Group, Permission
 from django.utils import timezone
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.authentication import SessionRefreshToken as RefreshToken
 from apps.documents.models import DocumentType
 from apps.finance.models import PaymentMethod
 from apps.loaners.models import LoanerOrigin, LoanerResolution

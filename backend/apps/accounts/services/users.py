@@ -3,6 +3,8 @@ from __future__ import annotations
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import Group
 from django.db import transaction
+from django.utils import timezone
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
 from apps.accounts.models import User
 from apps.accounts.roles import ROLE_ADMIN, ROLE_NAMES
@@ -88,6 +90,18 @@ def update_user(
                 rule="",
                 status_code=409,
             )
+    if (
+        password
+        or is_active is False
+        or (role is not None and not user.groups.filter(name=role).exists())
+    ):
+        sessions = OutstandingToken.objects.filter(
+            user=user, expires_at__gt=timezone.now(), blacklistedtoken__isnull=True
+        )
+        BlacklistedToken.objects.bulk_create(
+            [BlacklistedToken(token_id=pk) for pk in sessions.values_list("pk", flat=True)],
+            ignore_conflicts=True,
+        )
     if full_name is not None:
         user.full_name = full_name
     if phone is not None:

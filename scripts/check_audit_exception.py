@@ -2,6 +2,7 @@
 
 import json
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -26,6 +27,8 @@ def check(report):
         or issue["fix_versions"]
     ):
         raise SystemExit("Проверьте уязвимости и обновите зависимости")
+    if datetime.now(UTC) >= datetime(2027, 1, 3, tzinfo=UTC):
+        raise SystemExit("Истёк срок исключения Pillow. Требуется повторная оценка.")
     for root in ("backend/apps", "backend/config", "scripts"):
         for path in Path(root).rglob("*.py"):
             if path.resolve() == Path(__file__).resolve():

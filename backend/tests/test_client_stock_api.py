@@ -7,8 +7,8 @@ import pytest
 from django.contrib.auth.models import Group, Permission
 from openpyxl import load_workbook
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.authentication import SessionRefreshToken as RefreshToken
 from apps.orders.services import orders as orders_service
 from apps.warehouse.models import ClientReceiptStatus, LotSource
 from tests.factories import (

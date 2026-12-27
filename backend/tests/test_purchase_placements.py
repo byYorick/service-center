@@ -4,8 +4,8 @@ from decimal import Decimal
 
 import pytest
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.authentication import SessionRefreshToken as RefreshToken
 from apps.common.exceptions import BusinessRuleViolation
 from apps.orders.models import OrderStatus
 from apps.orders.services import requirements

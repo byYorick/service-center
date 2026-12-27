@@ -2,6 +2,8 @@
 
 import argparse
 import os
+import socket
+import ssl
 import subprocess
 import sys
 import syslog
@@ -67,11 +69,22 @@ def newest(directory: Path, *, deep: bool) -> str:
     if any((latest / name).is_symlink() or not (latest / name).is_file() for name in FILES):
         raise ValueError("Комплект неполный.")
     age = time.time() - (latest / STAMP).stat().st_mtime
-    if not 0 <= age <= 25 * 3600:
+    if not 0 <= age <= 15 * 3600:
         raise ValueError("Последняя копия устарела или дата некорректна.")
     if deep and not verified(latest):
         raise ValueError("Ошибочная контрольная сумма.")
     return latest.name
+
+
+def certificate_expiring(url: str) -> bool:
+    target = urlsplit(url)
+    if not target.hostname:
+        raise ValueError("Укажите имя сервера HTTPS.")
+    context = ssl.create_default_context()
+    with socket.create_connection((target.hostname, target.port or 443), timeout=5) as conn:
+        with context.wrap_socket(conn, server_hostname=target.hostname) as tls:
+            expires = ssl.cert_time_to_seconds(tls.getpeercert()["notAfter"])
+    return expires - time.time() <= 14 * 86400
 
 
 def inspect(*, deep: bool) -> list[str]:
@@ -116,7 +129,18 @@ def inspect(*, deep: bool) -> list[str]:
     if deep:
         if urlsplit(url).scheme != "https":
             alerts.append("Для допуска к HTTPS укажите защищённый адрес проверки.")
-        if Path(".env").stat().st_mode & 0o077:
+        else:
+            try:
+                if certificate_expiring(url):
+                    alerts.append("До истечения сертификата осталось не более 14 дней.")
+            except (OSError, ValueError):
+                alerts.append("Не удалось подтвердить сертификат HTTPS.")
+        env_path = Path(".env")
+        if (
+            env_path.is_symlink()
+            or env_path.stat().st_mode & 0o077
+            or env_path.stat().st_uid != os.getuid()
+        ):
             alerts.append("Ограничьте доступ к .env владельцем файла.")
         credentials = subprocess.run(
             [
@@ -130,6 +154,8 @@ def inspect(*, deep: bool) -> list[str]:
                 "password=urlsplit(os.environ['DATABASE_URL']).password; "
                 "hosts=os.getenv('ALLOWED_HOSTS','').split(','); "
                 "sys.exit(not password or password=='service_center' or "
+                "os.getenv('HTTPS_ENABLED') != 'true' or "
+                "any(k in os.environ for k in ('POSTGRES_PASSWORD','SC_MIGRATE_PASSWORD')) or "
                 "any(host.strip() in ('','*') for host in hosts))",
             ],
             capture_output=True,
@@ -137,7 +163,11 @@ def inspect(*, deep: bool) -> list[str]:
         )
         if credentials.returncode:
             alerts.append("Проверьте пароль PostgreSQL и список ALLOWED_HOSTS.")
-        for args in (["check", "--deploy", "--fail-level", "WARNING"], ["migrate", "--check"]):
+        for args in (
+            ["check", "--deploy", "--fail-level", "WARNING"],
+            ["migrate", "--check"],
+            ["check_runtime_role"],
+        ):
             result = subprocess.run(
                 [*COMPOSE, "exec", "-T", "api", "python", "manage.py", *args],
                 capture_output=True,

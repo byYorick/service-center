@@ -14,9 +14,17 @@ BACKEND_PYTEST = $(BACKEND_VENV)/bin/pytest
 init-env:
 	python3 scripts/init_env.py
 
+.PHONY: role-env db-roles
+role-env:
+	python3 scripts/init_env.py --add-roles
+
+db-roles:
+	$(COMPOSE) up -d --wait db
+	$(COMPOSE) exec -T db sh /docker-entrypoint-initdb.d/10-roles.sh
+
 first-start: init-env
+	$(MAKE) migrate
 	$(COMPOSE) up --build -d --wait
-	$(COMPOSE) exec api python manage.py migrate --noinput
 	$(COMPOSE) exec api python manage.py create_admin --username admin --new-only
 
 up:
@@ -41,8 +49,8 @@ down:
 build:
 	$(COMPOSE) build
 
-migrate:
-	$(COMPOSE) run --rm api python manage.py migrate
+migrate: db-roles
+	$(COMPOSE) run --rm --build migrate
 
 makemigrations:
 	$(COMPOSE) run --rm api python manage.py makemigrations
@@ -87,7 +95,7 @@ backup:
 	mkdir -p "$$BACKUP_DIR"; \
 	temp=$$(mktemp "$$BACKUP_DIR/.backup.XXXXXXXX"); \
 	trap 'rm -f -- "$$temp"' EXIT; \
-	$(COMPOSE) exec -T db sh -ec 'exec pg_dump -U "$$POSTGRES_USER" --dbname="$$POSTGRES_DB"' > "$$temp"; \
+	$(COMPOSE) exec -T db sh -ec 'exec pg_dump --no-owner --no-acl -U "$$POSTGRES_USER" --dbname="$$POSTGRES_DB"' > "$$temp"; \
 	test -s "$$temp"; \
 	dest="$$BACKUP_DIR/backup_$$(date +%Y%m%d_%H%M%S_%N).sql"; \
 	ln -- "$$temp" "$$dest"; \

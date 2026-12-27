@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from django.contrib.auth.password_validation import validate_password
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -80,7 +81,7 @@ class UserCreateSerializer(serializers.Serializer):
         write_only=True,
         trim_whitespace=False,
         min_length=8,
-        validators=[_validate_password],
+        validators=[_validate_password, validate_password],
         style={"input_type": "password"},
     )
     full_name = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
@@ -98,7 +99,7 @@ class UserUpdateSerializer(serializers.Serializer):
         write_only=True,
         trim_whitespace=False,
         min_length=8,
-        validators=[_validate_password],
+        validators=[_validate_password, validate_password],
         required=False,
         allow_blank=False,
         style={"input_type": "password"},

@@ -47,7 +47,7 @@ def copy_bundle(bundle: Path, destination: Path) -> Path:
             shutil.copyfile(bundle / name, stage / name)
         if not verified(stage):
             raise ValueError("Копия на втором носителе не прошла сверку SHA-256.")
-        (stage / STAMP).touch()
+        shutil.copy2(bundle / STAMP, stage / STAMP)
         stage.rename(target)
     return target
 
@@ -123,10 +123,12 @@ def scheduled(*, root: Path, secondary: Path | None, reserve: int, keep_days: in
         try:
             if running:
                 compose("stop", "api")
+            started = time.time()
             bundle = create_backup(root)
             if not verified(bundle):
                 raise ValueError("Готовый комплект не прошёл сверку SHA-256.")
             (bundle / STAMP).touch()
+            os.utime(bundle / STAMP, (started, started))
         finally:
             if running:
                 compose("start", "api")
