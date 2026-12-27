@@ -194,16 +194,19 @@ try {
         .click();
     }
     const visual = page.locator(".ant-card").filter({ hasText: "Осмотр после ремонта" });
-    await visual.getByRole("button", { name: success ? "Пройдено" : "Не пройдено" }).click();
+    await visual
+      .getByRole("button", { name: success ? "Пройдено" : "Не пройдено", exact: true })
+      .click();
+    if (!success) await visual.getByLabel("Причина возврата в ремонт").waitFor();
     if (success) {
       await page
         .locator(".ant-card")
         .filter({ hasText: "Функциональная проверка" })
-        .getByRole("button", { name: "Пройдено" })
+        .getByRole("button", { name: "Пройдено", exact: true })
         .click();
     } else {
       await page.getByRole("button", { name: "Зафиксировать испытания", exact: true }).click();
-      await page.getByText("Укажите причину возврата в ремонт").waitFor();
+      await page.getByText("Укажите причину возврата в ремонт", { exact: true }).waitFor();
       await page
         .getByLabel("Причина возврата в ремонт", { exact: true })
         .fill("Сбой под нагрузкой");

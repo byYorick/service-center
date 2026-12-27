@@ -166,6 +166,7 @@ export function ProtocolForm({
             {item.needs_mode && (
               <Form.Item label="Режим">
                 <Input
+                  aria-label="Режим"
                   maxLength={255}
                   value={row.mode}
                   onChange={(event) =>
@@ -180,6 +181,7 @@ export function ProtocolForm({
             {item.needs_load && (
               <Form.Item label="Нагрузка">
                 <Input
+                  aria-label="Нагрузка"
                   maxLength={128}
                   value={row.load}
                   onChange={(event) =>
@@ -194,6 +196,7 @@ export function ProtocolForm({
             {item.needs_duration && (
               <Form.Item label="Длительность, с">
                 <InputNumber
+                  aria-label="Длительность, с"
                   min={0}
                   max={3153600}
                   precision={0}
@@ -240,6 +243,7 @@ export function ProtocolForm({
             {row.status === "fail" && (
               <Form.Item label="Причина возврата в ремонт">
                 <Input.TextArea
+                  aria-label="Причина возврата в ремонт"
                   rows={2}
                   maxLength={500}
                   value={row.note}
@@ -255,6 +259,7 @@ export function ProtocolForm({
             {row.status === "not_applicable" && (
               <Form.Item label="Причина неприменимости">
                 <Input
+                  aria-label="Причина неприменимости"
                   maxLength={500}
                   value={row.exception_reason}
                   onChange={(event) =>
