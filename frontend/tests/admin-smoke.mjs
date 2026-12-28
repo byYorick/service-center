@@ -89,24 +89,31 @@ try {
   await field("Запрос поиска").fill("x");
   assert.equal(await page.locator('[role="dialog"] a').count(), 0);
   await page.keyboard.press("Escape");
-  const [settings] = await Promise.all([
-    response("/printer/settings/", "GET"),
-    go("/settings/printing"),
-  ]);
-  const printer = await settings.json();
-  assert.equal(printer.device, "");
-  await page.getByText("не настроено", { exact: true }).waitFor();
+  // На стенде нет диспетчера печати Windows. Подставляем только список очередей.
+  const printer = await get("/printer/settings/");
+  assert.equal(printer.queue, "");
+  const queue = "GP-1224T CI";
+  const queues = [
+    { name: queue, driver: "TSPL", port: "USB001", recommended: true, documents: false },
+  ];
+  await page.route(
+    base + "/printer/settings/",
+    (route) => route.fulfill({ json: { ...printer, windows: true, printers: [] } }),
+    { times: 1 },
+  );
+  await go("/settings/printing");
+  await page.getByText("Сохранённый принтер — не выбран").waitFor();
   const selfTest = page.getByRole("button", { name: /Самопроверка/ });
   assert.ok(await selfTest.isDisabled());
 
-  // Имитируем потерю устройства после загрузки настроек. Сама команда идёт на тестовый API.
+  // Сохранённая очередь видна интерфейсу. Самопроверка идёт на настоящий API без принтера.
   await page.route(
     base + "/printer/settings/",
-    (route) => route.fulfill({ json: { ...printer, device: "/dev/usb/lp0" } }),
+    (route) => route.fulfill({ json: { ...printer, windows: true, queue, printers: queues } }),
     { times: 1 },
   );
-  await page.getByText("Обновить", { exact: true }).click();
-  await page.getByText("/dev/usb/lp0", { exact: true }).waitFor();
+  await page.getByText("Обновить список", { exact: true }).click();
+  await page.getByText("Сохранённый принтер — " + queue).waitFor();
   const [check] = await Promise.all([response("/printer/self-test/"), selfTest.click()]);
   const result = await check.json();
   assert.equal(result.ok, false);
