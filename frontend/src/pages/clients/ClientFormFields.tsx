@@ -36,6 +36,9 @@ export function ClientFormFields({ kind, exclude, onPick }: Props) {
       >
         <Input type="tel" maxLength={32} placeholder="+7…" />
       </Form.Item>
+      <Form.Item name="social" label="Аккаунт в соцсетях">
+        <Input maxLength={255} placeholder="@ник, Telegram, VK…" />
+      </Form.Item>
       <Form.Item
         name="email"
         label="Email"
@@ -60,6 +63,9 @@ export function ClientFormFields({ kind, exclude, onPick }: Props) {
       <ClientMatches exclude={exclude} onPick={onPick} />
       <Form.Item name="note" label="Комментарий">
         <Input.TextArea rows={2} />
+      </Form.Item>
+      <Form.Item name="skip_approval" label="Без согласования" valuePropName="checked">
+        <Switch />
       </Form.Item>
       {!onPick && (
         <Form.Item name="is_active" label="Активен" valuePropName="checked">

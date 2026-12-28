@@ -7,6 +7,10 @@ class TemplateItemSerializer(serializers.Serializer):
     code = serializers.SlugField(max_length=48)
     label = serializers.CharField(max_length=128)
     required = serializers.BooleanField(default=True)
+    needs_measurement = serializers.BooleanField(required=False, default=False)
+    needs_mode = serializers.BooleanField(required=False, default=False)
+    needs_load = serializers.BooleanField(required=False, default=False)
+    needs_duration = serializers.BooleanField(required=False, default=False)
 
 
 class TemplateWriteSerializer(serializers.Serializer):

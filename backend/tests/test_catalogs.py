@@ -104,6 +104,20 @@ def test_search_clients_by_phone_fragment() -> None:
 
 
 @pytest.mark.django_db
+def test_search_clients_by_social_fragment() -> None:
+    clients_service.create_client(
+        kind=ClientKind.PERSON,
+        name="С аккаунтом",
+        social="@master_client",
+    )
+    ClientFactory(name="Другой", social="")
+    found = list(search_clients(query="master_client"))
+    assert len(found) == 1
+    assert found[0].name == "С аккаунтом"
+    assert found[0].social == "@master_client"
+
+
+@pytest.mark.django_db
 def test_search_clients_by_inn_fragment() -> None:
     OrganizationFactory(name="ООО Ромашка", inn="7701234567")
     found = list(search_clients(query="012345"))

@@ -212,6 +212,7 @@ def export_report_xlsx(
                 ("order_discounts", data.order_discounts),
                 ("document_total", data.document_total),
                 ("cash_revenue", data.cash_revenue),
+                ("cash_refunds", data.cash_refunds),
                 ("cash_repair", data.cash_repair),
                 ("cash_sale", data.cash_sale),
             ],

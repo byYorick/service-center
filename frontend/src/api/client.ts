@@ -1,7 +1,8 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
-import { getAccessToken, setAccessToken } from "./token";
+import { getAccessToken, sessionId, setAccessToken } from "./token";
 
 type RetriableConfig = InternalAxiosRequestConfig & {
+  _session?: string | null;
   _retry?: boolean;
   _retryWrite?: boolean;
 };
@@ -71,6 +72,11 @@ apiClient.interceptors.request.use((config) => {
     config.headers.set("Idempotency-Key", newReplayKey());
   }
   const token = getAccessToken();
+  const request = config as RetriableConfig;
+  if (request._session !== undefined && request._session !== sessionId(token)) {
+    throw new axios.CanceledError("Сеанс сотрудника изменился");
+  }
+  request._session = sessionId(token);
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -81,15 +87,19 @@ let refreshPromise: Promise<string | null> | null = null;
 
 async function refreshAccessToken(): Promise<string | null> {
   if (!refreshPromise) {
+    const previous = sessionId(getAccessToken());
     refreshPromise = apiClient
       .post<{ access: string }>("/auth/refresh/")
       .then((response) => {
         const access = response.data.access;
+        if (previous !== sessionId(getAccessToken()) || previous !== sessionId(access)) {
+          return null;
+        }
         setAccessToken(access);
         return access;
       })
       .catch(() => {
-        setAccessToken(null);
+        if (previous === sessionId(getAccessToken())) setAccessToken(null);
         return null;
       })
       .finally(() => {
@@ -107,9 +117,18 @@ function isAuthPath(url: string | undefined): boolean {
 }
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const initial = (response.config as RetriableConfig)._session;
+    if (!isAuthPath(response.config.url) && initial !== sessionId(getAccessToken())) {
+      throw new axios.CanceledError("Сеанс сотрудника изменился");
+    }
+    return response;
+  },
   async (error: AxiosError) => {
     const original = error.config as RetriableConfig | undefined;
+    if (original && original._session !== sessionId(getAccessToken())) {
+      return Promise.reject(error);
+    }
     const transient = error.response
       ? [502, 503, 504].includes(error.response.status)
       : ["ERR_NETWORK", "ECONNABORTED", "ETIMEDOUT"].includes(error.code ?? "");

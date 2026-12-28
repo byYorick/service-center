@@ -1,3 +1,4 @@
+import { Table } from "@/components/AdaptiveTable";
 import {
   Alert,
   Button,
@@ -8,7 +9,6 @@ import {
   Row,
   Space,
   Spin,
-  Table,
   Tag,
   Typography,
 } from "antd";
@@ -185,7 +185,6 @@ export function ElectronicsReportDialog({ close }: { close: () => void }) {
                 onChange: setPage,
                 showSizeChanger: false,
               }}
-              scroll={{ x: 810 }}
               columns={[
                 {
                   title: "Номенклатура",

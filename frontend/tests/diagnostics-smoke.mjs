@@ -5,7 +5,10 @@ import { chromium } from "playwright";
 const origin = new URL(process.env.BROWSER_BASE_URL ?? "http://localhost").origin;
 assert.ok(["localhost", "127.0.0.1"].includes(new URL(origin).hostname));
 const fixture = JSON.parse(await readFile(process.env.BROWSER_FIXTURE, "utf-8"));
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_EXECUTABLE,
+  args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
+});
 const root = "/api/v1";
 
 try {
@@ -103,10 +106,45 @@ try {
   await preview.locator(".ant-modal-close").click();
   await preview.waitFor({ state: "hidden" });
 
+  await page.getByRole("button", { name: "Снять фото", exact: true }).click();
+  const capture = page.getByRole("dialog", { name: "Снять фото" });
+  await page.waitForFunction(
+    () => document.querySelector(".ant-modal video")?.readyState >= 2,
+    null,
+    { timeout: 15000 },
+  );
+  await capture.getByRole("button", { name: "Снять", exact: true }).click();
+  const selection = capture.locator("cropper-selection");
+  await selection.waitFor();
+  await capture.locator("cropper-image").evaluate((image) => image.$ready().then(() => true));
+  await selection.evaluate((area) => area.$change(20, 20, 80, 60));
+  await capture.getByRole("button", { name: "Карандаш" }).click();
+  const region = capture.locator("canvas");
+  await region.waitFor();
+  await page.waitForFunction(
+    () => {
+      const canvas = document.querySelector(".ant-modal canvas");
+      return canvas && canvas.width !== 300 && canvas.height > 0;
+    },
+    null,
+    { timeout: 15000 },
+  );
+  const [width, height] = await region.evaluate((canvas) => [canvas.width, canvas.height]);
+  assert.ok(width < 200 && Math.abs(width / height - 4 / 3) < 0.05);
+  await capture.getByRole("button", { name: "Переснять" }).click();
+  await page.waitForFunction(
+    () => document.querySelector(".ant-modal video")?.readyState >= 2,
+    null,
+    { timeout: 15000 },
+  );
+  await capture.locator(".ant-modal-close").click();
+  await capture.waitFor({ state: "hidden" });
+
   await page.getByRole("button", { name: "Этап Согласование", exact: true }).click();
   await page.getByRole("button", { name: "Запросить согласование", exact: true }).click();
   const request = page.getByRole("dialog", { name: "Запрошено" });
-  await request.getByLabel("Канал связи и комментарий").fill("Позвонили клиенту");
+  await request.getByRole("radio", { name: /Телефон/ }).check();
+  await request.getByLabel("Комментарий").fill("Позвонили клиенту");
   const [quote] = await Promise.all([
     postResponse(order + "approvals/"),
     request.getByRole("button", { name: "Сохранить", exact: true }).click(),
@@ -118,7 +156,8 @@ try {
     .waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Записать согласие", exact: true }).click();
   const approval = page.getByRole("dialog", { name: "Согласовано" });
-  await approval.getByLabel("Канал связи и комментарий").fill("Клиент подтвердил смету");
+  await approval.getByRole("radio", { name: /Телефон/ }).check();
+  await approval.getByLabel("Комментарий").fill("Клиент подтвердил смету");
   const [accepted] = await Promise.all([
     postResponse(order + "approvals/"),
     approval.getByRole("button", { name: "Сохранить", exact: true }).click(),
@@ -139,6 +178,24 @@ try {
     (await (await page.request.get(origin + root + order, { headers })).json()).status,
     "approval",
   );
+
+  // Возврат прежней суммы не восстанавливает старое согласие клиента.
+  for (const estimate of ["360.00", "350.00"]) {
+    const changed = await page.request.patch(origin + root + order, {
+      headers,
+      data: { estimate },
+    });
+    assert.equal(changed.status(), 200, await changed.text());
+  }
+  await page.reload();
+  await page.getByText(/Смета менялась/).waitFor();
+  await page.getByRole("button", { name: "Все этапы", exact: true }).click();
+  const route = page.getByRole("dialog", { name: "Маршрут заказа" });
+  await route
+    .getByRole("button", { name: /Доп. согласования/ })
+    .getByText("Смета изменилась")
+    .waitFor();
+  assert.ok(await route.getByRole("button", { name: /^Ремонт / }).isDisabled());
 
   await page.goto(origin + "/work-types");
   await page.getByRole("button", { name: /Добавить/ }).click();

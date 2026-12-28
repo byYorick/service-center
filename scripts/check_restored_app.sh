@@ -99,6 +99,11 @@ read -r case_id revision case_file case_hash <<< "$(read_sql 'SELECT r.case_id, 
 get "/repair-cases/$case_id/revisions/$revision/files/$case_file/download/" "$workspace/case-file"
 same_hash "$workspace/case-file" "$case_hash"
 
+read -r library_id library_digest <<< "$(read_sql 'SELECT id, digest FROM knowledge_librarydocument WHERE storage_key IS NOT NULL ORDER BY id LIMIT 1')"
+test -n "$library_id"
+get "/library/$library_id/file/" "$workspace/library-file"
+same_hash "$workspace/library-file" "$library_digest"
+
 read -r board photo photo_hash <<< "$(read_sql 'SELECT board_id, id, sha256 FROM equipment_boardimage ORDER BY id LIMIT 1')"
 get "/board-revisions/$board/photos/$photo/" "$workspace/board-photo"
 same_hash "$workspace/board-photo" "$photo_hash"

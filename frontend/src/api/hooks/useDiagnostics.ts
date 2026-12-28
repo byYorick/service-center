@@ -85,6 +85,10 @@ type TechnicalWrite =
   | { type: "approval"; data: ApprovalWrite }
   | { type: "attachment"; data: FormData };
 
+export async function uploadOrderAttachment(order: number, data: FormData) {
+  return (await apiClient.post<OrderAttachment>(`/orders/${order}/attachments/`, data)).data;
+}
+
 export function useWriteTechnical(order: number) {
   const post = useReplayablePost();
   const client = useQueryClient();

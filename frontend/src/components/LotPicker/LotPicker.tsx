@@ -1,4 +1,5 @@
-import { Alert, Input, Radio, Space, Table, Typography } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Input, Radio, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import Decimal from "decimal.js";
 import { useEffect, useMemo, useState } from "react";
@@ -303,7 +304,7 @@ export function LotPicker({
         />
       )}
       {(!fixedMode || mode === "manual") && (
-        <div ref={scanRef} data-scan-target="lookup">
+        <div ref={scanRef} data-scan-target="lookup" data-scan-kind="lot">
           <Input.Search
             aria-label="Штрихкод партии"
             placeholder="Штрихкод партии"
@@ -345,7 +346,6 @@ export function LotPicker({
           ) : (
             <Table<LotAllocation>
               size="small"
-              scroll={{ x: "max-content" }}
               rowKey="lot_id"
               loading={previewQuery.isFetching || lotsQuery.isFetching}
               columns={fifoColumns}
@@ -358,7 +358,6 @@ export function LotPicker({
       ) : (
         <Table<PartLot>
           size="small"
-          scroll={{ x: "max-content" }}
           rowKey="id"
           loading={lotsQuery.isFetching}
           columns={manualColumns}

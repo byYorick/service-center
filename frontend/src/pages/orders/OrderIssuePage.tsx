@@ -1,4 +1,7 @@
 import { offerDocumentPrint } from "@/components/PrintDocumentButton";
+import { ReadyMessages } from "./ClientMessage";
+import { OrderLink } from "./OrderLink";
+import { useIssueDetails } from "./useIssueDetails";
 import { IssueQueue } from "./IssueQueue";
 import { useRestoreOrders } from "./useRestoreOrders";
 import {
@@ -20,7 +23,7 @@ import { useIssueBatch } from "./useIssueBatch";
 import Decimal from "decimal.js";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import { getApiErrorDetail } from "@/api/errors";
+import { isRequestRejected, getApiErrorDetail } from "@/api/errors";
 import { fetchClosureDocumentTarget, useOpenDocument } from "@/api/hooks/useDocuments";
 import { useBulkTransitionOrders, useOrders } from "@/api/hooks/useOrders";
 import type { PaymentMethod } from "@/api/types";
@@ -119,7 +122,9 @@ export function OrderIssuePage() {
   );
   const hasSelectedDebt = selectedWithDebt.length > 0;
   const hasNegativeBalance = selectedOrders.some((row) => new Decimal(row.debt).lt(0));
+  const { details, canIssue, verify, mismatch } = useIssueDetails(selectedOrders);
   const canConfirmIssue =
+    canIssue &&
     !hasNegativeBalance &&
     !pendingReview &&
     !blocked &&
@@ -177,6 +182,13 @@ export function OrderIssuePage() {
       return;
     }
     try {
+      if (!(await verify())) {
+        setIssuedWithDebt(false);
+        setComment("");
+        await listQuery.refetch();
+        notification.warning({ message: "Данные изменились. Проверьте выбор заново." });
+        return;
+      }
       const result = await bulkTransition.mutateAsync({
         order_ids: selectedOrders.map((row) => row.id),
         expected: Object.fromEntries(
@@ -197,7 +209,11 @@ export function OrderIssuePage() {
           return (
             row.number +
             " · " +
-            (result.succeeded.includes(row.id) ? "Выдан" : (failure?.detail ?? "Нужна сверка"))
+            (result.succeeded.includes(row.id)
+              ? "Выдан"
+              : failure
+                ? "Отклонён · " + failure.detail
+                : "Нужна сверка")
           );
         }),
       );
@@ -217,7 +233,12 @@ export function OrderIssuePage() {
       }
       if (targets.length) offerDocumentPrint(openDocument.mutateAsync, targets);
     } catch (error) {
-      setResults(selectedOrders.map((row) => row.number + " · Проверьте статус выдачи"));
+      setResults(
+        selectedOrders.map(
+          (row) =>
+            row.number + (isRequestRejected(error) ? " · Отклонён" : " · Проверьте статус выдачи"),
+        ),
+      );
       setSelectedKeys([]);
       await listQuery.refetch();
       notification.error({
@@ -313,21 +334,56 @@ export function OrderIssuePage() {
             </div>
           ) : (
             <Space direction="vertical" style={{ width: "100%" }} size="middle">
+              {mismatch && (
+                <Alert
+                  type="warning"
+                  message="Карточка и очередь различаются"
+                  action={
+                    <Button onClick={() => void listQuery.refetch()}>Обновить очередь</Button>
+                  }
+                />
+              )}
               <ul className="issue-selection">
-                {selectedOrders.map((row) => (
+                {selectedOrders.map((row, index) => (
                   <li key={row.id}>
                     <div className="repair-between">
-                      <strong>{row.number}</strong>
+                      <OrderLink to={"/orders/" + row.id + "?tab=handover"}>{row.number}</OrderLink>
                       <span>{formatMoney(row.total)}</span>
                     </div>
                     {row.client_name}
                     <span className="repair-empty">{row.device_label}</span>
+                    {details[index].isError ? (
+                      <Button onClick={() => void details[index].refetch()}>
+                        Повторить сверку
+                      </Button>
+                    ) : details[index].data ? (
+                      <div>
+                        Серийный номер · {details[index].data.device_serial_number || "Не указан"}
+                        <br />
+                        Комплектность · {details[index].data.completeness || "Не указана"}
+                        {details[index].data.navigation.blocked.issued && (
+                          <div>
+                            <OrderLink to={"/orders/" + row.id + "?tab=handover"}>
+                              {details[index].data.navigation.blocked.issued}
+                            </OrderLink>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      "Сверяем аппарат…"
+                    )}
+                    {row.debt === "0.00" && <span>Долга нет</span>}
                     {isPositiveMoney(row.debt) && (
                       <span className="issue-debt">К оплате {formatMoney(row.debt)}</span>
                     )}
                   </li>
                 ))}
               </ul>
+              <ReadyMessages
+                orders={selectedOrders}
+                checked={checked}
+                disabled={blocked || hasNegativeBalance || !!pendingReview}
+              />
               {new Set(selectedOrders.map((row) => row.client)).size > 1 && (
                 <Alert
                   type="warning"
@@ -419,7 +475,16 @@ export function OrderIssuePage() {
       </div>
 
       {!wide && selectedOrders.length > 0 && (
-        <Card size="small" style={{ position: "fixed", bottom: 0, left: 8, right: 8, zIndex: 10 }}>
+        <Card
+          size="small"
+          style={{
+            position: "fixed",
+            bottom: "var(--mobile-nav-height, 0px)",
+            left: 8,
+            right: 8,
+            zIndex: 10,
+          }}
+        >
           <Button block onClick={() => document.getElementById("issue-review")?.scrollIntoView()}>
             Проверить ({selectedOrders.length}) · к оплате {formatMoney(selectedDebt)}
           </Button>

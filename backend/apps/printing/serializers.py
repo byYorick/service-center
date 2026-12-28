@@ -151,7 +151,7 @@ class PartLabelPreviewSerializer(serializers.Serializer):
 
 class PartLabelPrintSerializer(PartLabelPreviewSerializer):
     copies = serializers.IntegerField(min_value=1, max_value=100)
-    device = serializers.CharField(max_length=512, trim_whitespace=False)
+    device = serializers.CharField(max_length=512, trim_whitespace=False, allow_blank=True)
 
 
 class PartLabelImageSerializer(serializers.Serializer):

@@ -7,7 +7,7 @@
 }
 .repair-track {
   gap: 12px;
-  padding: 14px 18px;
+  padding: 7px 12px;
   flex-wrap: wrap;
 }
 .repair-track nav {
@@ -28,7 +28,7 @@
   height: 1px;
   min-width: 8px;
   flex: 1;
-  background: #dbe3ee;
+  background: var(--line);
 }
 .repair-step,
 .repair-map button {
@@ -37,9 +37,13 @@
   background: none;
   cursor: pointer;
   padding: 4px;
-  color: #54667e;
+  color: var(--muted);
   border-radius: 6px;
   text-align: left;
+}
+.repair-step:disabled,
+.repair-map button:disabled {
+  cursor: default;
 }
 .repair-step {
   gap: 7px;
@@ -55,25 +59,25 @@
   font-size: 12px;
   display: grid;
   place-items: center;
-  background: #eff2f7;
-  color: #526682;
+  background: var(--soft);
+  color: var(--muted);
 }
 .repair-step:hover,
 .repair-step[aria-pressed="true"]:not([aria-current]) {
-  background: #f0f6ff;
-  color: #125fc3;
+  background: var(--wash);
+  color: var(--accent);
 }
 .repair-step[aria-current] {
-  color: #135fc5;
+  color: var(--accent);
   font-weight: 600;
 }
 .repair-step[aria-current] > span {
   color: white;
-  background: #1677ff;
+  background: #08796a;
 }
 .repair-step[data-done="true"] > span {
-  background: #def6eb;
-  color: #087a57;
+  background: var(--wash);
+  color: var(--success);
 }
 .repair-map button {
   padding: 10px 12px;
@@ -82,51 +86,57 @@
   align-items: center;
   width: 100%;
   gap: 10px;
-  border-bottom: 1px solid #eef0f3;
+  border-bottom: 1px solid var(--line);
 }
 .repair-map button span {
   display: block;
   font-size: 13px;
 }
 .repair-map button strong {
-  color: #1f354e;
+  color: var(--ink);
 }
 .repair-map button[aria-current],
 .repair-map button:hover {
-  background: #eef6ff;
+  background: var(--wash);
+}
+.order-progress:has(+ .repair-next) {
+  border-radius: 12px 12px 0 0;
 }
 .repair-next {
-  background: #f1f7ff;
-  border-top: 1px solid #e1ebfa;
-  padding: 16px 21px;
+  background: var(--wash);
+  border: 1px solid var(--line);
+  border-top: 0;
+  margin-top: -12px;
+  padding: 7px 14px;
   border-radius: 0 0 12px 12px;
 }
-.repair-next > div:first-child {
-  flex: 1;
-  min-width: min(100%, 250px);
+@media (max-width: 620px) {
+  .repair-next {
+    margin-top: -9px;
+  }
 }
 .repair-next h4 {
-  font-size: 17px;
-  color: #183558;
+  font-size: 15px;
+  color: var(--ink);
   margin: 0 0 3px;
 }
 .repair-next p {
   margin: 0;
-  color: #415b7e;
+  color: var(--muted);
   line-height: 1.5;
 }
 .repair-next[data-closed="true"] {
-  background: #edf9f4;
-  border-color: #d4ede4;
+  background: var(--wash);
+  border-color: var(--line);
 }
 .repair-next[data-closed="true"] h4 {
-  color: #12654d;
+  color: var(--success);
 }
 .repair-next .repair-warning {
-  color: #94510f;
+  color: var(--caution);
   margin-top: 4px;
 }
-.repair-next .ant-btn {
+.repair-actions .ant-btn {
   white-space: normal;
   height: auto;
   min-height: 34px;
@@ -158,14 +168,35 @@
     font-size: 12px;
   }
   .repair-next {
-    padding: 14px;
+    padding: 10px;
   }
 }
-@media (max-width: 520px) {
-  .repair-track nav {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+@media (max-width: 680px) {
+  .repair-track {
+    padding: 6px 10px;
   }
-  .repair-step {
+  .repair-track nav {
+    display: flex;
+    flex-basis: auto;
+  }
+  .repair-track nav > div[data-highlight="false"] {
+    display: none;
+  }
+  .repair-track nav > div:last-child {
+    flex: 1;
+  }
+  .repair-next p {
+    font-size: 13px;
+  }
+  .repair-next h4 {
+    font-size: 14px;
+  }
+  .repair-actions .ant-space {
+    gap: 6px !important;
+  }
+  .repair-actions .ant-btn {
+    padding-inline: 9px;
     font-size: 13px;
   }
 }

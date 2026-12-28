@@ -17,6 +17,8 @@ ROLE_RECEPTIONIST: Final = RoleName.RECEPTIONIST
 ROLE_TECHNICIAN: Final = RoleName.TECHNICIAN
 ROLE_STOREKEEPER: Final = RoleName.STOREKEEPER
 
+REPAIR_ASSIGNEE_ROLES: Final = (ROLE_TECHNICIAN, ROLE_ADMIN)
+
 ROLE_CHOICES: Final = RoleName.choices
 ROLE_NAMES: Final[frozenset[str]] = frozenset(RoleName.values)
 

@@ -70,9 +70,9 @@ def dashboard(*, now=None) -> DashboardReport:
         ),
         DashboardTile(
             key="revenue_today",
-            title="Выручка за день",
+            title="Кассовая выручка сегодня",
             value=f"{revenue_today:.2f}",
-            href="/reports/revenue",
+            href=f"/reports/revenue?date_from={today}&date_to={today}",
         ),
         DashboardTile(
             key="loaners_on_hand",

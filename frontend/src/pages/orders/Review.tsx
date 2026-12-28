@@ -1,3 +1,5 @@
+import { copyMessage } from "@/shared/copyMessage";
+import { notification } from "@/shared/feedback";
 import { useState } from "react";
 import { Alert, Button, Checkbox, Form, Input, InputNumber, Modal, Select, Space, Tag } from "antd";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
@@ -10,12 +12,15 @@ import type { components } from "@/api/generated/schema";
 import { keys } from "@/api/keys";
 
 export function Timing({ value: t }: { value: components["schemas"]["Timing"] }) {
-  if (!t?.limit) return null;
+  if (!t?.limit && !t?.callback_due) return null;
   return (
     <div>
-      <Tag color={t.late ? "orange" : undefined}>
-        {t.late ? "Задержка этапа" : "Этап"} · {t.hours}/{t.limit} кал. ч
-      </Tag>
+      {t.callback_due && <Tag color="blue">Перезвонить</Tag>}
+      {t.limit ? (
+        <Tag color={t.late ? "orange" : undefined}>
+          {t.late ? "Задержка этапа" : "Этап"} · {t.hours}/{t.limit} кал. ч
+        </Tag>
+      ) : null}
       <div>{[t.owner, t.callback, t.action].filter(Boolean).join(" · ")}</div>
     </div>
   );
@@ -104,6 +109,7 @@ export function Review({
     staleTime: 0,
     queryFn: async () => (await apiClient.get<ReviewData>(base + "reconciliation/")).data,
   });
+  const [copying, setCopying] = useState(false);
   const d = q.data;
   const openRows = d?.rows.filter((r) => +r.reserved || +r.issued) ?? [];
   const [form] = Form.useForm();
@@ -128,8 +134,12 @@ export function Review({
   }
   return (
     <Space wrap>
-      <Button onClick={() => set("follow")}>Контакт и смета</Button>
-      <Button onClick={() => set("removed")}>Сверка деталей</Button>
+      <Button type="text" onClick={() => set("follow")}>
+        Контакт и смета
+      </Button>
+      <Button type="text" onClick={() => set("removed")}>
+        Сверка деталей
+      </Button>
       {page && (
         <Modal
           open
@@ -146,7 +156,7 @@ export function Review({
         >
           {q.isError ? (
             <Alert type="error" message="Не удалось загрузить заказ" />
-          ) : !d || q.isFetching ? (
+          ) : !d || (q.isFetching && !copying) ? (
             "Загрузка…"
           ) : page === "follow" ? (
             <>
@@ -168,16 +178,32 @@ export function Review({
               </Form>
               <h4>Текст для клиента</h4>
               {d.message ? (
-                <Input.TextArea
-                  readOnly
-                  autoSize
-                  value={d.message}
-                  onFocus={(e) => e.target.select()}
-                />
+                <>
+                  <Input.TextArea
+                    readOnly
+                    autoSize
+                    value={d.message}
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <Button
+                    loading={copying}
+                    onClick={async () => {
+                      setCopying(true);
+                      try {
+                        const latest = await q.refetch();
+                        if (latest.isSuccess && latest.data.message === d.message)
+                          await copyMessage(d.message);
+                        else notification.warning({ message: "Смету нужно сверить заново" });
+                      } finally {
+                        setCopying(false);
+                      }
+                    }}
+                  >
+                    Скопировать
+                  </Button>
+                </>
               ) : (
-                <Button onClick={() => go("approvals")}>
-                  Открыть согласования для запроса сметы
-                </Button>
+                <Button onClick={() => go("approvals")}>К согласованию сметы</Button>
               )}
             </>
           ) : (

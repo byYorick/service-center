@@ -39,6 +39,8 @@ def focus(qs, value):
     from django.db.models import F
 
     qs = qs.filter(closed_at__isnull=True)
+    if value == "today":
+        return qs.filter(promised_at__date=timezone.localdate())
     if value == "call":
         return qs.filter(callback_on__lte=timezone.localdate())
     if value == "waiting":
@@ -85,6 +87,9 @@ def timing(order):
         owner=(owner.full_name or owner.username) if owner else "",
         action=order.next_action,
         callback=order.callback_on,
+        callback_due=bool(
+            not order.closed_at and order.callback_on and order.callback_on <= timezone.localdate()
+        ),
     )
 
 

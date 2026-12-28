@@ -1,7 +1,7 @@
+import { ThemeSwitch } from "@/components/ThemeSwitch";
 import {
   Breadcrumb,
   Button,
-  Drawer,
   Grid,
   Dropdown,
   Flex,
@@ -39,6 +39,7 @@ import { useAuth } from "@/auth/useAuth";
 import { ScannerListener } from "@/components/ScannerListener";
 import {
   canViewLoanerFund,
+  PERM_ADD_REPAIR_ORDER,
   PERM_VIEW_COST,
   PERM_VIEW_DEVICE,
   PERM_VIEW_PURCHASE,
@@ -48,6 +49,7 @@ import {
   ROLE_LABELS,
 } from "@/shared/permissions";
 
+import { MobileNavigation } from "./MobileNavigation";
 import { GlobalSearch } from "./GlobalSearch";
 
 const { Header, Sider, Content } = Layout;
@@ -62,7 +64,7 @@ type MenuLeaf = {
   visible?: boolean;
 };
 
-type MenuGroup = {
+export type MenuGroup = {
   key: string;
   label: string;
   items: MenuLeaf[];
@@ -224,6 +226,12 @@ function buildMenuGroups(
           path: "/settings/company",
         },
         {
+          key: "camera-settings",
+          label: "Камеры",
+          icon: <SettingOutlined />,
+          path: "/settings/cameras",
+        },
+        {
           key: "users",
           label: "Сотрудники",
           icon: <TeamOutlined />,
@@ -321,6 +329,9 @@ function breadcrumbsFor(pathname: string): { title: string }[] {
   if (pathname.startsWith("/settings/company")) {
     return [{ title: "Главная" }, { title: "Организация" }];
   }
+  if (pathname.startsWith("/settings/cameras")) {
+    return [{ title: "Главная" }, { title: "Камеры" }];
+  }
   if (pathname.startsWith("/users")) {
     return [{ title: "Главная" }, { title: "Сотрудники" }];
   }
@@ -388,8 +399,14 @@ export function AppLayout() {
   const canSeeLoaners = canViewLoanerFund(role, permissions);
   const isAdmin = role === "admin";
   const menuGroups = useMemo(
-    () => buildMenuGroups(canSeeLoaners, isAdmin, canViewProcurement),
-    [canSeeLoaners, isAdmin, canViewProcurement],
+    () =>
+      buildMenuGroups(canSeeLoaners, isAdmin, canViewProcurement)
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) => isLeafVisible(item, hasPermission)),
+        }))
+        .filter((group) => group.items.length),
+    [canSeeLoaners, isAdmin, canViewProcurement, hasPermission],
   );
 
   const menuLeaves = useMemo(() => menuGroups.flatMap((group) => group.items), [menuGroups]);
@@ -398,16 +415,11 @@ export function AppLayout() {
     const result: NonNullable<MenuProps["items"]> = [];
 
     for (const group of menuGroups) {
-      const children = group.items
-        .filter((item) => isLeafVisible(item, hasPermission))
-        .map((item) => ({
-          key: item.key,
-          icon: item.icon,
-          label: <Link to={item.path}>{item.label}</Link>,
-        }));
-      if (children.length === 0) {
-        continue;
-      }
+      const children = group.items.map((item) => ({
+        key: item.key,
+        icon: item.icon,
+        label: <Link to={item.path}>{item.label}</Link>,
+      }));
       if (!group.label) {
         result.push(...children);
         continue;
@@ -420,16 +432,15 @@ export function AppLayout() {
       });
     }
     return result;
-  }, [hasPermission, menuGroups]);
+  }, [menuGroups]);
 
   const selectedKey = useMemo(() => {
-    const visibleLeaves = menuLeaves.filter((item) => isLeafVisible(item, hasPermission));
-    const matches = visibleLeaves.filter((item) =>
+    const matches = menuLeaves.filter((item) =>
       item.path === "/" ? location.pathname === "/" : location.pathname.startsWith(item.path),
     );
     matches.sort((a, b) => b.path.length - a.path.length);
     return matches[0]?.key ?? "home";
-  }, [hasPermission, location.pathname, menuLeaves]);
+  }, [location.pathname, menuLeaves]);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const mobile = !Grid.useBreakpoint().lg;
@@ -437,42 +448,27 @@ export function AppLayout() {
   const roleLabel = me?.role ? (ROLE_LABELS[me.role] ?? me.role) : "";
 
   return (
-    <Layout style={{ minHeight: "100vh" }}>
+    <Layout className={mobile ? "mobile-layout" : undefined} style={{ minHeight: "100vh" }}>
       <ScannerListener />
-      {mobile ? (
-        <Drawer
-          title="Сервисный центр"
-          placement="left"
-          width={300}
-          open={menuOpen}
-          onClose={() => setMenuOpen(false)}
-        >
-          <Menu
-            mode="inline"
-            selectedKeys={[selectedKey]}
-            items={items}
-            onClick={() => setMenuOpen(false)}
-          />
-        </Drawer>
-      ) : (
-        <Sider>
-          <Flex vertical gap={4} style={{ padding: 16 }}>
-            <Typography.Text strong style={{ color: "#fff" }}>
-              Сервисный центр
-            </Typography.Text>
-            <Typography.Text style={{ color: "rgba(255,255,255,0.65)", fontSize: 12 }}>
-              Учётная система
-            </Typography.Text>
-          </Flex>
+      {!mobile && (
+        <Sider width={208} className="work-nav">
+          <Link className="work-brand" to="/">
+            <ToolOutlined />
+            Сервисный центр
+          </Link>
           <Menu theme="dark" mode="inline" selectedKeys={[selectedKey]} items={items} />
         </Sider>
       )}
       <Layout style={{ minWidth: 0 }}>
-        <Header style={{ background: colorBgContainer, paddingInline: mobile ? 12 : 24 }}>
+        <Header
+          className="work-header"
+          style={{ background: colorBgContainer, paddingInline: mobile ? 12 : 24 }}
+        >
           {mobile ? (
             <Flex align="center" justify="space-between" style={{ height: "100%" }}>
               <Button aria-label="Меню" icon={<MenuOutlined />} onClick={() => setMenuOpen(true)} />
               <GlobalSearch />
+              <ThemeSwitch />
               <Dropdown
                 trigger={["click"]}
                 menu={{
@@ -498,6 +494,7 @@ export function AppLayout() {
               <Breadcrumb items={breadcrumbsFor(location.pathname)} />
               <Flex align="center" gap="middle">
                 <GlobalSearch />
+                <ThemeSwitch />
                 <Flex align="center" gap="small">
                   <UserOutlined />
                   <Typography.Text>
@@ -518,20 +515,20 @@ export function AppLayout() {
             </Flex>
           )}
         </Header>
-        <Content style={{ margin: mobile ? 8 : 24 }}>
+        <Content style={{ margin: mobile ? 10 : 18 }}>
           <div
             style={{
-              padding: location.pathname.startsWith("/orders")
-                ? mobile
-                  ? 6
-                  : 0
-                : mobile
-                  ? 12
-                  : 24,
+              padding:
+                location.pathname === "/" || location.pathname.startsWith("/orders")
+                  ? 0
+                  : mobile
+                    ? 12
+                    : 16,
               minHeight: 360,
-              background: location.pathname.startsWith("/orders")
-                ? "transparent"
-                : colorBgContainer,
+              background:
+                location.pathname === "/" || location.pathname.startsWith("/orders")
+                  ? "transparent"
+                  : colorBgContainer,
               borderRadius: borderRadiusLG,
             }}
           >
@@ -540,6 +537,14 @@ export function AppLayout() {
             </Suspense>
           </div>
         </Content>
+        {mobile && (
+          <MobileNavigation
+            groups={menuGroups}
+            canIntake={hasPermission(PERM_ADD_REPAIR_ORDER)}
+            open={menuOpen}
+            setOpen={setMenuOpen}
+          />
+        )}
       </Layout>
     </Layout>
   );

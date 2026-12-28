@@ -165,6 +165,8 @@ def _draw_centered_barcode(draw: ImageDraw.ImageDraw, code: str, layout: dict[st
 
 
 PART_MEDIA = {"30x20": (30, 20), "20x20": (20, 20), "15x15": (15, 15)}
+MIN_PART_FONT_PX = 11
+PART_LINE_GAP = 2
 
 
 def part_pixels(media: str) -> tuple[int, int]:
@@ -173,35 +175,136 @@ def part_pixels(media: str) -> tuple[int, int]:
     return round(width * dpi / 25.4), round(height * dpi / 25.4)
 
 
+def _part_margin(width: int) -> int:
+    if width <= 120:
+        return 4
+    if width <= 160:
+        return 6
+    return 8
+
+
+def _part_font(
+    line: dict,
+    fonts: _Fonts,
+    size_px: int,
+) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    source = fonts.title if line["bold"] else fonts.body
+    if isinstance(source, ImageFont.FreeTypeFont):
+        return source.font_variant(size=max(MIN_PART_FONT_PX, size_px))
+    return source
+
+
+def _text_width(font: ImageFont.ImageFont, text: str) -> float:
+    if hasattr(font, "getlength"):
+        return float(font.getlength(text))
+    left, _top, right, _bottom = font.getbbox(text)
+    return float(right - left)
+
+
+def _line_height(font: ImageFont.ImageFont) -> int:
+    _left, top, _right, bottom = font.getbbox("Ay")
+    return max(1, bottom - top)
+
+
+def _split_long_word(word: str, font: ImageFont.ImageFont, max_width: int) -> list[str]:
+    if _text_width(font, word) <= max_width:
+        return [word]
+    parts: list[str] = []
+    rest = word
+    while rest:
+        low, high, fit = 1, len(rest), 1
+        while low <= high:
+            mid = (low + high) // 2
+            if _text_width(font, rest[:mid]) <= max_width:
+                fit = mid
+                low = mid + 1
+            else:
+                high = mid - 1
+        parts.append(rest[:fit])
+        rest = rest[fit:]
+    return parts
+
+
+def _wrap_part_text(
+    text: str,
+    font: ImageFont.ImageFont,
+    max_width: int,
+    *,
+    split_words: bool,
+) -> list[str]:
+    rows: list[str] = []
+    current = ""
+    for word in text.split():
+        pieces = _split_long_word(word, font, max_width) if split_words else [word]
+        for piece in pieces:
+            candidate = piece if not current else f"{current} {piece}"
+            if _text_width(font, candidate) <= max_width:
+                current = candidate
+                continue
+            if current:
+                rows.append(current)
+            current = piece
+    if current:
+        rows.append(current)
+    return rows
+
+
+def _layout_part_lines(
+    lines: list[dict],
+    fonts: _Fonts,
+    max_width: int,
+    max_height: int,
+) -> list[tuple[dict, ImageFont.ImageFont, list[str], int]]:
+    scale = 1.0
+    blocks: list[tuple[dict, ImageFont.ImageFont, list[str], int]] = []
+    while True:
+        blocks = []
+        total = 0
+        words_fit = True
+        for line in lines:
+            size = round(line["size"] * LABEL_LAYOUTS["dpi"] / 254 * scale)
+            font = _part_font(line, fonts, size)
+            if any(_text_width(font, word) > max_width for word in line["text"].split()):
+                words_fit = False
+            rows = _wrap_part_text(
+                line["text"],
+                font,
+                max_width,
+                split_words=scale <= 0.5,
+            )
+            height = _line_height(font)
+            blocks.append((line, font, rows, height))
+            total += height * max(1, len(rows)) + PART_LINE_GAP
+        if (words_fit and total - PART_LINE_GAP <= max_height) or scale <= 0.5:
+            return blocks
+        scale -= 0.05
+
+
 def render_part_label(lines: list[dict], media: str = "30x20") -> Image.Image:
     """Печать и предпросмотр используют одни и те же строки и геометрию."""
     image = Image.new("1", part_pixels(media), color=1)
-    fonts = _load_fonts()
-    layout = LABEL_LAYOUTS
-    margin = layout["margin_px"]
-    row_height = (image.height - 2 * margin) // len(lines)
-    for i, line in enumerate(lines):
-        source = fonts.title if line["bold"] else fonts.body
-        size = round(line["size"] * layout["dpi"] / 254)
-        font = (
-            source.font_variant(size=size) if isinstance(source, ImageFont.FreeTypeFont) else source
-        )
-        text = line["text"]
-        left, top, right, bottom = font.getbbox(text)
-        glyphs = Image.new("L", (max(1, right - left), max(1, bottom - top)), 255)
-        ImageDraw.Draw(glyphs).text((-left, -top), text, font=font, fill=0)
-        width = min(glyphs.width, image.width - 2 * margin)
-        height = min(glyphs.height, row_height - 2)
-        fitted = glyphs.resize((width, height), Image.Resampling.LANCZOS)
-        image.paste(
-            fitted.convert("1", dither=Image.Dither.NONE),
-            (
-                {"left": margin, "right": image.width - margin - width}.get(
-                    line.get("align"), (image.width - width) // 2
-                ),
-                margin + i * row_height + (row_height - height) // 2,
-            ),
-        )
+    draw = ImageDraw.Draw(image)
+    margin = _part_margin(image.width)
+    blocks = _layout_part_lines(
+        lines,
+        _load_fonts(),
+        image.width - 2 * margin,
+        image.height - 2 * margin,
+    )
+    content_height = sum(
+        height * max(1, len(rows)) + PART_LINE_GAP for _, _, rows, height in blocks
+    )
+    y = margin + max(0, (image.height - 2 * margin - (content_height - PART_LINE_GAP)) // 2)
+    for line, font, rows, height in blocks:
+        for row in rows:
+            width = int(_text_width(font, row))
+            x = {"left": margin, "right": image.width - margin - width}.get(
+                line.get("align"),
+                (image.width - width) // 2,
+            )
+            draw.text((x, y), row, font=font, fill=0)
+            y += height
+        y += PART_LINE_GAP
     return image
 
 
@@ -229,10 +332,13 @@ def _render_order(obj: RepairOrder) -> Image.Image:
 
     _draw_centered_barcode(draw, code, layout)
 
+    code_y = layout["barcode_y"] + layout["barcode_height_px"] + layout["text_line_gap"]
+    draw.text((image.width // 2, code_y), code, font=fonts.body, fill=0, anchor="mt")
+
     accepted = timezone.localtime(obj.accepted_at).strftime("%d.%m.%Y")
     client_name = (obj.client.name if obj.client_id else "").strip()
     surname = client_name.split()[0] if client_name else ""
-    bottom_y = layout["barcode_y"] + layout["barcode_height_px"] + layout["text_line_gap"]
+    bottom_y = code_y + layout["fonts"]["body"] + layout["text_line_gap"]
     draw.text(
         (margin, bottom_y),
         _fit_text(draw, accepted, fonts.small, max_w // 2),

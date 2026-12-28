@@ -1,5 +1,6 @@
 from django.urls import path
 
+from apps.knowledge.library_api import LibraryDownload, LibraryList, LibraryUpload
 from apps.knowledge.views import (
     CaseFileDownloadView,
     CaseFileUploadView,
@@ -10,6 +11,9 @@ from apps.knowledge.views import (
 )
 
 urlpatterns = [
+    path("library/", LibraryList.as_view(), name="library-list"),
+    path("library/import/", LibraryUpload.as_view(), name="library-import"),
+    path("library/<int:pk>/file/", LibraryDownload.as_view(), name="library-file"),
     path(
         "repair-cases/<int:case_id>/revisions/", CaseRevisionView.as_view(), name="case-revisions"
     ),

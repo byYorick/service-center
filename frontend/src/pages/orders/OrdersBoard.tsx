@@ -55,16 +55,7 @@ function BoardCard({ order }: { order: BoardOrder }) {
 function BoardColumnView({ column }: { column: BoardColumn }) {
   const status = column.status as OrderStatus;
   return (
-    <div
-      style={{
-        minWidth: 260,
-        width: 280,
-        flex: "0 0 auto",
-        background: "rgba(0,0,0,0.02)",
-        borderRadius: 8,
-        padding: 12,
-      }}
-    >
+    <div className="board-column">
       <Flex justify="space-between" align="center" style={{ marginBottom: 12 }}>
         <Typography.Text strong>
           {column.label || ORDER_STATUS_LABELS[status] || column.status}
@@ -72,11 +63,9 @@ function BoardColumnView({ column }: { column: BoardColumn }) {
         <Tag>{column.orders.length}</Tag>
       </Flex>
       <Space direction="vertical" size="small" style={{ width: "100%" }}>
-        {column.orders.length === 0 ? (
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Пусто" />
-        ) : (
-          column.orders.map((order) => <BoardCard key={order.id} order={order} />)
-        )}
+        {column.orders.map((order) => (
+          <BoardCard key={order.id} order={order} />
+        ))}
       </Space>
     </div>
   );
@@ -106,13 +95,13 @@ export function OrdersBoard({ columns, loading, error, hideClosedColumns = false
     ? columns.filter((column) => !CLOSED_BOARD_STATUSES.has(column.status))
     : columns;
 
+  const active = visible.filter((column) => column.orders.length > 0);
   return (
-    <div id="orders-board" style={{ overflowX: "auto", paddingBottom: 8 }}>
-      <Flex gap={12} align="flex-start">
-        {visible.map((column) => (
-          <BoardColumnView key={column.status} column={column} />
-        ))}
-      </Flex>
+    <div id="orders-board">
+      {!active.length && <Empty description="Заказы не найдены" />}
+      {active.map((column) => (
+        <BoardColumnView key={column.status} column={column} />
+      ))}
     </div>
   );
 }

@@ -11,8 +11,8 @@ from django.contrib.auth.models import Group, Permission
 from django.utils import timezone
 from openpyxl import load_workbook
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.authentication import SessionRefreshToken as RefreshToken
 from apps.finance.models import CashDirection, CashKind, PaymentKind, PaymentMethod
 from apps.finance.services import cash as cash_service
 from apps.finance.services import payments as payments_service

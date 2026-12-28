@@ -7,6 +7,7 @@ from operator import or_
 from typing import TYPE_CHECKING
 
 from django.db.models import (
+    Case,
     DecimalField,
     Exists,
     ExpressionWrapper,
@@ -17,6 +18,7 @@ from django.db.models import (
     Subquery,
     Sum,
     Value,
+    When,
 )
 from django.db.models.functions import Coalesce
 from django.utils import timezone
@@ -105,6 +107,16 @@ def orders_visible_to(*, user: User) -> QuerySet[RepairOrder]:
 
 def get_order_for_user(*, order_id: int, user: User) -> RepairOrder | None:
     return orders_visible_to(user=user).filter(pk=order_id).first()
+
+
+def priority_queue(qs):
+    now = timezone.now()
+    urgent = Q(promised_at__lt=now) | Q(callback_on__lte=timezone.localdate(now))
+    return qs.order_by(
+        Case(When(urgent, then=Value(0)), default=Value(1)),
+        F("promised_at").asc(nulls_last=True),
+        "pk",
+    )
 
 
 def is_overdue(*, order: RepairOrder, now=None) -> bool:

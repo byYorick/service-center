@@ -1,7 +1,9 @@
-.PHONY: init-env first-start up up-dev down build migrate makemigrations superuser shell lint test api-types backup restore backup-smoke backup-full backup-scheduled restore-full install-dev upgrade-smoke load-smoke
+.PHONY: init-env first-start up up-dev up-dev-demo down build migrate makemigrations superuser shell lint test api-types backup backup-db backup-db-files restore backup-smoke backup-full backup-scheduled restore-full install-dev upgrade-smoke load-smoke
 
 COMPOSE = docker compose
 COMPOSE_DEV = docker compose -f docker-compose.dev.yml
+COMPOSE_DEV_DEMO = docker compose -f docker-compose.dev.yml -f docker-compose.dev.demo.yml
+DEMO_ADMIN_PASSWORD ?= 12345678
 BACKUP_DIR ?= backups
 export BACKUP_DIR FILE RESTORE_DB RESTORE_MEDIA_DIR
 BACKEND_VENV = backend/.venv
@@ -12,9 +14,17 @@ BACKEND_PYTEST = $(BACKEND_VENV)/bin/pytest
 init-env:
 	python3 scripts/init_env.py
 
+.PHONY: role-env db-roles
+role-env:
+	python3 scripts/init_env.py --add-roles
+
+db-roles:
+	$(COMPOSE) up -d --wait db
+	$(COMPOSE) exec -T db sh /docker-entrypoint-initdb.d/10-roles.sh
+
 first-start: init-env
+	$(MAKE) migrate
 	$(COMPOSE) up --build -d --wait
-	$(COMPOSE) exec api python manage.py migrate --noinput
 	$(COMPOSE) exec api python manage.py create_admin --username admin --new-only
 
 up:
@@ -23,15 +33,24 @@ up:
 up-dev:
 	$(COMPOSE_DEV) up --build
 
+up-dev-demo:
+	$(COMPOSE_DEV_DEMO) up --build -d --wait
+	$(COMPOSE_DEV_DEMO) exec -T api python manage.py migrate --noinput
+	$(COMPOSE_DEV_DEMO) exec -T api python manage.py create_admin --username admin --password "$(DEMO_ADMIN_PASSWORD)"
+	$(COMPOSE_DEV_DEMO) exec -T api python manage.py seed_demo
+	@printf '%s\n' "Демо-стек: http://localhost:5174  admin / $(DEMO_ADMIN_PASSWORD)"
+
 down:
 	$(COMPOSE) down
+	-$(COMPOSE) -f docker-compose.yml -f .compose-ports.override.yml down
 	-$(COMPOSE_DEV) down
+	-$(COMPOSE_DEV_DEMO) down
 
 build:
 	$(COMPOSE) build
 
-migrate:
-	$(COMPOSE) run --rm api python manage.py migrate
+migrate: db-roles
+	$(COMPOSE) run --rm --build migrate
 
 makemigrations:
 	$(COMPOSE) run --rm api python manage.py makemigrations
@@ -71,12 +90,12 @@ api-types:
 	$(BACKEND_VENV)/bin/python backend/manage.py spectacular --validate --fail-on-warn --file "$$schema"; \
 	frontend/node_modules/.bin/openapi-typescript "$$schema" -o frontend/src/api/generated/schema.ts
 
-backup:
+backup backup-db:
 	@set -eu; umask 077; \
 	mkdir -p "$$BACKUP_DIR"; \
 	temp=$$(mktemp "$$BACKUP_DIR/.backup.XXXXXXXX"); \
 	trap 'rm -f -- "$$temp"' EXIT; \
-	$(COMPOSE) exec -T db sh -ec 'exec pg_dump -U "$$POSTGRES_USER" --dbname="$$POSTGRES_DB"' > "$$temp"; \
+	$(COMPOSE) exec -T db sh -ec 'exec pg_dump --no-owner --no-acl -U "$$POSTGRES_USER" --dbname="$$POSTGRES_DB"' > "$$temp"; \
 	test -s "$$temp"; \
 	dest="$$BACKUP_DIR/backup_$$(date +%Y%m%d_%H%M%S_%N).sql"; \
 	ln -- "$$temp" "$$dest"; \
@@ -85,7 +104,7 @@ backup:
 backup-smoke:
 	./scripts/smoke_backup_restore.sh
 
-backup-full:
+backup-full backup-db-files:
 	@python3 scripts/full_backup.py backup
 
 backup-scheduled:

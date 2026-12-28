@@ -21,6 +21,7 @@ from apps.finance.models import CashKind, CashTransaction, Payment, PaymentKind
 from apps.loaners.models import LoanerIssue
 from apps.orders import selectors as order_selectors
 from apps.orders.models import OrderPart, RepairOrder
+from apps.printing.services import barcode as barcode_service
 from apps.quality.models import TestProtocol
 from apps.trade import selectors as trade_selectors
 from apps.trade.models import Sale, SaleReturn, Teardown
@@ -52,13 +53,13 @@ def _base_context(*, title: str, page_size: str, document_number: str) -> dict[s
     }
 
 
-def _barcode_data_uri(code: str) -> str:
+def _barcode_data_uri(code: str, *, with_text: bool = True) -> str:
     if not code:
         return ""
     buffer = BytesIO()
     Code128(code, writer=SVGWriter()).write(
         buffer,
-        options={"module_height": 8.0, "quiet_zone": 1.0},
+        options={"module_height": 8.0, "quiet_zone": 1.0, "write_text": with_text},
     )
     encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
     return f"data:image/svg+xml;base64,{encoded}"
@@ -69,18 +70,18 @@ def suggested_document_type(*, closure_type: str) -> str | None:
     return CLOSURE_DOCUMENT_TYPE.get(closure_type)
 
 
-def acceptance_receipt_context(*, order: RepairOrder) -> dict[str, Any]:
+def acceptance_receipt_context(*, order: RepairOrder, act: bool = False) -> dict[str, Any]:
     order = (
         RepairOrder.objects.select_related("client", "device", "receptionist")
         .filter(pk=order.pk)
         .get()
     )
     ctx = _base_context(
-        title="Квитанция о приёме в ремонт",
-        page_size="A5",
+        title=DocumentType.ACCEPTANCE_ACT.label if act else "Квитанция о приёме в ремонт",
+        page_size="A4" if act else "A5",
         document_number=order.number,
     )
-    barcode = order.barcode or ""
+    barcode = order.barcode or barcode_service.encode(order)
     ctx.update(
         {
             "order": order,
@@ -89,7 +90,7 @@ def acceptance_receipt_context(*, order: RepairOrder) -> dict[str, Any]:
             "device_label": order_selectors.device_label(device=order.device),
             "estimate": order.estimate,
             "barcode": barcode,
-            "barcode_image": _barcode_data_uri(barcode) if barcode else "",
+            "barcode_image": _barcode_data_uri(barcode, with_text=not act),
             "accepted_at": order.accepted_at,
             "promised_at": order.promised_at,
         }
@@ -571,6 +572,7 @@ def document_context(*, document_type: str, obj: Any, **kwargs: Any) -> dict[str
     """Единая точка сборки контекста по типу документа."""
     builders = {
         DocumentType.ACCEPTANCE_RECEIPT: lambda: acceptance_receipt_context(order=obj),
+        DocumentType.ACCEPTANCE_ACT: lambda: acceptance_receipt_context(order=obj, act=True),
         DocumentType.WORK_ACT: lambda: work_act_context(order=obj),
         DocumentType.LOANER_ISSUE_ACT: lambda: loaner_issue_act_context(issue=obj),
         DocumentType.LOANER_RETURN_ACT: lambda: loaner_return_act_context(issue=obj),

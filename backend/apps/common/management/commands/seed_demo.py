@@ -438,6 +438,7 @@ class Command(BaseCommand):
                     kind=ClientKind.PERSON,
                     name=f"{ln} {fn}{suffix}",
                     phone=f"+7906{2000000 + i:07d}"[:12],
+                    social=f"@client{i}{suffix.replace('-', '')}" if i % 2 else "",
                     email=f"client{i}{suffix.replace('-', '')}@mail.test",
                     note=SEED_TAG,
                 )

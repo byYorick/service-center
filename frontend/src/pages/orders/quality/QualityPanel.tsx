@@ -1,4 +1,5 @@
-import { Alert, Button, Card, Descriptions, Pagination, Space, Table, Tag, Typography } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Card, Descriptions, Pagination, Space, Tag, Typography } from "antd";
 import dayjs from "dayjs";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
@@ -47,7 +48,6 @@ function ProtocolCard({ protocol }: { protocol: QualityProtocol }) {
         dataSource={checks}
         size="small"
         pagination={false}
-        scroll={{ x: 700 }}
         columns={[
           { title: "Испытание", dataIndex: "label" },
           {
@@ -100,10 +100,11 @@ export function QualityPanel({
     order.closure_type === "repair" &&
     page === 1 &&
     protocols.data?.results[0]?.outcome === "pass";
+  const testing = canTest && order.status === "quality_check";
   return (
     <Space direction="vertical" style={{ width: "100%" }}>
       <Space wrap>
-        {canTest && order.status === "quality_check" && (
+        {testing && form !== "protocol" && (
           <Button type="primary" onClick={() => setForm("protocol")}>
             Новый протокол
           </Button>
@@ -115,9 +116,18 @@ export function QualityPanel({
           <Button onClick={() => setForm("case")}>Опубликовать случай ремонта</Button>
         )}
       </Space>
+      {form === "protocol" && testing && (
+        <ProtocolForm
+          order={order.id}
+          canApproveException={admin}
+          close={() => {
+            setPage(1);
+            setForm(undefined);
+          }}
+        />
+      )}
       {protocols.error && <Alert type="error" message={getApiErrorDetail(protocols.error)} />}
-      {protocols.isFetching && <Typography.Text>Загрузка…</Typography.Text>}
-      {protocols.data?.count === 0 && (
+      {protocols.data?.count === 0 && form !== "protocol" && (
         <Typography.Text type="secondary">Протоколов испытаний пока нет</Typography.Text>
       )}
       {protocols.data?.results.map((protocol) => (
@@ -131,16 +141,6 @@ export function QualityPanel({
         showSizeChanger={false}
         hideOnSinglePage
       />
-      {form === "protocol" && (
-        <ProtocolForm
-          order={order.id}
-          canApproveException={admin}
-          close={() => {
-            setPage(1);
-            setForm(undefined);
-          }}
-        />
-      )}
       {form === "template" && <TemplateForm close={() => setForm(undefined)} />}
       {form === "case" && <PublishCaseForm order={order.id} close={() => setForm(undefined)} />}
     </Space>

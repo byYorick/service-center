@@ -19,6 +19,7 @@ function requirementsPath(orderId: number) {
 export function useOrderRequirements(orderId: number) {
   return useQuery({
     queryKey: keys.orders.requirements(orderId),
+    refetchOnWindowFocus: true,
     queryFn: async ({ signal }) =>
       (await apiClient.get<Requirement[]>(requirementsPath(orderId), { signal })).data,
   });
@@ -53,7 +54,7 @@ export function useRequirementMutation(orderId: number) {
         await post(`${root}${request.requirement}/${request.action}/`, request.payload);
       }
     },
-    onSuccess: async () => {
+    onSettled: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: keys.orders.all }),
         client.invalidateQueries({ queryKey: keys.stock.all }),

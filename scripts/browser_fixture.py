@@ -11,6 +11,8 @@ from tests.factories import (
     PartFactory,
     WorkTypeFactory,
     make_admin,
+    make_receptionist,
+    make_storekeeper,
     make_technician,
     service_main_warehouse,
 )
@@ -24,6 +26,8 @@ if not database.startswith("sc_browser_"):
 
 user = make_admin(username="browser_ci", password="browser-ci-test-password")
 technician = make_technician(username="browser_tech", password="browser-ci-test-password")
+make_receptionist(username="browser_reception", password="browser-ci-test-password")
+make_storekeeper(username="browser_stock", password="browser-ci-test-password")
 client = ClientFactory(name="Клиент проверки ремонта")
 device = DeviceFactory(client=client, serial_number="SC-BROWSER-TEST")
 work_type = WorkTypeFactory(price="100.00")

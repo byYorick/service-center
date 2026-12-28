@@ -1,4 +1,5 @@
-import { Alert, Button, Form, Input, Modal, Select, Space, Table, Tag } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Form, Input, Modal, Select, Space, Tag } from "antd";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
 import { useComponent, type ParameterValue } from "@/api/hooks/useComponents";
@@ -183,7 +184,6 @@ export function ComponentAlternatives({ part, base }: { part: number; base: Para
         <Alert type="error" message={getApiErrorDetail(alternatives.error)} />
       )}
       <Table<Alternative>
-        scroll={{ x: 560 }}
         rowKey="id"
         size="small"
         loading={alternatives.isLoading}
@@ -202,7 +202,11 @@ export function ComponentAlternatives({ part, base }: { part: number; base: Para
               />
             </div>
             {board && <Tag>Включены общие замены</Tag>}{" "}
-            {role === "admin" && <Button onClick={() => setEditor("new")}>Добавить аналог</Button>}
+            {role === "admin" && (
+              <Button size="small" onClick={() => setEditor("new")}>
+                Добавить аналог
+              </Button>
+            )}
           </Space>
         )}
         dataSource={alternatives.data?.results}
@@ -211,6 +215,7 @@ export function ComponentAlternatives({ part, base }: { part: number; base: Para
           current: page,
           total: alternatives.data?.count,
           pageSize: 25,
+          hideOnSinglePage: true,
           onChange: setPage,
         }}
         columns={[

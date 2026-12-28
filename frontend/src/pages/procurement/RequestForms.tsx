@@ -56,6 +56,7 @@ function RequestLine({
         <Col xs={24} md={10}>
           <Form.Item name={[index, "part"]} label="Номенклатура" rules={[{ required: true }]}>
             <EntitySelect
+              disabled={!!seed?.items[index]?.expected_shortage}
               entity="part"
               extraOptions={seed?.parts}
               onChange={() => {
@@ -79,7 +80,7 @@ function RequestLine({
           <Form.Item name={[index, "requirement"]} label="Потребность заказа">
             <Select
               allowClear
-              disabled={!part}
+              disabled={!part || !!seed?.items[index]?.expected_shortage}
               loading={needs.isFetching}
               placeholder="На склад"
               options={needs.data?.map((row) => ({
@@ -180,6 +181,9 @@ export function RequestForm({
         }}
         onFinish={async (payload) => {
           try {
+            const repair = seed?.items[0]?.expected_shortage;
+            if (repair)
+              payload = { ...payload, items: [{ ...payload.items[0], expected_shortage: repair }] };
             await request.mutateAsync(
               draft
                 ? {
@@ -244,7 +248,10 @@ export function RequestForm({
                   remove={rows.length > 1 ? () => remove(row.name) : undefined}
                 />
               ))}
-              <Button disabled={rows.length >= 100} onClick={() => add({ quantity: "1" })}>
+              <Button
+                disabled={rows.length >= 100 || !!seed?.items[0]?.expected_shortage}
+                onClick={() => add({ quantity: "1" })}
+              >
                 Добавить позицию
               </Button>
             </Flex>

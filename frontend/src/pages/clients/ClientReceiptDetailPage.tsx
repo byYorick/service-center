@@ -1,5 +1,6 @@
+import { Table } from "@/components/AdaptiveTable";
 import { routeId } from "@/shared/routeId";
-import { Alert, Descriptions, Space, Spin, Table, Tag, Typography } from "antd";
+import { Alert, Descriptions, Space, Spin, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { Link, useParams } from "react-router-dom";

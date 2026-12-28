@@ -95,6 +95,19 @@ class SupplierUpdateSerializer(serializers.Serializer):
     is_active = serializers.BooleanField(required=False)
 
 
+class PurchasePlacementSerializer(serializers.Serializer):
+    location = serializers.IntegerField()
+    location_code = serializers.CharField()
+    location_name = serializers.CharField()
+    quantity = serializers.CharField()
+
+
+class PurchaseSuggestedLocationSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    code = serializers.CharField()
+    name = serializers.CharField()
+
+
 class PurchaseItemSerializer(serializers.ModelSerializer):
     part = serializers.IntegerField(source="part_id", read_only=True)
     part_article = serializers.CharField(source="part.article", read_only=True)
@@ -122,6 +135,9 @@ class PurchaseItemSerializer(serializers.ModelSerializer):
     )
     reserved_for_order_number = serializers.SerializerMethodField()
     lot = serializers.IntegerField(source="lot_id", read_only=True, allow_null=True)
+    placements = serializers.SerializerMethodField()
+    suggested_locations = serializers.SerializerMethodField()
+    unplaced_quantity = serializers.SerializerMethodField()
 
     class Meta:
         model = PurchaseItem
@@ -142,6 +158,9 @@ class PurchaseItemSerializer(serializers.ModelSerializer):
             "request_id",
             "reserved_for_order_number",
             "lot",
+            "placements",
+            "suggested_locations",
+            "unplaced_quantity",
         )
         read_only_fields = fields
 
@@ -160,6 +179,32 @@ class PurchaseItemSerializer(serializers.ModelSerializer):
         if order is None:
             return None
         return order.number
+
+    @extend_schema_field(PurchasePlacementSerializer(many=True))
+    def get_placements(self, obj: PurchaseItem) -> list[dict]:
+        return [
+            {
+                "location": row.location_id,
+                "location_code": row.location.code,
+                "location_name": row.location.name,
+                "quantity": f"{row.quantity:.3f}",
+            }
+            for row in obj.placements.all()
+        ]
+
+    @extend_schema_field(PurchaseSuggestedLocationSerializer(many=True))
+    def get_suggested_locations(self, obj: PurchaseItem) -> list[dict]:
+        from apps.trade.services.placements import suggested_locations
+
+        return [
+            {"id": location.pk, "code": location.code, "name": location.name}
+            for location in suggested_locations(obj.part)
+        ]
+
+    @extend_schema_field(serializers.CharField())
+    def get_unplaced_quantity(self, obj: PurchaseItem) -> str:
+        placed = sum((row.quantity for row in obj.placements.all()), Decimal("0"))
+        return f"{(obj.quantity - placed):.3f}"
 
 
 class PurchaseListSerializer(serializers.ModelSerializer):
@@ -274,6 +319,11 @@ class PurchaseDetailSerializer(serializers.ModelSerializer):
         return _money(purchase_total(purchase=obj))
 
 
+class PurchasePlacementWriteSerializer(serializers.Serializer):
+    location = serializers.IntegerField()
+    quantity = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
+
+
 class PurchaseItemWriteSerializer(serializers.Serializer):
     pack_size = serializers.DecimalField(
         max_digits=12, decimal_places=3, required=False, allow_null=True, coerce_to_string=True
@@ -291,6 +341,7 @@ class PurchaseItemWriteSerializer(serializers.Serializer):
         coerce_to_string=True,
     )
     reserved_for_order = serializers.IntegerField(required=False, allow_null=True, default=None)
+    placements = PurchasePlacementWriteSerializer(many=True, required=False, default=list)
 
 
 class PurchaseCreateSerializer(serializers.Serializer):

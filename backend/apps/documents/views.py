@@ -37,6 +37,7 @@ from apps.warehouse.permissions import user_can_view_cost
 
 _TEMPLATE_BY_TYPE: dict[str, str] = {
     DocumentType.ACCEPTANCE_RECEIPT: "documents/acceptance_receipt.html",
+    DocumentType.ACCEPTANCE_ACT: "documents/acceptance_act.html",
     DocumentType.WORK_ACT: "documents/work_act.html",
     DocumentType.LOANER_ISSUE_ACT: "documents/loaner_issue_act.html",
     DocumentType.LOANER_RETURN_ACT: "documents/loaner_return_act.html",
@@ -120,7 +121,11 @@ def _load_object(*, document_type: str, object_id: int, user) -> Any:
             raise NotFound()
         return protocol
 
-    if document_type in (DocumentType.ACCEPTANCE_RECEIPT, DocumentType.WORK_ACT):
+    if document_type in (
+        DocumentType.ACCEPTANCE_RECEIPT,
+        DocumentType.ACCEPTANCE_ACT,
+        DocumentType.WORK_ACT,
+    ):
         return _load_order(object_id=object_id, user=user)
 
     if document_type in (

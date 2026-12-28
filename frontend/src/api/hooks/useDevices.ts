@@ -5,6 +5,29 @@ import { keys } from "../keys";
 import { toSearchParams, type ListQueryParams } from "../listParams";
 import type { Device, DeviceUpdate, DeviceWrite, PaginatedDeviceList } from "../types";
 
+export async function fetchClientDevices(
+  clientId: number,
+  params?: ListQueryParams,
+  allPages = false,
+  signal?: AbortSignal,
+): Promise<PaginatedDeviceList> {
+  const readPage = async (page: number) =>
+    (
+      await apiClient.get<PaginatedDeviceList>(`/clients/${clientId}/devices/`, {
+        params: toSearchParams({ ...params, page }),
+        signal,
+      })
+    ).data;
+  let page = params?.page ?? 1;
+  const data = await readPage(page);
+  while (allPages && data.next) {
+    const more = await readPage(++page);
+    data.results.push(...more.results);
+    data.next = more.next;
+  }
+  return data;
+}
+
 export function useClientDevices(
   clientId: number | undefined,
   params?: ListQueryParams,
@@ -14,21 +37,7 @@ export function useClientDevices(
     queryKey: keys.clients.devices(clientId ?? 0, allPages ? { ...params, allPages } : params),
     enabled: Boolean(clientId),
     queryFn: async ({ signal }): Promise<PaginatedDeviceList> => {
-      const readPage = async (page: number) =>
-        (
-          await apiClient.get<PaginatedDeviceList>(`/clients/${clientId}/devices/`, {
-            params: toSearchParams({ ...params, page }),
-            signal,
-          })
-        ).data;
-      let page = params?.page ?? 1;
-      const data = await readPage(page);
-      while (allPages && data.next) {
-        const more = await readPage(++page);
-        data.results.push(...more.results);
-        data.next = more.next;
-      }
-      return data;
+      return fetchClientDevices(clientId!, params, allPages, signal);
     },
   });
 }

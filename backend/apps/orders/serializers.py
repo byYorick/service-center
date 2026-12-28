@@ -5,6 +5,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from apps.accounts.models import User
 from apps.equipment.models import BoardRevision, EquipmentModel, EquipmentRevision, FaultCode
 from apps.orders import selectors
 from apps.orders.models import (
@@ -83,6 +84,7 @@ class OrderWorkSerializer(serializers.ModelSerializer):
         model = OrderWork
         fields = (
             "id",
+            "created_at",
             "work_type",
             "work_type_name",
             "duration_minutes",
@@ -113,6 +115,7 @@ class OrderPartSerializer(serializers.ModelSerializer):
         model = OrderPart
         fields = (
             "id",
+            "created_at",
             "lot",
             "part",
             "part_article",
@@ -163,6 +166,7 @@ class TimingSerializer(serializers.Serializer):
     late = serializers.BooleanField()
     owner = serializers.CharField()
     action = serializers.CharField()
+    callback_due = serializers.BooleanField()
     callback = serializers.DateField(allow_null=True)
 
 
@@ -543,10 +547,22 @@ class RepairOrderCreateSerializer(DeviceLocationWriteSerializer):
 
 
 class RepairOrderCreateItemSerializer(DeviceLocationWriteSerializer):
+    # Пропущенное поле наследуется от группы, явный null сбрасывает значение.
+    technician = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.all(), required=False, allow_null=True
+    )
+    promised_at = serializers.DateTimeField(required=False, allow_null=True)
+    estimate = serializers.DecimalField(
+        max_digits=12, decimal_places=2, allow_null=True, required=False, coerce_to_string=True
+    )
     device = serializers.IntegerField()
     defect_declared = serializers.CharField(required=False, allow_blank=True, default="")
     completeness = serializers.CharField(required=False, allow_blank=True, default="")
     appearance = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class RepairOrderBulkResultSerializer(serializers.Serializer):
+    items = RepairOrderDetailSerializer(many=True)
 
 
 class RepairOrderBulkCreateSerializer(serializers.Serializer):

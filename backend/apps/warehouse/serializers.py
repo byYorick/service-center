@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.warehouse import selectors
@@ -23,6 +24,7 @@ from apps.warehouse.models import (
     StockMovement,
 )
 from apps.warehouse.permissions import user_can_view_cost
+from apps.warehouse.services.component_parameters import format_parameter_value
 
 
 class PartCategorySerializer(serializers.ModelSerializer):
@@ -95,6 +97,17 @@ class PartSerializer(serializers.ModelSerializer):
     )
     sale_price = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=True)
     min_stock = serializers.DecimalField(max_digits=12, decimal_places=3, coerce_to_string=True)
+    specs = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField()))
+    def get_specs(self, part: Part) -> list[str]:
+        template = part.category.template if part.category_id else []
+        rank = {code: index for index, code in enumerate(template)}
+        values = sorted(
+            part.parameters.all(),
+            key=lambda item: (rank.get(item.definition.code, len(rank)), item.definition.name),
+        )
+        return [label for item in values if (label := format_parameter_value(item))]
 
     class Meta:
         model = Part
@@ -113,6 +126,7 @@ class PartSerializer(serializers.ModelSerializer):
             "unit",
             "sale_price",
             "min_stock",
+            "specs",
             "is_active",
             "created_at",
             "updated_at",

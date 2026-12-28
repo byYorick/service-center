@@ -1,6 +1,8 @@
+from django.core.exceptions import ImproperlyConfigured
+
 from .base import *  # noqa: F401, F403
+from .base import ALLOWED_HOSTS, LOGGING, SECRET_KEY, env
 from .base import DATABASES as BASE_DATABASES
-from .base import env
 
 DEBUG = False
 
@@ -27,3 +29,26 @@ if SESSION_COOKIE_SECURE:
     SECURE_HSTS_INCLUDE_SUBDOMAINS = False
     SECURE_HSTS_PRELOAD = False
     SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
+
+if env.bool("SC_COMPOSE", default=False):
+    if (
+        len(SECRET_KEY) < 50
+        or SECRET_KEY.startswith("django-insecure-")
+        or len(set(SECRET_KEY)) < 5
+    ):
+        raise ImproperlyConfigured("Задайте случайный SECRET_KEY длиной от 50 символов.")
+    if not ALLOWED_HOSTS or any(not h or h.startswith(".") or "*" in h for h in ALLOWED_HOSTS):
+        raise ImproperlyConfigured("Перечислите точные имена сервера в ALLOWED_HOSTS.")
+
+# В журналах Django не сохраняем путь запроса и содержимое исключений.
+LOGGING["formatters"]["request_summary"] = {"()": "apps.common.security.RequestSummary"}
+LOGGING["handlers"]["request_summary"] = {
+    "class": "logging.StreamHandler",
+    "formatter": "request_summary",
+}
+for logger_name in ("django.request", "django.security"):
+    LOGGING["loggers"][logger_name] = {
+        "handlers": ["request_summary"],
+        "level": "WARNING",
+        "propagate": False,
+    }

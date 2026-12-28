@@ -1,0 +1,1 @@
+import{u as e,r as s}from"./react-DNjUVMp1.js";function i(r){const{state:o,key:t}=e();s.useLayoutEffect(()=>{!r||!Number.isFinite(o==null?void 0:o.top)||window.scrollTo(0,o.top)},[t,r,o])}export{i as u};

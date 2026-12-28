@@ -1,4 +1,8 @@
 export const keys = {
+  library: {
+    all: ["library"] as const,
+    list: (params: Record<string, unknown>) => ["library", params] as const,
+  },
   globalSearch: (term: string) => ["global-search", term] as const,
   boardMap: {
     photos: (board: number) => ["board-map", board, "photos"] as const,
@@ -75,6 +79,10 @@ export const keys = {
   },
   orders: {
     review: (id: number) => ["orders", id, "review"] as const,
+    timeline: (id: number, section: string) =>
+      section === "quality"
+        ? (["quality", id, "protocols", "timeline"] as const)
+        : (["diagnostics", id, "timeline", section] as const),
     all: ["orders"] as const,
     lists: ["orders", "list"] as const,
     boards: ["orders", "board"] as const,

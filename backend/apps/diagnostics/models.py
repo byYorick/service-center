@@ -99,6 +99,13 @@ class ApprovalDecision(models.TextChoices):
     DECLINED = "declined", "Отказ клиента"
 
 
+class ApprovalChannel(models.TextChoices):
+    PHONE = "phone", "Телефон"
+    SOCIAL = "social", "Соцсети"
+    IN_PERSON = "in_person", "Лично"
+    WITHOUT_APPROVAL = "without_approval", "Без согласования"
+
+
 class RepairApproval(models.Model):
     order = models.ForeignKey(
         "orders.RepairOrder", on_delete=models.PROTECT, related_name="approvals"
@@ -106,7 +113,11 @@ class RepairApproval(models.Model):
     quote = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True)
     decision = models.CharField(max_length=12, choices=ApprovalDecision.choices)
     amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
-    comment = models.CharField(max_length=500)
+    channel_kind = models.CharField(
+        max_length=32, choices=ApprovalChannel.choices, blank=True, default=""
+    )
+    channel = models.CharField(max_length=255, blank=True, default="")
+    comment = models.CharField(max_length=500, blank=True, default="")
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -130,7 +141,15 @@ class RepairApproval(models.Model):
 class AttachmentKind(models.TextChoices):
     INTAKE = "intake", "Фото приёмки"
     DIAGNOSTIC = "diagnostic", "Материал диагностики"
+    REPAIR = "repair", "Материал ремонта"
+    QUALITY = "quality", "Материал испытаний"
     DOCUMENT = "document", "Документ заказа"
+
+
+class CaptureSource(models.TextChoices):
+    WEBCAM = "webcam", "Веб-камера"
+    MICROSCOPE = "microscope", "USB-микроскоп"
+    THERMAL = "thermal", "Тепловизор"
 
 
 class OrderAttachment(models.Model):
@@ -144,7 +163,23 @@ class OrderAttachment(models.Model):
         blank=True,
         related_name="attachments",
     )
+    protocol = models.ForeignKey(
+        "quality.TestProtocol",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="attachments",
+    )
+    cycle = models.ForeignKey(
+        "orders.StatusChange",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="quality_attachments",
+    )
     kind = models.CharField(max_length=16, choices=AttachmentKind.choices)
+    source = models.CharField(max_length=16, choices=CaptureSource.choices, blank=True, default="")
+    item_code = models.SlugField(max_length=48, blank=True, default="")
     filename = models.CharField(max_length=180)
     storage_key = models.UUIDField(unique=True, editable=False)
     mime_type = models.CharField(max_length=32)

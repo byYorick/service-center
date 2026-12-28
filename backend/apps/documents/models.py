@@ -5,6 +5,7 @@ class DocumentType(models.TextChoices):
     """Печатные формы PDF (слой 13). Значения совпадают с `{type}` в URL."""
 
     ACCEPTANCE_RECEIPT = "acceptance_receipt", "Квитанция о приёме"
+    ACCEPTANCE_ACT = "acceptance_act", "Акт приёмки оборудования"
     WORK_ACT = "work_act", "Акт выполненных работ"
     TECHNICAL_CONCLUSION = "technical_conclusion", "Техническое заключение"
     LOANER_ISSUE_ACT = "loaner_issue_act", "Акт выдачи подмены"

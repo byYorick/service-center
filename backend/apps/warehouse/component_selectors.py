@@ -29,6 +29,15 @@ def component_detail(part: Part) -> dict[str, Any]:
         for template in PartCategory.objects.filter(pk__in=scope).values_list("template", flat=True)
         for code in template
     ]
+    rank = {code: index for index, code in enumerate(codes)}
+    definitions = list(
+        PartParameterDefinition.objects.filter(
+            (Q(category_id__isnull=True) & ~Q(code__startswith="sc_"))
+            | Q(category_id__in=scope)
+            | Q(code__in=codes),
+        )
+    )
+    definitions.sort(key=lambda item: (rank.get(item.code, len(rank)), item.name, item.pk))
     return {
         "storage_locations": part.storage_locations.select_related("parent", "warehouse"),
         "vendor_codes": part.vendor_codes.select_related("supplier").order_by("pk"),
@@ -38,11 +47,7 @@ def component_detail(part: Part) -> dict[str, Any]:
         "target_stock": part.target_stock,
         "markings": [marking.text for marking in part.markings.all()],
         "parameters": part.parameters.select_related("definition"),
-        "definitions": PartParameterDefinition.objects.filter(
-            (Q(category_id__isnull=True) & ~Q(code__startswith="sc_"))
-            | Q(category_id__in=scope)
-            | Q(code__in=codes),
-        ),
+        "definitions": definitions,
         "attachments": part.attachments.all(),
     }
 

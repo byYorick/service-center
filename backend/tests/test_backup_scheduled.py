@@ -126,3 +126,25 @@ def test_cron_preserves_unrelated_jobs_and_rejects_input_injection(scheduler):
         cron.merge(result + previous, jobs)
     with pytest.raises(ValueError):
         cron.render(cron.ROOT, {**env, "MAILTO": "root\n* * * * * bad"})
+
+
+def test_monitor_warns_before_rpo_and_checks_secondary_snapshot_age(scheduler, tmp_path):
+    import json
+    import os
+    import time
+
+    monitor = import_module("monitor")
+    bundle = tmp_path / ("full_20261213_065000_" + "a" * 32)
+    bundle.mkdir()
+    (bundle / scheduler.DUMP).write_text("SQL")
+    (bundle / scheduler.MEDIA).write_bytes(b"Media")
+    (bundle / scheduler.MANIFEST).write_text(json.dumps(scheduler.manifest(bundle)))
+    stamp = bundle / scheduler.STAMP
+    stamp.touch()
+    earlier = time.time() - 16 * 3600
+    os.utime(stamp, (earlier, earlier))
+    secondary = tmp_path / "second"
+    secondary.mkdir()
+    scheduler.copy_bundle(bundle, secondary)
+    with pytest.raises(ValueError, match="устарела"):
+        monitor.newest(secondary, deep=True)

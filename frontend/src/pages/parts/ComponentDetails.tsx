@@ -10,9 +10,7 @@ import {
   Select,
   Space,
   Spin,
-  Table,
   Tag,
-  Popconfirm,
 } from "antd";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
@@ -33,8 +31,8 @@ import { ComponentFiles } from "./ComponentFiles";
 import { ReadMarking } from "./MarkingRecognitionDialog";
 import { ComponentStock } from "./ComponentStock";
 import { ComponentAlternatives } from "./ComponentAlternatives";
+import { ComponentSpecs } from "./ComponentSpecs";
 import { LabelEditor } from "./LabelEditor";
-import { valueLabel } from "./parameterValue";
 
 function ParameterEditor({
   definition,
@@ -162,7 +160,6 @@ export function ComponentDetails({
   const [label, setLabel] = useState(false);
   const [editMetadata, setEditMetadata] = useState(false);
   const [parameter, setParameter] = useState<ParameterDefinition>();
-  const [selected, setSelected] = useState<string>();
 
   async function save(update: ComponentUpdate, success: () => void) {
     try {
@@ -179,7 +176,7 @@ export function ComponentDetails({
   const available = component?.definitions ?? [];
 
   return (
-    <Drawer open width={840} title={part.name} onClose={onClose}>
+    <Drawer open width={840} title={part.name} onClose={onClose} styles={{ body: { padding: 12 } }}>
       {detail.isLoading && <Spin />}
       {detail.error && (
         <Alert
@@ -188,123 +185,70 @@ export function ComponentDetails({
         />
       )}
       {component && (
-        <Space direction="vertical" size="large" style={{ width: "100%" }}>
-          <Descriptions title="Компонент" column={{ xs: 1, sm: 2, md: 2, lg: 2, xl: 2, xxl: 2 }}>
+        <Space direction="vertical" size="small" style={{ width: "100%" }}>
+          <Descriptions size="small" column={{ xs: 1, sm: 2, md: 3, lg: 3, xl: 3, xxl: 3 }}>
             <Descriptions.Item label="Категория">{part.category_name || "—"}</Descriptions.Item>
             <Descriptions.Item label="Единица учёта">{part.unit}</Descriptions.Item>
             <Descriptions.Item label="SKU">{part.sku}</Descriptions.Item>
             <Descriptions.Item label="Артикул">{part.article}</Descriptions.Item>
-            <Descriptions.Item label="MPN">{component.mpn || "—"}</Descriptions.Item>
-            <Descriptions.Item label="Производитель">
-              {component.manufacturer_id
-                ? (manufacturer?.name ?? part.manufacturer_name ?? "—")
-                : "—"}
-            </Descriptions.Item>
-            <Descriptions.Item label="Корпус">{component.package || "—"}</Descriptions.Item>
-            <Descriptions.Item label="Целевой остаток">
-              {component.target_stock ?? "—"}
-            </Descriptions.Item>
-            <Descriptions.Item label="Маркировки" span={2}>
-              {!component.markings.length && "—"}
-              {component.markings.map((marking) => (
-                <Tag key={marking}>{marking}</Tag>
-              ))}
-            </Descriptions.Item>
-            <Descriptions.Item label="Места хранения" span={2}>
-              {component.storage_locations
-                .map((l) => l.warehouse_name + " / " + l.code)
-                .join(", ") || "—"}
-            </Descriptions.Item>
-            <Descriptions.Item label="Артикулы поставщиков" span={2}>
-              {component.vendor_codes
-                .map((v) => v.supplier_name + " · " + v.vendor_sku)
-                .join(", ") || "—"}
-            </Descriptions.Item>
+            {component.mpn && <Descriptions.Item label="MPN">{component.mpn}</Descriptions.Item>}
+            {component.manufacturer_id && (
+              <Descriptions.Item label="Производитель">
+                {manufacturer?.name ?? part.manufacturer_name ?? "—"}
+              </Descriptions.Item>
+            )}
+            {component.package && (
+              <Descriptions.Item label="Корпус">{component.package}</Descriptions.Item>
+            )}
+            {component.target_stock != null && (
+              <Descriptions.Item label="Целевой остаток">
+                {component.target_stock}
+              </Descriptions.Item>
+            )}
+            {component.markings.length > 0 && (
+              <Descriptions.Item label="Маркировки" span={2}>
+                {component.markings.map((marking) => (
+                  <Tag key={marking}>{marking}</Tag>
+                ))}
+              </Descriptions.Item>
+            )}
+            {component.storage_locations.length > 0 && (
+              <Descriptions.Item label="Места хранения" span={2}>
+                {component.storage_locations
+                  .map((l) => l.warehouse_name + " / " + l.code)
+                  .join(", ")}
+              </Descriptions.Item>
+            )}
+            {component.vendor_codes.length > 0 && (
+              <Descriptions.Item label="Артикулы поставщиков" span={2}>
+                {component.vendor_codes
+                  .map((v) => v.supplier_name + " · " + v.vendor_sku)
+                  .join(", ")}
+              </Descriptions.Item>
+            )}
           </Descriptions>
           <Space wrap>
-            <Button type="primary" onClick={() => setLabel(true)}>
+            <Button type="primary" size="small" onClick={() => setLabel(true)}>
               Этикетка ячейки
             </Button>
             {label && (
               <LabelEditor part={part} detail={component} onClose={() => setLabel(false)} />
             )}
             {editable && (
-              <Button onClick={() => setEditMetadata(true)}>Изменить данные компонента</Button>
+              <Button size="small" onClick={() => setEditMetadata(true)}>
+                Изменить данные компонента
+              </Button>
             )}
           </Space>
-          <Table<ParameterValue>
-            scroll={{ x: 540 }}
-            title={() => "Технические параметры"}
-            dataSource={component.parameters}
-            rowKey={(entry) => entry.definition.code}
-            pagination={false}
-            size="small"
-            locale={{ emptyText: "Характеристики отсутствуют" }}
-            columns={[
-              { title: "Параметр", render: (_, entry) => entry.definition.name },
-              { title: "Значение", render: (_, entry) => valueLabel(entry) },
-              {
-                title: "Источник и условия",
-                render: (_, entry) =>
-                  [
-                    entry.source,
-                    entry.conditions,
-                    entry.confidence === null ? "" : `${entry.confidence}%`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || "—",
-              },
-              {
-                title: "",
-                hidden: !editable,
-                render: (_, entry) => (
-                  <Space wrap>
-                    {(!entry.definition.category_id ||
-                      available.some((d) => d.code === entry.definition.code)) && (
-                      <Button size="small" onClick={() => setParameter(entry.definition)}>
-                        Изменить
-                      </Button>
-                    )}
-                    <Popconfirm
-                      title={"Удалить значение «" + entry.definition.name + "»?"}
-                      description="Источник и условия также будут удалены из этой карточки."
-                      okText="Удалить"
-                      cancelText="Отмена"
-                      onConfirm={() =>
-                        save({ parameters: [{ code: entry.definition.code, remove: true }] }, () =>
-                          setSelected(undefined),
-                        )
-                      }
-                    >
-                      <Button size="small" type="text" danger>
-                        Удалить
-                      </Button>
-                    </Popconfirm>
-                  </Space>
-                ),
-              },
-            ]}
+          <ComponentSpecs
+            definitions={available}
+            parameters={component.parameters}
+            editable={editable}
+            onEdit={setParameter}
+            onRemove={(code) =>
+              save({ parameters: [{ code, remove: true }] }, () => setParameter(undefined))
+            }
           />
-          {editable && (
-            <Space wrap>
-              <Select
-                aria-label="Параметр карточки"
-                showSearch
-                optionFilterProp="label"
-                placeholder="Выберите параметр"
-                value={selected}
-                onChange={setSelected}
-                style={{ minWidth: 250 }}
-                options={available.map((item) => ({ value: item.code, label: item.name }))}
-              />
-              <Button
-                disabled={!selected}
-                onClick={() => setParameter(available.find((item) => item.code === selected))}
-              >
-                Задать значение
-              </Button>
-            </Space>
-          )}
 
           {hasPermission("warehouse.view_stocklot") && part.is_active && (
             <ComponentStock part={part.id} />

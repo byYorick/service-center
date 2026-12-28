@@ -45,3 +45,22 @@ def test_new_admin_prompt_never_replaces_existing_user(monkeypatch):
     with pytest.raises(CommandError, match="Логин уже занят"):
         call_command("create_admin", username=other.username, new_only=True)
     assert other.groups.filter(name="receptionist").exists()
+
+
+def test_role_upgrade_preserves_legacy_env_and_is_repeatable(tmp_path):
+    root = Path(__file__).resolve().parents[2]
+    script = tmp_path / "scripts" / "init_env.py"
+    script.parent.mkdir()
+    script.write_bytes((root / "scripts" / script.name).read_bytes())
+    env = tmp_path / ".env"
+    legacy = "SECRET_KEY=old-key\nPOSTGRES_PASSWORD=old-password"
+    env.write_text(legacy)
+    env.chmod(0o600)
+    subprocess.run([sys.executable, script, "--add-roles"], check=True)
+    before = env.read_text()
+    assert before.startswith(legacy)
+    values = dict(line.split("=", 1) for line in before.splitlines() if "=" in line)
+    assert len(values["SC_RUNTIME_PASSWORD"]) >= 32
+    assert values["SC_RUNTIME_PASSWORD"] != values["SC_MIGRATE_PASSWORD"]
+    subprocess.run([sys.executable, script, "--add-roles"], check=True)
+    assert env.read_text() == before

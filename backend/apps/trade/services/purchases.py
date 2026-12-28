@@ -17,8 +17,16 @@ from apps.finance.services import cash as cash_service
 from apps.trade.models import Purchase, PurchaseItem, PurchaseStatus
 from apps.trade.selectors import purchase_total
 from apps.trade.services.charges import breakdown
+from apps.trade.services.placements import (
+    PlacementInput,
+    lock_purchase_items,
+    posted_slices,
+    receipt_slices,
+    replace_locked_placements,
+    save_placements,
+)
 from apps.warehouse import selectors as stock_selectors
-from apps.warehouse.models import LotCondition, LotSource, MovementKind
+from apps.warehouse.models import LotCondition, LotSource, MovementKind, StorageLocation
 from apps.warehouse.services import stock as stock_service
 
 if TYPE_CHECKING:
@@ -43,6 +51,7 @@ class PurchaseItemInput:
     reserved_for_order: RepairOrder | None = None
     request_item: PurchaseRequestItem | None = None
     pack_size: Decimal | str | None = None
+    placements: tuple[PlacementInput, ...] = ()
 
 
 def _document_ref(purchase: Purchase) -> str:
@@ -106,6 +115,7 @@ def _normalize_item(item: PurchaseItemInput) -> dict:
         "sale_price": sale,
         "reserved_for_order": item.reserved_for_order,
         "request_item": item.request_item,
+        "placements": item.placements,
     }
 
 
@@ -118,9 +128,11 @@ def _replace_items(*, purchase: Purchase, items: list[PurchaseItemInput]) -> Non
             fields={"items": ["Добавьте хотя бы одну позицию"]},
         )
     purchase.items.all().delete()
-    PurchaseItem.objects.bulk_create(
-        [PurchaseItem(purchase=purchase, **_normalize_item(item)) for item in items],
-    )
+    for item in items:
+        normalized = _normalize_item(item)
+        placements = normalized.pop("placements")
+        created = PurchaseItem.objects.create(purchase=purchase, **normalized)
+        save_placements(item=created, placements=placements)
 
 
 def _received_at(purchase: Purchase):
@@ -132,6 +144,7 @@ def _create_lot_and_receive(
     *, landed: Decimal, item: PurchaseItem, purchase: Purchase, user: User
 ) -> None:
     ref = _document_ref(purchase)
+    warehouse = service_main_warehouse()
     lot = stock_service.create_lot(
         part=item.part,
         condition=item.condition,
@@ -141,16 +154,18 @@ def _create_lot_and_receive(
         sale_price=item.sale_price,
         received_at=_received_at(purchase),
     )
-    stock_service.receive(
-        lot=lot,
-        warehouse=service_main_warehouse(),
-        quantity=item.quantity,
-        kind=MovementKind.PURCHASE_IN,
-        document_ref=ref,
-        user=user,
-        owner=None,
-        comment=f"Закупка #{purchase.pk}",
-    )
+    for location, quantity in receipt_slices(item=item, warehouse=warehouse):
+        stock_service.receive(
+            lot=lot,
+            warehouse=warehouse,
+            location=location,
+            quantity=quantity,
+            kind=MovementKind.PURCHASE_IN,
+            document_ref=ref,
+            user=user,
+            owner=None,
+            comment=f"Закупка #{purchase.pk}",
+        )
     item.lot = lot
     item.save(update_fields=["lot", "updated_at"])
 
@@ -201,22 +216,57 @@ def _assert_lots_fully_available(purchase: Purchase) -> None:
                 rule="",
                 fields={"items": [f"Партия {item.lot_id}: остаток {balance} из {item.quantity}"]},
             )
+        for location_id, quantity in posted_slices(purchase=purchase, item=item):
+            location = StorageLocation.objects.get(pk=location_id)
+            at_address = stock_selectors.lot_balance(
+                item.lot,
+                warehouse=warehouse,
+                owner=None,
+                location=location,
+            )
+            if at_address < quantity:
+                raise BusinessRuleViolation(
+                    "Нельзя отменить закупку: на адресе приёмки недостаточно остатка",
+                    code="purchase_lot_consumed",
+                    rule="",
+                    fields={
+                        "items": [
+                            f"Партия {item.lot_id}: на адресе {location.code} "
+                            f"остаток {at_address} из {quantity}"
+                        ]
+                    },
+                )
 
 
 def _reverse_stock(*, purchase: Purchase, user: User) -> None:
     warehouse = service_main_warehouse()
     ref = _document_ref(purchase)
     for item in purchase.items.select_related("lot"):
-        stock_service.issue(
-            lot=item.lot,
-            warehouse=warehouse,
-            quantity=item.quantity,
-            kind=MovementKind.PURCHASE_IN,
-            document_ref=ref,
-            user=user,
-            owner=None,
-            comment=f"Отмена закупки #{purchase.pk}",
-        )
+        slices = posted_slices(purchase=purchase, item=item)
+        if not slices:
+            stock_service.issue(
+                lot=item.lot,
+                warehouse=warehouse,
+                quantity=item.quantity,
+                kind=MovementKind.PURCHASE_IN,
+                document_ref=ref,
+                user=user,
+                owner=None,
+                comment=f"Отмена закупки #{purchase.pk}",
+            )
+            continue
+        for location_id, quantity in slices:
+            stock_service.issue(
+                lot=item.lot,
+                warehouse=warehouse,
+                location=StorageLocation.objects.get(pk=location_id),
+                quantity=quantity,
+                kind=MovementKind.PURCHASE_IN,
+                document_ref=ref,
+                user=user,
+                owner=None,
+                comment=f"Отмена закупки #{purchase.pk}",
+            )
 
 
 @transaction.atomic
@@ -255,17 +305,17 @@ def update_draft(
     purchase = Purchase.objects.select_for_update().get(pk=purchase.pk)
     _ensure_draft(purchase)
 
-    if (
-        items is not None or (supplier is not None and supplier.pk != purchase.supplier_id)
-    ) and purchase.items.filter(
-        request_item__isnull=False,
-    ).exists():
+    locked_receipt = purchase.items.filter(request_item__isnull=False).exists()
+    if locked_receipt and supplier is not None and supplier.pk != purchase.supplier_id:
         raise BusinessRuleViolation(
             "Состав прихода по заявке фиксирован. Оформите новый черновик при необходимости.",
             code="receipt_lines_locked",
             rule="D03",
             status_code=409,
         )
+    if locked_receipt and items is not None:
+        replace_locked_placements(purchase=purchase, items=items)
+        items = None
 
     if charges:
         for key in ("discount", "freight", "carrier_cost"):
@@ -302,7 +352,7 @@ def post(*, purchase: Purchase, user: User) -> Purchase:
     purchase = Purchase.objects.select_for_update().get(pk=purchase.pk)
     _ensure_draft(purchase)
 
-    items = list(purchase.items.select_related("part"))
+    items = lock_purchase_items(purchase)
     if not items:
         raise BusinessRuleViolation(
             "Нельзя провести закупку без позиций",
@@ -342,6 +392,7 @@ def void(*, purchase: Purchase, user: User, reason: str = "") -> Purchase:
     from apps.trade.services.receipts import lock_receipt_requests
 
     lock_receipt_requests(purchase.items.select_related("request_item"))
+    lock_purchase_items(purchase)
 
     stock_service.lock_lots(purchase.items.values_list("lot_id", flat=True))
     _assert_lots_fully_available(purchase)

@@ -1,4 +1,5 @@
-import { Alert, Button, Checkbox, Modal, Select, Space, Table, Typography, Upload } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Checkbox, Modal, Select, Space, Typography, Upload } from "antd";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
 import {
@@ -177,7 +178,7 @@ export function ComponentImport({ onClose }: { onClose: () => void }) {
             rowKey={(header) => header}
             dataSource={info.headers}
             pagination={false}
-            scroll={{ y: 340, x: 580 }}
+            scroll={{ y: 340 }}
             columns={[
               { title: "Колонка файла", render: (_, header) => header },
               {
@@ -241,7 +242,6 @@ export function ComponentImport({ onClose }: { onClose: () => void }) {
           <Table
             rowKey="row"
             size="small"
-            scroll={{ x: 630 }}
             dataSource={report?.preview}
             pagination={{ pageSize: 8, hideOnSinglePage: true }}
             columns={[
@@ -266,7 +266,6 @@ export function ComponentImport({ onClose }: { onClose: () => void }) {
           <Table
             rowKey="row"
             size="small"
-            scroll={{ x: 520 }}
             dataSource={report?.errors}
             pagination={{ pageSize: 10 }}
             columns={[

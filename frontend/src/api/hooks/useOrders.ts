@@ -68,14 +68,16 @@ export function useOrderBoard(params?: ListQueryParams, options?: { enabled?: bo
 }
 
 /** Активные мастера для назначения и фильтра (доступно приёмщику, не только admin). */
+export async function fetchTechnicians(): Promise<TechnicianOption[]> {
+  const { data } = await apiClient.get<TechnicianOption[]>("/orders/technicians/");
+  return data;
+}
+
 export function useTechnicians(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: keys.technicians.list,
     enabled: options?.enabled ?? true,
-    queryFn: async (): Promise<TechnicianOption[]> => {
-      const { data } = await apiClient.get<TechnicianOption[]>("/orders/technicians/");
-      return data;
-    },
+    queryFn: fetchTechnicians,
   });
 }
 
@@ -84,11 +86,14 @@ export async function fetchOrder(id: number): Promise<RepairOrder> {
   return data;
 }
 
-export function useOrder(id: number | undefined) {
+export function useOrder(id: number | undefined, verify = false) {
   return useQuery({
     queryKey: keys.orders.detail(id ?? 0),
     enabled: Boolean(id),
     queryFn: () => fetchOrder(id!),
+    ...(verify
+      ? { refetchOnMount: "always" as const, refetchOnWindowFocus: true, retry: false }
+      : {}),
   });
 }
 
@@ -109,11 +114,12 @@ export function useOrderHistory(id: number | undefined) {
 }
 
 export function useCreateOrdersBulk() {
-  const post = useReplayablePost();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: OrderBulkCreateWrite) => {
-      const { data } = await post<OrderBulkCreateResult>("/orders/", payload);
+    mutationFn: async ({ payload, key }: { payload: OrderBulkCreateWrite; key: string }) => {
+      const { data } = await apiClient.post<OrderBulkCreateResult>("/orders/", payload, {
+        headers: { "Idempotency-Key": key },
+      });
       return data;
     },
     onSuccess: async () => {

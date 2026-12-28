@@ -88,7 +88,13 @@ jobs:
           npm audit --prefix frontend --audit-level=moderate
           python -m venv "$RUNNER_TEMP/dependency-audit"
           "$RUNNER_TEMP/dependency-audit/bin/pip" install pip-audit==2.10.0
-          "$RUNNER_TEMP/dependency-audit/bin/pip-audit" --disable-pip --no-deps -r backend/constraints.txt
+          report="$RUNNER_TEMP/pip-audit.json"
+          "$RUNNER_TEMP/dependency-audit/bin/pip-audit" --disable-pip --no-deps \
+            -r backend/constraints.txt --format json --output "$report" || {
+            status=$?
+            if [ "$status" -ne 1 ]; then exit "$status"; fi
+            python scripts/check_audit_exception.py "$report"
+          }
       - name: Measure API on 100000 synthetic stock movements
         timeout-minutes: 12
         run: make --no-print-directory load-smoke | tee "$RUNNER_TEMP/2.0-load.txt"
@@ -103,6 +109,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       POSTGRES_DB: sc_browser_ci
+      API_BUILD_TARGET: browser-tests
+      SC_BIND_IP: 127.0.0.1
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -112,15 +120,15 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Validate Compose files
         run: |
-          cp .env.example .env
-          sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 48)/" .env
+          make init-env
           docker compose config --quiet
           docker compose -f docker-compose.dev.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.ocr.yml config --quiet
       - name: Start clean stack
         run: |
           docker compose up --build --wait --wait-timeout 120
-          docker compose exec -T api python manage.py migrate --noinput
+          make migrate
+          docker compose exec -T api python manage.py check_runtime_role
           curl --fail --retry 10 --retry-connrefused http://localhost/api/v1/health/
           curl --fail --retry 10 --retry-connrefused http://localhost/orders/issue --output /dev/null
       - name: Browser repair, component, storage, reservation, procurement, equipment, diagnostics and quality workflows
@@ -171,7 +179,7 @@ jobs:
       - name: Check backup and isolated restore
         run: |
           make backup-smoke
-          dump="$(make --no-print-directory backup)"
+          dump="$(make --no-print-directory backup-db)"
           make restore FILE="$dump" RESTORE_DB=ci_restore
           docker compose exec -T db sh -ec 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d ci_restore -c "SELECT app FROM django_migrations LIMIT 1"'
       - name: Check database and media backup
@@ -197,7 +205,7 @@ jobs:
           docker compose stop api
           docker compose run --rm --no-deps -T -e SC_PILOT_SNAPSHOT=restore api python manage.py shell --verbosity 0 < scripts/upgrade_snapshot.py > "$RUNNER_TEMP/before-restore.json"
           started="$(date +%s)"
-          bundle="$(make --no-print-directory backup-full)"
+          bundle="$(make --no-print-directory backup-db-files)"
           echo "Бэкап на стенде занял $(($(date +%s) - started)) с."
           test -d "$bundle"
           printf '%s\n' "$bundle" > "$RUNNER_TEMP/sc-verified-bundle"
@@ -215,7 +223,8 @@ jobs:
           restored_order_hash="$(docker compose exec -T db sh -ec 'psql -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" -d ci_restore_full -c "SELECT sha256 FROM diagnostics_orderattachment ORDER BY id LIMIT 1"')"
           test "$restored_order_hash" = "$order_hash"
           docker compose exec -T db sh -ec 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d ci_restore_full -c "SELECT app FROM django_migrations LIMIT 1"'
-          docker compose run --rm --no-deps -T -e SC_PILOT_SNAPSHOT=restore -e DATABASE_URL=postgres://service_center:service_center@db:5432/ci_restore_full api python manage.py shell --verbosity 0 < scripts/upgrade_snapshot.py > "$RUNNER_TEMP/after-restore.json"
+          docker compose exec -T -e POSTGRES_DB=ci_restore_full db sh /docker-entrypoint-initdb.d/10-roles.sh
+          POSTGRES_DB=ci_restore_full docker compose run --rm --no-deps -T -e SC_PILOT_SNAPSHOT=restore api python manage.py shell --verbosity 0 < scripts/upgrade_snapshot.py > "$RUNNER_TEMP/after-restore.json"
           diff -u "$RUNNER_TEMP/before-restore.json" "$RUNNER_TEMP/after-restore.json"
           echo "Сверка восстановленной базы прошла."
           echo "Восстановление БД и медиа на стенде заняло $(($(date +%s) - started)) с."
@@ -239,7 +248,9 @@ jobs:
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost' -keyout "$TLS_CERT_DIR/privkey.pem" -out "$TLS_CERT_DIR/fullchain.pem"
           export COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml
           docker compose config --quiet
-          docker compose up --wait --wait-timeout 120 nginx
+          export API_BUILD_TARGET=production
+          docker compose up --build --wait --wait-timeout 180 nginx
+          docker compose exec -T api python manage.py check_runtime_role
           docker compose exec -T api python manage.py check --deploy --fail-level WARNING
           test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code} %{redirect_url}' http://localhost/orders/issue)" = '308 https://localhost/orders/issue'
           curl --fail --retry 10 --retry-connrefused --cacert "$TLS_CERT_DIR/fullchain.pem" https://localhost/api/v1/health/

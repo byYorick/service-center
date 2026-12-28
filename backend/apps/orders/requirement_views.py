@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-from collections import defaultdict
-from decimal import Decimal
-
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -29,33 +26,10 @@ from apps.warehouse.models import Part, StockLot, StockReservation, StorageLocat
 from apps.warehouse.permissions import CanOperateStock
 from apps.warehouse.repair_catalog_serializers import KitApplySerializer
 
+from .requirement_selectors import with_reservations as _with_reservations
+
 ACTIONS = ("issue", "use", "release", "return", "scrap", "quarantine")
 DEPOT_ACTIONS = {"issue", "return", "scrap", "quarantine"}
-
-
-def _with_reservations(rows):
-    rows = list(rows)
-    ids = [requirements.requirement_ref(item) for item in rows]
-    matches = defaultdict(list)
-    reservations = StockReservation.objects.filter(document_ref__in=ids).select_related(
-        "lot",
-        "location__warehouse",
-        "repair_location",
-    )
-    for reservation in reservations:
-        matches[reservation.document_ref].append(reservation)
-    for item in rows:
-        stock_reservations = matches[requirements.requirement_ref(item)]
-        item.stock_reservations = stock_reservations
-        item.outstanding = (
-            item.quantity
-            - sum(
-                (row.reserved + row.issued + row.used for row in stock_reservations), Decimal("0")
-            )
-            if item.cancelled_at is None
-            else Decimal("0")
-        )
-    return rows
 
 
 class RequirementAccessView(APIView):

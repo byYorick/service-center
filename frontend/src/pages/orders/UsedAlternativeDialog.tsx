@@ -1,3 +1,4 @@
+import { usePart } from "@/api/hooks/useParts";
 import { Alert, Button, Form, Modal, Select } from "antd";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
@@ -21,6 +22,7 @@ export function UsedAlternativeDialog({
   const [original, setOriginal] = useState<number | null>(null);
   const [selected, setSelected] = useState<number>();
   const alternatives = useAlternatives(original ?? 0, 1, line.part);
+  const source = usePart(original ?? 0);
   const change = useSetOrderPartAlternative(order, line.id);
   const options = alternatives.data?.results.filter(
     (row) =>
@@ -48,7 +50,7 @@ export function UsedAlternativeDialog({
       onCancel={close}
       okText="Зафиксировать"
       cancelText="Отмена"
-      okButtonProps={{ disabled: !chosen }}
+      okButtonProps={{ disabled: !chosen || !source.data }}
       confirmLoading={change.isPending}
       onOk={() => {
         if (chosen) void save(chosen.id);
@@ -81,6 +83,11 @@ export function UsedAlternativeDialog({
         </Form.Item>
       </Form>
       {alternatives.error && <Alert type="error" message={getApiErrorDetail(alternatives.error)} />}
+      {chosen && source.data && (
+        <p>
+          Замена {source.data.article} → {chosen.replacement_article}
+        </p>
+      )}
       {chosen?.conditions && <Alert type="info" message={chosen.conditions} />}
       {line.alternative != null && (
         <Button type="link" loading={change.isPending} onClick={() => void save(null)}>

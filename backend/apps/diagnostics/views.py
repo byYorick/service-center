@@ -202,6 +202,10 @@ class OrderAttachmentsView(OrderTechnicalView):
         query.is_valid(raise_exception=True)
         if "revision" in query.validated_data:
             rows = rows.filter(revision_id=query.validated_data["revision"])
+        if "kind" in query.validated_data:
+            rows = rows.filter(kind=query.validated_data["kind"])
+        if "protocol" in query.validated_data:
+            rows = rows.filter(protocol_id=query.validated_data["protocol"])
         return self.list_rows(rows)
 
     @extend_schema(
@@ -219,6 +223,8 @@ class OrderAttachmentsView(OrderTechnicalView):
                 upload=data["file"],
                 kind=data["kind"],
                 revision_id=data.get("revision"),
+                item_code=data.get("item_code", ""),
+                source=data.get("source", ""),
             )
         )
 

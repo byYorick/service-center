@@ -9,8 +9,8 @@ from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
 from django.utils import timezone
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.authentication import SessionRefreshToken as RefreshToken
 from apps.common.models import RequestReplay
 from apps.finance.models import CashDirection, CashKind, CashTransaction, Payment, PaymentMethod
 from apps.finance.services import cash as cash_service

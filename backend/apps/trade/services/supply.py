@@ -55,6 +55,25 @@ def create_request(*, supplier, expected_on, comment, items, user):
         raise procurement_error("Поставщик деактивирован.")
     if not items:
         raise procurement_error("Добавьте позиции заявки.", status=400)
+    checked = [line for line in items if "expected_shortage" in line]
+    if checked:
+        from apps.orders.requirement_selectors import with_reservations
+
+        if len(items) != 1 or not checked[0].get("requirement"):
+            raise procurement_error("Для ремонта выберите одну потребность.")
+        line = checked[0]
+        need = line["requirement"]
+        lock_orders([need.order_id])
+        need.refresh_from_db()
+        with_reservations([need])
+        if (
+            need.cancelled_at
+            or need.order.status not in ACTIVE_STATUSES
+            or need.shortage <= ZERO
+            or need.shortage != line["expected_shortage"]
+            or any(r["draft"] for r in need.requests)
+        ):
+            raise procurement_error("Обеспечение изменилось. Сверьте потребность и заявки заново.")
     request = PurchaseRequest.objects.create(
         supplier=supplier,
         expected_on=expected_on,

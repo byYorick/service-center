@@ -133,6 +133,8 @@ def check_recorded_approval(order: RepairOrder, user: User, **context: object) -
     from apps.diagnostics.models import ApprovalDecision
     from apps.diagnostics.selectors import approval_history
 
+    if order.client.skip_approval:
+        return
     latest = approval_history(order).first()
     if latest and (latest.outdated or latest.amount != order.estimate):
         raise BusinessRuleViolation(

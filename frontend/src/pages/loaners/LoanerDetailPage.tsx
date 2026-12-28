@@ -1,3 +1,4 @@
+import { Table } from "@/components/AdaptiveTable";
 import { routeId } from "@/shared/routeId";
 import {
   Alert,
@@ -9,7 +10,6 @@ import {
   Popconfirm,
   Select,
   Space,
-  Table,
   Tag,
   Typography,
 } from "antd";
@@ -403,7 +403,6 @@ export function LoanerDetailPage() {
             rowKey="id"
             dataSource={history.data?.results}
             loading={history.isFetching}
-            scroll={{ x: "max-content" }}
             locale={{ emptyText: "Ремонтов пока нет" }}
             pagination={{
               current: historyPage,

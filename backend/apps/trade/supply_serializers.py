@@ -153,6 +153,7 @@ class PurchaseRequestSerializer(serializers.ModelSerializer):
 
 
 class PurchaseRequestLineWriteSerializer(serializers.Serializer):
+    expected_shortage = QuantityField(required=False)
     part = serializers.PrimaryKeyRelatedField(queryset=Part.objects.all())
     requirement = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     offer = serializers.PrimaryKeyRelatedField(

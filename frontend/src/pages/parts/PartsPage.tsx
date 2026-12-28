@@ -345,7 +345,6 @@ export function PartsPage() {
 
         <Space direction="vertical" style={{ flex: 1, minWidth: 0, width: "100%" }}>
           <DataTable<Part>
-            scroll={{ x: screens.md ? (showStock ? 640 : 580) : true }}
             size="middle"
             rowKey="id"
             loading={partsQuery.isLoading}
@@ -453,6 +452,7 @@ export function PartsPage() {
                       {[record.manufacturer_name, record.mpn, record.category_name]
                         .filter(Boolean)
                         .join(" · ")}
+                      {record.specs?.length ? " · " + record.specs.join(" · ") : ""}
                     </div>
                     {!screens.md && (
                       <div>

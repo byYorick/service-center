@@ -1,5 +1,5 @@
 import { Button, Card, Dropdown, Form, Input, Space } from "antd";
-import { DownOutlined, ArrowRightOutlined } from "@ant-design/icons";
+import { DownOutlined, ArrowRightOutlined, RollbackOutlined } from "@ant-design/icons";
 import { Link } from "react-router-dom";
 import { ORDER_TRANSITION_ACTION_LABELS } from "@/shared/labels";
 import { useUpdateOrder } from "@/api/hooks/useOrders";
@@ -55,6 +55,8 @@ export function EstimatePanel({ order, editable }: { order: RepairOrder; editabl
 
 type Props = {
   stage: Stage;
+  tab: string;
+  tabLabel?: string;
   order: RepairOrder;
   flow: OrderFlow;
   open: (key: Stage | "loaners") => void;
@@ -81,21 +83,27 @@ const actions: Partial<Record<OrderStatus, string>> = {
   issued: "Выдать",
 };
 
-export function OrderStage({ stage, order, flow, open, transition }: Props) {
+export function OrderStage({ stage, tab, tabLabel, order, flow, open, transition }: Props) {
   const current = order.status;
   const reviewing = stage !== current;
+  const browsing = !reviewing && tab !== stages[current][1];
   const info = flow.info(stage);
   const closed = current === "issued";
   const next = forward[current];
   const { blocked, can_issue_with_debt: withDebt } = order.navigation;
   const target =
     reviewing && isStatus(stage) && info.available ? stage : !reviewing ? next : undefined;
-  const canAdvance = target && flow.allowed.includes(target) && !(target === "issued" && withDebt);
-  const reason = reviewing ? info.blocked : next && blocked[next];
+  const canAdvance =
+    !browsing &&
+    target &&
+    flow.allowed.includes(target) &&
+    !(target === "issued" && (withDebt || flow.pending));
+  const reason = browsing ? undefined : reviewing ? info.blocked : next && blocked[next];
   const waitingForLoaner = next === "issued" && !!flow.pending;
   const title = closed && !reviewing ? "Оборудование выдано" : stages[stage][0];
   const due = next === "issued" && !reviewing && isPositiveMoney(order.debt);
   function stageHint() {
+    if (browsing && !closed) return "Статус заказа не изменён.";
     if (due)
       return (
         "Осталось принять " + formatMoney(order.debt) + ". Перед выдачей проверьте комплектность."
@@ -107,6 +115,8 @@ export function OrderStage({ stage, order, flow, open, transition }: Props) {
         ? "Вы просматриваете пройденный этап."
         : "Просмотр этапа. Статус заказа не изменён.";
     }
+    if (!reviewing && current === "accepted" && order.technician)
+      return "Проверьте комплектность и неисправность.";
     if (stage === "warranty") return info.description;
     if (current === "quality_check" && canAdvance)
       return "Испытания пройдены. Подтвердите готовность оборудования.";
@@ -121,50 +131,70 @@ export function OrderStage({ stage, order, flow, open, transition }: Props) {
     return actions[key] ?? ORDER_TRANSITION_ACTION_LABELS[key];
   }
   const options = flow.allowed
-    .filter((k) => !(canAdvance && k === target))
+    .filter((k) => !(canAdvance && k === target) && !(k === "issued" && waitingForLoaner))
     .map((key) => ({
       key,
       label: actionLabel(key),
       onClick: () => transition(key),
     }));
+  const comment = !browsing && stage !== "accepted" && info.visit?.event.comment;
+  const showSupply = flow.supply && tab === "stock";
   return (
-    <div className="repair-next repair-between" data-closed={closed && !reviewing}>
-      <div>
-        <h4>{title}</h4>
+    <>
+      <div className="repair-next" data-closed={closed && !reviewing}>
+        {closed && !reviewing && <h4>{title}</h4>}
         <p>{stageHint()}</p>
-        {info.visit?.event.comment && stage !== "accepted" && <p>{info.visit.event.comment}</p>}
+        {comment && <p>{comment}</p>}
         {reason && <p className="repair-warning">{reason}</p>}
-        {flow.supply && (stage === "stock" || stage === "awaiting_parts") && (
+        {showSupply && (
           <Link to={`/procurement?tab=requests&order=${order.id}`}>
             Заявки и поставки по заказу
           </Link>
         )}
       </div>
-      <Space wrap>
-        {reviewing && <Button onClick={() => open(current)}>К текущему этапу</Button>}
-        {!reviewing && (current === "diagnostics" || current === "approval") && (
-          <Button onClick={() => open("estimate")}>Смета</Button>
-        )}
-        {!reviewing && waitingForLoaner && (
-          <Button onClick={() => open("loaners")}>Закрыть подмену</Button>
-        )}
-        {!reviewing && reason && !!flow.outstanding && current === "in_repair" ? (
-          <Button onClick={() => open("stock")}>Проверить запчасти</Button>
-        ) : null}
-        {!reviewing && options.length > 0 && (
-          <Dropdown trigger={["click"]} menu={{ items: options }}>
-            <Button>
-              Другие действия <DownOutlined aria-hidden="true" />
-            </Button>
-          </Dropdown>
-        )}
-        {canAdvance && (
-          <Button type="primary" onClick={() => transition(target)}>
-            {actionLabel(target)}
-            <ArrowRightOutlined aria-hidden="true" />
-          </Button>
-        )}
-      </Space>
-    </div>
+      {(!closed || reviewing) && (
+        <section className="repair-actions" aria-label="Действия по этапу">
+          {title !== tabLabel && <h4>{title}</h4>}
+          <Space wrap>
+            {(reviewing || browsing) && (
+              <Button
+                aria-label="К текущему этапу"
+                title="К текущему этапу"
+                className={canAdvance ? "compact-return" : undefined}
+                onClick={() => open(current)}
+                icon={<RollbackOutlined aria-hidden="true" />}
+              >
+                К текущему этапу
+              </Button>
+            )}
+            {!reviewing && !browsing && due && !waitingForLoaner && (
+              <Button type="primary" onClick={() => open("payment")}>
+                К расчётам
+              </Button>
+            )}
+            {!reviewing && !browsing && waitingForLoaner && (
+              <Button onClick={() => open("loaners")}>Закрыть подмену</Button>
+            )}
+            {!reviewing && reason && !!flow.outstanding && current === "in_repair" ? (
+              <Button onClick={() => open("stock")}>Проверить запчасти</Button>
+            ) : null}
+            {!reviewing && !browsing && options.length > 0 && (
+              <Dropdown trigger={["click"]} menu={{ items: options }}>
+                <Button aria-label="Другие действия" className="other-transitions">
+                  <span>Другие действия</span>
+                  <DownOutlined aria-hidden="true" />
+                </Button>
+              </Dropdown>
+            )}
+            {canAdvance && (
+              <Button type="primary" onClick={() => transition(target)}>
+                {actionLabel(target)}
+                <ArrowRightOutlined aria-hidden="true" />
+              </Button>
+            )}
+          </Space>
+        </section>
+      )}
+    </>
   );
 }

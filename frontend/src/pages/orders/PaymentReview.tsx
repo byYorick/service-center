@@ -20,7 +20,7 @@ export function PaymentReview({
       message={`Сверьте оплату заказа ${row.number}`}
       description={
         <Space direction="vertical">
-          <OrderLink to={`/orders/${row.id}`}>Открыть журнал оплат</OrderLink>
+          <OrderLink to={`/orders/${row.id}?tab=payment`}>Открыть журнал оплат</OrderLink>
           {journal.isError ? (
             <Button onClick={() => void journal.refetch()}>Повторить загрузку оплат</Button>
           ) : (

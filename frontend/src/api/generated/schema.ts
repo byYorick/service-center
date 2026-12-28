@@ -848,6 +848,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_library_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/{id}/file/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["v1_library_file_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/import/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["v1_library_import_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/loaner-issues/{id}/exchange/": {
         parameters: {
             query?: never;
@@ -3375,6 +3423,8 @@ export interface components {
             readonly decision: components["schemas"]["DecisionEnum"];
             /** Format: decimal */
             readonly amount: string | null;
+            readonly channel_kind: components["schemas"]["ChannelKindEnum"];
+            readonly channel: string;
             readonly comment: string;
             readonly author_name: string;
             /** Format: date-time */
@@ -3385,6 +3435,8 @@ export interface components {
             quote_id?: number;
             /** Format: decimal */
             amount?: string | null;
+            channel_kind: components["schemas"]["ChannelKindEnum"];
+            /** @default  */
             comment: string;
         };
         Arrival: {
@@ -3418,10 +3470,12 @@ export interface components {
         /**
          * @description * `intake` - Фото приёмки
          *     * `diagnostic` - Материал диагностики
+         *     * `repair` - Материал ремонта
+         *     * `quality` - Материал испытаний
          *     * `document` - Документ заказа
          * @enum {string}
          */
-        AttachmentKindEnum: "intake" | "diagnostic" | "document";
+        AttachmentKindEnum: "intake" | "diagnostic" | "repair" | "quality" | "document";
         AttachmentUpload: {
             /** Format: binary */
             file: string;
@@ -3429,6 +3483,8 @@ export interface components {
         AttachmentWrite: {
             kind: components["schemas"]["AttachmentKindEnum"];
             revision?: number;
+            item_code?: string;
+            source?: components["schemas"]["CaptureSourceEnum"] | components["schemas"]["BlankEnum"];
             /** Format: uri */
             file: string;
         };
@@ -3593,6 +3649,13 @@ export interface components {
             succeeded: number[];
             failed: components["schemas"]["BulkTransitionFailure"][];
         };
+        /**
+         * @description * `webcam` - Веб-камера
+         *     * `microscope` - USB-микроскоп
+         *     * `thermal` - Тепловизор
+         * @enum {string}
+         */
+        CaptureSourceEnum: "webcam" | "microscope" | "thermal";
         CaseDraft: {
             symptom: string;
             cause: string;
@@ -3746,6 +3809,14 @@ export interface components {
         CatalogUnits: {
             units?: (components["schemas"]["UnitsEnum"] | components["schemas"]["BlankEnum"])[];
         };
+        /**
+         * @description * `phone` - Телефон
+         *     * `social` - Соцсети
+         *     * `in_person` - Лично
+         *     * `without_approval` - Без согласования
+         * @enum {string}
+         */
+        ChannelKindEnum: "phone" | "social" | "in_person" | "without_approval";
         ChargeDetail: {
             /** Format: decimal */
             discount: string;
@@ -3787,6 +3858,8 @@ export interface components {
             name: string;
             /** Телефон */
             phone?: string;
+            /** Аккаунт в соцсетях */
+            social?: string;
             email?: string;
             /** ИНН */
             inn?: string;
@@ -3794,6 +3867,8 @@ export interface components {
             legal_address?: string;
             /** Комментарий */
             note?: string;
+            /** Без согласования */
+            skip_approval?: boolean;
             /** Активен */
             is_active?: boolean;
             /**
@@ -4057,6 +4132,8 @@ export interface components {
             name: string;
             /** @default  */
             phone: string;
+            /** @default  */
+            social: string;
             email?: string;
             /** @default  */
             inn: string;
@@ -4064,6 +4141,8 @@ export interface components {
             legal_address: string;
             /** @default  */
             note: string;
+            /** @default false */
+            skip_approval: boolean;
             /** @default true */
             is_active: boolean;
         };
@@ -4157,6 +4236,7 @@ export interface components {
             sale_price: string;
             /** Format: decimal */
             min_stock: string;
+            readonly specs: string[];
             /** Активна */
             readonly is_active: boolean;
             /**
@@ -4774,6 +4854,38 @@ export interface components {
             bold: boolean;
             align?: components["schemas"]["AlignEnum"];
         };
+        Library: {
+            readonly id: number;
+            readonly title: string;
+            readonly category: string;
+            readonly kind: string;
+            readonly codes: string;
+            readonly page_hints: string;
+            readonly filename: string;
+            readonly size: number;
+            readonly source: string;
+            readonly equipment_models: number[];
+        };
+        LibraryResult: {
+            created: number;
+            restored: number;
+            duplicates: number;
+            skipped: number;
+        };
+        LibraryUpload: {
+            /** Format: uri */
+            file: string;
+            model?: number;
+            kind?: string;
+            /** Format: uri */
+            source?: string;
+            rights_confirmed: boolean;
+        };
+        LinkedRequest: {
+            id: number;
+            status: string;
+            draft: boolean;
+        };
         LoanerExchange: {
             /** @default  */
             comment: string;
@@ -5096,7 +5208,7 @@ export interface components {
             /** Format: decimal */
             sale_price: string | null;
             /** Источник */
-            readonly source: components["schemas"]["SourceEnum"];
+            readonly source: components["schemas"]["LotSourceEnum"];
             /**
              * Документ-основание
              * @description имя_модели:id
@@ -5139,7 +5251,7 @@ export interface components {
             /** Format: decimal */
             sale_price: string | null;
             /** Источник */
-            readonly source: components["schemas"]["SourceEnum"];
+            readonly source: components["schemas"]["LotSourceEnum"];
             /**
              * Документ-основание
              * @description имя_модели:id
@@ -5179,6 +5291,16 @@ export interface components {
             /** Format: decimal */
             quantity: string;
         };
+        /**
+         * @description * `purchase` - Закупка
+         *     * `teardown` - Разборка
+         *     * `exchange` - Обмен
+         *     * `loaner` - Подменный фонд
+         *     * `client` - Клиент
+         *     * `opening` - Ввод остатков
+         * @enum {string}
+         */
+        LotSourceEnum: "purchase" | "teardown" | "exchange" | "loaner" | "client" | "opening";
         Manufacturer: {
             readonly id: number;
             /** Наименование */
@@ -5395,7 +5517,10 @@ export interface components {
         OrderAttachment: {
             readonly id: number;
             readonly revision_id: number | null;
+            readonly protocol_id: number | null;
             readonly kind: components["schemas"]["AttachmentKindEnum"];
+            readonly source: components["schemas"]["CaptureSourceEnum"];
+            readonly item_code: string;
             readonly filename: string;
             readonly mime_type: string;
             readonly size: number;
@@ -5413,6 +5538,8 @@ export interface components {
             /** Format: decimal */
             debt: string;
         };
+        OrderIntake: components["schemas"]["RepairOrderCreate"] | components["schemas"]["RepairOrderBulkCreate"];
+        OrderIntakeResult: components["schemas"]["RepairOrderDetail"] | components["schemas"]["RepairOrderBulkResult"];
         OrderNavigation: {
             routes: {
                 [key: string]: string[];
@@ -5424,6 +5551,11 @@ export interface components {
         };
         OrderPart: {
             readonly id: number;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
             readonly lot: number;
             readonly part: number;
             readonly part_article: string;
@@ -5468,6 +5600,11 @@ export interface components {
         OrderStatusEnum: "accepted" | "diagnostics" | "approval" | "awaiting_parts" | "in_repair" | "quality_check" | "ready" | "issued" | "declined" | "irreparable";
         OrderWork: {
             readonly id: number;
+            /**
+             * Создано
+             * Format: date-time
+             */
+            readonly created_at: string;
             readonly work_type: number;
             readonly work_type_name: string;
             /** Затраченное время, мин */
@@ -5882,6 +6019,21 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["Kit"][];
+        };
+        PaginatedLibraryList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Library"][];
         };
         PaginatedLoanerIssueList: {
             /** @example 123 */
@@ -6482,6 +6634,7 @@ export interface components {
             sale_price: string;
             /** Format: decimal */
             min_stock: string;
+            readonly specs: string[];
             /** Активна */
             readonly is_active: boolean;
             /**
@@ -6561,7 +6714,7 @@ export interface components {
             /** Format: decimal */
             sale_price: string | null;
             /** Источник */
-            readonly source: components["schemas"]["SourceEnum"];
+            readonly source: components["schemas"]["LotSourceEnum"];
             /**
              * Документ-основание
              * @description имя_модели:id
@@ -6627,10 +6780,12 @@ export interface components {
             kind?: components["schemas"]["ClientKindEnum"];
             name?: string;
             phone?: string;
+            social?: string;
             email?: string;
             inn?: string;
             legal_address?: string;
             note?: string;
+            skip_approval?: boolean;
             is_active?: boolean;
         };
         PatchedClientWarehouseUpdate: {
@@ -7092,6 +7247,9 @@ export interface components {
             readonly request_id: number | null;
             readonly reserved_for_order_number: string | null;
             readonly lot: number | null;
+            readonly placements: components["schemas"]["PurchasePlacement"][];
+            readonly suggested_locations: components["schemas"]["PurchaseSuggestedLocation"][];
+            readonly unplaced_quantity: string;
         };
         PurchaseItemWrite: {
             /** Format: decimal */
@@ -7105,6 +7263,7 @@ export interface components {
             /** Format: decimal */
             sale_price?: string | null;
             reserved_for_order?: number | null;
+            placements?: components["schemas"]["PurchasePlacementWrite"][];
         };
         PurchaseList: {
             readonly id: number;
@@ -7152,6 +7311,17 @@ export interface components {
             markings: string[];
             vendor_codes: components["schemas"]["VendorCodeDetail"][];
             parameters: components["schemas"]["ParameterValue"][];
+        };
+        PurchasePlacement: {
+            location: number;
+            location_code: string;
+            location_name: string;
+            quantity: string;
+        };
+        PurchasePlacementWrite: {
+            location: number;
+            /** Format: decimal */
+            quantity: string;
         };
         PurchaseRequest: {
             readonly id: number;
@@ -7208,6 +7378,8 @@ export interface components {
             readonly drafted: string;
         };
         PurchaseRequestLineWrite: {
+            /** Format: decimal */
+            expected_shortage?: string;
             part: number;
             requirement?: number | null;
             offer?: number | null;
@@ -7235,6 +7407,11 @@ export interface components {
             /** Format: decimal */
             available: string;
             locations: components["schemas"]["PurchaseLocation"][];
+        };
+        PurchaseSuggestedLocation: {
+            id: number;
+            code: string;
+            name: string;
         };
         PurchaseVoid: {
             /** @default  */
@@ -7383,6 +7560,28 @@ export interface components {
             part?: number | null;
             confirmed_anonymized: boolean;
         };
+        RepairOrderBulkCreate: {
+            client: number;
+            items: components["schemas"]["RepairOrderCreateItem"][];
+            /** @default normal */
+            urgency: components["schemas"]["UrgencyEnum"];
+            /** Format: date-time */
+            promised_at?: string | null;
+            /** Format: decimal */
+            estimate?: string | null;
+            /**
+             * Format: decimal
+             * @default 0.00
+             */
+            discount: string;
+            warranty_days?: number;
+            /** @default  */
+            diagnosis: string;
+            technician?: number | null;
+        };
+        RepairOrderBulkResult: {
+            items: components["schemas"]["RepairOrderDetail"][];
+        };
         RepairOrderCreate: {
             device_location?: number | null;
             client: number;
@@ -7408,6 +7607,21 @@ export interface components {
             /** @default  */
             diagnosis: string;
             technician?: number | null;
+        };
+        RepairOrderCreateItem: {
+            device_location?: number | null;
+            technician?: number | null;
+            /** Format: date-time */
+            promised_at?: string | null;
+            /** Format: decimal */
+            estimate?: string | null;
+            device: number;
+            /** @default  */
+            defect_declared: string;
+            /** @default  */
+            completeness: string;
+            /** @default  */
+            appearance: string;
         };
         RepairOrderDetail: {
             readonly id: number;
@@ -7559,6 +7773,13 @@ export interface components {
             readonly reservations: components["schemas"]["StockReservation"][];
             /** Format: decimal */
             readonly outstanding: string;
+            readonly requests: components["schemas"]["LinkedRequest"][];
+            /** Format: decimal */
+            readonly free_stock: string;
+            /** Format: decimal */
+            readonly expected: string;
+            /** Format: decimal */
+            readonly shortage: string;
             readonly created_by: number;
             /**
              * Создано
@@ -7624,6 +7845,7 @@ export interface components {
             sales: string;
             order_discounts: string;
             document_total: string;
+            cash_refunds: string;
             cash_revenue: string;
             cash_repair: string;
             cash_sale: string;
@@ -7865,16 +8087,6 @@ export interface components {
          * @enum {integer}
          */
         SizeEnum: 22 | 26 | 28 | 30 | 34 | 40;
-        /**
-         * @description * `purchase` - Закупка
-         *     * `teardown` - Разборка
-         *     * `exchange` - Обмен
-         *     * `loaner` - Подменный фонд
-         *     * `client` - Клиент
-         *     * `opening` - Ввод остатков
-         * @enum {string}
-         */
-        SourceEnum: "purchase" | "teardown" | "exchange" | "loaner" | "client" | "opening";
         StaleLotRow: {
             lot_id: number;
             part_id: number;
@@ -8335,6 +8547,14 @@ export interface components {
             label: string;
             /** @default true */
             required: boolean;
+            /** @default false */
+            needs_measurement: boolean;
+            /** @default false */
+            needs_mode: boolean;
+            /** @default false */
+            needs_load: boolean;
+            /** @default false */
+            needs_duration: boolean;
         };
         TemplateSnapshot: {
             code: string;
@@ -8355,6 +8575,7 @@ export interface components {
             late: boolean;
             owner: string;
             action: string;
+            callback_due: boolean;
             /** Format: date */
             callback: string | null;
         };
@@ -8423,9 +8644,10 @@ export interface components {
          *     * `°C` - °C
          *     * `%` - %
          *     * `°C/W` - °C/W
+         *     * `rpm` - rpm
          * @enum {string}
          */
-        UnitsEnum: "V" | "mV" | "kV" | "A" | "mA" | "µA" | "Ω" | "mΩ" | "kΩ" | "MΩ" | "F" | "mF" | "µF" | "nF" | "pF" | "H" | "mH" | "µH" | "nH" | "Hz" | "kHz" | "MHz" | "GHz" | "W" | "mW" | "kW" | "s" | "ms" | "µs" | "ns" | "C" | "mC" | "µC" | "nC" | "mm" | "cm" | "m" | "°C" | "%" | "°C/W";
+        UnitsEnum: "V" | "mV" | "kV" | "A" | "mA" | "µA" | "Ω" | "mΩ" | "kΩ" | "MΩ" | "F" | "mF" | "µF" | "nF" | "pF" | "H" | "mH" | "µH" | "nH" | "Hz" | "kHz" | "MHz" | "GHz" | "W" | "mW" | "kW" | "s" | "ms" | "µs" | "ns" | "C" | "mC" | "µC" | "nC" | "mm" | "cm" | "m" | "°C" | "%" | "°C/W" | "rpm";
         /**
          * @description * `normal` - Обычная
          *     * `urgent` - Срочная
@@ -10559,6 +10781,78 @@ export interface operations {
             };
         };
     };
+    v1_library_list: {
+        parameters: {
+            query?: {
+                kind?: string;
+                local?: boolean;
+                model?: number;
+                /** @description A page number within the paginated result set. */
+                page?: number;
+                /** @description Number of results to return per page. */
+                page_size?: number;
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedLibraryList"];
+                };
+            };
+        };
+    };
+    v1_library_file_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+        };
+    };
+    v1_library_import_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["LibraryUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryResult"];
+                };
+            };
+        };
+    };
     v1_loaner_issues_exchange_create: {
         parameters: {
             query?: never;
@@ -11209,12 +11503,15 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -11253,11 +11550,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
-                "application/json": components["schemas"]["RepairOrderCreate"];
-                "application/x-www-form-urlencoded": components["schemas"]["RepairOrderCreate"];
-                "multipart/form-data": components["schemas"]["RepairOrderCreate"];
+                "application/json": components["schemas"]["OrderIntake"];
+                "application/x-www-form-urlencoded": components["schemas"]["OrderIntake"];
+                "multipart/form-data": components["schemas"]["OrderIntake"];
             };
         };
         responses: {
@@ -11266,7 +11563,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RepairOrderDetail"];
+                    "application/json": components["schemas"]["OrderIntakeResult"];
                 };
             };
         };
@@ -12042,12 +12339,15 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12095,12 +12395,15 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12204,12 +12507,15 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12257,12 +12563,15 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12367,12 +12676,15 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12554,12 +12866,15 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12701,12 +13016,15 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
@@ -12749,12 +13067,15 @@ export interface operations {
                 equipment_revision?: number;
                 fault_code?: number;
                 /**
-                 * @description * `call` - call
+                 * @description * `today` - today
+                 *     * `call` - call
                  *     * `waiting` - waiting
                  *     * `supply` - supply
                  *     * `stage` - stage
                  */
-                focus?: "call" | "stage" | "supply" | "waiting";
+                focus?: "call" | "stage" | "supply" | "today" | "waiting";
+                issued_from?: string;
+                issued_to?: string;
                 issued_with_debt?: boolean;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;

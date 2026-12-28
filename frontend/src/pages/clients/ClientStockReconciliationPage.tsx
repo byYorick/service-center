@@ -1,3 +1,4 @@
+import { Table } from "@/components/AdaptiveTable";
 import { routeId } from "@/shared/routeId";
 import {
   Alert,
@@ -11,7 +12,6 @@ import {
   Select,
   Space,
   Spin,
-  Table,
   Typography,
 } from "antd";
 import { notification } from "@/shared/feedback";

@@ -1,0 +1,1 @@
+import{b as o}from"./errors-CInA956m.js";function p(r,t){const s=o(t),e=Object.entries(s);return e.length===0?!1:(r.setFields(e.map(([i,n])=>({name:i,errors:n}))),!0)}export{p as a};

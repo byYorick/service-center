@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from getpass import getpass
 
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.accounts.models import User
@@ -35,8 +37,10 @@ class Command(BaseCommand):
             password = getpass("Пароль администратора: ")
             if password != getpass("Повторите пароль: "):
                 raise CommandError("Пароли не совпадают.")
-        if len(password) < 8:
-            raise CommandError("Пароль должен быть не короче 8 символов")
+        try:
+            validate_password(password, existing or User(username=username))
+        except ValidationError as exc:
+            raise CommandError(" ".join(exc.messages)) from exc
 
         if existing is not None:
             update_user(

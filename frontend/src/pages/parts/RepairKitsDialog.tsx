@@ -1,5 +1,6 @@
+import { Table } from "@/components/AdaptiveTable";
 import "./RepairKitsDialog.css";
-import { Alert, Button, Form, Input, InputNumber, Modal, Select, Space, Table, Tag } from "antd";
+import { Alert, Button, Form, Input, InputNumber, Modal, Select, Space, Tag } from "antd";
 import Decimal from "decimal.js";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
@@ -126,7 +127,6 @@ function KitAvailability({ kit }: { kit: RepairKit }) {
       {result.isError && <Alert type="error" message={getApiErrorDetail(result.error)} />}
       <Table
         loading={result.isLoading}
-        scroll={{ x: 470 }}
         dataSource={result.data}
         rowKey="part"
         size="small"

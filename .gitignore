@@ -53,7 +53,7 @@ Thumbs.db
 
 # Project
 backups/
-media/
+/media/
 staticfiles/
 *.sqlite3
 .env.local
@@ -62,3 +62,5 @@ staticfiles/
 # Случайные выгрузки/отчёты со склада (не коммитить)
 report-*.xls
 report-*.xlsx
+/storage/knowledge/import/
+/backend/media/

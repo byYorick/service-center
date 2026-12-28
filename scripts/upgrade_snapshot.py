@@ -201,7 +201,12 @@ def current_data(*, mode):
     from apps.diagnostics.models import DiagnosticRevision, DiagnosticTemplate, OrderAttachment
     from apps.equipment.models import BoardComponent, BoardImage
     from apps.finance.services.cash import balance, deposits_on_hand
-    from apps.knowledge.models import RepairCase, RepairCaseFile, RepairCaseRevision
+    from apps.knowledge.models import (
+        LibraryDocument,
+        RepairCase,
+        RepairCaseFile,
+        RepairCaseRevision,
+    )
     from apps.orders.models import OrderWork, RepairPartRequirement
     from apps.quality.models import TestProtocol, TestResult
     from apps.warehouse.models import (
@@ -280,6 +285,25 @@ def current_data(*, mode):
         # Справочник пополняется при импорте. Сверяем операции и данные заказов.
         del data["parts"]
     else:
+        data["library_documents"] = rows(
+            LibraryDocument,
+            "title",
+            "category",
+            "kind",
+            "source",
+            "codes",
+            "page_hints",
+            "filename",
+            "digest",
+            "storage_key",
+            "size",
+            "search_text",
+            "imported_at",
+            "imported_by_id",
+        )
+        data["library_models"] = rows(
+            LibraryDocument.equipment_models.through, "librarydocument_id", "equipmentmodel_id"
+        )
         data["components"] = rows(Part, "sku", "name", "manufacturer_id", "mpn", "package", "unit")
         data["document_imports"] = rows(
             DocumentImport, "digest", "kind", "applied_by_id", "applied_at", "result"

@@ -67,7 +67,11 @@ export function EquipmentSelect({
     scanLocation,
   );
   return (
-    <div ref={scanRef} data-scan-target={scanLocation ? "lookup" : undefined}>
+    <div
+      ref={scanRef}
+      data-scan-target={scanLocation ? "lookup" : undefined}
+      data-scan-kind={scanLocation ? "location" : undefined}
+    >
       <Select<number>
         id={id}
         value={value ?? undefined}

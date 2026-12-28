@@ -1,0 +1,1 @@
+import{r,j as t}from"./react-DNjUVMp1.js";import{T as a,B as n}from"./index-DdfL9yT6.js";import{aI as i,aJ as c}from"./ui-core-FiwWbgBw.js";function f(){const{dark:o,toggle:s}=r.useContext(a),e=o?"Светлая тема":"Тёмная тема";return t.jsx(n,{type:"text",title:e,"aria-label":e,onClick:s,icon:o?t.jsx(i,{}):t.jsx(c,{})})}export{f as T};

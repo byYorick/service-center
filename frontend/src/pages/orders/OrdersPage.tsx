@@ -4,7 +4,7 @@ import { useState } from "react";
 import { FilterOutlined, PlusOutlined } from "@ant-design/icons";
 import { Button, Grid, Input, Segmented, Select, Space, Tag, Typography } from "antd";
 import dayjs from "dayjs";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useOrderBoard, useOrders, useTechnicians } from "@/api/hooks/useOrders";
 import type { OrderListItem, OrderStatus } from "@/api/types";
 import { useAuth } from "@/auth/useAuth";
@@ -28,6 +28,8 @@ const HISTORY_FILTERS = {
 import { Timing } from "./Review";
 const FILTER_KEYS = [
   "focus",
+  "issued_from",
+  "issued_to",
   "accepted_from",
   "accepted_to",
   "status",
@@ -104,6 +106,8 @@ export function OrdersPage() {
   const compact = !Grid.useBreakpoint().lg;
   const { role, me } = useAuth();
   const isTechnician = role === "technician";
+  const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const view = searchParams.get("view") === "board" ? "board" : "table";
 
@@ -115,6 +119,8 @@ export function OrdersPage() {
   const listParams = isTechnician ? { ...apiParams, technician: me?.id } : apiParams;
   const boardParams = {
     focus: listParams.focus,
+    issued_from: listParams.issued_from,
+    issued_to: listParams.issued_to,
     accepted_from: listParams.accepted_from,
     accepted_to: listParams.accepted_to,
     status: listParams.status,
@@ -176,11 +182,15 @@ export function OrdersPage() {
               </Tag>
             ),
         )}
-        {(["accepted_from", "accepted_to"] as const).map(
+        {(["accepted_from", "accepted_to", "issued_from", "issued_to"] as const).map(
           (field) =>
             params.filters[field] && (
               <Tag key={field} closable onClose={() => setFilter(field, null)}>
-                {field === "accepted_from" ? "Принят с" : "По"}{" "}
+                {field === "issued_from"
+                  ? "Выдан с"
+                  : field === "accepted_from"
+                    ? "Принят с"
+                    : "По"}{" "}
                 {dayjs(params.filters[field]).format("DD.MM.YYYY")}
               </Tag>
             ),
@@ -192,7 +202,8 @@ export function OrdersPage() {
           key={params.search}
           allowClear
           aria-label="Поиск заказов"
-          placeholder="Номер, S/N или симптом"
+          data-scan-target="search"
+          placeholder="Номер, код этикетки, S/N или симптом"
           defaultValue={params.search}
           onSearch={setSearch}
           style={{ width: "min(330px,100%)" }}
@@ -226,6 +237,7 @@ export function OrdersPage() {
             value={params.filters.focus}
             options={[
               { value: "stage", label: "Задержка этапа" },
+              { value: "today", label: "Сегодня" },
               { value: "call", label: "Перезвонить сегодня" },
               { value: "waiting", label: "Нет ответа" },
               { value: "supply", label: "Просрочена поставка" },
@@ -344,8 +356,24 @@ export function OrdersPage() {
             onOrderingChange={setOrdering}
             emptyText="Заказы не найдены"
             emptyDescription="Измените фильтры или выполните приёмку"
+            onRow={(record) => ({
+              onClick: (event) => {
+                if (
+                  (event.target as HTMLElement).closest(
+                    "a,button,input,label,select,textarea,[role=button]",
+                  )
+                )
+                  return;
+                void navigate(`/orders/${record.id}`, {
+                  state: {
+                    from: location.pathname + location.search,
+                    top: window.scrollY,
+                  },
+                });
+              },
+              style: { cursor: "pointer" },
+            })}
             toolbar={filtersToolbar}
-            scroll={{ x: compact ? undefined : 865 }}
             columns={
               compact
                 ? [

@@ -6,8 +6,8 @@ from django.urls import clear_url_caches, path
 from rest_framework.response import Response
 from rest_framework.test import APIClient
 from rest_framework.views import APIView
-from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.authentication import SessionRefreshToken as RefreshToken
 from apps.accounts.cookies import REFRESH_COOKIE_NAME
 from apps.common.permissions import RolePermission
 from tests.factories import make_admin, make_receptionist, make_technician
@@ -93,6 +93,9 @@ def test_refresh_and_logout_blacklist(api: APIClient) -> None:
     api.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
     logout = api.post("/api/v1/auth/logout/", format="json")
     assert logout.status_code == 204
+    assert api.get("/api/v1/auth/me/").status_code == 401
+    api.credentials(HTTP_AUTHORIZATION=f"Bearer {refreshed.data['access']}")
+    assert api.get("/api/v1/auth/me/").status_code == 401
 
     api.credentials()
     api.cookies[REFRESH_COOKIE_NAME] = refresh_value
@@ -175,7 +178,7 @@ def test_admin_creates_user_with_role(api: APIClient) -> None:
         "/api/v1/users/",
         {
             "username": "new_rec",
-            "password": "secret123",
+            "password": "test-valid-pass-2026",
             "full_name": "Новый Приёмщик",
             "phone": "+7000",
             "role": "receptionist",
@@ -258,3 +261,57 @@ def test_user_duplicate_keeps_existing_role_and_rejects_blank_password(api):
     duplicate = api.post(path, data, format="json", **auth)
     assert duplicate.data["code"] == "username_taken"
     assert api.get(f"{path}{created.data['id']}/", **auth).data["role"] == "technician"
+
+
+@pytest.mark.django_db
+def test_session_is_not_restored_after_reactivation(api):
+    from apps.accounts.services.users import update_user
+
+    user = make_receptionist()
+    headers = _auth_header(user)
+    assert api.get("/api/v1/auth/me/", **headers).status_code == 200
+    update_user(user=user, is_active=False)
+    update_user(user=user, is_active=True)
+    assert api.get("/api/v1/auth/me/", **headers).status_code == 401
+    new_headers = _auth_header(user)
+    update_user(user=user, role="technician")
+    assert api.get("/api/v1/auth/me/", **new_headers).status_code == 401
+
+
+@pytest.mark.django_db
+def test_secure_login_audit_omits_personal_data_and_credentials(api, monkeypatch):
+    from apps.common.security import audit
+
+    events = []
+    monkeypatch.setattr(audit, "info", lambda fmt, *args: events.append(fmt % args))
+    user = make_receptionist(username="operator-private", password="private-test-pass")
+    result = api.post(
+        "/api/v1/auth/login/?note=sensitive",
+        {"username": user.username, "password": "private-test-pass"},
+        format="json",
+        secure=True,
+    )
+    assert result.status_code == 200
+    cookie = result.cookies[REFRESH_COOKIE_NAME]
+    assert cookie["secure"] and cookie["httponly"] and cookie["samesite"] == "Lax"
+    assert cookie["path"] == "/api/v1/auth/"
+    assert result["Cache-Control"] == "private, no-store"
+    assert f"actor={user.pk} status=200" in events[0]
+    assert "auth-login" in events[0]
+    for private in (cookie.value, result.data["access"], "private", "sensitive"):
+        assert private not in events[0]
+
+
+@pytest.mark.django_db
+def test_password_policy_applies_to_admin_edits(api):
+    admin = make_admin()
+    _ensure_admin_user_perms(admin)
+    target = make_receptionist()
+    result = api.patch(
+        f"/api/v1/users/{target.pk}/",
+        {"password": "1234567890"},
+        format="json",
+        **_auth_header(admin),
+    )
+    assert result.status_code == 400
+    assert "password" in result.data["fields"]

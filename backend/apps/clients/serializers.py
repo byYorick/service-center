@@ -14,10 +14,12 @@ class ClientSerializer(serializers.ModelSerializer):
             "kind",
             "name",
             "phone",
+            "social",
             "email",
             "inn",
             "legal_address",
             "note",
+            "skip_approval",
             "is_active",
             "created_at",
             "updated_at",
@@ -29,10 +31,12 @@ class ClientWriteSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=ClientKind.choices)
     name = serializers.CharField(max_length=255)
     phone = serializers.CharField(max_length=32, required=False, allow_blank=True, default="")
+    social = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
     email = serializers.EmailField(required=False, allow_blank=True, default="")
     inn = serializers.CharField(max_length=12, required=False, allow_blank=True, default="")
     legal_address = serializers.CharField(required=False, allow_blank=True, default="")
     note = serializers.CharField(required=False, allow_blank=True, default="")
+    skip_approval = serializers.BooleanField(required=False, default=False)
     is_active = serializers.BooleanField(required=False, default=True)
 
 
@@ -40,10 +44,12 @@ class ClientUpdateSerializer(serializers.Serializer):
     kind = serializers.ChoiceField(choices=ClientKind.choices, required=False)
     name = serializers.CharField(max_length=255, required=False)
     phone = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    social = serializers.CharField(max_length=255, required=False, allow_blank=True)
     email = serializers.EmailField(required=False, allow_blank=True)
     inn = serializers.CharField(max_length=12, required=False, allow_blank=True)
     legal_address = serializers.CharField(required=False, allow_blank=True)
     note = serializers.CharField(required=False, allow_blank=True)
+    skip_approval = serializers.BooleanField(required=False)
     is_active = serializers.BooleanField(required=False)
 
 

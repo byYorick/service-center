@@ -1,10 +1,11 @@
+import { Table } from "@/components/AdaptiveTable";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { usePurchase, usePurchases } from "@/api/hooks/usePurchases";
 import { Charges } from "../purchases/Charges";
 import { useAuth } from "@/auth/useAuth";
 import { PERM_VIEW_PURCHASE } from "@/shared/permissions";
-import { Alert, Card, Col, Descriptions, Row, Space, Table, Typography } from "antd";
+import { Alert, Card, Col, Descriptions, Row, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import type {
   CashPeriodReport,
@@ -27,6 +28,7 @@ export function RevenueBody({ data }: { data: RevenueReport }) {
     <Row gutter={[24, 24]}>
       <Col xs={24} lg={12}>
         <Card size="small" title="Документная выручка">
+          <p>Ремонт по дате выдачи, обмен по дате решения, продажи за вычетом возвратов периода.</p>
           <Descriptions column={1} size="small">
             <Descriptions.Item label="Работы">{formatMoney(data.works)}</Descriptions.Item>
             <Descriptions.Item label="Запчасти">{formatMoney(data.parts)}</Descriptions.Item>
@@ -42,14 +44,17 @@ export function RevenueBody({ data }: { data: RevenueReport }) {
         </Card>
       </Col>
       <Col xs={24} lg={12}>
-        <Card size="small" title="Кассовая выручка (BR-29)">
+        <Card size="small" title="Кассовая выручка">
           <Alert
             type="info"
             showIcon
             style={{ marginBottom: 16 }}
-            message="Залоги в кассовую выручку не входят."
+            message="По дате платежа, включая авансы и доплаты за прошлые ремонты. Возвраты уже вычтены. Залоги не входят."
           />
           <Descriptions column={1} size="small">
+            <Descriptions.Item label="Возвращено клиентам">
+              {formatMoney(data.cash_refunds)}
+            </Descriptions.Item>
             <Descriptions.Item label="Итого">
               <Typography.Text strong>{formatMoney(data.cash_revenue)}</Typography.Text>
             </Descriptions.Item>
@@ -106,7 +111,11 @@ export function GrossMarginBody({
   }));
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
-      <Descriptions column={3} size="small">
+      <p>
+        Валовая маржа по документам учитывает себестоимость и скидки. Ремонт попадает в период по
+        дате выдачи. Операционные расходы не вычитаются.
+      </p>
+      <Descriptions column={{ xs: 1, md: 3 }} size="small">
         <Descriptions.Item label="Выручка">{formatMoney(data.total_revenue)}</Descriptions.Item>
         <Descriptions.Item label="Себестоимость">{formatMoney(data.total_cost)}</Descriptions.Item>
         <Descriptions.Item label="Маржа">
@@ -116,7 +125,6 @@ export function GrossMarginBody({
       <Row gutter={[24, 24]}>
         <Col xs={24} lg={14}>
           <Table
-            scroll={{ x: "max-content" }}
             rowKey="direction"
             size="middle"
             pagination={false}
@@ -269,7 +277,6 @@ export function PurchaseExpensesBody({
         Итого: <Typography.Text strong>{formatMoney(data.total)}</Typography.Text>
       </Typography.Text>
       <Table
-        scroll={{ x: "max-content" }}
         rowKey="supplier_id"
         expandable={
           hasPermission(PERM_VIEW_PURCHASE)

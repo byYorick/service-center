@@ -268,3 +268,48 @@ def compare_offers(*, part_id: int, quantity: Decimal) -> list[dict]:
             row["offer"].pk,
         ),
     )
+
+
+def repair_supply(rows):
+    """Свободный собственный запас и только привязанные к ремонту заявки."""
+    if not rows:
+        return
+    warehouse = replenishment_warehouse()
+    stock = (
+        {
+            item.part.pk: item.available_quantity
+            for item in stock_by_part(
+                warehouse=warehouse, owner=None, part_ids=list({row.part_id for row in rows})
+            )
+        }
+        if warehouse
+        else {}
+    )
+    lines = with_receipt_totals(
+        PurchaseRequestItem.objects.filter(
+            requirement_id__in=[row.pk for row in rows],
+            request__status__in=[PurchaseRequestStatus.DRAFT, PurchaseRequestStatus.CONFIRMED],
+        ).select_related("request")
+    ).order_by("pk")
+    by_need = defaultdict(list)
+    for line in lines:
+        if line.quantity > line.received:
+            by_need[line.requirement_id].append(line)
+    today = timezone.localdate()
+    for row in rows:
+        row.free_stock = max(ZERO, stock.get(row.part_id, ZERO))
+        row.expected = ZERO
+        row.requests = []
+        for line in by_need[row.pk]:
+            draft = line.request.status == PurchaseRequestStatus.DRAFT
+            late = not draft and line.request.expected_on < today
+            if not draft and not late:
+                row.expected += max(ZERO, line.coverage - line.received)
+            row.requests.append(
+                dict(
+                    id=line.request_id,
+                    status="Черновик" if draft else "Задержана" if late else "Подтверждена",
+                    draft=draft,
+                )
+            )
+        row.shortage = max(ZERO, row.outstanding - row.free_stock - row.expected)

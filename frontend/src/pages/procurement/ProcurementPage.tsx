@@ -1,3 +1,4 @@
+import { Table } from "@/components/AdaptiveTable";
 import { keys } from "@/api/keys";
 import {
   Alert,
@@ -8,7 +9,6 @@ import {
   Space,
   Flex,
   Select,
-  Table,
   Tabs,
   Tag,
   Typography,
@@ -215,7 +215,6 @@ function RequestsPanel({
         rowKey="id"
         dataSource={list.data?.results}
         loading={list.isFetching}
-        scroll={{ x: 700 }}
         pagination={{
           current: page,
           pageSize: 25,
@@ -235,7 +234,6 @@ function RequestsPanel({
                 rowKey="id"
                 size="small"
                 pagination={false}
-                scroll={{ x: 940 }}
                 dataSource={row.items}
                 columns={[
                   {

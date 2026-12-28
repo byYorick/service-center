@@ -10,7 +10,12 @@ def client_search(queryset, term):
     term = term.strip()
     if not term:
         return queryset
-    match = Q(name__icontains=term) | Q(inn__icontains=term) | Q(email__icontains=term)
+    match = (
+        Q(name__icontains=term)
+        | Q(inn__icontains=term)
+        | Q(email__icontains=term)
+        | Q(social__icontains=term)
+    )
     if all(c.isdigit() or c in "+-() ." for c in term):
         phone = normalize_phone(term)
         if phone:

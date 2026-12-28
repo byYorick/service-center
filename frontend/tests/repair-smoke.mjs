@@ -52,6 +52,21 @@ try {
   await confirmStatus("approval");
   await page.getByRole("button", { name: "Начать ремонт", exact: true }).click();
   await confirmStatus("in_repair");
+  await page.setViewportSize({ width: 320, height: 560 });
+  const actions = page.getByRole("region", { name: "Действия по этапу" });
+  await actions.getByRole("button", { name: "На контроль качества" }).waitFor();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForFunction(() => window.scrollY > 0);
+  const position = await actions.boundingBox();
+  assert.ok(
+    position &&
+      position.y >= 0 &&
+      position.y + position.height <= 560 &&
+      position.x + position.width <= 320,
+  );
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole("button", { name: "Добавить работу", exact: true }).click();
   const works = page.getByRole("dialog", { name: "Добавить работы" });
   await works.getByLabel("Вид работ", { exact: true }).click();
@@ -59,6 +74,7 @@ try {
     .locator(
       ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content",
     )
+    .filter({ hasText: /\(100,00\s*₽\)/ })
     .first()
     .click();
   await works.locator('input[placeholder="По прайсу"][value="100.00"]').waitFor();
@@ -104,6 +120,26 @@ try {
   await issueOrder(openOrder);
   await page.goto(origin + orderPath);
   await expectPdf("Акт работ", "work_act", openOrder.id);
+  await page.getByRole("button", { name: "Хронология заказа" }).click();
+  const timeline = page.getByRole("list", { name: "Хронология заказа" });
+  await timeline.getByText(/Испытания пройдены/).waitFor();
+  await timeline.getByText(/Доплата.*150,00/).waitFor();
+  await timeline.getByText(/Готов к выдаче → Выдан/).waitFor();
+  const dates = await timeline
+    .locator("time")
+    .evaluateAll((nodes) => nodes.map((node) => Date.parse(node.dateTime)));
+  assert.ok(
+    dates.length >= 9 &&
+      dates.every((stamp, i) => Number.isFinite(stamp) && (!i || stamp <= dates[i - 1])),
+  );
+  await page
+    .getByRole("group", { name: "События заказа" })
+    .getByRole("button", { name: "Ремонт", exact: true })
+    .click();
+  assert.equal(await timeline.getByText(/Доплата/).count(), 0);
+  await timeline.getByText(/Запчасть ·/).waitFor();
+  await timeline.getByText(/Работа ·/).click();
+  await page.waitForURL(/tab=work/);
   assert.deepEqual(errors, []);
   console.log("Браузерный сценарий прошёл от приёмки до выдачи с одним платежом при повторе.");
 
@@ -156,6 +192,8 @@ try {
     assert.equal(response.request().postDataJSON().estimate, "150.00");
     const order = (await response.json()).items[0];
     await page.waitForURL(origin + `/orders/${order.id}`);
+    await page.getByText(/Не удалось принять оборудование/).waitFor({ state: "hidden" });
+    assert.equal(order.technician, order.receptionist);
     return order;
   }
 

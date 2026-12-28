@@ -26,10 +26,12 @@ class Client(TimeStampedModel):
     )
     name = models.CharField("ФИО / наименование", max_length=255)
     phone = models.CharField("Телефон", max_length=32, blank=True, default="")
+    social = models.CharField("Аккаунт в соцсетях", max_length=255, blank=True, default="")
     email = models.EmailField("Email", blank=True, default="")
     inn = models.CharField("ИНН", max_length=12, blank=True, default="")
     legal_address = models.TextField("Юридический адрес", blank=True, default="")
     note = models.TextField("Комментарий", blank=True, default="")
+    skip_approval = models.BooleanField("Без согласования", default=False)
     is_active = models.BooleanField("Активен", default=True)
 
     class Meta:
@@ -40,6 +42,7 @@ class Client(TimeStampedModel):
             # Поиск клиентов по имени / телефону / ИНН (селектор search_clients).
             models.Index(fields=["name"], name="clients_client_name_idx"),
             models.Index(fields=["phone"], name="clients_client_phone_idx"),
+            models.Index(fields=["social"], name="clients_client_social_idx"),
             models.Index(fields=["inn"], name="clients_client_inn_idx"),
         ]
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -184,7 +185,15 @@ def test_render_truncates_long_russian_names_by_width() -> None:
 
 
 @pytest.mark.django_db
-def test_render_image_size_and_barcode_within_content_width() -> None:
+def test_render_image_size_and_barcode_within_content_width(monkeypatch) -> None:
+    texts = []
+    original = ImageDraw.ImageDraw.text
+
+    def record_text(draw, xy, text, *args, **kwargs):
+        texts.append((xy, text))
+        return original(draw, xy, text, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", record_text)
     order = _create_order()
     image = label_service.render(template=LabelTemplate.ORDER, obj=order)
     assert image.size == (
@@ -192,6 +201,8 @@ def test_render_image_size_and_barcode_within_content_width() -> None:
         LABEL_LAYOUTS["height_px"],
     )
     assert image.size == (240, 160)
+    bottom = LABEL_LAYOUTS["barcode_y"] + LABEL_LAYOUTS["barcode_height_px"]
+    assert any(y > bottom and text == order.barcode for (_, y), text in texts)
 
     modules = barcode_service.code128c_modules(order.barcode)
     barcode_width = len(modules) * LABEL_LAYOUTS["barcode_module_width"]
@@ -329,3 +340,66 @@ def test_print_batch_creates_jobs_in_order(tmp_path: Path, settings) -> None:
     assert [j.status for j in jobs] == [PrintJobStatus.PRINTED, PrintJobStatus.PRINTED]
     assert jobs[0].object_ref == f"lot:{lot_a.pk}"
     assert jobs[1].object_ref == f"lot:{lot_b.pk}"
+
+
+def _ink_bands(image: Image.Image) -> int:
+    pixels = image.load()
+    bands = 0
+    in_band = False
+    for y in range(image.height):
+        ink = any(pixels[x, y] == 0 for x in range(image.width))
+        if ink and not in_band:
+            bands += 1
+        in_band = ink
+    return bands
+
+
+@pytest.mark.parametrize(
+    "media, size",
+    [("30x20", (240, 160)), ("20x20", (160, 160)), ("15x15", (120, 120))],
+)
+def test_part_label_wraps_long_name_on_every_media(media: str, size: tuple[int, int]) -> None:
+    image = label_service.render_part_label(
+        [
+            {"text": "прокладка поршня УЗК 29.74X3.53 mm", "size": 30, "bold": True},
+            {"text": "1402003", "size": 26, "bold": False},
+        ],
+        media,
+    )
+    assert image.size == size
+    assert image.getextrema()[0] == 0
+    assert _ink_bands(image) >= (2 if media == "30x20" else 3)
+
+
+@pytest.mark.django_db
+def test_br42_part_label_stub_records_failed_job(settings) -> None:
+    settings.LABEL_PRINTER_DEVICE = "/dev/null"
+    part = PartFactory()
+    job = jobs_service.print_part_label(
+        part_id=part.pk,
+        lines=[{"text": "А-01", "size": 30, "bold": True}],
+        copies=1,
+        device="",
+        user=make_receptionist(),
+    )
+    assert job.status == PrintJobStatus.FAILED
+    assert job.error
+    assert PrintJob.objects.filter(pk=job.pk, status=PrintJobStatus.FAILED).exists()
+
+
+@pytest.mark.django_db
+def test_br42_stale_queued_job_can_be_retried(tmp_path: Path, settings) -> None:
+    device = tmp_path / "queued-printer"
+    device.write_bytes(b"")
+    settings.LABEL_PRINTER_DEVICE = str(device)
+    settings.LABEL_PRINTER_TIMEOUT = 1.0
+    lot = _create_lot()
+    job = jobs_service.print_label(template=LabelTemplate.LOT, obj=lot, copies=1)
+    PrintJob.objects.filter(pk=job.pk).update(
+        status=PrintJobStatus.QUEUED,
+        updated_at=timezone.now() - timedelta(seconds=10),
+    )
+    job.refresh_from_db()
+    retried = jobs_service.retry_job(job=job)
+    assert retried.status == PrintJobStatus.PRINTED
+    assert device.read_bytes().startswith(b"SIZE ")

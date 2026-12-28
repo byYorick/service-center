@@ -12,6 +12,7 @@ import { ORDER_STATUS_LABELS } from "@/shared/labels";
 import { formatMoney, isPositiveMoney } from "@/shared/money";
 import { PERM_VIEW_PURCHASE, PERM_VIEW_COST } from "@/shared/permissions";
 import { DECISIONS } from "./diagnostics/labels";
+import { stockStageLabel } from "./requirementSupply";
 
 export const stages = {
   accepted: ["Приёмка", "overview", "Проверьте комплектацию, неисправность и назначьте мастера."],
@@ -46,10 +47,10 @@ export const stages = {
     "quality",
     "Заполните протокол. Если проверка не пройдена, укажите причину возврата в ремонт.",
   ],
-  ready: ["Готов к выдаче", "overview", "Проверьте расчёты и возврат подмены перед выдачей."],
+  ready: ["Готов к выдаче", "handover", "Проверьте расчёты и возврат подмены перед выдачей."],
   payment: ["Оплата", "payment", "Проверьте долг и внесите оплату при необходимости."],
-  issued: ["Выдача", "overview", "Проверьте итоговые суммы и подтвердите выдачу."],
-  warranty: ["Гарантия", "overview", "Гарантийный возврат создаёт отдельный заказ после выдачи."],
+  issued: ["Выдача", "handover", "Проверьте итоговые суммы и подтвердите выдачу."],
+  warranty: ["Гарантия", "handover", "Гарантийный возврат создаёт отдельный заказ после выдачи."],
   declined: [
     "Отказ клиента",
     "approvals",
@@ -119,13 +120,7 @@ export function useOrderFlow(order: RepairOrder, history: OrderStatusChange[]) {
   });
   const extra: Partial<Record<Stage, string>> = {
     estimate: order.estimate != null ? formatMoney(order.estimate) : "Сумма не указана",
-    stock: needs
-      ? needs.length
-        ? `Без обеспечения · ${outstanding} из ${needs.length}`
-        : "Нет потребностей"
-      : parts.isError
-        ? "Ошибка загрузки"
-        : "Загрузка…",
+    stock: needs ? stockStageLabel(needs) : parts.isError ? "Ошибка загрузки" : "Загрузка…",
     payment: new Decimal(order.debt).lt(0)
       ? "Проверьте расчёты · " + formatMoney(order.debt)
       : isPositiveMoney(order.debt)
@@ -160,7 +155,7 @@ export function useOrderFlow(order: RepairOrder, history: OrderStatusChange[]) {
     {
       label: "Доп. согласования",
       value: latest
-        ? latest.amount !== order.estimate
+        ? latest.outdated || latest.amount !== order.estimate
           ? "Смета изменилась"
           : DECISIONS[latest.decision]
         : approvals.data

@@ -1,4 +1,5 @@
-import { Alert, Button, Form, Input, Modal, Space, Table, Tabs, Typography } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Form, Input, Modal, Space, Tabs, Typography } from "antd";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { getApiErrorDetail } from "@/api/errors";
@@ -229,7 +230,6 @@ function CatalogTable({
       <Table<Row>
         rowKey="id"
         size="small"
-        scroll={{ x: 780 }}
         dataSource={list.data?.results}
         loading={list.isFetching}
         pagination={{

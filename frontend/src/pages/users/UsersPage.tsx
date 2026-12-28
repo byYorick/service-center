@@ -1,16 +1,5 @@
-import {
-  Alert,
-  Button,
-  Form,
-  Input,
-  Modal,
-  Select,
-  Space,
-  Switch,
-  Table,
-  Tag,
-  Typography,
-} from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Button, Form, Input, Modal, Select, Space, Switch, Tag, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 import { PlusOutlined } from "@ant-design/icons";
 import { useAuth } from "@/auth/useAuth";
@@ -73,7 +62,6 @@ export function UsersPage() {
         rowKey="id"
         loading={usersQuery.isLoading}
         dataSource={usersQuery.data?.results ?? []}
-        scroll={{ x: "max-content" }}
         pagination={{
           current: page,
           pageSize: 20,

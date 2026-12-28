@@ -1,0 +1,97 @@
+.adaptive-table {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+.adaptive-table .ant-table-cell {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.adaptive-table .ant-table-cell > * {
+  max-width: 100%;
+}
+.adaptive-table .ant-table-cell .ant-space {
+  flex-wrap: wrap;
+}
+.adaptive-table .ant-table-cell .ant-space-item,
+.adaptive-table .ant-table-cell .ant-btn {
+  min-width: 0;
+  max-width: 100%;
+}
+.adaptive-table .ant-table-cell .ant-btn {
+  white-space: normal;
+  height: auto;
+  min-height: 26px;
+}
+.adaptive-table .ant-pagination {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.stacked-table .ant-table-container table {
+  display: block;
+}
+.stacked-table .ant-table-container colgroup {
+  display: none;
+}
+.stacked-table .ant-table-thead,
+.stacked-table .ant-table-tbody {
+  display: block;
+}
+.stacked-table .ant-table-thead > tr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.stacked-table
+  .ant-table-thead
+  > tr
+  > th:not(.ant-table-column-has-sorters, .ant-table-selection-column):not(
+    :has(button, input, .ant-table-filter-trigger)
+  ) {
+  display: none;
+}
+.stacked-table .ant-table-thead > tr > th {
+  padding: 6px 10px !important;
+  font-size: 12px;
+}
+.stacked-table .ant-table-tbody > tr.ant-table-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr));
+  gap: 7px 12px;
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+  align-items: start;
+}
+.stacked-table .ant-table-tbody > tr.ant-table-row > td.ant-table-cell {
+  display: block;
+  min-width: 0;
+  width: auto;
+  padding: 0;
+  border-bottom: 0;
+  text-align: left !important;
+}
+.stacked-table td[data-label]:before {
+  content: attr(data-label);
+  font-size: 12px;
+  color: var(--muted);
+  display: block;
+  margin-bottom: 2px;
+}
+.stacked-table .ant-table-tbody > tr.ant-table-row > td:has(.ant-space, .ant-btn, .ant-form-item) {
+  grid-column: 1/-1;
+}
+.stacked-table .ant-table-tbody > tr.ant-table-row > td.ant-table-selection-column,
+.stacked-table .ant-table-tbody > tr.ant-table-row > td.ant-table-row-expand-icon-cell {
+  grid-column: 1/-1;
+  justify-self: start;
+}
+.stacked-table tr.ant-table-expanded-row,
+.stacked-table tr.ant-table-expanded-row > td,
+.stacked-table tr.ant-table-placeholder,
+.stacked-table tr.ant-table-placeholder > td {
+  display: block;
+  max-width: 100%;
+}
+.stacked-table .ant-table-measure-row {
+  display: none;
+}

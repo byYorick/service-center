@@ -7,8 +7,8 @@ import pytest
 from django.contrib.auth.models import Group, Permission
 from django.utils import timezone
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.authentication import SessionRefreshToken as RefreshToken
 from apps.finance.models import CashKind, Payment, PaymentKind
 from apps.trade.models import Sale, SaleStatus
 from apps.warehouse.models import LotSource, MovementKind, StockLot, StockMovement

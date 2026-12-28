@@ -55,6 +55,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "apps.common.security.security_headers",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -146,6 +147,11 @@ LOGGING = {
             "level": LOG_LEVEL,
             "propagate": False,
         },
+        "apps.security": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
         "apps.business": {
             "handlers": ["console"],
             "level": "INFO",
@@ -170,7 +176,7 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 25,
     "EXCEPTION_HANDLER": "apps.common.exceptions.custom_exception_handler",
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "apps.accounts.authentication.SessionAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
@@ -186,6 +192,8 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "AlternativeStatusEnum": "apps.warehouse.repair_catalog_models.AlternativeStatus",
         "AttachmentKindEnum": "apps.diagnostics.models.AttachmentKind",
+        "CaptureSourceEnum": "apps.diagnostics.models.CaptureSource",
+        "LotSourceEnum": "apps.warehouse.models.LotSource",
         "CaseFileKindEnum": "apps.knowledge.models.CaseFileKind",
         "ClientKindEnum": "apps.clients.models.ClientKind",
         "ClientReceiptStatusEnum": "apps.warehouse.models.ClientReceiptStatus",

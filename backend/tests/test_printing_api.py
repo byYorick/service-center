@@ -8,8 +8,8 @@ import pytest
 from django.contrib.auth.models import Group, Permission
 from django.utils import timezone
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.authentication import SessionRefreshToken as RefreshToken
 from apps.clients.models import WarehouseKind
 from apps.clients.services import warehouses as warehouses_service
 from apps.loaners.models import LoanerOrigin
@@ -149,6 +149,32 @@ def test_print_label_stub_device_returns_failed_job(
     assert response.data["template"] == LabelTemplate.LOT
     assert response.data["object_ref"] == f"lot:{lot.pk}"
     assert response.data["user"] == user.pk
+
+
+@pytest.mark.django_db
+def test_part_label_stub_device_returns_failed_job(api, printing_perms, settings) -> None:
+    settings.LABEL_PRINTER_DEVICE = "/dev/null"
+    user = make_storekeeper(username="sk-part-stub")
+    part = PartFactory()
+    lines = [{"text": "А-01", "size": 30, "bold": True}]
+    preview = api.post(
+        f"/api/v1/labels/parts/{part.pk}/preview/",
+        {"lines": lines},
+        format="json",
+        **_auth(user),
+    )
+    assert preview.status_code == 200
+    assert preview.data["device"] == ""
+    response = api.post(
+        f"/api/v1/labels/parts/{part.pk}/print/",
+        {"lines": lines, "copies": 1, "device": ""},
+        format="json",
+        **_auth(user),
+    )
+    assert response.status_code == 201, response.data
+    assert response.data["status"] == PrintJobStatus.FAILED
+    assert response.data["error"]
+    assert PrintJob.objects.filter(pk=response.data["id"]).exists()
 
 
 @pytest.mark.django_db

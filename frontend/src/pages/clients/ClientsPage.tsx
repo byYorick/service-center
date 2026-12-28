@@ -54,10 +54,12 @@ export function ClientsPage() {
                 is_active: true,
                 name: "",
                 phone: "",
+                social: "",
                 email: "",
                 inn: "",
                 legal_address: "",
                 note: "",
+                skip_approval: false,
               });
               setCreateOpen(true);
             }}
@@ -84,7 +86,7 @@ export function ClientsPage() {
           <Space wrap style={{ marginBottom: 16 }}>
             <Input.Search
               allowClear
-              placeholder="Имя, телефон, email, ИНН"
+              placeholder="Имя, телефон, соцсети, email, ИНН"
               defaultValue={params.search}
               onSearch={setSearch}
               style={{ width: 280 }}
@@ -123,6 +125,7 @@ export function ClientsPage() {
             render: (kind: ClientKind) => CLIENT_KIND_LABELS[kind] ?? kind,
           },
           { title: "Телефон", dataIndex: "phone", sorter: true },
+          { title: "Соцсети", dataIndex: "social" },
           { title: "ИНН", dataIndex: "inn" },
           {
             title: "Статус",
@@ -144,10 +147,12 @@ export function ClientsPage() {
                         kind: record.kind,
                         name: record.name,
                         phone: record.phone,
+                        social: record.social,
                         email: record.email,
                         inn: record.inn,
                         legal_address: record.legal_address,
                         note: record.note,
+                        skip_approval: record.skip_approval,
                         is_active: record.is_active,
                       });
                     }}

@@ -5,7 +5,7 @@
   background-size: 12px 12px;
 }
 .label-preview {
-  padding: 22px;
+  padding: 16px;
   border-radius: 10px;
   margin-bottom: 12px;
 }
@@ -15,6 +15,11 @@
   height: auto;
   display: block;
   image-rendering: pixelated;
+}
+.label-preview[data-media="20x20"] img,
+.label-preview[data-media="15x15"] img {
+  width: min(100%, 320px);
+  margin-inline: auto;
 }
 .label-preview img,
 .paper-sheet {
@@ -59,7 +64,7 @@
 }
 .paper-panel,
 .label-line {
-  border: 1px solid #dce4ef;
+  border: 1px solid var(--line);
   border-radius: 12px;
 }
 .paper-panel {
@@ -90,7 +95,7 @@
 .paper-width,
 .paper-height {
   font-size: 12px;
-  color: #445974;
+  color: var(--muted);
   position: absolute;
   text-align: center;
   white-space: nowrap;
@@ -114,7 +119,7 @@
 }
 .label-line:focus-within {
   border-color: #659fe6;
-  box-shadow: 0 0 0 2px #e6f4ff;
+  box-shadow: 0 0 0 2px var(--wash);
 }
 .label-controls {
   display: grid;
@@ -124,10 +129,10 @@
   margin-bottom: 7px;
 }
 .label-index {
-  color: #3565a4;
+  color: var(--accent);
   font-size: 12px;
   text-align: center;
-  background: #edf4ff;
+  background: var(--wash);
   border-radius: 6px;
   line-height: 22px;
 }

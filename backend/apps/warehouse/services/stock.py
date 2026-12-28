@@ -539,11 +539,13 @@ def change_owner(
         )
     lot = _lock_lot(lot)
     movements = []
+    # Карантин не считается допущенным остатком: смена владельца не заменяет допуск (D11).
     for location_id, take in allocate_locations(
         lot=lot,
         warehouse=warehouse,
         owner=owner,
         quantity=qty,
+        available_only=True,
     ):
         for holder, amount, kind in (
             (owner, -take, MovementKind.CLIENT_OUT),

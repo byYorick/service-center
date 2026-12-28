@@ -8,8 +8,8 @@ from django.contrib.auth.models import Group, Permission
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.authentication import SessionRefreshToken as RefreshToken
 from apps.finance.services import cash as cash_service
 from apps.trade.models import PurchaseStatus
 from apps.warehouse.models import LotCondition, MovementKind, StockLot, StockMovement

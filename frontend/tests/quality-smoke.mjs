@@ -58,11 +58,13 @@ try {
   assert.equal(updated.diagnosis, "Повторная диагностика");
   assert.equal(updated.estimate, "450.50");
   await stage("Ремонт").click();
-  await page.waitForURL(/stage=in_repair/);
+  const jump = page.getByRole("dialog", { name: "Изменить статус заказа?" });
+  await jump.waitFor();
+  await jump.getByRole("button", { name: "Отмена", exact: true }).click();
+  await jump.waitFor({ state: "hidden" });
   assert.equal(await stage("Приёмка").getAttribute("aria-current"), "step");
   await page.reload();
-  const start = page.getByRole("button", { name: "Начать ремонт", exact: true });
-  await start.click();
+  await stage("Ремонт").click();
   const [moved] = await Promise.all([
     waitPost(order + "/transition/"),
     page.getByRole("button", { name: "Выполнить", exact: true }).click(),
@@ -111,7 +113,8 @@ try {
   assert.equal((await closed.json()).status, "issued");
   await page.getByRole("heading", { name: "Оборудование выдано" }).waitFor();
   await page.reload();
-  await stage("Испытания").click();
+  await page.getByRole("button", { name: "Ещё", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Испытания", exact: true }).click();
   await page.getByRole("button", { name: "Опубликовать случай ремонта" }).click();
   const publish = page.getByRole("dialog", { name: "Опубликовать случай ремонта" });
   const symptom = `Периодически пропадает индикация ${randomUUID().slice(0, 8)}`;
@@ -129,6 +132,24 @@ try {
   await publish.waitFor({ state: "hidden" });
   await page.getByRole("link", { name: "База знаний", exact: true }).click();
   await page.getByText(symptom, { exact: true }).waitFor();
+  await page.getByRole("tab", { name: "Техническая библиотека" }).click();
+  await page.getByRole("button", { name: "Загрузить документы" }).click();
+  const libraryDialog = page.getByRole("dialog", { name: "Импорт документации" });
+  const docName = "MUST-" + randomUUID();
+  await libraryDialog.locator('input[type="file"]').setInputFiles({
+    name: docName + ".txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from(docName),
+  });
+  await libraryDialog.getByRole("checkbox").check();
+  const [uploaded] = await Promise.all([
+    waitPost("/library/import/"),
+    libraryDialog.getByRole("button", { name: "Импортировать" }).click(),
+  ]);
+  assert.equal(uploaded.status(), 200, await uploaded.text());
+  await libraryDialog.waitFor({ state: "hidden" });
+  await page.getByPlaceholder("Модель, компонент или код ошибки").fill(docName);
+  await page.getByText(docName, { exact: true }).waitFor();
   await page.goto(origin + "/orders");
   const search = page.getByLabel("Поиск заказов");
   await search.fill(repair.number);
@@ -162,47 +183,43 @@ try {
 
   async function fillProtocol(success) {
     await page.getByRole("button", { name: "Новый протокол" }).click();
-    const modal = page.getByRole("dialog", { name: "Новый протокол испытаний" });
-    await modal.getByLabel("Шаблон испытаний").press("ArrowDown");
-    await page
-      .locator(
-        ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content",
-      )
-      .getByText(/Базовая проверка ремонта/)
-      .click();
-    const choose = async (label, result) => {
-      const card = modal.locator(".ant-card").filter({ hasText: label });
-      const control = card.getByLabel("Результат", { exact: true });
-      await control.scrollIntoViewIfNeeded();
-      await control.click();
-      const list = await control.getAttribute("aria-controls");
-      const dropdown = page
-        .locator(".ant-select-dropdown")
-        .filter({ has: page.locator(`[id="${list}"]`) });
-      await dropdown
-        .locator(".ant-select-item-option-content")
-        .getByText(result, { exact: true })
+    const template = page.getByLabel("Шаблон испытаний");
+    if (await template.count()) {
+      await template.click();
+      await page
+        .locator(
+          ".ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-item-option-content",
+        )
+        .getByText(/Базовая проверка ремонта/)
         .click();
-    };
-    await choose("Осмотр после ремонта", success ? "Пройдено" : "Не пройдено");
-    await modal.getByLabel("Измерено", { exact: true }).first().fill("12,05");
-    await modal.getByLabel("Единица", { exact: true }).first().fill("В");
-    if (success) await choose("Функциональная проверка", "Пройдено");
-    else {
-      await modal.getByRole("button", { name: "Зафиксировать испытания", exact: true }).click();
-      await modal.getByText("Укажите причину возврата в ремонт").waitFor();
-      await modal
+    }
+    const visual = page.locator(".ant-card").filter({ hasText: "Осмотр после ремонта" });
+    await visual
+      .getByRole("button", { name: success ? "Пройдено" : "Не пройдено", exact: true })
+      .click();
+    if (!success) await visual.getByLabel("Причина возврата в ремонт").waitFor();
+    if (success) {
+      await page
+        .locator(".ant-card")
+        .filter({ hasText: "Функциональная проверка" })
+        .getByRole("button", { name: "Пройдено", exact: true })
+        .click();
+    } else {
+      await page.getByRole("button", { name: "Зафиксировать испытания", exact: true }).click();
+      await page.getByText("Укажите причину возврата в ремонт", { exact: true }).waitFor();
+      await page
         .getByLabel("Причина возврата в ремонт", { exact: true })
         .fill("Сбой под нагрузкой");
     }
     const [saved] = await Promise.all([
       waitPost(order + "/quality/"),
-      modal.getByRole("button", { name: "Зафиксировать испытания", exact: true }).click(),
+      page.getByRole("button", { name: "Зафиксировать испытания", exact: true }).click(),
     ]);
     assert.equal(saved.status(), 201, await saved.text());
-    assert.equal(saved.request().postDataJSON().results[0].measured, "12.05");
     assert.ok(saved.request().headers()["idempotency-key"]);
-    await modal.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Зафиксировать испытания", exact: true }).waitFor({
+      state: "hidden",
+    });
     return saved.json();
   }
 

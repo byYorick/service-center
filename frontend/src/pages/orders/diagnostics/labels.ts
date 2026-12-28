@@ -15,8 +15,10 @@ export const RESULTS = {
 };
 
 export const ATTACHMENT_KINDS = {
-  intake: "Фото приёмки",
+  intake: "Материал приёмки",
   diagnostic: "Материал диагностики",
+  repair: "Материал ремонта",
+  quality: "Материал испытаний",
   document: "Документ заказа",
 };
 
@@ -24,4 +26,11 @@ export const DECISIONS = {
   requested: "Запрошено",
   approved: "Согласовано",
   declined: "Отказ клиента",
+};
+
+export const CHANNELS = {
+  phone: "Телефон",
+  social: "Соцсети",
+  in_person: "Лично",
+  without_approval: "Без согласования",
 };

@@ -5,8 +5,8 @@ from decimal import Decimal
 import pytest
 from django.contrib.auth.models import Group, Permission
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.authentication import SessionRefreshToken as RefreshToken
 from apps.loaners.models import LoanerItemState
 from apps.trade.models import TeardownStatus
 from apps.trade.services.purchases import PurchaseItemInput

@@ -1,3 +1,4 @@
+import { Table } from "@/components/AdaptiveTable";
 import { routeId } from "@/shared/routeId";
 import { DocumentLayout } from "@/components/DocumentLayout";
 import {
@@ -14,7 +15,6 @@ import {
   Space,
   Spin,
   Switch,
-  Table,
   Tag,
   Typography,
 } from "antd";
@@ -611,7 +611,6 @@ function ExistingTeardownPage({ teardownId }: { teardownId: number }) {
         <div>
           <Typography.Title level={5}>Снятые детали</Typography.Title>
           <Table<TeardownItem>
-            scroll={{ x: "max-content" }}
             size="middle"
             rowKey="id"
             pagination={false}

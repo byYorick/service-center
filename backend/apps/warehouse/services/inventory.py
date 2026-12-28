@@ -18,6 +18,7 @@ from apps.warehouse.models import (
     MovementKind,
     StorageLocation,
 )
+from apps.warehouse.reservation_selectors import active_reservations, reservation_total
 from apps.warehouse.services import stock as stock_service
 from apps.warehouse.services.storage_locations import (
     ensure_regular_location,
@@ -156,6 +157,23 @@ def apply(*, inventory: Inventory, user: User, revision: datetime | None = None)
         delta = item.actual_quantity - book
         if delta == Decimal("0"):
             continue
+        if delta < Decimal("0"):
+            held = reservation_total(
+                active_reservations(
+                    warehouse=inventory.warehouse,
+                    owner=item.owner,
+                    location=item.location,
+                ).filter(lot=item.lot)
+            )
+            if item.actual_quantity < held:
+                raise BusinessRuleViolation(
+                    "Фактический остаток меньше активного резерва. "
+                    "Снимите или уменьшите резерв перед проведением.",
+                    code="inventory_below_reserved",
+                    rule="D02",
+                    status_code=409,
+                    fields={"items": [f"Строка {item.pk}, адрес {item.location.code}"]},
+                )
         if delta > Decimal("0"):
             stock_service.receive(
                 lot=item.lot,

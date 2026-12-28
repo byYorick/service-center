@@ -15,6 +15,8 @@ import { PurchaseHeaderFields } from "./PurchaseHeaderFields";
 import { useInvoiceCheck } from "./useInvoiceCheck";
 import { PurchaseDraftLines } from "./PurchaseDraftFields";
 import { PurchaseLeaveGuard } from "./PurchaseLeaveGuard";
+import { PurchasePlacementPanel } from "./PurchasePlacementPanel";
+import "./PurchasePlacement.css";
 export function NewPurchasePage() {
   const leaving = useRef(false);
   const [changed, setChanged] = useState(false);
@@ -77,6 +79,15 @@ export function NewPurchasePage() {
         items={items}
         setItems={setItems}
         showCost={hasPermission(PERM_VIEW_COST)}
+      />
+      <PurchasePlacementPanel
+        items={items}
+        labels={{}}
+        units={{}}
+        onChange={(next) => {
+          setChanged(true);
+          setItems(next);
+        }}
       />
       <Space wrap>
         <RoleGate permission={PERM_ADD_PURCHASE}>

@@ -1,4 +1,5 @@
-import { Button, Modal, Space, Table, Typography, Upload, Tag } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Button, Modal, Space, Typography, Upload, Tag } from "antd";
 import { useEffect, useState } from "react";
 import type { components } from "@/api/generated/schema";
 import {
@@ -59,9 +60,7 @@ export function ComponentFiles({
   return (
     <section>
       <Space wrap>
-        <Typography.Title level={5} style={{ margin: 0 }}>
-          Фото и документация
-        </Typography.Title>
+        <Typography.Text strong>Фото и документация</Typography.Text>
         {editable && (
           <Upload
             accept=".pdf,.png,.jpg,.jpeg"
@@ -81,24 +80,25 @@ export function ComponentFiles({
               return false;
             }}
           >
-            <Button loading={upload.isPending}>Загрузить файл</Button>
+            <Button size="small" loading={upload.isPending}>
+              Загрузить файл
+            </Button>
           </Upload>
         )}
         {files.length > latest.size && (
-          <Button onClick={() => setHistory(!history)}>
+          <Button size="small" onClick={() => setHistory(!history)}>
             {history ? "Только последние" : "История версий"}
           </Button>
         )}
       </Space>
-      <p className="catalog-muted">
-        PDF, JPEG и PNG до 10 МиБ. Занято{" "}
-        {(files.reduce((sum, f) => sum + f.size, 0) / 1048576).toFixed(2)} из 50 МиБ. Для новой
-        версии выберите файл с тем же именем.
-      </p>
+      {files.length > 0 && (
+        <p className="catalog-muted">
+          Занято {(files.reduce((sum, f) => sum + f.size, 0) / 1048576).toFixed(2)} из 50 МиБ
+        </p>
+      )}
       <Table
         size="small"
         rowKey="id"
-        scroll={{ x: 480 }}
         pagination={{ pageSize: 8, hideOnSinglePage: true }}
         locale={{ emptyText: "Файлы отсутствуют" }}
         dataSource={history ? files : Array.from(latest.values())}

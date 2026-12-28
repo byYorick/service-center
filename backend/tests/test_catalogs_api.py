@@ -3,8 +3,8 @@ from __future__ import annotations
 import pytest
 from django.contrib.auth.models import Group, Permission
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.authentication import SessionRefreshToken as RefreshToken
 from apps.clients.models import ClientKind, WarehouseKind
 from apps.common.services import company_settings as company_settings_service
 from tests.factories import (
@@ -120,12 +120,16 @@ def test_clients_crud_receptionist(api: APIClient, catalog_perms) -> None:
             "kind": ClientKind.PERSON,
             "name": "Иванов",
             "phone": "8 (900) 111-22-33",
+            "social": " @ivanov_sc ",
+            "skip_approval": True,
         },
         format="json",
         **headers,
     )
     assert created.status_code == 201
     assert created.data["phone"] == "+79001112233"
+    assert created.data["social"] == "@ivanov_sc"
+    assert created.data["skip_approval"] is True
     client_id = created.data["id"]
 
     listed = api.get("/api/v1/clients/", **headers)

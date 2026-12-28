@@ -7,8 +7,8 @@ import pytest
 from django.contrib.auth.models import Group, Permission
 from django.core.management import call_command
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.authentication import SessionRefreshToken as RefreshToken
 from apps.warehouse.models import LotCondition, LotSource, MovementKind, Part, StockMovement
 from apps.warehouse.services import stock as stock_service
 from tests.factories import (

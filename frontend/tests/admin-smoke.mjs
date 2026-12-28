@@ -134,10 +134,16 @@ try {
   await go("/print-jobs?status=failed");
   const row = page.locator(`tbody tr[data-row-key="${jobs[0]}"]`);
   await row.getByText("3", { exact: true }).waitFor();
-  await Promise.all([
+  const [retried] = await Promise.all([
     response("/print-jobs/" + jobs[0] + "/retry/"),
+    page.waitForEvent("dialog").then(async (dialog) => {
+      assert.equal(dialog.type(), "confirm");
+      assert.match(dialog.message(), /Проверьте выход ленты и размер рулона/);
+      await dialog.accept();
+    }),
     row.getByText("Повторить").click(),
   ]);
+  assert.equal((await retried.json()).id, jobs[0]);
   await button("Сбросить").click();
   await page.waitForURL(origin + "/print-jobs");
   await go("/reports/orders-by-status");

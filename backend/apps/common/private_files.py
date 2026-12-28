@@ -16,11 +16,16 @@ from apps.common.exceptions import BusinessRuleViolation
 FileError = Callable[[str, str], BusinessRuleViolation]
 
 FILE_LIMIT = 10 * 1024 * 1024
+VIDEO_LIMIT = 40 * 1024 * 1024
 EXTENSIONS = {
     ".pdf": "application/pdf",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".png": "image/png",
+}
+VIDEO_EXTENSIONS = {
+    ".webm": "video/webm",
+    ".mp4": "video/mp4",
 }
 IMAGE_FORMATS = {"image/jpeg": "JPEG", "image/png": "PNG"}
 
@@ -85,6 +90,30 @@ def read_attachment(upload: UploadedFile, *, error: FileError) -> tuple[str, str
 
 def private_open(path: str, flags: int) -> int:
     return os.open(path, flags, mode=0o600)
+
+
+def _video_bytes(raw: bytes, mime_type: str, error: FileError) -> bytes:
+    if mime_type == "video/webm":
+        if not raw.startswith(b"\x1a\x45\xdf\xa3") or b"webm" not in raw[:64]:
+            raise error("file", "Файл не соответствует формату WebM.")
+        return raw
+    if len(raw) < 12 or raw[4:8] != b"ftyp" or (b"moov" not in raw and b"mdat" not in raw):
+        raise error("file", "Файл не соответствует формату MP4.")
+    return raw
+
+
+def read_order_media(upload: UploadedFile, *, error: FileError) -> tuple[str, str, bytes]:
+    name = _safe_filename(upload.name, error)
+    suffix = Path(name).suffix.lower()
+    if suffix in VIDEO_EXTENSIONS:
+        mime_type = VIDEO_EXTENSIONS[suffix]
+        if upload.size > VIDEO_LIMIT:
+            raise error("file", "Максимальный размер видео — 40 МиБ.")
+        raw = upload.read(VIDEO_LIMIT + 1)
+        if not raw or len(raw) > VIDEO_LIMIT:
+            raise error("file", "Допустим непустой ролик до 40 МиБ.")
+        return name, mime_type, _video_bytes(raw, mime_type, error)
+    return read_attachment(upload, error=error)
 
 
 def read_firmware(upload: UploadedFile, *, error: FileError) -> tuple[str, str, bytes]:

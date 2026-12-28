@@ -48,11 +48,12 @@ export function PartLabelPrintDialog({
   const device = preview.data?.device;
   const busy = print.isPending || save.isPending;
   const validCopies = /^(?:[1-9][0-9]?|100)$/.test(copies);
+  const printerReady = preview.isSuccess;
   const disabled =
     busy ||
     selecting ||
     !validCopies ||
-    !device ||
+    !printerReady ||
     !lines.length ||
     preview.isFetching ||
     preview.isError;
@@ -61,7 +62,7 @@ export function PartLabelPrintDialog({
     void preview.refetch();
   }
   function send() {
-    if (disabled || !device || !copies) return;
+    if (disabled || device == null || !copies) return;
     print.mutate(
       { media, lines, device, copies: Number(copies) },
       {
@@ -82,12 +83,14 @@ export function PartLabelPrintDialog({
       title={"Печать этикетки · " + media.replace("x", " × ") + " мм"}
       open
       centered
-      width={720}
+      width={Math.min(740, window.innerWidth - 24)}
       onCancel={onClose}
       closable={!busy}
       maskClosable={!busy}
       keyboard={!busy}
-      styles={{ body: { maxHeight: "calc(100dvh - 190px)", overflowY: "auto" } }}
+      styles={{
+        body: { maxHeight: "calc(100dvh - 190px)", overflowY: "auto", overflowX: "hidden" },
+      }}
       footer={
         <Space wrap>
           <Button disabled={busy} onClick={onClose}>
@@ -112,9 +115,9 @@ export function PartLabelPrintDialog({
       <fieldset disabled={busy} className="label-options">
         {formatField}
       </fieldset>
-      <Row gutter={[20, 12]} style={{ marginTop: 16 }}>
-        <Col xs={24} md={11}>
-          <div className="label-preview">
+      <Row gutter={[16, 12]} style={{ marginTop: 16 }}>
+        <Col xs={24} md={12}>
+          <div className="label-preview" data-media={media}>
             {!lines.length ? (
               <Alert type="warning" message="Добавьте текст в макет" />
             ) : preview.isError ? (
@@ -134,7 +137,7 @@ export function PartLabelPrintDialog({
           <br />
           <Typography.Text type="secondary">{part.article}</Typography.Text>
         </Col>
-        <Col xs={24} md={13}>
+        <Col xs={24} md={12}>
           <Space direction="vertical" size="middle" style={{ width: "100%" }}>
             <div>
               <Typography.Text type="secondary">Принтер этикеток</Typography.Text>

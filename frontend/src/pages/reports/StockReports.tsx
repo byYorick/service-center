@@ -1,4 +1,5 @@
-import { Descriptions, Space, Table, Typography } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Descriptions, Space, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { Link } from "react-router-dom";
@@ -46,7 +47,6 @@ export function StockBalancesBody({ data }: { data: StockBalancesReport }) {
         </Descriptions.Item>
       </Descriptions>
       <Table
-        scroll={{ x: "max-content" }}
         rowKey="warehouse_id"
         size="middle"
         pagination={false}
@@ -94,7 +94,6 @@ export function BelowMinStockBody({ data }: { data: BelowMinStockReport }) {
   ];
   return (
     <Table
-      scroll={{ x: "max-content" }}
       rowKey="part_id"
       size="middle"
       pagination={{ pageSize: 50 }}
@@ -138,7 +137,6 @@ export function StaleLotsBody({ data }: { data: StaleLotsReport }) {
   ];
   return (
     <Table
-      scroll={{ x: "max-content" }}
       rowKey="lot_id"
       size="middle"
       pagination={{ pageSize: 50 }}
@@ -171,7 +169,6 @@ export function PartsConsumptionBody({ data }: { data: PartsConsumptionReport })
   ];
   return (
     <Table
-      scroll={{ x: "max-content" }}
       rowKey="part_id"
       size="middle"
       pagination={{ pageSize: 50 }}

@@ -45,6 +45,10 @@ class LoginView(APIView):
             username=serializer.validated_data["username"],
             password=serializer.validated_data["password"],
         )
+        previous = get_refresh_from_request(request)
+        if previous:
+            auth_services.logout(refresh_token=previous)
+        request._request.security_actor = tokens.user_id
         response = Response({"access": tokens.access}, status=status.HTTP_200_OK)
         set_refresh_cookie(response, tokens.refresh, secure=request.is_secure())
         return response
@@ -65,6 +69,7 @@ class RefreshView(APIView):
                 status_code=401,
             )
         tokens = auth_services.refresh_access(refresh_token=refresh_token)
+        request._request.security_actor = tokens.user_id
         return Response({"access": tokens.access}, status=status.HTTP_200_OK)
 
 
@@ -73,9 +78,7 @@ class LogoutView(APIView):
 
     @extend_schema(request=None, responses={204: None}, tags=["auth"])
     def post(self, request: Request) -> Response:
-        refresh_token = get_refresh_from_request(request)
-        if refresh_token:
-            auth_services.logout(refresh_token=refresh_token)
+        auth_services.end_session(user_id=request.user.pk, session_id=request.auth["sid"])
         response = Response(status=status.HTTP_204_NO_CONTENT)
         clear_refresh_cookie(response, secure=request.is_secure())
         return response

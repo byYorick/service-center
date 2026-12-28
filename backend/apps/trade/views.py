@@ -86,8 +86,9 @@ from apps.trade.services import purchases as purchases_service
 from apps.trade.services import sales as sales_service
 from apps.trade.services import suppliers as suppliers_service
 from apps.trade.services import teardown as teardown_service
+from apps.trade.services.placements import PlacementInput
 from apps.trade.services.purchases import PurchaseItemInput
-from apps.warehouse.models import Part, StockLot
+from apps.warehouse.models import Part, StockLot, StorageLocation
 
 
 class SupplierFilter(django_filters.FilterSet):
@@ -194,6 +195,14 @@ def _build_item_inputs(raw_items: list[dict]) -> list[PurchaseItemInput]:
         order_id = raw.get("reserved_for_order")
         if order_id is not None:
             order = get_object_or_404(RepairOrder, pk=order_id)
+        placements = []
+        for row in raw.get("placements") or []:
+            placements.append(
+                PlacementInput(
+                    location=get_object_or_404(StorageLocation, pk=row["location"]),
+                    quantity=row["quantity"],
+                )
+            )
         result.append(
             PurchaseItemInput(
                 part=part,
@@ -203,6 +212,7 @@ def _build_item_inputs(raw_items: list[dict]) -> list[PurchaseItemInput]:
                 unit_cost=raw["unit_cost"],
                 sale_price=raw.get("sale_price"),
                 reserved_for_order=order,
+                placements=tuple(placements),
             )
         )
     return result
@@ -211,7 +221,13 @@ def _build_item_inputs(raw_items: list[dict]) -> list[PurchaseItemInput]:
 def _purchase_detail(purchase: Purchase, request: Request) -> Response:
     purchase = (
         Purchase.objects.select_related("supplier", "created_by")
-        .prefetch_related("items__part", "items__lot", "items__reserved_for_order")
+        .prefetch_related(
+            "items__part",
+            "items__part__storage_locations",
+            "items__lot",
+            "items__reserved_for_order",
+            "items__placements__location",
+        )
         .get(pk=purchase.pk)
     )
     return Response(
@@ -264,8 +280,10 @@ class PurchaseViewSet(viewsets.ModelViewSet):
             return trade_selectors.annotate_purchase_totals(qs)
         return qs.prefetch_related(
             "items__part",
+            "items__part__storage_locations",
             "items__lot",
             "items__reserved_for_order",
+            "items__placements__location",
         )
 
     def get_serializer_class(self):
@@ -290,7 +308,13 @@ class PurchaseViewSet(viewsets.ModelViewSet):
         return Response(
             PurchaseDetailSerializer(
                 Purchase.objects.select_related("supplier", "created_by")
-                .prefetch_related("items__part", "items__lot", "items__reserved_for_order")
+                .prefetch_related(
+                    "items__part",
+                    "items__part__storage_locations",
+                    "items__lot",
+                    "items__reserved_for_order",
+                    "items__placements__location",
+                )
                 .get(pk=purchase.pk),
                 context={"request": request},
             ).data,

@@ -656,6 +656,7 @@ def test_movement_history_filters_and_stock_by_part_owner_client() -> None:
     rows = stock_selectors.stock_by_part(warehouse=main, owner=client)
     assert len(rows) == 1
     assert rows[0].quantity == Decimal("3")
+    assert rows[0].available_quantity == Decimal("3")
 
     stock_service.issue(
         lot=lot,

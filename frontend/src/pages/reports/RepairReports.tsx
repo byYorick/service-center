@@ -1,5 +1,6 @@
+import { Table } from "@/components/AdaptiveTable";
 import { BreakdownChart } from "./BreakdownChart";
-import { Space, Table } from "antd";
+import { Space } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { Link } from "react-router-dom";
@@ -69,7 +70,6 @@ export function OrdersByStatusBody({
         />
       )}
       <Table
-        scroll={{ x: "max-content" }}
         rowKey="status"
         size="middle"
         pagination={false}
@@ -107,7 +107,6 @@ export function OverdueOrdersBody({ data }: { data: OverdueOrdersReport }) {
   ];
   return (
     <Table
-      scroll={{ x: "max-content" }}
       rowKey="order_id"
       size="middle"
       pagination={{ pageSize: 50 }}
@@ -126,7 +125,6 @@ export function AvgRepairTimeBody({ data }: { data: AvgRepairTimeReport }) {
   ];
   return (
     <Table
-      scroll={{ x: "max-content" }}
       rowKey="device_kind"
       size="middle"
       pagination={false}
@@ -154,7 +152,6 @@ export function TechnicianOutputBody({ data }: { data: TechnicianOutputReport })
   ];
   return (
     <Table
-      scroll={{ x: "max-content" }}
       rowKey="technician_id"
       size="middle"
       pagination={false}

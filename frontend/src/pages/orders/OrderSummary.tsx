@@ -1,8 +1,16 @@
-import { Card } from "antd";
+import { Card, Button } from "antd";
 import type { RepairOrder } from "@/api/types";
 import { formatMoney, isPositiveMoney } from "@/shared/money";
 
-export function OrderSummary({ order, canViewCost }: { order: RepairOrder; canViewCost: boolean }) {
+export function OrderSummary({
+  order,
+  canViewCost,
+  onPayments,
+}: {
+  order: RepairOrder;
+  canViewCost: boolean;
+  onPayments: () => void;
+}) {
   const debt = isPositiveMoney(order.debt);
   const negative = order.debt.startsWith("-");
   return (
@@ -38,18 +46,16 @@ export function OrderSummary({ order, canViewCost }: { order: RepairOrder; canVi
             <dd>−{formatMoney(order.discount)}</dd>
           </div>
         )}
-        {(isPositiveMoney(order.total) || isPositiveMoney(order.paid)) && (
-          <>
-            <div>
-              <dt>Итого</dt>
-              <dd>{formatMoney(order.total)}</dd>
-            </div>
-            <div>
-              <dt>Оплачено</dt>
-              <dd>{formatMoney(order.paid)}</dd>
-            </div>
-          </>
-        )}
+
+        <div>
+          <dt>Итого</dt>
+          <dd>{formatMoney(order.total)}</dd>
+        </div>
+        <div>
+          <dt>Оплата за вычетом возвратов</dt>
+          <dd>{formatMoney(order.paid)}</dd>
+        </div>
+
         {isPositiveMoney(order.deposit_applied) && (
           <div>
             <dt>Зачтено залогом</dt>
@@ -63,22 +69,24 @@ export function OrderSummary({ order, canViewCost }: { order: RepairOrder; canVi
           <dd>{formatMoney(order.debt)}</dd>
         </div>
       </dl>
-      {canViewCost && (order.cost_total != null || order.margin != null) && (
+      <Button type="link" onClick={onPayments}>
+        Платежи и возвраты
+      </Button>
+      {canViewCost && (
         <details className="repair-margin">
           <summary>Себестоимость и маржа</summary>
           <dl className="repair-money">
-            {order.cost_total != null && (
-              <div>
-                <dt>Себестоимость</dt>
-                <dd>{formatMoney(order.cost_total)}</dd>
-              </div>
-            )}
-            {order.margin != null && (
-              <div>
-                <dt>Маржа</dt>
-                <dd>{formatMoney(order.margin)}</dd>
-              </div>
-            )}
+            <div>
+              <dt>Себестоимость</dt>
+              <dd>{order.cost_total == null ? "Нет данных" : formatMoney(order.cost_total)}</dd>
+            </div>
+
+            <div>
+              <dt>Валовая маржа</dt>
+              <dd className={order.margin?.startsWith("-") ? "late" : undefined}>
+                {order.margin == null ? "Нет данных" : formatMoney(order.margin)}
+              </dd>
+            </div>
           </dl>
         </details>
       )}

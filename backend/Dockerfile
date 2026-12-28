@@ -20,9 +20,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY pyproject.toml constraints.txt ./
-RUN pip install -c constraints.txt ".[dev]" && pip check
+RUN pip install -c constraints.txt . && pip check
 
-COPY . .
+COPY apps apps
+COPY config config
+COPY manage.py .
+RUN rm apps/common/management/commands/seed_demo.py
 
 RUN adduser --disabled-password --gecos "" appuser \
     && mkdir -p /app/media /app/staticfiles \
@@ -39,6 +42,12 @@ CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers
 FROM runtime AS with-ocr
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng     && rm -rf /var/lib/apt/lists/*
+USER appuser
+
+FROM runtime AS browser-tests
+USER root
+RUN pip install -c constraints.txt factory-boy && pip check
+COPY --chown=appuser:appuser tests tests
 USER appuser
 
 FROM runtime AS production

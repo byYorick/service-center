@@ -1,4 +1,5 @@
-import { Alert, Card, Table } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Card } from "antd";
 import dayjs from "dayjs";
 import { useState } from "react";
 import { getApiErrorDetail } from "@/api/errors";
@@ -20,7 +21,6 @@ export function EstimateHistory({ order }: { order: number }) {
         size="small"
         loading={changes.isFetching}
         dataSource={changes.data?.results}
-        scroll={{ x: 480 }}
         locale={{ emptyText: "Изменений сметы пока нет" }}
         pagination={{
           current: page,

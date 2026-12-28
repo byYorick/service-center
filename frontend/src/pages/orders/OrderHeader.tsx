@@ -1,5 +1,5 @@
 import dayjs from "dayjs";
-import { PrinterOutlined } from "@ant-design/icons";
+import { HistoryOutlined, PrinterOutlined } from "@ant-design/icons";
 import { Button, Form, Input, Modal, Space, Tag, Typography } from "antd";
 import { notification } from "@/shared/feedback";
 
@@ -22,6 +22,7 @@ type WarrantyFormValues = {
 
 export function OrderHeader({
   order,
+  showHistory,
   showLoaners,
   transitionTarget,
   setTransitionTarget,
@@ -31,6 +32,7 @@ export function OrderHeader({
   onTransition,
 }: {
   order: RepairOrder;
+  showHistory: () => void;
   showLoaners: () => void;
   transitionTarget: OrderStatus | null;
   setTransitionTarget: (key: OrderStatus | null) => void;
@@ -76,6 +78,12 @@ export function OrderHeader({
           {showIssueQueue && order.status === "ready" ? (
             <Link to={`/orders/issue?client=${order.client}`}>Все заказы клиента к выдаче</Link>
           ) : null}
+          <Button
+            aria-label="Хронология заказа"
+            title="Хронология заказа"
+            icon={<HistoryOutlined aria-hidden="true" />}
+            onClick={showHistory}
+          />
           <Popover
             trigger="click"
             placement="bottom"
@@ -83,6 +91,7 @@ export function OrderHeader({
               <Space direction="vertical">
                 <Typography.Text type="secondary">Штрихкод {order.barcode}</Typography.Text>
                 <PrintLabelButton template="order" objectId={order.id} />
+                <PrintDocumentButton documentType="acceptance_act" objectId={order.id} />
                 <PrintDocumentButton
                   documentType="acceptance_receipt"
                   objectId={order.id}
@@ -100,7 +109,14 @@ export function OrderHeader({
               </Space>
             }
           >
-            <Button icon={<PrinterOutlined aria-hidden="true" />}>Печать</Button>
+            <Button
+              aria-label="Печать"
+              title="Печать"
+              className="order-print"
+              icon={<PrinterOutlined aria-hidden="true" />}
+            >
+              Печать
+            </Button>
           </Popover>
           {canOpenWarranty && order.status === "issued" ? (
             <Button

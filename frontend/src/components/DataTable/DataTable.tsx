@@ -1,4 +1,5 @@
-import { Alert, Empty, Table } from "antd";
+import { Table } from "@/components/AdaptiveTable";
+import { Alert, Empty } from "antd";
 import type { ColumnsType, TablePaginationConfig, TableProps } from "antd/es/table";
 import type { FilterValue, SorterResult } from "antd/es/table/interface";
 import type { Key, ReactNode } from "react";
@@ -7,7 +8,6 @@ import { withServerSort } from "./sort";
 
 export type DataTableProps<T extends object> = {
   columns: ColumnsType<T>;
-  scroll?: TableProps<T>["scroll"];
   dataSource: T[] | undefined;
   rowKey: keyof T | ((record: T) => Key);
   loading?: boolean;
@@ -43,7 +43,6 @@ function orderingFromSorter<T>(sorter: SorterResult<T> | SorterResult<T>[]): str
  */
 export function DataTable<T extends object>({
   columns,
-  scroll = { x: "max-content" },
   dataSource,
   rowKey,
   loading,
@@ -103,7 +102,6 @@ export function DataTable<T extends object>({
       ) : null}
       {!error || dataSource?.length ? (
         <Table<T>
-          scroll={scroll}
           rowKey={rowKey as string | ((record: T) => Key)}
           columns={sortedColumns}
           dataSource={dataSource}

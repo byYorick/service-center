@@ -16,6 +16,7 @@ def render(root: Path, env: dict[str, str]) -> str:
     settings = {
         "MAILTO": env.get("MAILTO", "root"),
         "COMPOSE_FILE": env.get("COMPOSE_FILE", "docker-compose.yml:docker-compose.https.yml"),
+        "SC_BIND_IP": env.get("SC_BIND_IP", "127.0.0.1"),
         "TLS_CERT_DIR": env.get("TLS_CERT_DIR", ""),
         "BACKUP_DIR": env.get("BACKUP_DIR", "backups"),
         "BACKUP_COPY_DIR": env.get("BACKUP_COPY_DIR", ""),
