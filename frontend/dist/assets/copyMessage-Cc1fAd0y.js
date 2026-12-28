@@ -1,1 +1,0 @@
-import{n as a}from"./index-DdfL9yT6.js";async function c(s){try{await navigator.clipboard.writeText(s),a.success({message:"Текст скопирован"})}catch{a.warning({message:"Выделите текст и скопируйте вручную"})}}export{c};

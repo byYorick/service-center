@@ -83,7 +83,7 @@ try {
   await filter.getByLabel("Технический параметр", { exact: true }).fill(code);
   await page
     .locator(".ant-select-item-option-content")
-    .getByText(`Ёмкость CI (${code})`, { exact: true })
+    .getByText(`Ёмкость CI · µF · ${code}`, { exact: true })
     .click();
   await filter.getByLabel("От", { exact: true }).fill("900");
   await filter.getByLabel("До", { exact: true }).fill("1100");
