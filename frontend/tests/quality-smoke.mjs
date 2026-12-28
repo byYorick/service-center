@@ -94,6 +94,7 @@ try {
   assert.equal(passed.outcome, "pass");
   await page.getByRole("button", { name: "Готов к выдаче", exact: true }).waitFor();
   await page.getByText(`Протокол №${failed.id}`, { exact: true }).waitFor();
+  await page.getByText(`Протокол №${passed.id}`, { exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Заключение PDF" }).count(), 2);
   const pdf = await page.request.get(
     origin + root + `/documents/technical_conclusion/${passed.id}.pdf`,
