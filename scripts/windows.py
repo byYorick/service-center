@@ -85,10 +85,21 @@ def backup(data):
 
 def pg_command(bin_dir, command, *args, **kwargs):
     exe = bin_dir / (command + (".exe" if os.name == "nt" else ""))
+    if os.name == "nt":
+        # Дочерние процессы PostgreSQL должны видеть библиотеки своего комплекта.
+        kwargs["env"] = {**os.environ, "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"]}
     # Ctrl+C в консоли приложения не должен одновременно останавливать базу.
     if command == "pg_ctl" and os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-    return subprocess.run([exe, *args], check=True, **kwargs)
+    try:
+        return subprocess.run([exe, *args], check=True, **kwargs)
+    except subprocess.CalledProcessError as error:
+        if os.name == "nt" and error.returncode == 0xC0000135:
+            raise SystemExit(
+                f"Windows не загрузила библиотеку для {exe.name}. "
+                "Проверьте комплект PostgreSQL 16 и Microsoft Visual C++ Redistributable x64."
+            ) from error
+        raise
 
 
 def initialize(bin_dir, data, password):
