@@ -1,6 +1,5 @@
 """Проверка локальной установки Windows и восстановления на одноразовых данных."""
 
-import ctypes
 import json
 import os
 import re
@@ -48,14 +47,6 @@ def main():
         data.mkdir()
         os.environ["SC_DATA"] = str(data)
         os.environ.pop("SC_NO_BROWSER", None)
-        windows.prepare_postgres(data)
-        binaries = data / "pgsql" / "bin"
-        for name in ("vcruntime140.dll", "msvcp140.dll"):
-            ctypes.WinDLL(name)
-        for name in ("libintl-9.dll", "icuuc67.dll", "libpq.dll"):
-            ctypes.WinDLL(str(binaries / name))
-        windows.pg_command(binaries, "initdb", "--version")
-        windows.pg_command(binaries, "postgres", "--version")
         with patch("getpass.getpass", return_value=password):
             run("install")
         (data / "media" / "фото.txt").write_bytes(b"test")

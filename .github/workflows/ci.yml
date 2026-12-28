@@ -44,7 +44,34 @@ jobs:
       - name: Install, start, sign in and restore on Windows
         env:
           WEASYPRINT_DLL_DIRECTORIES: '${{ steps.msys.outputs.msys2-location }}\ucrt64\bin'
-        run: python scripts/check_windows_app.py
+        shell: powershell
+        run: |
+          # Как в Update.ps1, запускаем PostgreSQL без прав администратора.
+          $dir = Join-Path $env:RUNNER_TEMP 'sc-user-check'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          $python = (Get-Command python.exe).Source
+          $entry = Join-Path $PWD 'scripts/check_windows_app.py'
+          $log = Join-Path $dir 'check.log'
+          $done = Join-Path $dir 'exit.txt'
+          $script = Join-Path $dir 'check.cmd'
+          @"
+          @echo off
+          set "PYTHONUTF8=1"
+          set "WEASYPRINT_DLL_DIRECTORIES=$env:WEASYPRINT_DLL_DIRECTORIES"
+          set "RUNNER_TEMP=$dir"
+          "$python" "$entry" > "$log" 2>&1
+          echo %ERRORLEVEL% > "$done"
+          "@ | Set-Content -Encoding Ascii $script
+          runas.exe /trustlevel:0x20000 "cmd.exe /d /c $script"
+          if ($LASTEXITCODE) { throw 'Could not start the standard user process' }
+          for ($i = 0; $i -lt 240 -and !(Test-Path $done); $i++) {
+            Start-Sleep -Seconds 2
+            if ($i -eq 15 -and !(Test-Path $log)) { throw 'Launcher did not start' }
+          }
+          Get-Content -Encoding UTF8 $log
+          if (!(Test-Path $done) -or (Get-Content $done).Trim() -ne '0') {
+            throw 'Windows application check failed'
+          }
 
   checks:
     runs-on: ubuntu-latest
