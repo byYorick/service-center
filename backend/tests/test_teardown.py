@@ -401,3 +401,54 @@ def test_entire_donor_value_is_allocated_and_void_restores_full_balance() -> Non
     teardown_service.void(teardown=posted, user=user, reason="Проверка отмены")
     assert stock_selectors.lot_balance(donor, warehouse=main, owner=None) == 3
     assert stock_selectors.lot_balance(row.lot, warehouse=main, owner=None) == 0
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("cost", "qty"), [("100.00", "3"), ("100.00", "6"), ("1.00", "300"), ("100.00", "1.5")]
+)
+def test_br37_inexact_unit_cost_keeps_draft_and_stock_intact(cost: str, qty: str) -> None:
+    user = UserFactory()
+    donor = _buy_donor(user=user, unit_cost=cost)
+    draft = teardown_service.create_draft(user=user, source_lot=donor)
+    item = teardown_service.add_item(
+        teardown=draft, part=PartFactory(), quantity=qty, estimated_value="1.00"
+    )
+    before = StockMovement.objects.count()
+    with pytest.raises(BusinessRuleViolation) as err:
+        teardown_service.post(teardown=draft, user=user)
+    assert err.value.code == "teardown_unit_cost_mismatch"
+    draft.refresh_from_db()
+    item.refresh_from_db()
+    assert draft.status == TeardownStatus.DRAFT and item.lot_id is None
+    assert StockMovement.objects.count() == before
+    assert stock_selectors.lot_balance(donor) == Decimal("1")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("qty", ["4", "2.5"])
+def test_br37_exact_lot_value_after_sale(qty: str) -> None:
+    user = UserFactory()
+    donor = _buy_donor(user=user, unit_cost="100.00")
+    draft = teardown_service.create_draft(user=user, source_lot=donor)
+    item = teardown_service.add_item(
+        teardown=draft, part=PartFactory(), quantity=qty, estimated_value="100.00"
+    )
+    teardown_service.post(teardown=draft, user=user)
+    item.refresh_from_db()
+    main = service_main_warehouse()
+    stock_service.release_quarantine(
+        lot=item.lot,
+        location=system_location(main, StorageLocationKind.QUARANTINE),
+        target=system_location(main),
+        quantity=qty,
+        owner=None,
+        user=user,
+        document_ref="quarantine_release:test",
+        comment="Подтверждён допуск",
+    )
+    sale = sales_service.create_draft(user=user)
+    sales_service.add_item(sale=sale, lot=item.lot, quantity=Decimal(qty), price="50.00")
+    totals = trade_selectors.sale_totals(sale=sales_service.post(sale=sale, user=user))
+    assert totals.cost_total == item.allocated_cost == draft.source_cost
+    assert totals.margin == Decimal(qty) * Decimal("50.00") - draft.source_cost

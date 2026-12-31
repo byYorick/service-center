@@ -307,7 +307,7 @@ class PartCategoryViewSet(viewsets.ModelViewSet):
     ),
     partial_update=extend_schema(
         request=PartUpdateSerializer,
-        responses={200: PartSerializer},
+        responses={200: CreatedPartSerializer},
         tags=["parts"],
     ),
     destroy=extend_schema(responses={204: None}, tags=["parts"]),
@@ -423,6 +423,13 @@ class PartViewSet(viewsets.ModelViewSet):
         if not permission.has_permission(self.request, self):
             self.permission_denied(self.request, message=permission.message)
 
+    def _check_cell_permissions(self, request: Request, data: dict) -> None:
+        by_resistance = data.get("card", {}).get("cell_by_resistance")
+        if by_resistance or data.get("cell_code") or data.get("generate_cell"):
+            for permission in (CanViewStockLot(), CanOperateStock()):
+                if not permission.has_permission(request, self):
+                    self.permission_denied(request, message=permission.message)
+
     def create(self, request: Request, *args, **kwargs) -> Response:
         serializer = PartWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -431,10 +438,7 @@ class PartViewSet(viewsets.ModelViewSet):
         category = (
             get_object_or_404(PartCategory, pk=category_id) if category_id is not None else None
         )
-        if data.get("cell_code") or data.get("generate_cell"):
-            for permission in (CanViewStockLot(), CanOperateStock()):
-                if not permission.has_permission(request, self):
-                    self.permission_denied(request, message=permission.message)
+        self._check_cell_permissions(request, data)
         part = catalog_service.create_part(category=category, **data)
         return Response(CreatedPartSerializer(part).data, status=status.HTTP_201_CREATED)
 
@@ -443,6 +447,7 @@ class PartViewSet(viewsets.ModelViewSet):
         serializer = PartUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = dict(serializer.validated_data)
+        self._check_cell_permissions(request, data)
         set_category = "category_id" in data
         category = None
         if set_category:
@@ -456,7 +461,7 @@ class PartViewSet(viewsets.ModelViewSet):
             set_category=set_category,
             **data,
         )
-        return Response(PartSerializer(updated).data)
+        return Response(CreatedPartSerializer(updated).data)
 
     def destroy(self, request: Request, *args, **kwargs) -> Response:
         part = self.get_object()

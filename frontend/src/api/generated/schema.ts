@@ -6597,6 +6597,7 @@ export interface components {
             readonly updated_at: string;
         };
         PartCard: {
+            cell_by_resistance?: boolean;
             component?: components["schemas"]["ComponentUpdate"];
             manufacturer_name?: string;
             location_ids?: number[];
@@ -13571,7 +13572,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Part"];
+                    "application/json": components["schemas"]["CreatedPart"];
                 };
             };
         };

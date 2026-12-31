@@ -33,6 +33,14 @@ import { initialSpecs, parameterChanges } from "./partParameters";
 import "./PartForm.css";
 import { lineage } from "./categoryPath";
 
+const addressOptions = [
+  { value: "existing", label: "Выбрать" },
+  { value: "manual", label: "Вручную" },
+  { value: "auto", label: "По категории" },
+  { value: "resistance", label: "По номиналу" },
+] as const;
+type AddressMode = (typeof addressOptions)[number]["value"];
+
 type Detail = components["schemas"]["ComponentDetail"];
 type Props = {
   categoryId?: number | null;
@@ -107,11 +115,9 @@ export function CreatePartDialog({
   const definitions = useCatalogRegistry("part-parameter-definitions");
   const manufacturers = useCatalogRegistry("manufacturers");
   const [specs, setSpecs] = useState(() => initialSpecs(detail?.parameters ?? []));
-  const [addressMode, setAddressMode] = useState<"existing" | "manual" | "auto">("existing");
+  const [addressMode, setAddressMode] = useState<AddressMode>("existing");
   const canCreateCell =
-    !part &&
-    hasPermission("warehouse.add_stockmovement") &&
-    hasPermission("warehouse.view_stocklot");
+    hasPermission("warehouse.add_stockmovement") && hasPermission("warehouse.view_stocklot");
   const [manual, setManual] = useState(!!part);
   const category = Form.useWatch("category_id", form);
   const mpn = Form.useWatch("mpn", form);
@@ -133,6 +139,8 @@ export function CreatePartDialog({
           detail?.parameters.some((v) => v.definition.code === d.code)),
     ),
   ];
+  const resistor = prefix === "R" && fields.some((field) => field.code === "sc_r");
+  const resistance = specs.sc_r;
   const suggested = [
     path[0]?.name,
     mpn,
@@ -164,6 +172,9 @@ export function CreatePartDialog({
         if (!row.supplier_id) throw new Error("Выберите поставщика для артикула " + vendor_sku);
         return [{ supplier_id: row.supplier_id, vendor_sku }];
       });
+      if (addressMode === "resistance" && (!resistor || !resistance?.raw.trim())) {
+        throw new Error("Заполните «Сопротивление» в характеристиках резистора.");
+      }
       const payload: PartWrite = {
         name: manual ? values.name.trim() : suggested,
         category_id: values.category_id,
@@ -175,6 +186,7 @@ export function CreatePartDialog({
         is_active: values.is_active ?? true,
         card: {
           vendor_codes,
+          ...(addressMode === "resistance" ? { cell_by_resistance: true } : {}),
           manufacturer_name: values.manufacturer ?? "",
           location_ids:
             addressMode === "existing"
@@ -194,8 +206,7 @@ export function CreatePartDialog({
         ? await update.mutateAsync({ id: part.id, ...payload })
         : await create.mutateAsync(payload);
       if (!part) onCreated?.(result);
-      const codes =
-        "cell_codes" in result && Array.isArray(result.cell_codes) ? result.cell_codes : [];
+      const codes = result.cell_codes;
       notification.success({
         message: part ? "Позиция обновлена" : "Позиция создана",
         description: codes.length ? "Адрес хранения — " + codes.join(", ") : undefined,
@@ -288,6 +299,9 @@ export function CreatePartDialog({
                 showSearch
                 optionFilterProp="label"
                 placeholder="Поиск по категории"
+                onChange={() => {
+                  if (addressMode === "resistance") setAddressMode("existing");
+                }}
                 loading={categories.isLoading}
                 options={list
                   .filter((c) => c.is_active || c.id === categoryId)
@@ -329,18 +343,31 @@ export function CreatePartDialog({
         <div className="part-address">
           {" "}
           <Typography.Title level={5}>Ячейка хранения</Typography.Title>
-          {canCreateCell && (
+          {canCreateCell && (!part || resistor) && (
             <Segmented
               className="part-cell-mode"
               aria-label="Способ выбора ячейки"
               value={addressMode}
               onChange={setAddressMode}
-              options={[
-                { value: "existing", label: "Выбрать" },
-                { value: "manual", label: "Вручную" },
-                { value: "auto", label: "По категории" },
-              ]}
+              options={addressOptions.filter(({ value }) => {
+                if (value === "resistance") return resistor;
+                return value === "existing" || !part;
+              })}
             />
+          )}
+          {addressMode === "resistance" && (
+            <div>
+              <Typography.Text strong>
+                {resistance?.raw.trim()
+                  ? `Основной склад · ${resistance.raw.trim()} ${resistance.unit || "Ω"}`
+                  : "Укажите сопротивление в характеристиках ниже."}
+              </Typography.Text>
+              <div>
+                Для одного номинала найдём или создадим общую ячейку. Для каждого корпуса сохраните
+                отдельную карточку.
+              </div>
+              {part && <div>Заменим адреса в карточке. Партии останутся на прежних местах.</div>}
+            </div>
           )}
           {addressMode === "manual" && (
             <>

@@ -11,6 +11,7 @@ from apps.warehouse.models import (
 )
 from apps.warehouse.services.component_parameters import invalid
 from apps.warehouse.services.components import ensure_manufacturer, update_component
+from apps.warehouse.services.storage_locations import resolve_main_cell
 
 
 def category_prefix(category: PartCategory | None) -> str:
@@ -50,13 +51,35 @@ def _replace_codes(part: Part, rows: list[dict]) -> None:
     PartVendorCode.objects.bulk_create([PartVendorCode(part=part, **row) for row in rows])
 
 
+def _resistor_cell(part: Part) -> StorageLocation:
+    if not part.category_id or category_prefix(part.category) != "R":
+        raise invalid("cell_by_resistance", "Выберите категорию резисторов.")
+    # Параметр уже приведён к Ом в update_component. Корпус и допуск остаются в карточке.
+    value = (
+        part.parameters.filter(definition__code="sc_r", definition__unit="Ω")
+        .values_list("number", flat=True)
+        .first()
+    )
+    if value is None or value < 0:
+        raise invalid("parameters", "Укажите неотрицательное сопротивление резистора.")
+    ohms = format(value.normalize(), "f") if value else "0"
+    cell = resolve_main_cell(code=f"R-{ohms}-OHM", prefix="")
+    others = cell.part_set.exclude(pk=part.pk)
+    matching = others.filter(parameters__definition__code="sc_r", parameters__number=value)
+    if others.exclude(pk__in=matching.values("pk")).exists():
+        raise invalid("cell_by_resistance", f"Ячейка {cell.code} уже занята другой номенклатурой.")
+    return cell
+
+
 def save_card(part: Part, card: dict | None) -> Part:
     """Сохраняем дополнительные поля в транзакции создания или изменения позиции."""
     if not card:
         return part
+    if card.get("cell_by_resistance") and card.get("location_ids"):
+        raise invalid("cell_by_resistance", "Выберите один способ назначения ячейки.")
     if "vendor_codes" in card:
         _replace_codes(part, card["vendor_codes"])
-    if "location_ids" in card:
+    if "location_ids" in card and not card.get("cell_by_resistance"):
         ids = set(card["location_ids"])
         locations = list(
             StorageLocation.objects.filter(pk__in=ids, kind__in=("cabinet", "shelf", "bin", "cell"))
@@ -71,6 +94,8 @@ def save_card(part: Part, card: dict | None) -> Part:
     if data:
         update_component(part_id=part.pk, data=data)
         part.refresh_from_db()
+    if card.get("cell_by_resistance"):
+        part.storage_locations.set([_resistor_cell(part)])
     return part
 
 

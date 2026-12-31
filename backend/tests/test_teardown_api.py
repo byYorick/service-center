@@ -580,3 +580,33 @@ def test_repeat_teardown_draft_and_item(api: APIClient, teardown_perms) -> None:
     row = {"part": PartFactory().pk, "quantity": "1.5", "estimated_value": "20.50"}
     assert send(path, row, "row") == send(path, row, "row")
     assert len(api.get(f"{root}{draft}/", **_auth(user)).data["items"]) == 1
+
+
+@pytest.mark.django_db
+def test_br37_preview_and_post_reject_same_rounding_error(api: APIClient, teardown_perms) -> None:
+    user = make_storekeeper()
+    donor = _buy_donor(user=user, unit_cost="100.00")
+    draft = _create_draft(api, user, source_lot=donor.pk)
+    part = PartFactory()
+    row = _add_item(api, user, draft["id"], part=part.pk, quantity="3", estimated_value="100")
+    url = f"/api/v1/teardowns/{draft['id']}/"
+    for response in (
+        api.get(url + "allocation-preview/", **_auth(user)),
+        api.post(url + "post/", {}, format="json", **_auth(user)),
+    ):
+        assert response.status_code == 400
+        assert response.data["code"] == "teardown_unit_cost_mismatch"
+        assert part.article in response.data["detail"]
+    # Две строки той же детали позволяют точно учесть оставшуюся копейку.
+    fixed = api.patch(
+        f"{url}items/{row['id']}/",
+        {"quantity": "2", "estimated_value": "66.66"},
+        format="json",
+        **_auth(user),
+    )
+    assert fixed.status_code == 200
+    _add_item(api, user, draft["id"], part=part.pk, quantity="1", estimated_value="33.34")
+    items = _post_teardown(api, user, draft["id"])["items"]
+    assert sum(Decimal(i["lot_unit_cost"]) * Decimal(i["quantity"]) for i in items) == Decimal(
+        "100.00"
+    )

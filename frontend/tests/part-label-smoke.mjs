@@ -58,6 +58,21 @@ try {
     else assert.match(row.cell_codes[0], /^R-\d{3,}$/);
     await page.locator("#part-title").waitFor({ state: "hidden" });
   }
+  const resistors = [];
+  for (const housing of ["0603", "0805"]) {
+    await page.getByRole("button", { name: /Добавить позицию/ }).click();
+    await page.locator(".part-cell-mode").getByText("По номиналу", { exact: true }).click();
+    await field("Сопротивление").fill("4700");
+    await field("Корпус").fill(housing);
+    const [saved] = await Promise.all([wait("/parts/", "POST"), btn("Создать").click()]);
+    assert.equal(saved.status(), 201, await saved.text());
+    const row = await saved.json();
+    assert.equal(row.package, housing);
+    assert.deepEqual(row.cell_codes, ["R-4700-OHM"]);
+    resistors.push(row);
+    await page.locator("#part-title").waitFor({ state: "hidden" });
+  }
+  assert.notEqual(resistors[0].sku, resistors[1].sku);
   await page.getByRole("button", { name: /Добавить позицию/ }).click();
   await page.getByRole("combobox", { name: "Место хранения", exact: true }).fill(first.code);
   await page.locator(".ant-select-item-option").filter({ hasText: first.code }).first().click();

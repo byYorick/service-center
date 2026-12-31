@@ -145,7 +145,9 @@ def create_part(
         is_active=is_active,
     )
     if cell_code or generate_cell:
-        if (cell_code and generate_cell) or (card and card.get("location_ids")):
+        if (cell_code and generate_cell) or (
+            card and (card.get("location_ids") or card.get("cell_by_resistance"))
+        ):
             raise invalid("cell_code", "Выберите один способ назначения ячейки.")
         cell = resolve_main_cell(
             code=cell_code, prefix=category_prefix(category) if generate_cell else ""

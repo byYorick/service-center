@@ -196,3 +196,123 @@ def test_spare_part_card_shows_template_specs():
     seed(apps, Editor())
     category.refresh_from_db()
     assert category.template == ["sc_size"]
+
+
+def _resistor_card(package: str, number: str, unit: str = "Ω") -> dict:
+    return {
+        "cell_by_resistance": True,
+        "component": {
+            "package": package,
+            "parameters": [{"code": "sc_r", "number": number, "unit": unit}],
+        },
+    }
+
+
+def test_br01_same_resistance_shares_address_but_not_inventory():
+    from apps.trade.services.placements import suggested_locations
+    from apps.warehouse.models import MovementKind, StockMovement
+    from apps.warehouse.selectors import lot_balance
+    from apps.warehouse.services import stock
+
+    user = make_storekeeper()
+    api = APIClient()
+    api.force_authenticate(user)
+    category = PartCategory.objects.get(name="SMD-резисторы")
+    path = "/api/v1/parts/"
+    payload = {"name": "Резистор", "category_id": category.pk}
+    parts = []
+    for package, number, unit in [("0603", "4.7", "kΩ"), ("0805", "4700", "Ω")]:
+        card = _resistor_card(package, number, unit)
+        saved = api.post(path, {**payload, "card": card}, format="json")
+        assert saved.status_code == 201, saved.data
+        assert saved.data["cell_codes"] == ["R-4700-OHM"]
+        assert saved.data["package"] == package
+        parts.append(Part.objects.get(pk=saved.data["id"]))
+    assert parts[0].sku != parts[1].sku
+    cell = parts[0].storage_locations.get()
+    assert cell.barcode and suggested_locations(parts[1]) == [cell]
+    assert not StockMovement.objects.exists()
+    lots = []
+    for part, qty in zip(parts, ["12", "8"], strict=True):
+        lot, _ = stock.receive_opening(
+            part=part,
+            warehouse=cell.warehouse,
+            location=cell,
+            quantity=qty,
+            unit_cost="1.00",
+            document_ref=f"opening:{part.pk}",
+            user=user,
+        )
+        lots.append(lot)
+    stock.issue(
+        lot=lots[0],
+        warehouse=cell.warehouse,
+        location=cell,
+        quantity="3",
+        kind=MovementKind.ORDER_OUT,
+        document_ref="order:1",
+        user=user,
+    )
+    assert [lot_balance(lot, location=cell) for lot in lots] == [Decimal("9"), Decimal("8")]
+    changed = api.patch(
+        f"{path}{parts[1].pk}/", {"card": _resistor_card("0805", "470", "mΩ")}, format="json"
+    )
+    assert changed.status_code == 200 and changed.data["cell_codes"] == ["R-0.47-OHM"]
+    assert lot_balance(lots[1], location=cell) == Decimal("8")
+    assert parts[0].storage_locations.get() == cell
+
+
+def test_resistance_cell_uses_existing_parameter_and_accepts_zero():
+    category = PartCategory.objects.get(name="SMD-резисторы")
+    child = PartCategory.objects.create(name="Свои", parent=category)
+    card = _resistor_card("1206", "0")
+    card.pop("cell_by_resistance")
+    part = create_part(name="Перемычка", category=child, card=card)
+    update_part(part=part, card={"cell_by_resistance": True})
+    assert part.storage_locations.get().code == "R-0-OHM"
+
+
+def test_invalid_resistance_cell_rolls_back_card():
+    resistor = PartCategory.objects.get(name="SMD-резисторы")
+    capacitor = PartCategory.objects.get(name="Керамические конденсаторы")
+    card = _resistor_card("0805", "100")
+    other = create_part(name="Другая позиция", category=capacitor, cell_code="R-100-OHM")
+    cell = other.storage_locations.get()
+    for data in [
+        {"category": capacitor, "card": card},
+        {"card": {"cell_by_resistance": True}},
+        {"card": _resistor_card("0805", "-1")},
+        {"card": card, "generate_cell": True},
+        {"card": card, "cell_code": "B-123"},
+        {"card": {**card, "location_ids": [cell.pk]}},
+        {"card": card},
+    ]:
+        with pytest.raises(BusinessRuleViolation) as err:
+            create_part(name="Ошибка", **{"category": resistor, **data})
+        assert err.value.code == "invalid_component"
+    assert not Part.objects.filter(name="Ошибка").exists()
+    assert not StorageLocation.objects.filter(code="B-123").exists()
+
+
+def test_resistance_cell_requires_stock_permissions_on_create_and_edit():
+    from django.contrib.auth.models import Permission
+
+    from tests.factories import UserFactory
+
+    user = UserFactory()
+    user.groups.clear()
+    user.user_permissions.set(
+        Permission.objects.filter(
+            content_type__app_label="warehouse",
+            codename__in=["add_part", "change_part", "view_part"],
+        )
+    )
+    api = APIClient()
+    api.force_authenticate(user)
+    category = PartCategory.objects.get(name="SMD-резисторы")
+    part = create_part(name="Резистор", category=category)
+    payload = {"name": "Новая", "category_id": category.pk, "card": _resistor_card("0402", "10")}
+    path = "/api/v1/parts/"
+    assert api.post(path, payload, format="json").status_code == 403
+    assert api.patch(f"{path}{part.pk}/", payload, format="json").status_code == 403
+    assert not StorageLocation.objects.filter(code="R-10-OHM").exists()

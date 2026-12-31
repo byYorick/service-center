@@ -67,43 +67,23 @@ def _ensure_posted(teardown: Teardown) -> None:
         )
 
 
-def _unit_cost_from_allocated(*, allocated_cost: Decimal, quantity: Decimal) -> Decimal:
-    # allocated_cost — доля строки; в партии хранится себестоимость единицы (BR-03).
-    return (allocated_cost / quantity).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+def _unit_cost_from_allocated(*, item: TeardownItem, allocated_cost: Decimal) -> Decimal:
+    # BR-37: в склад и последующую продажу попадёт только цена единицы партии.
+    unit = (allocated_cost / item.quantity).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
+    if unit * item.quantity != allocated_cost or unit > Decimal("9999999999.99"):
+        raise BusinessRuleViolation(
+            f"Для {item.part.article} нельзя указать точную себестоимость единицы в копейках. "
+            "Разделите позицию на строки с отдельными оценками или проверьте количество.",
+            code="teardown_unit_cost_mismatch",
+            rule="BR-37",
+            fields={"items": [f"Проверьте количество и оценку позиции №{item.pk}."]},
+        )
+    return unit
 
 
-def compute_allocation(
-    *,
-    source_cost: Decimal,
-    items: list[TeardownItem],
-) -> list[AllocationLine]:
-    """Пропорциональное распределение с доводкой копеек (BR-37, CS-15)."""
-    if not items:
-        return []
-
-    total_estimate = sum((item.estimated_value for item in items), ZERO_MONEY)
-    if total_estimate == ZERO_MONEY:
-        if source_cost != ZERO_MONEY:
-            raise BusinessRuleViolation(
-                "Нельзя распределить положительную себестоимость донора "
-                "при нулевых оценках всех позиций",
-                code="teardown_no_positive_estimate",
-                rule="BR-37",
-                fields={"items": ["Укажите ненулевую оценку хотя бы одной позиции"]},
-            )
-        return [
-            AllocationLine(
-                item_id=item.pk,
-                part_id=item.part_id,
-                quantity=item.quantity,
-                estimated_value=item.estimated_value,
-                allocated_cost=ZERO_MONEY,
-                unit_cost=ZERO_MONEY,
-                is_scrap=True,
-            )
-            for item in items
-        ]
-
+def _allocate_shares(
+    *, source_cost: Decimal, items: list[TeardownItem], total_estimate: Decimal
+) -> dict[int, Decimal]:
     # Сначала округление по позициям; остаток — на строку с наибольшей оценкой (BR-37).
     provisional: dict[int, Decimal] = {}
     for item in items:
@@ -127,16 +107,36 @@ def compute_allocation(
             remainder -= adjustment
             if not remainder:
                 break
+    return provisional
 
+
+def compute_allocation(
+    *,
+    source_cost: Decimal,
+    items: list[TeardownItem],
+) -> list[AllocationLine]:
+    """Пропорциональное распределение с доводкой копеек (BR-37, CS-15)."""
+    if not items:
+        return []
+
+    total_estimate = sum((item.estimated_value for item in items), ZERO_MONEY)
+    if total_estimate == ZERO_MONEY and source_cost != ZERO_MONEY:
+        raise BusinessRuleViolation(
+            "Нельзя распределить положительную себестоимость донора "
+            "при нулевых оценках всех позиций",
+            code="teardown_no_positive_estimate",
+            rule="BR-37",
+            fields={"items": ["Укажите ненулевую оценку хотя бы одной позиции"]},
+        )
+
+    provisional = _allocate_shares(
+        source_cost=source_cost, items=items, total_estimate=total_estimate
+    )
     lines: list[AllocationLine] = []
     for item in items:
         allocated = provisional[item.pk]
         is_scrap = item.estimated_value == ZERO_MONEY
-        unit_cost = (
-            ZERO_MONEY
-            if is_scrap
-            else _unit_cost_from_allocated(allocated_cost=allocated, quantity=item.quantity)
-        )
+        unit_cost = _unit_cost_from_allocated(item=item, allocated_cost=allocated)
         lines.append(
             AllocationLine(
                 item_id=item.pk,

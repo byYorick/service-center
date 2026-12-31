@@ -135,6 +135,7 @@ class PartSerializer(serializers.ModelSerializer):
 
 
 class PartCardSerializer(serializers.Serializer):
+    cell_by_resistance = serializers.BooleanField(required=False)
     component = ComponentUpdateSerializer(required=False)
     manufacturer_name = serializers.CharField(max_length=120, required=False, allow_blank=True)
     location_ids = serializers.ListField(

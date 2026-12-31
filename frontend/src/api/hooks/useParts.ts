@@ -40,14 +40,17 @@ export function useUpdatePart() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, ...payload }: PartUpdate & { id: number }) => {
-      const { data } = await apiClient.patch<Part>(`/parts/${id}/`, payload);
+      const { data } = await apiClient.patch<CreatedPart>(`/parts/${id}/`, payload);
       return data;
     },
-    onSuccess: async () => {
+    onSuccess: async (_, variables) => {
       await Promise.all(
-        [keys.parts.all, keys.partOptions, keys.componentRegistry.list("manufacturers")].map(
-          (queryKey) => queryClient.invalidateQueries({ queryKey }),
-        ),
+        [
+          ...(variables.card?.cell_by_resistance ? [keys.storageLocations.all] : []),
+          keys.parts.all,
+          keys.partOptions,
+          keys.componentRegistry.list("manufacturers"),
+        ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
       );
     },
   });
